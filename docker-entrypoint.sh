@@ -22,6 +22,13 @@ cd "$(dirname "$0")"
 
 DATA_DIR="${DATA_DIR:-$(pwd)/data}"
 export DATA_DIR
+# Railway mounts a fresh volume with root ownership. Prepare only the declared data
+# directory, then drop privileges before provisioning or starting the application.
+if [ "$(id -u)" = "0" ]; then
+  mkdir -p "$DATA_DIR"
+  chown node:node "$DATA_DIR"
+  exec su-exec node:node sh ./docker-entrypoint.sh "$@"
+fi
 PORT="${PORT:-3000}"
 export PORT
 export HOST="${HOST:-0.0.0.0}"

@@ -15,12 +15,12 @@ COPY src ./src
 COPY examples ./examples
 COPY test/seed-demo.mjs ./test/seed-demo.mjs
 
-RUN chmod +x ./docker-entrypoint.sh \
+RUN apk add --no-cache su-exec \
+ && chmod +x ./docker-entrypoint.sh \
  && mkdir -p /app/data/tenants && chown -R node:node /app
 
-USER node
 EXPOSE 3000
-VOLUME ["/app/data"]
+# Attach /app/data using the hosting platform persistent volume.
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD wget -qO- http://127.0.0.1:${PORT}/api/health >/dev/null 2>&1 || exit 1
