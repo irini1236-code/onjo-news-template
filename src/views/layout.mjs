@@ -2,7 +2,7 @@
 // ticker, footer (legal notices) and shared UI components.
 
 import {
-  esc, truncate, fmtShort, fmtDateTime, fmtLongDate, fmtDateWithDay, palette, composeCaption,
+  esc, truncate, fmtDateTime, fmtLongDate, fmtDateWithDay, palette, composeCaption,
 } from '../util.mjs';
 
 export const ICON = {
@@ -103,17 +103,18 @@ export function paletteStyle(settings) {
   return `--brand:${p.brand};--brand-dark:${p.dark};--brand-deep:${p.deep};--brand-night:${p.night};--brand-tint:${p.tint};--brand-soft:${p.soft};--brand-mid:${p.mid};--on-brand:${p.onBrand};--brand-contrast:${p.onBrand};--brand-accent:${p.accent};`;
 }
 
+// v7: 제호 바로 앞에 붙는 기본 심벌 — 공식 온조 펜촉 로고(딥네이비 둥근 배지 + 오렌지 펜촉, 순수 벡터)
+export const ONJO_PEN_MARK = '/assets/onjo-logo.svg';
+
 function logoHtml(settings, { light = false } = {}) {
   const name = settings.site_name || '뉴스';
   if (settings.logo_url) {
     return `<img class="logo-img" src="${esc(settings.logo_url)}" alt="${esc(name)}" />`;
   }
-  //심벌 로고(logo_mark_url)가 있으면 심벌 + 제후 텍스트로 표시(기본 데모: 공식 온조 심벌)
-  if (settings.logo_mark_url) {
-    return `<span class="logo-symbol"><img src="${esc(settings.logo_mark_url)}" alt="" aria-hidden="true"></span><span class="logo-text">${esc(name)}</span>`;
-  }
-  const mark = esc(Array.from(name)[0] || 'N');
-  return `<span class="logo-mark" aria-hidden="true">${mark}</span><span class="logo-text">${esc(name)}</span>`;
+  // v7: 언론사 로고(logo_url)가 없으면 제호 텍스트만 두지 않고, 글자 바로 앞에 펜촉 심벌을 나란히 표시한다.
+  //     심벌(logo_mark_url)을 따로 지정한 언론사는 그 심벌을, 지정이 없으면 공식 온조 펜촉 로고를 기본으로 쓴다.
+  const mark = String(settings.logo_mark_url || '').trim() || ONJO_PEN_MARK;
+  return `<span class="logo-symbol${light ? ' is-light' : ''}"><img src="${esc(mark)}" alt="" aria-hidden="true"></span><span class="logo-text">${esc(name)}</span>`;
 }
 
 function searchForm(className = 'search-form', q = '') {
@@ -454,11 +455,11 @@ export function byline(article) {
   return article.reporter ? `${esc(article.reporter)}` : '';
 }
 
+// v7: 공개 카드·목록의 메타줄에는 날짜·시간을 표시하지 않는다(기자명만, 구분점 없음).
+//     공식 발행 일시는 기사 상세 상단 바이라인('입력 …')과 관리자 화면에만 그대로 둔다.
 export function metaLine(article, { showReporter = true } = {}) {
-  const bits = [];
-  if (showReporter && article.reporter) bits.push(`<span>${esc(article.reporter)}</span>`);
-  bits.push(`<time datetime="${esc(article.effective_at || '')}">${esc(fmtShort(article.effective_at))}</time>`);
-  return `<div class="meta">${bits.join('<span class="dot">·</span>')}</div>`;
+  const reporter = showReporter && article && article.reporter ? `<span>${esc(article.reporter)}</span>` : '';
+  return reporter ? `<div class="meta">${reporter}</div>` : '';
 }
 
 export function cardGrid(articles, { cols = 4, cls = '', showSummary = true, showChip = true } = {}) {

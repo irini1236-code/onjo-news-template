@@ -1,7 +1,7 @@
 // Reader pages: category list, search, article detail, report form, policy pages, 404.
 
 import {
-  esc, truncate, fmtDateTime, fmtShort, fmtDate, relativeTime, bodyToHtml, composeCaption, youtubeEmbed, parseAiSummary,
+  esc, truncate, fmtDateTime, fmtDate, bodyToHtml, composeCaption, youtubeEmbed, parseAiSummary,
 } from '../util.mjs';
 import {
   ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf, metaLine, cardGrid,
@@ -318,7 +318,7 @@ export function renderArticlePage(p) {
     : '';
   const relatedHtml = related && related.length ? `<section class="related-section" aria-label="관련기사">
             <header class="related-head"><h2>관련기사</h2></header>
-            <ul class="related-list">${related.map((r) => `<li class="related-li"><a href="/article/${r.id}"><span class="rel-arrow" aria-hidden="true">↳</span><span class="rel-title">${esc(r.title)}</span><time datetime="${esc(r.effective_at || '')}">${esc(fmtShort(r.effective_at))}</time></a></li>`).join('')}</ul>
+            <ul class="related-list">${related.map((r) => `<li class="related-li"><a href="/article/${r.id}"><span class="rel-arrow" aria-hidden="true">↳</span><span class="rel-title">${esc(r.title)}</span></a></li>`).join('')}</ul>
           </section>` : '';
 
   const body = `<main id="main" class="article-page">

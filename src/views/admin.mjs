@@ -756,11 +756,11 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
         <label class="adm-field"><span>사이트 URL <small>비우면 https://도메인</small></span><input type="text" name="site_url" value="${esc(s.site_url)}" placeholder="https://onjodaily.kr"></label>
       </div>
       <div class="logo-edit">
-        <div class="logo-preview">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="로고">` : `<span class="adm-login-mark">${esc(Array.from(s.site_name || 'N')[0])}</span><em>로고 이미지 미등록 — 제호 텍스트로 표시</em>`}</div>
+        <div class="logo-preview">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="로고">` : `<span class="adm-login-mark">${esc(Array.from(s.site_name || 'N')[0])}</span><em>로고 이미지 미등록 — 공식 펜촉 심벌 + 제호로 표시</em>`}</div>
         <div class="logo-fields">
           <label class="adm-field"><span>로고 이미지 업로드 <small>PNG·JPG·WebP (가로형 권장, 높이 80px 이내)</small></span><input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/gif"></label>
           <label class="adm-field"><span>또는 로고 URL</span><input type="url" name="logo_url" value="${/^https?:\/\//i.test(s.logo_url || '') ? esc(s.logo_url) : ''}" placeholder="https://..."></label>
-          ${s.logo_url ? `<label class="adm-check"><input type="checkbox" name="remove_logo" value="1"><span>로고 이미지 삭제 (제호 텍스트로 표시)</span></label>` : ''}
+          ${s.logo_url ? `<label class="adm-check"><input type="checkbox" name="remove_logo" value="1"><span>로고 이미지 삭제 (공식 펜촉 심벌 + 제호로 표시)</span></label>` : ''}
         </div>
       </div>
       <div class="color-field">

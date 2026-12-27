@@ -1,7 +1,7 @@
 // Home page renderers for the three layout types:
 //  classic (A 정통 종합형) / magazine (B 모던 와이드형) / briefing (C 속보 브리핑형)
 
-import { esc, truncate, fmtShort, fmtDateTime, fmtTime, relativeTime } from '../util.mjs';
+import { esc, truncate } from '../util.mjs';
 import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
 import {
   ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf, metaLine,
@@ -21,9 +21,8 @@ export function videoSectionWidth(settings) {
   return Object.hasOwn(VIDEO_SECTION_WIDTHS, w) ? w : 'content';
 }
 
-function timestamps(a) {
-  return fmtDateTime(a.effective_at) || fmtShort(a.effective_at);
-}
+// v7: 공개 홈의 모든 카드·목록은 날짜·시간을 표시하지 않는다(카테고리·기자명만).
+//     발행 일시는 기사 상세 상단 바이라인('입력 …')에만 남긴다.
 
 function shortNewsList(articles, { numbered = false, cls = '' } = {}) {
   if (!articles.length) return '';
@@ -32,7 +31,7 @@ function shortNewsList(articles, { numbered = false, cls = '' } = {}) {
       ${numbered ? `<span class="nl-num${i < 3 ? ' top' : ''}">${i + 1}</span>` : '<span class="nl-dot" aria-hidden="true"></span>'}
       <a class="nl-link" href="/article/${a.id}">
         <span class="nl-title">${esc(a.title)}</span>
-        <span class="nl-meta">${a.category_name ? `<em>${esc(a.category_name)}</em>` : ''}<time>${esc(fmtShort(a.effective_at))}</time></span>
+        ${a.category_name ? `<span class="nl-meta"><em>${esc(a.category_name)}</em></span>` : ''}
       </a>
     </li>`).join('')}</ol>`;
 }
@@ -42,7 +41,7 @@ export function shortsCard(a) {
   return `<a class="shorts-card" href="/article/${a.id}" data-video-shape="9:16">
     <span class="shorts-thumb">${thumbHtml(a)}<span class="shorts-play">${ICON.play}</span><span class="shorts-tag">SHORTS</span></span>
     <span class="shorts-title">${esc(a.title)}</span>
-    <span class="shorts-meta">${a.category_name ? esc(a.category_name) : ''}${a.category_name ? ' · ' : ''}${esc(fmtShort(a.effective_at))}</span>
+    <span class="shorts-meta">${a.category_name ? esc(a.category_name) : ''}</span>
   </a>`;
 }
 
@@ -51,7 +50,7 @@ export function videoCard(a) {
   return `<a class="video-card is-wide" href="/article/${a.id}" data-video-shape="16:9">
     <span class="shorts-thumb video-thumb">${thumbHtml(a)}<span class="shorts-play">${ICON.play}</span><span class="shorts-tag video-tag">VIDEO</span></span>
     <span class="shorts-title">${esc(a.title)}</span>
-    <span class="shorts-meta">${a.category_name ? esc(a.category_name) : ''}${a.category_name ? ' · ' : ''}${esc(fmtShort(a.effective_at))}</span>
+    <span class="shorts-meta">${a.category_name ? esc(a.category_name) : ''}</span>
   </a>`;
 }
 
@@ -59,7 +58,7 @@ export function photoCard(a, { tall = false } = {}) {
   return `<a class="photo-card${tall ? ' is-tall' : ''}" href="/article/${a.id}">
     <span class="photo-thumb">${thumbHtml(a)}<span class="photo-tag">PHOTO</span></span>
     <span class="photo-title">${esc(a.title)}</span>
-    <span class="photo-meta">${a.category_name ? esc(a.category_name) + ' · ' : ''}${esc(fmtShort(a.effective_at))}</span>
+    <span class="photo-meta">${a.category_name ? esc(a.category_name) : ''}</span>
   </a>`;
 }
 
@@ -76,7 +75,7 @@ function videoGallery({ videos = [], variant = 'classic', kind = 'video' } = {})
 
 /**
  * v5 포토 섹션 — 한 칸에 큰 사진 1장(width 100% · 16:9 · 높이 약 380~440px)이 꽉 차고
- * 사진 아래에 제목·날짜가 깔끔히 뜨는 1장 쇼케이스. ‹ › 화살표와 4.5초 자동 롤링(호버·포커스·터치 시 정지).
+ * 사진 아래에 제목·카테고리·기자명이 깔끔히 뜨는 1장 쇼케이스. ‹ › 화살표와 4.5초 자동 롤링(호버·포커스·터치 시 정지).
  */
 function photoShowcase(photos) {
   const list = photos || [];
@@ -86,7 +85,7 @@ function photoShowcase(photos) {
       </div>`).join('');
   const copies = list.map((a, i) => `<div class="ps-copy${i === 0 ? ' is-active' : ''}" data-ps-copy data-index="${i}"${i === 0 ? '' : ' hidden'}>
         <h3 class="ps-title"><a href="/article/${a.id}"${i === 0 ? '' : ' tabindex="-1"'}>${esc(a.title)}</a></h3>
-        <p class="ps-meta">${a.category_name ? `<span class="ps-cat">${esc(a.category_name)}</span>` : ''}<time datetime="${esc(a.effective_at || '')}">${esc(fmtDateTime(a.effective_at) || fmtShort(a.effective_at))}</time>${a.reporter ? `<span class="ps-reporter">${esc(a.reporter)}</span>` : ''}</p>
+        <p class="ps-meta">${a.category_name ? `<span class="ps-cat">${esc(a.category_name)}</span>` : ''}${a.reporter ? `<span class="ps-reporter">${esc(a.reporter)}</span>` : ''}</p>
       </div>`).join('');
   return `<div class="photo-showcase" data-photo-showcase data-autoroll="4500" data-index="0">
       <div class="ps-stage">
@@ -133,7 +132,7 @@ function regionSections(blocks) {
   }).join('');
 }
 
-/** v5 타입 C 기사형 목록 — [왼쪽 큼직한 사진(약 200px · 16:10) + 오른쪽 굵은 제목·3~4줄 요약·기자·날짜] */
+/** v5 타입 C 기사형 목록 — [왼쪽 큼직한 사진(약 200px · 16:10) + 오른쪽 굵은 제목·3~4줄 요약·기자명] (v7: 날짜 없음) */
 function briefFeedItem(a) {
   const sub = String(a.subtitle || '').trim();
   const body = String(a.body || '').replace(/\s+/g, ' ').trim();
@@ -166,7 +165,7 @@ function catBlockClassic(section) {
         ${metaLine(lead)}
       </div>
     </article>
-    ${rest.length ? `<ul class="cat-ul">${rest.map((a) => `<li><a href="/article/${a.id}"><span>${esc(a.title)}</span><time>${esc(fmtShort(a.effective_at))}</time></a></li>`).join('')}</ul>` : ''}
+    ${rest.length ? `<ul class="cat-ul">${rest.map((a) => `<li><a href="/article/${a.id}"><span>${esc(a.title)}</span></a></li>`).join('')}</ul>` : ''}
   </section>`;
 }
 
@@ -257,7 +256,7 @@ export function classicHome(d) {
           <header class="rail-head"><h3>${esc(railLabel)}</h3>${railCat ? `<a class="sec-more" href="/category/${encodeURIComponent(railCat.slug)}">더보기 ${ICON.chevron}</a>` : ''}</header>
           ${heroSection.articles.length ? `<ol class="rail-list major-list">${heroSection.articles.map((a) => `<li class="rail-item">
             <a class="rail-link" href="/article/${a.id}">
-              <span class="rail-body"><span class="rail-title">${esc(a.title)}</span><span class="rail-meta">${a.category_name ? `<em>${esc(a.category_name)}</em>` : ''}<time datetime="${esc(a.effective_at || '')}">${esc(fmtShort(a.effective_at))}</time></span></span>
+              <span class="rail-body"><span class="rail-title">${esc(a.title)}</span>${a.category_name ? `<span class="rail-meta"><em>${esc(a.category_name)}</em></span>` : ''}</span>
               <span class="rail-thumb">${thumbHtml(a)}</span>
             </a>
           </li>`).join('')}</ol>` : '<p class="empty-note">이 섹션에 표시할 기사가 없습니다.</p>'}
@@ -312,7 +311,7 @@ function magazineRoll(roll) {
           <span class="roll-tags">${a.category_name ? `<span class="chip chip-invert">${esc(a.category_name)}</span>` : ''}${typeBadge(a)}<span class="roll-kicker">TOP STORY</span></span>
           <span class="roll-title">${esc(a.title)}</span>
           <span class="roll-sum">${esc(summaryOf(a, 120))}</span>
-          <span class="roll-meta">${a.reporter ? esc(a.reporter) + ' · ' : ''}${esc(timestamps(a))}</span>
+          ${a.reporter ? `<span class="roll-meta">${esc(a.reporter)}</span>` : ''}
         </span>
       </a>`).join('');
   const tabs = items.map((a, i) => `<a class="roll-tab${i === 0 ? ' is-active' : ''}" href="/article/${a.id}" data-roll-tab data-index="${i}" role="tab" aria-selected="${i === 0 ? 'true' : 'false'}">
@@ -357,7 +356,7 @@ export function magazineHome(d) {
           ${metaLine(lead)}
         </div>
       </article>
-      ${more.length ? `<ul class="cat-ul">${more.map((a) => `<li><a href="/article/${a.id}"><span>${esc(a.title)}</span><time>${esc(fmtShort(a.effective_at))}</time></a></li>`).join('')}</ul>` : ''}
+      ${more.length ? `<ul class="cat-ul">${more.map((a) => `<li><a href="/article/${a.id}"><span>${esc(a.title)}</span></a></li>`).join('')}</ul>` : ''}
     </section>`;
   }).join('');
 
@@ -429,7 +428,7 @@ export function magazineHome(d) {
 export function briefingHome(d) {
   const { settings, top, rest, rankingList, banners, sections, photos, videos, opinions } = d;
   const headlines = rest.slice(0, 5);
-  // v5: 속보 타임라인을 없애고 굿뉴스365식 기사형 목록(왼쪽 큰 사진 200px · 오른쪽 제목+3~4줄 요약+기자·날짜)으로 교체.
+  // v5: 속보 타임라인을 없애고 굿뉴스365식 기사형 목록(왼쪽 큰 사진 200px · 오른쪽 제목+3~4줄 요약+기자명)으로 교체(v7: 날짜·시간 미표시).
   const feed = rest.slice(headlines.length, headlines.length + 10);
   const topBanner = bannerSlot('top', banners, 'ad-top');
   const strip = bannerSlot('strip', banners);
@@ -471,7 +470,6 @@ export function briefingHome(d) {
               <li><a href="/article/${a.id}">
                 <span class="bh-cat">${esc(a.category_name || '뉴스')}</span>
                 <span class="bh-title">${esc(a.title)}</span>
-                <time class="bh-time">${esc(fmtShort(a.effective_at))}</time>
               </a></li>`).join('')}</ul>` : ''}
           </section>
 
@@ -492,7 +490,7 @@ export function briefingHome(d) {
             <div class="brief-cat-grid">
               ${catSections.slice(0, 8).map((s) => `<div class="brief-cat">
                 <header class="brief-sec-head sm"><div class="sec-title"><span class="sec-kicker">${esc(String(s.cat.slug || '').toUpperCase())}</span><h2>${esc(s.cat.name)}</h2></div><a href="/category/${encodeURIComponent(s.cat.slug)}">더보기</a></header>
-                <ul class="brief-cat-list">${s.articles.slice(0, 5).map((a) => `<li><a href="/article/${a.id}"><span>${esc(a.title)}</span><time>${esc(fmtShort(a.effective_at))}</time></a></li>`).join('')}</ul>
+                <ul class="brief-cat-list">${s.articles.slice(0, 5).map((a) => `<li><a href="/article/${a.id}"><span>${esc(a.title)}</span></a></li>`).join('')}</ul>
               </div>`).join('')}
             </div>
           </section>` : ''}
