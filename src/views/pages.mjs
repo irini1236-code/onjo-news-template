@@ -14,7 +14,7 @@ function sideRail(settings, banners, rankingList) {
     ${bannerSlot('side', banners)}
     <section class="side-box rank-box">
       <header class="side-box-head"><h3>많이 본 뉴스</h3></header>
-      ${rankList(rankingList, { limit: 10 })}
+      ${rankList(rankingList, { limit: 7 })}
     </section>
     ${reportCtaBox(settings)}
   </aside>`;
@@ -65,6 +65,38 @@ export function renderCategoryPage(p) {
     settings, categories, banners, rankingList, tickerItems, lastEdited, activeSlug: p.activeSlug || category.slug,
     head: { title: `${category.name} 뉴스`, description: `${settings.site_name} ${category.name} 섹션 최신 기사`, canonicalPath, og: { type: 'website' } },
     bodyClass: 'page-category',
+    inner,
+  });
+}
+
+/* ---------------------------------- media list (영상 / 포토) ---------------------------------- */
+export function renderMediaListPage(p) {
+  const { settings, categories, type, articles, total, page, totalPages, rankingList, banners, tickerItems, lastEdited } = p;
+  const isVideo = type === 'video';
+  const label = isVideo ? '영상' : '포토';
+  const basePath = isVideo ? '/videos' : '/photos';
+  const canonicalPath = `${basePath}${page > 1 ? `?page=${page}` : ''}`;
+  const inner = `<main id="main" class="listing-page media-list-page">
+    <div class="container">
+      ${bannerSlot('top', banners, 'ad-top')}
+      <header class="page-head">
+        <span class="page-kicker">${isVideo ? 'VIDEO' : 'PHOTO'}</span>
+        <h1>${label}</h1>
+        <p class="page-desc">총 <strong>${total}</strong>건의 ${label} 기사</p>
+      </header>
+      <div class="listing-layout">
+        <div class="listing-main">
+          ${articles.length ? listCards(articles) : `<div class="empty-box"><h3>아직 ${label} 섹션에 등록된 기사가 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`}
+          ${pagination({ basePath, query: {}, page, totalPages })}
+        </div>
+        ${sideRail(settings, banners, rankingList)}
+      </div>
+    </div>
+  </main>`;
+  return listingFrame({
+    settings, categories, banners, rankingList, tickerItems, lastEdited, activeSlug: '',
+    head: { title: `${label} 뉴스`, description: `${settings.site_name} ${label} 최신 기사`, canonicalPath, og: { type: 'website' } },
+    bodyClass: `page-media page-media-${type}`,
     inner,
   });
 }
@@ -247,7 +279,7 @@ export function renderArticlePage(p) {
           ${bannerSlot('side', banners)}
           <section class="side-box rank-box">
             <header class="side-box-head"><h3>많이 본 뉴스</h3></header>
-            ${rankList(rankingList, { limit: 10 })}
+            ${rankList(rankingList, { limit: 7 })}
           </section>
           ${reportCtaBox(settings)}
         </aside>

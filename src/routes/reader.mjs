@@ -5,7 +5,7 @@ import { getAllSettings, listCategories } from '../db.mjs';
 import * as store from '../store.mjs';
 import { renderHomePage } from '../views/home.mjs';
 import {
-  renderCategoryPage, renderSearchPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
+  renderCategoryPage, renderSearchPage, renderMediaListPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
 } from '../views/pages.mjs';
 import { robotsTxt, sitemapXml, rssXml, faviconSvg } from '../views/seo.mjs';
 import { sendHtml, sendText, redirect, parseRequest, clientIp } from '../http.mjs';
@@ -46,7 +46,7 @@ export function home(ctx, res) {
   const data = {
     settings: ctx.settings,
     all, top, rest,
-    rankingList: store.ranking(db, now, 10),
+    rankingList: store.ranking(db, now, 7),
     breaking: ctx.ticker,
     sections,
     photos: all.filter((a) => a.article_type === 'photo').slice(0, 10),
@@ -67,7 +67,21 @@ export function category(ctx, res, slug, query) {
   const articles = store.visibleArticles(ctx.db, ctx.now, { categoryId: cat.id, limit: pageSize, offset: (page - 1) * pageSize });
   const html = renderCategoryPage({
     ...docProps(ctx), activeSlug: cat.slug, category: cat, articles, total, page, totalPages,
-    rankingList: store.ranking(ctx.db, ctx.now, 10),
+    rankingList: store.ranking(ctx.db, ctx.now, 7),
+  });
+  sendHtml(res, 200, html);
+}
+
+// 영상(/videos) · 포토(/photos) 전체 목록 — 홈의 ‘영상’·‘포토’ 섹션 전체보기 링크.
+export function mediaList(ctx, res, type, query) {
+  const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
+  const pageSize = 12;
+  const total = store.countVisible(ctx.db, ctx.now, { articleType: type });
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const articles = store.visibleArticles(ctx.db, ctx.now, { articleType: type, limit: pageSize, offset: (page - 1) * pageSize });
+  const html = renderMediaListPage({
+    ...docProps(ctx), type, articles, total, page, totalPages,
+    rankingList: store.ranking(ctx.db, ctx.now, 7),
   });
   sendHtml(res, 200, html);
 }
@@ -84,7 +98,7 @@ export function search(ctx, res, query) {
   }
   const html = renderSearchPage({
     ...docProps(ctx), activeSlug: '', q, articles, total, page, totalPages,
-    rankingList: store.ranking(ctx.db, ctx.now, 10),
+    rankingList: store.ranking(ctx.db, ctx.now, 7),
   });
   sendHtml(res, 200, html);
 }
@@ -100,7 +114,7 @@ export function article(ctx, res, id) {
   const related = store.relatedArticles(ctx.db, a, ctx.now, 3);
   const html = renderArticlePage({
     ...docProps(ctx), activeSlug: a.category_slug || '', article: a, related,
-    rankingList: store.ranking(ctx.db, ctx.now, 10),
+    rankingList: store.ranking(ctx.db, ctx.now, 7),
   });
   sendHtml(res, 200, html);
 }

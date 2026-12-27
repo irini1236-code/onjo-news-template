@@ -2,7 +2,7 @@
 // ticker, footer (legal notices) and shared UI components.
 
 import {
-  esc, truncate, fmtShort, fmtDateTime, fmtLongDate, fmtDateWithDay, relativeTime, palette, composeCaption,
+  esc, truncate, fmtShort, fmtDateTime, fmtLongDate, fmtDateWithDay, palette, composeCaption,
 } from '../util.mjs';
 
 export const ICON = {
@@ -116,14 +116,13 @@ function searchForm(className = 'search-form', q = '') {
   </form>`;
 }
 
-function tickerHtml(items, { label = '속보', variant = 'bar' } = {}) {
+function tickerHtml(items, { label = '최신 뉴스', variant = 'bar' } = {}) {
   if (!items || !items.length) return '';
-  const lis = items.map((a, i) => {
-    const time = a.effective_at ? relativeTime(a.effective_at) : '';
-    return `<a class="ticker-item${i === 0 ? ' is-on' : ''}" href="/article/${a.id}" data-ticker-item>
-      <span class="ticker-title">${esc(truncate(a.title, 70))}</span>${time ? `<span class="ticker-time">${esc(time)}</span>` : ''}
-    </a>`;
-  }).join('');
+  const lis = items.map((a, i) => (
+    `<a class="ticker-item${i === 0 ? ' is-on' : ''}" href="/article/${a.id}" data-ticker-item>
+      <span class="ticker-title">${esc(truncate(a.title, 70))}</span>
+    </a>`)
+  ).join('');
   return `<div class="ticker ticker-${variant}" aria-label="${esc(label)}">
     <div class="container ticker-in">
       <span class="ticker-label"><span class="live-dot" aria-hidden="true"></span>${esc(label)}</span>
@@ -164,13 +163,13 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
         ${navLinks(categories, activeSlug, 'nav-list nav-list-mag')}
         <div class="mast-mag-right">${searchForm('search-form search-form-dark')}</div>
       </div>
-      ${tickerHtml(tickerItems, { label: '실시간 속보', variant: 'thin' })}
+      ${tickerHtml(tickerItems, { label: '최신 뉴스', variant: 'thin' })}
     </header>`;
   }
 
   if (type === 'briefing') {
     return `<header class="site-header hdr-briefing">
-      ${tickerHtml(tickerItems, { label: '실시간 속보', variant: 'top' })}
+      ${tickerHtml(tickerItems, { label: '최신 뉴스', variant: 'top' })}
       <div class="topbar">
         <div class="container topbar-in">
           <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
@@ -204,7 +203,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
     <div class="nav-classic">
       <div class="container">${navLinks(categories, activeSlug)}</div>
     </div>
-    ${tickerHtml(tickerItems, { label: '속보', variant: 'bar' })}
+    ${tickerHtml(tickerItems, { label: '최신 뉴스', variant: 'bar' })}
   </header>`;
 }
 
@@ -359,13 +358,13 @@ export function cardGrid(articles, { cols = 4, cls = '', showSummary = true, sho
     </article>`).join('')}</div>`;
 }
 
-export function rankList(articles, { limit = 10, cls = '' } = {}) {
+export function rankList(articles, { limit = 7, cls = '' } = {}) {
   const list = articles.slice(0, limit);
   if (!list.length) return '';
   return `<ol class="rank-list ${cls}">${list.map((a, i) => `
     <li class="rank-item">
       <span class="rank-num${i < 3 ? ' top' : ''}">${i + 1}</span>
-      <div class="rank-body"><a href="/article/${a.id}">${esc(a.title)}</a><span class="rank-meta">${esc(a.category_name || '')}${a.category_name ? ' · ' : ''}${esc(fmtShort(a.effective_at))}</span></div>
+      <div class="rank-body"><a href="/article/${a.id}">${esc(a.title)}</a></div>
     </li>`).join('')}</ol>`;
 }
 
@@ -402,11 +401,15 @@ export function shareButtons({ url, title, cls = '', includePrint = true }) {
 export function reportCtaBox(settings) {
   const email = settings.email || '';
   return `<section class="side-box report-cta">
-    <span class="side-box-kicker">${ICON.pen}</span>
-    <h3>제보를 기다립니다</h3>
+    <div class="report-cta-head">
+      <span class="side-box-kicker">${ICON.pen}</span>
+      <h3>제보를 기다립니다</h3>
+    </div>
     <p>지역의 소식, 제보할 내용이 있으면 언제든 알려주세요. 제보자 신원은 철저히 보호됩니다.</p>
-    <a class="btn btn-brand btn-block" href="/report">기사 제보하기</a>
-    ${email ? `<a class="cta-mail" href="mailto:${esc(email)}">${ICON.mail} ${esc(email)}</a>` : ''}
+    <div class="report-cta-foot">
+      <a class="btn btn-brand" href="/report">기사 제보하기</a>
+      ${email ? `<a class="cta-mail" href="mailto:${esc(email)}">${ICON.mail} ${esc(email)}</a>` : ''}
+    </div>
   </section>`;
 }
 

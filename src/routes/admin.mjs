@@ -96,7 +96,7 @@ export function articlesGet(ctx) {
 
 export function editorNew(ctx) {
   const settings = getAllSettings(ctx.db);
-  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article: null, categories: ctx.categories, isNew: true, query: ctx.query });
+  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article: null, categories: ctx.categories, isNew: true, query: ctx.query, reporterOptions: store.reporterNameOptions(ctx.db) });
   sendHtml(ctx.res, 200, html);
 }
 
@@ -104,7 +104,7 @@ export function editorEdit(ctx, id) {
   const article = store.getArticle(ctx.db, id);
   if (!article) return back(ctx.res, '/admin/articles', '기사를 찾을 수 없습니다.', true);
   const settings = getAllSettings(ctx.db);
-  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article, categories: ctx.categories, isNew: false, query: ctx.query });
+  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article, categories: ctx.categories, isNew: false, query: ctx.query, reporterOptions: store.reporterNameOptions(ctx.db) });
   sendHtml(ctx.res, 200, html);
 }
 

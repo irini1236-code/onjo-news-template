@@ -22,13 +22,13 @@ export function planLimitBytes(plan) {
 
 export const SITE_TYPES = {
   classic: { code: 'A', name: '정통 종합형', en: 'Classic', desc: '3단 헤드라인 + 서브뉴스 + 우측 속보/랭킹 + 2열 카테고리 섹션. 지역 종합 인터넷신문 표준.' },
-  magazine: { code: 'B', name: '모던 와이드형', en: 'Magazine Wide', desc: '1440px 와이드 컨테이너 + 풀폭 히어로 + 3~4열 카드 그리드 + 풀폭 포토·영상 갤러리. 문화·매거진·전문지.' },
+  magazine: { code: 'B', name: '모던 와이드형', en: 'Magazine Wide', desc: '1440px 와이드 컨테이너 + 풀폭 히어로 + 3~4열 카드 그리드 + 풀폭 영상·포토 갤러리. 문화·매거진·전문지.' },
   briefing: { code: 'C', name: '속보 브리핑형', en: 'Briefing', desc: '최상단 실시간 속보 타임라인 + 촘촘한 텍스트 리스트 + 우측 오피니언·인기 기사. 정치·행정·경제·정책.' },
 };
 
-// 포토·영상 섹션 placement on the home page (types A·B·C all honour this).
+// 영상·포토 섹션 placement on the home page (types A·B·C all honour this).
 export const VIDEO_SECTION_POSITIONS = {
-  after_hero: { name: '헤드라인 바로 아래', desc: '톱기사·히어로 다음, 최신 뉴스·카테고리 위에 포토·영상 섹션을 배치' },
+  after_hero: { name: '헤드라인 바로 아래', desc: '톱기사·히어로 다음, 최신 뉴스·카테고리 위에 영상·포토 섹션을 배치' },
   after_latest: { name: '최신 뉴스 아래 (기본)', desc: '최신 뉴스 다음, 카테고리 섹션 위에 배치 (브리핑형 C는 속보 타임라인 아래)' },
   bottom: { name: '카테고리 아래 (맨 아래)', desc: '카테고리별 뉴스 섹션 다음, 메인 맨 아래에 배치' },
 };
@@ -36,7 +36,7 @@ export const VIDEO_SECTION_POSITIONS = {
 export const BANNER_POSITIONS = {
   top: { name: '상단 리더보드', where: '모든 페이지 상단 (권장 728×90)' },
   header: { name: '헤더 우측', where: '로고 옆/헤더 영역 (권장 234×60)' },
-  side: { name: '사이드바', where: '메인·기사 우측 사이드바 (기본 300×80 ~ 300×250, 다단 가능)' },
+  side: { name: '사이드바', where: '사이드바 상단 · 많이 본 뉴스 바로 위 (메인·기사·목록 우측, 기본 300×80 ~ 300×250, 다단 가능)' },
   strip: { name: '섹션 사이 띠배너', where: '헤드라인·섹션 사이 (1개 전체 970×90·1200×90 / 2개 나란히 각 580×90·자동 맞춤)' },
   article_mid: { name: '본문 중간', where: '기사 본문 2문단 뒤 삽입 (권장 728×90 / 300×250)' },
   article_bottom: { name: '기사 하단', where: '기사 본문 아래·관련기사 위 (권장 728×90)' },

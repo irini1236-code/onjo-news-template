@@ -225,6 +225,8 @@ async function handle(req, res) {
   if (method === 'GET' || method === 'HEAD') {
     if (decoded === '/') return reader.home(ctx, res);
     if (decoded === '/search') return reader.search(ctx, res, query);
+    if (decoded === '/videos') return reader.mediaList(ctx, res, 'video', query);
+    if (decoded === '/photos') return reader.mediaList(ctx, res, 'photo', query);
     if (decoded === '/report') return reader.reportGet(ctx, res, query);
     if (decoded === '/privacy' || decoded === '/terms' || decoded === '/youth' || decoded === '/about' || decoded === '/ombudsman' || decoded === '/ethics' || decoded === '/copyright' || decoded === '/email-policy') return reader.policy(ctx, res, decoded.slice(1));
     if (decoded === '/robots.txt') return reader.robots(ctx, res);

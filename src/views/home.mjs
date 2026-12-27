@@ -47,13 +47,17 @@ export function photoCard(a, { tall = false } = {}) {
   </a>`;
 }
 
-function mediaGallery({ videos, photos, variant = 'classic' }) {
-  if (!videos.length && !photos.length) return '';
+function mediaGallery({ videos = [], photos = [], variant = 'classic' } = {}) {
   const cards = [
     ...videos.map((a) => shortsCard(a)),
     ...photos.map((a) => photoCard(a)),
   ].join('');
-  return `<div class="media-track media-${variant}" data-drag-scroll>${cards}</div>`;
+  if (!cards) return '';
+  return `<div class="media-strip" data-media-strip>
+      <div class="media-track media-${variant}" data-drag-scroll data-media-track>${cards}</div>
+      <button type="button" class="media-nav media-prev" data-media-prev aria-label="이전" disabled>${ICON.chevron}</button>
+      <button type="button" class="media-nav media-next" data-media-next aria-label="다음">${ICON.chevron}</button>
+    </div>`;
 }
 
 function catBlockClassic(section) {
@@ -82,7 +86,7 @@ function catBlockClassic(section) {
 export function classicHome(d) {
   const { settings, top, rest, rankingList, banners, sections, photos, videos, opinions } = d;
   const withImg = rest.filter((a) => a.image);
-  const subs = withImg.length >= 2 ? withImg.slice(0, 2) : rest.slice(0, 2);
+  const subs = (withImg.length >= 4 ? withImg : rest).slice(0, 4);
   const used = new Set([top.id, ...subs.map((a) => a.id)]);
   const remaining = rest.filter((a) => !used.has(a.id));
   const heroList = remaining.slice(0, 5);
@@ -92,10 +96,15 @@ export function classicHome(d) {
   const sideBanner = bannerSlot('side', banners);
   const pos = videoSectionPosition(settings);
 
-  const mediaBlock = videos.length || photos.length ? `<section class="section media-section" data-media-section>
-          <header class="sec-head"><h2>포토 · 영상</h2></header>
-          ${mediaGallery({ videos, photos, variant: 'classic' })}
+  const videoBlock = videos.length ? `<section class="section media-section video-section" data-media-section="video">
+          <header class="sec-head"><h2>영상</h2><a class="sec-more" href="/videos">전체보기 ${ICON.chevron}</a></header>
+          ${mediaGallery({ videos, variant: 'classic' })}
         </section>` : '';
+  const photoBlock = photos.length ? `<section class="section media-section photo-section" data-media-section="photo">
+          <header class="sec-head"><h2>포토</h2><a class="sec-more" href="/photos">전체보기 ${ICON.chevron}</a></header>
+          ${mediaGallery({ photos, variant: 'classic' })}
+        </section>` : '';
+  const mediaBlock = `${videoBlock}${photoBlock}`;
   const latestBlock = grid.length ? `<section class="section latest-section">
           <header class="sec-head"><h2>최신 뉴스</h2><a class="sec-more" href="/search">전체보기 ${ICON.chevron}</a></header>
           ${cardGrid(grid, { cols: 3, cls: 'latest-grid' })}
@@ -133,7 +142,6 @@ export function classicHome(d) {
               ${metaLine(a, { showReporter: false })}
             </div>
           </article>`).join('')}
-          ${sideBanner}
         </div>
       </section>
       ${pos === 'after_hero' ? mediaBlock : ''}
@@ -145,9 +153,10 @@ export function classicHome(d) {
         ${mainOrder.map((k) => mainBlocks[k]).join('\n        ')}
       </div>
       <aside class="home-side">
+        ${sideBanner}
         <section class="side-box rank-box">
           <header class="side-box-head"><h3>많이 본 뉴스</h3></header>
-          ${rankList(rankingList, { limit: 10 })}
+          ${rankList(rankingList, { limit: 7 })}
         </section>
         ${opinionBox(opinions)}
         ${reportCtaBox(settings)}
@@ -208,13 +217,22 @@ export function magazineHome(d) {
         ${cardGrid(latest, { cols: 4, cls: 'mag-cards' })}
       </section>` : ''}
     </div>`;
-  const galleryBlock = videos.length || photos.length ? `<section class="mag-gallery media-section" data-media-section>
+  const galleryBlock = (videos.length || photos.length) ? `<section class="mag-gallery media-section" data-media-section>
       <div class="container wide">
-        <header class="mag-head">
-          <div><span class="mag-kicker">PHOTO &amp; VIDEO</span><h2>포토 · 영상</h2></div>
-          <span class="mag-scroll-hint">옆으로 넘겨 보세요 ${ICON.arrow}</span>
-        </header>
-        ${mediaGallery({ videos, photos, variant: 'magazine' })}
+        ${videos.length ? `<div class="mag-gallery-block video-section" data-media-section="video">
+          <header class="mag-head">
+            <div><span class="mag-kicker">VIDEO</span><h2>영상</h2></div>
+            <a class="mag-more" href="/videos">전체보기 ${ICON.arrow}</a>
+          </header>
+          ${mediaGallery({ videos, variant: 'magazine' })}
+        </div>` : ''}
+        ${photos.length ? `<div class="mag-gallery-block" data-media-section="photo">
+          <header class="mag-head">
+            <div><span class="mag-kicker">PHOTO</span><h2>포토</h2></div>
+            <a class="mag-more" href="/photos">전체보기 ${ICON.arrow}</a>
+          </header>
+          ${mediaGallery({ photos, variant: 'magazine' })}
+        </div>` : ''}
       </div>
     </section>` : '';
   const stripBlock = strip ? `<div class="container wide strip-wrap">${strip}</div>` : '';
@@ -248,7 +266,7 @@ export function magazineHome(d) {
           <header class="mag-head light">
             <div><span class="mag-kicker">MOST READ</span><h2>많이 본 뉴스</h2></div>
           </header>
-          ${rankList(rankingList, { limit: 10, cls: 'rank-cols' })}
+          ${rankList(rankingList, { limit: 7, cls: 'rank-cols' })}
         </div>
         <aside class="mag-band-side">
           ${sideBanner}
@@ -271,10 +289,15 @@ export function briefingHome(d) {
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
   const pos = videoSectionPosition(settings);
-  const mediaBlock = videos.length || photos.length ? `<section class="brief-media media-section" data-media-section>
-            <header class="brief-sec-head"><h2>포토 · 영상</h2></header>
-            ${mediaGallery({ videos, photos, variant: 'briefing' })}
+  const videoBlock = videos.length ? `<section class="brief-media media-section video-section" data-media-section="video">
+            <header class="brief-sec-head"><h2>영상</h2><a href="/videos">전체보기</a></header>
+            ${mediaGallery({ videos, variant: 'briefing' })}
           </section>` : '';
+  const photoBlock = photos.length ? `<section class="brief-media media-section photo-section" data-media-section="photo">
+            <header class="brief-sec-head"><h2>포토</h2><a href="/photos">전체보기</a></header>
+            ${mediaGallery({ photos, variant: 'briefing' })}
+          </section>` : '';
+  const mediaBlock = `${videoBlock}${photoBlock}`;
 
   const body = `<main id="main" class="home home-briefing">
     <div class="container">
@@ -335,8 +358,8 @@ export function briefingHome(d) {
           ${sideBanner}
           ${opinionBox(opinions, { cls: 'brief-opinion' })}
           <section class="side-box rank-box">
-            <header class="side-box-head"><h3>인기 기사</h3><span class="sb-sub">많이 본 뉴스 TOP 10</span></header>
-            ${rankList(rankingList, { limit: 10 })}
+            <header class="side-box-head"><h3>인기 기사</h3><span class="sb-sub">많이 본 뉴스 TOP 7</span></header>
+            ${rankList(rankingList, { limit: 7 })}
           </section>
           ${reportCtaBox(settings)}
         </aside>

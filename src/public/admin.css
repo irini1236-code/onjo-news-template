@@ -202,12 +202,20 @@ ul { list-style: none; margin: 0; padding: 0; }
 .status-radio span { display: flex; flex-direction: column; gap: 1px; }
 .status-radio strong { font-size: 13.5px; font-weight: 700; }
 .status-radio small { font-size: 12px; color: var(--ink-3); line-height: 1.45; }
+/* 엠바고 예약 박스 바로 아래에 붙는 해제 시각 입력칸: 선택 박스의 하위 옵션처럼 보이게 */
+.status-radios + .embargo-field { margin: -4px 0 14px; padding: 12px; border-radius: 12px; background: var(--bg); }
+.status-radios + .embargo-field > span { font-size: 12.5px; }
 .img-edit { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 6px; }
 .img-preview { display: grid; place-items: center; aspect-ratio: 16/10; border-radius: 12px; border: 1.5px dashed var(--line); background: var(--bg); overflow: hidden; color: var(--ink-4); font-size: 12.5px; }
 .img-preview img { width: 100%; height: 100%; object-fit: cover; }
 .img-preview.banner-preview { aspect-ratio: auto; min-height: 96px; }
 .img-preview.banner-preview img, .img-preview.banner-preview video { max-width: 100%; max-height: 180px; width: auto; height: auto; }
 .img-fields { min-width: 0; }
+/* 기사 편집 오른쪽 사이드바(340px)로 옮긴 ‘대표 이미지 · 미디어’ 카드: 미리보기 위·입력칸 아래 세로 스택, 2·3열 행은 1열로 */
+.editor-side .img-edit { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.editor-side .img-preview { width: 100%; }
+.editor-side .adm-row-2, .editor-side .adm-row-3 { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.editor-side .adm-hint { margin-bottom: 12px; }
 .logo-edit { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 8px; }
 .logo-preview { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 110px; padding: 14px; border-radius: 12px; border: 1.5px dashed var(--line); background: var(--bg); text-align: center; }
 .logo-preview img { max-height: 72px; width: auto; max-width: 100%; object-fit: contain; }
@@ -301,9 +309,11 @@ ul { list-style: none; margin: 0; padding: 0; }
 .bg-subnews i { display: block; height: 4px; border-radius: 99px; background: #dfe4ec; }
 .bg-lines { display: flex; align-items: center; gap: 5px; height: 18px; padding: 0 4px; border-radius: 4px; background: #f8fafc; }
 .bg-lines i { flex: 1; display: block; height: 5px; border-radius: 99px; background: #dfe4ec; }
-.bg-cols { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 5px; }
-.bg-col { display: flex; align-items: center; justify-content: center; height: 34px; border-radius: 5px; background: #f1f4f9; color: var(--ink-4); font-size: 10px; font-weight: 600; }
-.bg-col-side { background: #f8fafc; }
+.bg-cols { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 5px; }
+.bg-col { display: flex; align-items: center; justify-content: center; min-height: 70px; padding: 0 4px; border-radius: 5px; background: #f1f4f9; color: var(--ink-4); font-size: 10px; font-weight: 600; text-align: center; }
+.bg-col-rank { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.bg-col-rank .bg-slot-side { flex: none; height: 20px; }
+.bg-col-rank .bg-rankfill { min-height: 46px; }
 .bg-art { display: grid; grid-template-columns: minmax(0, 1fr) 118px; gap: 5px; }
 .bg-art-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .bg-art-title { display: block; font-size: 11px; font-weight: 800; color: var(--ink-2); line-height: 1.3; }
@@ -375,6 +385,12 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 @media (max-width: 1100px) {
   .dash-grid, .editor-grid { grid-template-columns: minmax(0, 1fr); }
   .type-switch { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* 861~1100px: 편집 화면이 1열로 바뀌어 사이드바가 전체 폭을 쓰므로 대표 이미지 카드는 원래 가로 배치로 되돌린다 */
+@media (min-width: 861px) and (max-width: 1100px) {
+  .editor-side .img-edit { grid-template-columns: 240px minmax(0, 1fr); gap: 16px; }
+  .editor-side .adm-row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+  .editor-side .adm-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; }
 }
 @media (max-width: 860px) {
   .adm-shell { grid-template-columns: minmax(0, 1fr); }

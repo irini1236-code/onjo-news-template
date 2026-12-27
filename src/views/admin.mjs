@@ -257,15 +257,29 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
 
 /* ---------------------------------- article editor ---------------------------------- */
 
-export function editorPage({ settings, user, csrf, article, categories, isNew, query }) {
+// 새 기사(또는 엠바고 시각이 빈 기사)의 ‘엠바고 해제 시각’ 기본값:
+// 한국시간(Asia/Seoul) 기준 오늘 날짜와 가장 가까운 다음 정각 (예: 20:04 → 2026-12-27T21:00).
+function nextFullHourKstInput(nowMs = Date.now()) {
+  const nextHourMs = (Math.floor(nowMs / 3600000) + 1) * 3600000;
+  return toKstInput(new Date(nextHourMs).toISOString());
+}
+
+export function editorPage({ settings, user, csrf, article, categories, isNew, query, reporterOptions = [] }) {
+  // 새 기사 기본 기자명·이메일: 로그인한 사용자 → 설정값
+  const userDisplay = String((user && (user.display_name || user.displayName || user.name)) || '').trim();
+  const userEmail = String((user && (user.email || user.email_address)) || '').trim();
+  const defaultReporter = userDisplay || String(settings.default_reporter || '').trim() || String((user && user.username) || '').trim();
+  const defaultReporterEmail = userEmail || String(settings.email || '').trim();
   const a = article || {
-    id: 0, title: '', subtitle: '', body: '', ai_summary: '', category_id: categories[0] ? categories[0].id : '', reporter: '', reporter_email: '',
+    id: 0, title: '', subtitle: '', body: '', ai_summary: '', category_id: categories[0] ? categories[0].id : '', reporter: defaultReporter, reporter_email: defaultReporterEmail,
     status: 'published', embargo_at: '', published_at: '', created_at: '', updated_at: '',
     image: '', image_caption: '', image_credit: '', is_top: 0, is_breaking: 0, body_prefix: 1,
     article_type: 'news', video_url: '', video_orientation: '', views: 0,
   };
   const status = a.status || 'published';
   const sv = articleStatusView(a);
+  // 저장된 엠바고 시각이 있으면 그대로, 없으면(새 기사 포함) 오늘 날짜·다음 정각 기본값
+  const embargoValue = toKstInput(a.embargo_at) || nextFullHourKstInput();
   const catOptions = categories.map((c) => `<option value="${c.id}" ${Number(a.category_id) === Number(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const body = `
   <form method="post" action="/admin/articles/save" enctype="multipart/form-data" class="editor-form" id="editorForm">
@@ -280,6 +294,24 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
             <textarea name="ai_summary" rows="2" maxlength="1000" placeholder="예: 세종시의회가 내년도 예산안 1조 2천억 원을 편성해 복지·교통·행정수도에 집중한다.">${esc(a.ai_summary || '')}</textarea></label>
           <label class="adm-field"><span>본문 <em>*</em> <small>빈 줄로 문단을 구분합니다. 첫 문단 앞에 [${esc(settings.site_name || '제호')}] 말머리가 자동으로 붙습니다(아래 옵션).</small></span>
             <textarea name="body" rows="18" required placeholder="본문을 입력하세요.&#10;&#10;문단과 문단 사이는 빈 줄로 구분합니다.">${esc(a.body)}</textarea></label>
+        </section>
+      </div>
+      <aside class="editor-side">
+        <section class="adm-card">
+          <header class="adm-card-head"><h2>발행 설정</h2></header>
+          <div class="status-radios">
+            <label class="status-radio"><input type="radio" name="status" value="published" ${status === 'published' ? 'checked' : ''}><span><strong>즉시출력</strong><small>저장과 동시에 사이트에 공개합니다.</small></span></label>
+            <label class="status-radio"><input type="radio" name="status" value="draft" ${status === 'draft' ? 'checked' : ''}><span><strong>등록대기</strong><small>사이트에 공개하지 않고 저장만 합니다.</small></span></label>
+            <label class="status-radio"><input type="radio" name="status" value="embargo" ${status === 'embargo' ? 'checked' : ''}><span><strong>엠바고 예약</strong><small>지정한 시각이 되면 자동으로 공개합니다.</small></span></label>
+          </div>
+          <label class="adm-field embargo-field" id="embargoField"><span>엠바고 해제 시각 (한국시간)</span><input type="datetime-local" name="embargo_at" value="${esc(embargoValue)}"></label>
+          ${a.id ? `<dl class="kv kv-sm"><dt>현재 상태</dt><dd><span class="badge badge-${sv.cls}">${sv.label}</span></dd><dt>입력</dt><dd>${esc(fmtDateTime(a.created_at))}</dd><dt>수정</dt><dd>${esc(fmtDateTime(a.updated_at))}</dd><dt>조회수</dt><dd>${a.views}</dd></dl>` : ''}
+        </section>
+        <section class="adm-card">
+          <header class="adm-card-head"><h2>분류 · 기자</h2></header>
+          <label class="adm-field"><span>카테고리</span><select name="category_id"><option value="">미분류</option>${catOptions}</select></label>
+          <label class="adm-field"><span>기자명 <small>목록에서 고르거나 직접 입력</small></span><input type="text" name="reporter" value="${esc(a.reporter)}" maxlength="40" placeholder="예: 김세종 기자" list="reporterNameList" autocomplete="off"><datalist id="reporterNameList">${reporterOptions.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
+          <label class="adm-field"><span>기자 이메일</span><input type="email" name="reporter_email" value="${esc(a.reporter_email)}" maxlength="80" placeholder="기사 하단에 표시"></label>
         </section>
         <section class="adm-card">
           <header class="adm-card-head"><h2>대표 이미지 · 미디어</h2></header>
@@ -300,37 +332,16 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
             <label class="adm-field"><span>기사 유형</span><select name="article_type">
               <option value="news" ${a.article_type === 'news' ? 'selected' : ''}>일반 기사</option>
               <option value="photo" ${a.article_type === 'photo' ? 'selected' : ''}>포토뉴스</option>
-              <option value="video" ${a.article_type === 'video' ? 'selected' : ''}>영상 (유튜브·쇼츠·MP4)</option>
+              <option value="video" ${a.article_type === 'video' ? 'selected' : ''}>영상 (유튜브·쇼츠)</option>
             </select></label>
-            <label class="adm-field"><span>영상 URL</span><input type="text" name="video_url" value="${esc(a.video_url)}" placeholder="YouTube / Shorts / .mp4 URL"></label>
+            <label class="adm-field"><span>유튜브 · 쇼츠 URL</span><input type="text" name="video_url" value="${esc(a.video_url)}" placeholder="YouTube / Shorts URL (예: https://youtube.com/watch?v=... 또는 /shorts/...)"></label>
             <label class="adm-field"><span>영상 비율</span><select name="video_orientation">
               <option value="" ${!a.video_orientation ? 'selected' : ''}>선택 안 함</option>
               <option value="shorts" ${a.video_orientation === 'shorts' ? 'selected' : ''}>쇼츠 (9:16 세로)</option>
               <option value="wide" ${a.video_orientation === 'wide' ? 'selected' : ''}>가로 (16:9)</option>
             </select></label>
           </div>
-          <div class="adm-row-2">
-            <label class="adm-field"><span>영상 파일 업로드 <small>MP4, 28MB 이하 (온조 컷 결과물)</small></span><input type="file" name="video" accept="video/mp4"></label>
-            <div class="adm-field"><span>현재 등록 영상</span><div class="adm-hint" style="margin-top:4px">${a.video_url ? `<code>${esc(truncate(a.video_url, 70))}</code>` : '등록된 영상 없음'}</div></div>
-          </div>
-        </section>
-      </div>
-      <aside class="editor-side">
-        <section class="adm-card">
-          <header class="adm-card-head"><h2>발행 설정</h2></header>
-          <div class="status-radios">
-            <label class="status-radio"><input type="radio" name="status" value="published" ${status === 'published' ? 'checked' : ''}><span><strong>즉시출력</strong><small>저장과 동시에 사이트에 공개합니다.</small></span></label>
-            <label class="status-radio"><input type="radio" name="status" value="embargo" ${status === 'embargo' ? 'checked' : ''}><span><strong>엠바고 예약</strong><small>지정한 시각이 되면 자동으로 공개합니다.</small></span></label>
-            <label class="status-radio"><input type="radio" name="status" value="draft" ${status === 'draft' ? 'checked' : ''}><span><strong>등록대기</strong><small>사이트에 공개하지 않고 저장만 합니다.</small></span></label>
-          </div>
-          <label class="adm-field" id="embargoField"><span>엠바고 해제 시각 (한국시간)</span><input type="datetime-local" name="embargo_at" value="${esc(toKstInput(a.embargo_at))}"></label>
-          ${a.id ? `<dl class="kv kv-sm"><dt>현재 상태</dt><dd><span class="badge badge-${sv.cls}">${sv.label}</span></dd><dt>입력</dt><dd>${esc(fmtDateTime(a.created_at))}</dd><dt>수정</dt><dd>${esc(fmtDateTime(a.updated_at))}</dd><dt>조회수</dt><dd>${a.views}</dd></dl>` : ''}
-        </section>
-        <section class="adm-card">
-          <header class="adm-card-head"><h2>분류 · 기자</h2></header>
-          <label class="adm-field"><span>카테고리</span><select name="category_id"><option value="">미분류</option>${catOptions}</select></label>
-          <label class="adm-field"><span>기자명</span><input type="text" name="reporter" value="${esc(a.reporter)}" maxlength="40" placeholder="예: 김세종 기자"></label>
-          <label class="adm-field"><span>기자 이메일</span><input type="email" name="reporter_email" value="${esc(a.reporter_email)}" maxlength="80" placeholder="기사 하단에 표시"></label>
+          <p class="adm-hint">영상은 유튜브·쇼츠 링크만 넣어 주세요. (예: https://youtube.com/watch?v=… · https://youtube.com/shorts/…)</p>
         </section>
         <section class="adm-card">
           <header class="adm-card-head"><h2>노출 옵션</h2></header>
@@ -369,7 +380,7 @@ function bannerMedia(b, cls = '') {
 const BANNER_GUIDE_ROWS = [
   { key: 'top', no: 1, zone: '모든 페이지 상단 · 헤더 아래 본문 맨 위', size: '728×90', sub: ['가로 와이드 970×90도 가능'], mobile: '자동 축소 · 320×80 권장' },
   { key: 'header', no: 2, zone: '제호(로고) 옆 · 헤더 우측', size: '234×60', sub: ['로고·검색창과 한 줄'], mobile: '모바일에서는 표시 안 됨', mobileOff: true },
-  { key: 'side', no: 3, zone: '메인 히어로 · 기사 · 목록 우측 사이드바', size: '300×80', badge: '기본', sub: ['최대 300×250 · 다단 가능'], mobile: '자동 축소 · 320×100 권장' },
+  { key: 'side', no: 3, zone: '사이드바 상단 · 많이 본 뉴스 바로 위 (메인·기사·목록 우측)', size: '300×80', badge: '기본', sub: ['최대 300×250 · 다단 가능', '헤드라인 옆이 아닌 사이드바 상단'], mobile: '자동 축소 · 320×100 권장' },
   { key: 'strip', no: 4, zone: '헤드라인·섹션 사이 (가로 전체 폭)', size: '970×90', badge: '1개 전체', sub: ['1200×90도 가능', '2개 나란히 — 각 580×90 · 자동 맞춤', 'PC 2열 / 모바일 1열'], mobile: '자동 축소 · 320×80 권장', highlight: true },
   { key: 'article_mid', no: 5, zone: '기사 본문 2문단 뒤 삽입 (본문 폭)', size: '728×90', sub: ['또는 300×250'], mobile: '자동 축소 · 320×80 권장' },
   { key: 'article_bottom', no: 6, zone: '기사 본문 아래 · 관련기사 위', size: '728×90', sub: ['본문·관련기사 사이'], mobile: '자동 축소 · 320×80 권장' },
@@ -389,13 +400,18 @@ function bannerWireMain() {
         <div class="bg-hero">
           <div class="bg-photo"><span>헤드라인 사진</span></div>
           <div class="bg-hero-col">
-            <div class="bg-subnews"><i></i><i></i><span>서브 기사</span></div>
-            <div class="bg-bar bg-slot-side"><b>3</b>side<small>300×80</small></div>
+            <div class="bg-subnews"><i></i><i></i><i></i><i></i><span>서브 기사 4</span></div>
           </div>
         </div>
         <div class="bg-lines"><i></i><i></i><i></i><i></i><i></i></div>
         <div class="bg-bar bg-slot-strip"><b>4</b>strip<small>1개 전체 · 2개 나란히</small></div>
-        <div class="bg-cols"><div class="bg-col"><span>최신 뉴스 · 섹션별 뉴스</span></div><div class="bg-col bg-col-side"><span>많이 본 뉴스</span></div></div>
+        <div class="bg-cols">
+          <div class="bg-col"><span>최신 뉴스 · 섹션별 뉴스</span></div>
+          <div class="bg-col-rank">
+            <div class="bg-bar bg-slot-side"><b>3</b>side<small>300×80</small></div>
+            <div class="bg-rankfill"><span>많이 본 뉴스</span></div>
+          </div>
+        </div>
         <div class="bg-slot bg-popup-float"><b>7</b><span>popup</span><small>레이어 팝업</small></div>
       </div>
       <div class="bg-slot bg-wing"><b>9</b><span class="bg-wing-label">wing_right</span><small>160×600</small></div>
@@ -718,13 +734,13 @@ export function settingsPage({ settings, user, csrf, storage, query }) {
     </section>
 
     <section class="adm-card" id="video-position">
-      <header class="adm-card-head"><h2>홈 섹션 배치 <span class="adm-muted">포토·영상 섹션 위치</span></h2></header>
-      <label class="adm-field"><span>‘포토 · 영상’ 섹션을 메인 어디에 둘까요? <small>타입 A·B·C 모두 적용됩니다</small></span>
+      <header class="adm-card-head"><h2>홈 섹션 배치 <span class="adm-muted">영상·포토 섹션 위치</span></h2></header>
+      <label class="adm-field"><span>‘영상’·‘포토’ 섹션을 메인 어디에 둘까요? <small>타입 A·B·C 모두 적용됩니다</small></span>
         <select name="video_section_position">
           ${Object.entries(VIDEO_SECTION_POSITIONS).map(([key, p]) => `<option value="${key}" ${(s.video_section_position || 'after_latest') === key ? 'selected' : ''}>${esc(p.name)} — ${esc(p.desc)}</option>`).join('')}
         </select>
       </label>
-      <p class="adm-hint">선택 후 아래 <strong>설정 저장</strong>을 누르면 홈페이지 메인에 바로 반영됩니다. (쇼츠·포토가 없으면 섹션은 표시되지 않습니다.)</p>
+      <p class="adm-hint">선택 후 아래 <strong>설정 저장</strong>을 누르면 홈페이지 메인에 바로 반영됩니다. 영상(쇼츠)과 포토 섹션은 ‘영상 → 포토’ 순서로 나란히 배치되며, 해당 기사가 없으면 섹션은 표시되지 않습니다.</p>
     </section>
 
     <section class="adm-card">

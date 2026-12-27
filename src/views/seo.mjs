@@ -35,6 +35,8 @@ export function sitemapXml(tenant, settings, now) {
   for (const c of cats) {
     urls.push({ loc: `${base}/category/${encodeURIComponent(c.slug)}`, lastmod: new Date(now).toISOString(), freq: 'daily', prio: '0.7' });
   }
+  urls.push({ loc: `${base}/videos`, lastmod: new Date(now).toISOString(), freq: 'daily', prio: '0.6' });
+  urls.push({ loc: `${base}/photos`, lastmod: new Date(now).toISOString(), freq: 'daily', prio: '0.6' });
   const articles = visibleArticles(tenant.db, now, { limit: 5000 });
   for (const a of articles) {
     urls.push({ loc: `${base}/article/${a.id}`, lastmod: lastModOf(a), freq: 'weekly', prio: '0.8', image: a.image ? absUrl(settings, a.image) : '', title: a.title, category: a.category_name || '' });

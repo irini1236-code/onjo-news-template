@@ -45,7 +45,7 @@ export function getArticleByExternalId(db, externalId) {
   return db.prepare(`${BASE_SELECT} WHERE a.external_id = ? ORDER BY a.id ASC LIMIT 1`).get(String(externalId)) || null;
 }
 
-export function ranking(db, now, limit = 10) {
+export function ranking(db, now, limit = 7) {
   return db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY a.views DESC, ${articleOrder()} LIMIT ?`).all(now, limit);
 }
 
@@ -158,4 +158,23 @@ export function adminStats(db, now) {
     banners: one('SELECT COUNT(*) AS n FROM banners'),
     reportsNew: one("SELECT COUNT(*) AS n FROM reports WHERE status = 'new'"),
   };
+}
+
+// 기사 편집기 ‘기자명’ 자동완성 후보: 등록된 사용자(users) 이름 + 기존 기사(articles)에 쓰인 기자명(중복 제거).
+// 사용자 계정 이름이 먼저, 그다음 최근·자주 쓰인 기자명 순.
+export function reporterNameOptions(db) {
+  const out = [];
+  const seen = new Set();
+  const push = (v) => {
+    const name = String(v ?? '').trim();
+    if (!name || seen.has(name)) return;
+    seen.add(name);
+    out.push(name);
+  };
+  for (const u of db.prepare('SELECT display_name, username FROM users ORDER BY id').all()) {
+    push(u.display_name || u.username);
+  }
+  const rows = db.prepare("SELECT reporter, COUNT(*) AS n, MAX(id) AS last FROM articles WHERE TRIM(reporter) != '' GROUP BY reporter ORDER BY n DESC, last DESC").all();
+  for (const r of rows) push(r.reporter);
+  return out;
 }

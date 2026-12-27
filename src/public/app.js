@@ -70,6 +70,37 @@
     }
   });
 
+  // 영상·포토 가로 스트립: 스크롤바 대신 ‹ › 화살표로 카드 한 칸씩 부드럽게 넘기기
+  var mediaStrips = document.querySelectorAll('[data-media-strip]');
+  mediaStrips.forEach(function (strip) {
+    var track = strip.querySelector('[data-media-track]');
+    var prev = strip.querySelector('[data-media-prev]');
+    var next = strip.querySelector('[data-media-next]');
+    if (!track || !prev || !next) return;
+    var step = function () {
+      var first = track.firstElementChild;
+      if (!first) return Math.round(track.clientWidth * 0.8);
+      var cs = getComputedStyle(track);
+      var gap = parseFloat(cs.columnGap || cs.gap || '0') || 0;
+      return Math.round(first.getBoundingClientRect().width + gap);
+    };
+    var sync = function () {
+      var max = track.scrollWidth - track.clientWidth;
+      // 트랙 좌우 패딩(2px) 때문에 scroll-snap이 2px에서 멈출 수 있어 4px를 맨 앞으로 본다
+      prev.disabled = track.scrollLeft <= 4;
+      next.disabled = max <= 4 || track.scrollLeft >= max - 4;
+    };
+    prev.addEventListener('click', function () {
+      track.scrollBy({ left: -step(), behavior: 'smooth' });
+    });
+    next.addEventListener('click', function () {
+      track.scrollBy({ left: step(), behavior: 'smooth' });
+    });
+    track.addEventListener('scroll', sync, { passive: true });
+    window.addEventListener('resize', sync);
+    sync();
+  });
+
   // Breaking ticker rotation (one visible item at a time)
   var tracks = document.querySelectorAll('[data-ticker]');
   tracks.forEach(function (track) {
