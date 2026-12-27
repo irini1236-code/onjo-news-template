@@ -1,4 +1,11 @@
-// Upload storage: validation by magic bytes, saving to tenant uploads dir, storage usage.
+// Upload storage: validation by magic bytes, saving to tenant uploads dir (or Cloudflare R2 when
+// configured), storage usage.
+//
+// v13: 선택적 Cloudflare R2(S3 호환) 이미지 스토리지 —
+//   환경변수 R2_ENDPOINT · R2_BUCKET · R2_ACCESS_KEY_ID · R2_SECRET_ACCESS_KEY · R2_PUBLIC_BASE_URL 이
+//   모두 설정돼 있으면 이미지(JPG·PNG·WebP·GIF)를 WebP 로 압축해 R2 버킷(uploads/YYYY/MM/…)에 올리고
+//   절대 URL(R2_PUBLIC_BASE_URL/…)을 돌려준다. 하나라도 없으면 기존처럼 로컬 uploads/ 에 저장한다.
+//   MP4 영상은 R2 대상이 아니며 항상 로컬 uploads/ 에 저장된다.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -94,17 +101,98 @@ export function decodeBase64(input) {
   try { return Buffer.from(s, 'base64'); } catch { return null; }
 }
 
-function kstFolder(date = new Date()) {
+function kstParts(date = new Date()) {
   const d = new Date(date.getTime() + KST_OFFSET_MS);
-  return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  return { y, m, yyyymm: `${y}${m}` };
+}
+function kstFolder(date = new Date()) {
+  return kstParts(date).yyyymm;
+}
+
+/* ---------------------------------- Cloudflare R2 (S3 호환) ---------------------------------- */
+
+/** 모든 R2 환경변수가 설정돼 있을 때만 설정 객체를 돌려준다(하나라도 없으면 null → 로컬 저장). */
+export function r2Config() {
+  const endpoint = String(process.env.R2_ENDPOINT || '').trim().replace(/\/+$/, '');
+  const bucket = String(process.env.R2_BUCKET || '').trim();
+  const accessKeyId = String(process.env.R2_ACCESS_KEY_ID || '').trim();
+  const secretAccessKey = String(process.env.R2_SECRET_ACCESS_KEY || '').trim();
+  const publicBase = String(process.env.R2_PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey || !publicBase) return null;
+  return { endpoint, bucket, accessKeyId, secretAccessKey, publicBase };
+}
+
+function awsEncode(str) {
+  return encodeURIComponent(String(str)).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+function sha256Hex(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
+function hmac256(key, data) { return crypto.createHmac('sha256', key).update(data).digest(); }
+
+/**
+ * PUT an object into an S3-compatible bucket (Cloudflare R2) signed with AWS Signature Version 4.
+ * Uses path-style URLs: {endpoint}/{bucket}/{key} · region 'auto' · service 's3'.
+ */
+export async function r2PutObject(cfg, key, body, { contentType = 'application/octet-stream', cacheControl = '' } = {}) {
+  const keyPath = String(key).split('/').map(awsEncode).join('/');
+  const url = new URL(`${cfg.endpoint}/${awsEncode(cfg.bucket)}/${keyPath}`);
+  const payloadHash = sha256Hex(body);
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, ''); // 20261228T071530Z
+  const dateStamp = amzDate.slice(0, 8);
+  const region = 'auto';
+  const service = 's3';
+  const signed = {
+    'content-type': contentType,
+    host: url.host,
+    'x-amz-content-sha256': payloadHash,
+    'x-amz-date': amzDate,
+  };
+  const signedHeaderNames = Object.keys(signed).sort();
+  const canonicalHeaders = signedHeaderNames.map((h) => `${h}:${String(signed[h]).trim()}\n`).join('');
+  const signedHeaders = signedHeaderNames.join(';');
+  const canonicalQuery = [...url.searchParams.entries()]
+    .map(([k, v]) => [awsEncode(k), awsEncode(v)])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`).join('&');
+  const canonicalRequest = ['PUT', url.pathname, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\n');
+  const scope = `${dateStamp}/${region}/${service}/aws4_request`;
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest)].join('\n');
+  const kDate = hmac256(`AWS4${cfg.secretAccessKey}`, dateStamp);
+  const kRegion = hmac256(kDate, region);
+  const kService = hmac256(kRegion, service);
+  const kSigning = hmac256(kService, 'aws4_request');
+  const signature = crypto.createHmac('sha256', kSigning).update(stringToSign).digest('hex');
+  const authorization = `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+  const headers = {
+    'Content-Type': contentType,
+    'x-amz-content-sha256': payloadHash,
+    'x-amz-date': amzDate,
+    Authorization: authorization,
+  };
+  if (cacheControl) headers['Cache-Control'] = cacheControl;
+  let resp;
+  try {
+    resp = await fetch(url, { method: 'PUT', headers, body, signal: AbortSignal.timeout(20000) });
+  } catch (e) {
+    throw new Error(`R2 PUT network error: ${e && e.message ? e.message : e}`);
+  }
+  if (!resp.ok) {
+    const text = await resp.text().catch(() => '');
+    throw new Error(`R2 PUT ${resp.status}: ${text.slice(0, 200)}`);
+  }
+  return { url: url.toString(), etag: resp.headers.get('etag') || '' };
 }
 
 /**
  * Save uploaded binary media for a tenant.
- * media = { data: Buffer } (from base64 or multipart file). Returns { url, ext, mime, size, mediaType }.
+ * media = { data: Buffer } (from base64 or multipart file).
+ * Returns { url, ext, mime, size, mediaType, storage }.
+ *  · R2 환경변수가 설정돼 있으면 이미지는 R2(uploads/YYYY/MM/…)에 WebP 로 올리고 절대 URL을 돌려준다.
+ *  · R2 미설정(또는 MP4·R2 업로드 실패)이면 로컬 uploads/YYYYMM/ 에 저장한다.
  * Throws Error with .status (400/413) when invalid.
  */
-export function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 1024 * 1024 } = {}) {
+export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 1024 * 1024 } = {}) {
   if (!data || !data.length) { const e = new Error('empty file'); e.status = 400; throw e; }
   if (data.length > maxBytes) { const e = new Error('file too large'); e.status = 413; throw e; }
   const ext = sniffExt(data);
@@ -112,9 +200,6 @@ export function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 
     const e = new Error(`unsupported file type (allowed: ${allowed.join(', ')})`);
     e.status = 400; throw e;
   }
-  const folder = kstFolder();
-  const dir = path.join(tenant.uploadsDir, folder);
-  fs.mkdirSync(dir, { recursive: true });
   // v5: 사진(JPG/PNG/WebP)은 고화질 WebP로 자동 압축 저장 (GIF·MP4는 원본 유지)
   let outData = data;
   let outExt = ext;
@@ -131,12 +216,31 @@ export function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 
     }
   }
   const name = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}.${outExt}`;
-  fs.writeFileSync(path.join(dir, name), outData);
   const mediaType = outExt === 'mp4' ? 'video' : (outExt === 'gif' ? 'gif' : 'image');
-  return {
-    url: `/uploads/${folder}/${name}`, ext: outExt, mime: extMime(outExt), size: outData.length, mediaType,
+  const base = {
+    ext: outExt, mime: extMime(outExt), size: outData.length, mediaType,
     compressed, originalSize, ...(dims ? { width: dims.width, height: dims.height } : {}),
   };
+
+  // v13: R2 이미지 스토리지 (선택적 환경변수)
+  const r2 = mediaType !== 'video' ? r2Config() : null;
+  if (r2) {
+    const { y, m } = kstParts();
+    const r2Key = `uploads/${y}/${m}/${name}`;
+    try {
+      await r2PutObject(r2, r2Key, outData, { contentType: extMime(outExt), cacheControl: 'public, max-age=31536000, immutable' });
+      return { ...base, url: `${r2.publicBase}/${r2Key}`, storage: 'r2' };
+    } catch (err) {
+      // R2 장애 시에도 업로드가 막히지 않도록 로컬 저장으로 폴백한다.
+      console.error('[uploads] R2 upload failed — falling back to local uploads dir:', err && err.message ? err.message : err);
+    }
+  }
+
+  const folder = kstFolder();
+  const dir = path.join(tenant.uploadsDir, folder);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), outData);
+  return { ...base, url: `/uploads/${folder}/${name}`, storage: 'local' };
 }
 
 /** Resolve a /uploads/... URL into an absolute file path inside the tenant's uploads dir (or null). */
@@ -149,6 +253,10 @@ export function resolveUploadPath(tenant, urlPath) {
   return abs;
 }
 
+/**
+ * Delete a LOCAL /uploads/... file. R2 objects (absolute URLs) are intentionally left untouched:
+ * imported GoodNews365 images live in the same bucket and may be shared/linked elsewhere.
+ */
 export function deleteUploadByUrl(tenant, url) {
   if (!url || !String(url).startsWith('/uploads/')) return;
   const abs = resolveUploadPath(tenant, url);

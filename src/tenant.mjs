@@ -83,7 +83,7 @@ export function getTenant(slug) {
   const dbPath = tenantDbPath(slug);
   if (!fs.existsSync(dbPath)) return null;
   const db = new DatabaseSync(dbPath);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000; PRAGMA cache_size = -65536;');
   initSchema(db);
   const uploadsDir = tenantUploadsDir(slug);
   fs.mkdirSync(uploadsDir, { recursive: true });

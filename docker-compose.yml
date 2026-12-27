@@ -11,6 +11,14 @@ services:
       # TENANT: onjodaily   # Host가 등록 도메인과 다를 때 사용할 기본 테넌트
       # AUTO_PROVISION: "1"   # 빈 볼륨 첫 기동 시 온조데일리 자동 개설 (docker-entrypoint.sh)
       # AUTO_SEED_DEMO: "1"   # 기사 0건이면 데모 기사·배너 자동 시드
+      # R2_ENDPOINT: "https://<account-id>.r2.cloudflarestorage.com"   # v13: R2 이미지 스토리지(5개 모두 설정 시 활성)
+      # R2_BUCKET: "goodnews365-img"
+      # R2_ACCESS_KEY_ID: ""
+      # R2_SECRET_ACCESS_KEY: ""
+      # R2_PUBLIC_BASE_URL: "https://img.goodnews365.net"
+      # LEGACY_MEDIA_BASE_URL: "https://media.onjo.kr/goodnews365"   # 굿뉴스365 옛 이미지 경로 301 대상
+      # SITEMAP_SPLIT_THRESHOLD: "5000"   # 기사가 넘으면 /sitemap.xml 을 sitemapindex 로 분할
+      # SITEMAP_CHUNK_SIZE: "40000"
     volumes:
       - news_data:/app/data
     restart: unless-stopped

@@ -2,7 +2,7 @@
 
 import { esc, fmtRfc822, KST_OFFSET_MS } from '../util.mjs';
 import { siteUrlOf, absUrl } from './layout.mjs';
-import { visibleArticles } from '../store.mjs';
+import { visibleArticles, countVisible } from '../store.mjs';
 import { listCategories } from '../db.mjs';
 
 function xmlEsc(v) {
@@ -28,20 +28,74 @@ export function robotsTxt(settings) {
 export function sitemapXml(tenant, settings, now) {
   const siteUrl = siteUrlOf(settings);
   const base = siteUrl || '';
-  const urls = [];
-  const lastModOf = (a) => new Date(a.updated_at || a.effective_at || a.created_at || now).toISOString();
-  urls.push({ loc: `${base}/`, lastmod: new Date(now).toISOString(), freq: 'hourly', prio: '1.0' });
+  const { threshold, chunkSize } = sitemapLimits();
+  const total = countVisible(tenant.db, now);
+  // v13: 기사가 기준(기본 5,000건)을 초과하면 <sitemapindex> + /sitemap-1.xml, /sitemap-2.xml … (페이지당 40,000건)
+  if (total > threshold) {
+    const pages = Math.ceil(total / chunkSize);
+    const lastmod = new Date(now).toISOString();
+    const locs = [`${base}/sitemap-pages.xml`, ...Array.from({ length: pages }, (_, i) => `${base}/sitemap-${i + 1}.xml`)];
+    const body = locs.map((loc) => `  <sitemap>\n    <loc>${xmlEsc(loc)}</loc>\n    <lastmod>${xmlEsc(lastmod)}</lastmod>\n  </sitemap>`).join('\n');
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</sitemapindex>\n`;
+  }
+  return urlsetXml([
+    ...staticSitemapUrls(tenant, settings, now),
+    ...articleSitemapUrls(tenant, settings, now, { limit: 5000, offset: 0 }),
+  ]);
+}
+
+/** v13: 분할 인덱스가 가리키는 정적 페이지(홈·카테고리·목록) 사이트맵 — /sitemap-pages.xml */
+export function sitemapPagesXml(tenant, settings, now) {
+  return urlsetXml(staticSitemapUrls(tenant, settings, now));
+}
+
+/** v13: 분할된 기사 사이트맵 한 페이지 — /sitemap-{n}.xml (1부터 시작, 페이지당 chunkSize 건). 범위 밖이면 null. */
+export function sitemapChunkXml(tenant, settings, now, page) {
+  const total = countVisible(tenant.db, now);
+  const { chunkSize } = sitemapLimits();
+  const pages = Math.ceil(total / chunkSize);
+  if (!Number.isInteger(page) || page < 1 || page > pages) return null;
+  const urls = articleSitemapUrls(tenant, settings, now, { limit: chunkSize, offset: (page - 1) * chunkSize });
+  return urlsetXml(urls);
+}
+
+/** Sitemap 분할 설정 — 환경변수로 조정 가능(테스트·운영 튜닝용). */
+export function sitemapLimits() {
+  const intEnv = (name, fallback) => {
+    const n = parseInt(process.env[name] || '', 10);
+    return Number.isFinite(n) && n >= 1 ? n : fallback;
+  };
+  return {
+    threshold: intEnv('SITEMAP_SPLIT_THRESHOLD', 5000),
+    chunkSize: intEnv('SITEMAP_CHUNK_SIZE', 40000),
+  };
+}
+
+function staticSitemapUrls(tenant, settings, now) {
+  const base = siteUrlOf(settings) || '';
+  const iso = (t) => new Date(t || now).toISOString();
+  const urls = [{ loc: `${base}/`, lastmod: iso(now), freq: 'hourly', prio: '1.0' }];
   const cats = listCategories(tenant.db);
   for (const c of cats) {
-    urls.push({ loc: `${base}/category/${encodeURIComponent(c.slug)}`, lastmod: new Date(now).toISOString(), freq: 'daily', prio: '0.7' });
+    urls.push({ loc: `${base}/category/${encodeURIComponent(c.slug)}`, lastmod: iso(now), freq: 'daily', prio: '0.7' });
   }
-  urls.push({ loc: `${base}/articles`, lastmod: new Date(now).toISOString(), freq: 'hourly', prio: '0.8' });
-  urls.push({ loc: `${base}/videos`, lastmod: new Date(now).toISOString(), freq: 'daily', prio: '0.6' });
-  urls.push({ loc: `${base}/photos`, lastmod: new Date(now).toISOString(), freq: 'daily', prio: '0.6' });
-  const articles = visibleArticles(tenant.db, now, { limit: 5000 });
-  for (const a of articles) {
-    urls.push({ loc: `${base}/article/${a.id}`, lastmod: lastModOf(a), freq: 'weekly', prio: '0.8', image: a.image ? absUrl(settings, a.image) : '', title: a.title, category: a.category_name || '' });
-  }
+  urls.push({ loc: `${base}/articles`, lastmod: iso(now), freq: 'hourly', prio: '0.8' });
+  urls.push({ loc: `${base}/videos`, lastmod: iso(now), freq: 'daily', prio: '0.6' });
+  urls.push({ loc: `${base}/photos`, lastmod: iso(now), freq: 'daily', prio: '0.6' });
+  return urls;
+}
+
+function articleSitemapUrls(tenant, settings, now, { limit, offset }) {
+  const base = siteUrlOf(settings) || '';
+  const lastModOf = (a) => new Date(a.updated_at || a.effective_at || a.created_at || now).toISOString();
+  const articles = visibleArticles(tenant.db, now, { limit, offset });
+  return articles.map((a) => ({
+    loc: `${base}/article/${a.id}`, lastmod: lastModOf(a), freq: 'weekly', prio: '0.8',
+    image: a.image ? absUrl(settings, a.image) : '', title: a.title, category: a.category_name || '',
+  }));
+}
+
+function urlsetXml(urls) {
   const items = urls.map((u) => {
     const parts = [
       '  <url>',

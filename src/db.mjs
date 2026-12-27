@@ -103,6 +103,8 @@ export const DEFAULT_SETTINGS = {
   donation_note: '',
   plan: '30GB',
   api_key: '',
+  adsense_client_id: '',
+  adsense_txt: '',
 };
 
 export const SCHEMA_SQL = `
@@ -145,7 +147,8 @@ CREATE TABLE IF NOT EXISTS articles (
   video_url TEXT NOT NULL DEFAULT '',
   video_orientation TEXT NOT NULL DEFAULT '',
   views INTEGER NOT NULL DEFAULT 0,
-  source TEXT NOT NULL DEFAULT 'admin'
+  source TEXT NOT NULL DEFAULT 'admin',
+  legacy_idxno INTEGER DEFAULT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_articles_status ON articles(status, published_at);
 CREATE INDEX IF NOT EXISTS idx_articles_category ON articles(category_id);
@@ -206,6 +209,8 @@ CREATE INDEX IF NOT EXISTS idx_article_comments_article ON article_comments(arti
 const ARTICLE_MIGRATIONS = [
   ['ai_summary', "TEXT NOT NULL DEFAULT ''"],
   ['tags', "TEXT NOT NULL DEFAULT ''"],
+  // v13: 굿뉴스365 구 CMS 기사번호(/news/articleView.html?idxno=N) → 기사 id 매핑 (없으면 NULL)
+  ['legacy_idxno', 'INTEGER DEFAULT NULL'],
 ];
 const CATEGORY_MIGRATIONS = [
   ['parent_id', 'INTEGER DEFAULT NULL'],
@@ -232,6 +237,44 @@ export function initSchema(db) {
     if (!banCols.has(col)) db.exec(`ALTER TABLE banners ADD COLUMN ${col} ${def}`);
   }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id)'); } catch { /* ignore */ }
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_legacy_idxno ON articles(legacy_idxno) WHERE legacy_idxno IS NOT NULL'); } catch { /* ignore */ }
+  initFts(db);
+}
+
+/**
+ * v13: FTS5 전문검색(trigram) 가상 테이블 + 자동 동기화 트리거.
+ *  · articles_fts 는 articles 를 external content 로 참조(content='articles', content_rowid='id').
+ *  · trigram 토크나이저는 3글자 이상 검색어를 색인으로 즉시 찾는다(한국어 부분 문자열 검색 지원).
+ *  · 3글자 미만 검색어나 FTS5 미지원 환경은 store.mjs 가 LIKE 로 폴백한다.
+ *  · 기존 DB 를 처음 열 때(가상 테이블이 없을 때)는 기존 기사를 한 번에 색인한다(rebuild).
+ */
+function initFts(db) {
+  let hadFts = false;
+  try {
+    hadFts = !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'articles_fts'").get();
+    if (!hadFts) {
+      db.exec(`CREATE VIRTUAL TABLE articles_fts USING fts5(title, subtitle, body, reporter, content='articles', content_rowid='id', tokenize='trigram')`);
+    }
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS articles_fts_ai AFTER INSERT ON articles BEGIN
+        INSERT INTO articles_fts(rowid, title, subtitle, body, reporter) VALUES (new.id, new.title, new.subtitle, new.body, new.reporter);
+      END;
+      CREATE TRIGGER IF NOT EXISTS articles_fts_ad AFTER DELETE ON articles BEGIN
+        INSERT INTO articles_fts(articles_fts, rowid, title, subtitle, body, reporter) VALUES ('delete', old.id, old.title, old.subtitle, old.body, old.reporter);
+      END;
+      CREATE TRIGGER IF NOT EXISTS articles_fts_au AFTER UPDATE OF title, subtitle, body, reporter ON articles BEGIN
+        INSERT INTO articles_fts(articles_fts, rowid, title, subtitle, body, reporter) VALUES ('delete', old.id, old.title, old.subtitle, old.body, old.reporter);
+        INSERT INTO articles_fts(rowid, title, subtitle, body, reporter) VALUES (new.id, new.title, new.subtitle, new.body, new.reporter);
+      END;
+    `);
+    if (!hadFts) {
+      const n = Number(db.prepare('SELECT COUNT(*) AS n FROM articles').get().n || 0);
+      if (n > 0) db.exec("INSERT INTO articles_fts(articles_fts) VALUES('rebuild')");
+    }
+  } catch (err) {
+    // FTS5 가 없는 SQLite 빌드라면 조용히 넘어간다 — 검색은 LIKE 로 계속 동작한다.
+    console.warn('[db] FTS5 unavailable, falling back to LIKE search:', err && err.message ? err.message : err);
+  }
 }
 
 export function getAllSettings(db) {

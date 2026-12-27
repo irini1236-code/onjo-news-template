@@ -10,7 +10,7 @@ import {
   renderCategoryPage, renderAllArticlesPage, renderSearchPage, renderMediaListPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
   renderBannerNoticePage,
 } from '../views/pages.mjs';
-import { robotsTxt, sitemapXml, rssXml, faviconSvg } from '../views/seo.mjs';
+import { robotsTxt, sitemapXml, sitemapPagesXml, sitemapChunkXml, rssXml, faviconSvg } from '../views/seo.mjs';
 import { sendHtml, sendText, redirect, parseRequest, clientIp } from '../http.mjs';
 import { setThumbBrand } from '../views/layout.mjs';
 
@@ -281,6 +281,25 @@ export function robots(ctx, res) {
 
 export function sitemap(ctx, res) {
   sendText(res, 200, sitemapXml(ctx.tenant, ctx.settings, ctx.now), 'application/xml; charset=utf-8', { 'Cache-Control': 'public, max-age=600' });
+}
+
+/** v13: 분할 사이트맵 — 정적 페이지(/sitemap-pages.xml) · 기사 페이지(/sitemap-1.xml …) */
+export function sitemapPages(ctx, res) {
+  sendText(res, 200, sitemapPagesXml(ctx.tenant, ctx.settings, ctx.now), 'application/xml; charset=utf-8', { 'Cache-Control': 'public, max-age=600' });
+}
+
+export function sitemapChunk(ctx, res, page) {
+  const xml = sitemapChunkXml(ctx.tenant, ctx.settings, ctx.now, page);
+  if (xml == null) return sendText(res, 404, 'Not found');
+  sendText(res, 200, xml, 'application/xml; charset=utf-8', { 'Cache-Control': 'public, max-age=600' });
+}
+
+/** v13: Google AdSense ads.txt — 사이트 설정 adsense_txt 가 있을 때만 출력(없으면 404). */
+export function adsTxt(ctx, res) {
+  const txt = String(ctx.settings.adsense_txt || '').trim();
+  if (!txt) return sendText(res, 404, 'Not found');
+  const body = txt.endsWith('\n') ? txt : `${txt}\n`;
+  sendText(res, 200, body, 'text/plain; charset=utf-8', { 'Cache-Control': 'public, max-age=3600' });
 }
 
 export function rss(ctx, res) {

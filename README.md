@@ -17,6 +17,12 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v13 (11차 — 굿뉴스365 무중단 이전 2단계 준비: R2 이미지 스토리지 · 옛 주소 301 · FTS5 검색 · 분할 sitemap · AdSense, 617 E2E 검증)**:
+  - **Cloudflare R2(S3 호환) 이미지 스토리지(선택)**: `R2_ENDPOINT` · `R2_BUCKET` · `R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` · `R2_PUBLIC_BASE_URL` 이 모두 설정되면 관리자·API 의 기사 작성/편집·배너·로고 이미지 업로드를 기존처럼 WebP(q85·최대 1200px)로 압축한 뒤 `uploads/YYYY/MM/<이름>.webp` 키로 R2 버킷에 PUT(AWS SigV4 · region `auto` · path-style `{endpoint}/{bucket}/{key}` · `Content-Type: image/webp` · `Cache-Control: public, max-age=31536000, immutable`)하고 `image` 필드에 `R2_PUBLIC_BASE_URL/...` 절대 URL을 저장한다. 환경변수가 없으면 기존처럼 로컬 `uploads/YYYYMM/` 에 저장해 기존 데모·테스트와 호환된다. MP4 영상은 항상 로컬 저장, R2 업로드 실패 시에는 로컬 저장으로 폴백한다. R2 객체는 자동 삭제하지 않는다(이전된 공유 이미지 보호).
+  - **굿뉴스365 옛 주소 호환(301/302)**: `/bbs/board.php?bo_table=news&wr_id=N` · `/news/N` · `/N` → 301 `/article/N`; `/news/articleView.html?idxno=M` → `articles.legacy_idxno` 컬럼(부분 인덱스 · API `legacy_idxno`/`wr_4` 로 입력·PATCH 가능) 조회 후 301 `/article/{id}`, 없으면 302 `/articles`; `/bbs/board.php?bo_table=news&me_id|me_code=…` → g5_menu 코드표대로 301 `/category/{slug}`(게시판에 없는 카테고리 코드는 302 `/articles`); `/bbs/board.php?…&page=N` · `/bbs/all.php` · `/bbs/page.php` → 301 `/articles`; `/bbs/search.php?stx=…` → 301 `/search?q=…`; `/bbs/rss.php` → `/rss.xml`, `/bbs/sitemap.php` · `/sitemap.php` → `/sitemap.xml`; 옛 이미지·첨부 경로(`/data/file/pedian/…`, `/news/photo/…`, `/data/file/news/…`, `/data/editor/…`)는 `LEGACY_MEDIA_BASE_URL` 이 있을 때 같은 경로의 `.webp`(GIF·PDF·HWP 등 첨부는 확장자 유지)로 301, `thumb-…`/`/thumb/` 자동 썸네일과 다른 게시판(`bo_table≠news`)은 404.
+  - **FTS5 전문검색(trigram)**: `articles_fts` 가상 테이블(external content `articles`) + 자동 동기화 트리거(INSERT/UPDATE/DELETE) 3종. 3글자 이상 검색어는 `articles_fts MATCH`(FTS 색인에서 먼저 rowid를 훑고 기사를 PK로 붙이는 JOIN — 28만 건 실측 10~70ms), 3글자 미만 검색어·다중 단어 중 짧은 토큰·FTS5 미지원 환경은 기존 `LIKE` 로 자동 폴백한다. 기존 DB 는 첫 기동 때 한 번 `rebuild` 로 색인하고, 테넌트 DB 는 SQLite 캐시 64MB 로 연다.
+  - **분할 sitemap**: 기사가 `SITEMAP_SPLIT_THRESHOLD`(기본 5,000건)을 초과하면 `/sitemap.xml` 이 `<sitemapindex>` 를 반환하고 `/sitemap-pages.xml`(홈·카테고리·목록) + `/sitemap-1.xml` · `/sitemap-2.xml` … (페이지당 `SITEMAP_CHUNK_SIZE` 기본 40,000건, 범위 밖 404)로 나눠 서빙한다. 이하이면 기존 단일 `<urlset>` 그대로.
+  - **Google AdSense**: 관리자 언론사 설정에 `adsense_client_id`(게시자 ID — 숫자만 넣어도 `ca-pub-…` 로 정규화) · `adsense_txt`(ads.txt 내용) 추가. `adsense_txt` 가 있으면 `/ads.txt` 를 `text/plain` 으로 출력(비우면 404), `adsense_client_id` 가 있으면 모든 독자 페이지 `<head>` 에 `adsbygoogle.js?client=…` 스크립트(+ `google-adsense-account` meta)를 삽입한다.
 - **v12 (10차 — 네이버 버튼 ‘blog’ 글자 · 스레드 공유 버튼 · 카톡 모바일 공유 시트, 545 E2E 검증)**:
   - **네이버 공유 버튼**: `N` 글리프 대신 시사픽처럼 **초록 원(#03C75A) 안에 흰색 `blog` 글자**(`.sh-nv-mark` · 13.5px 800 · 38px 원 안에 잘림 없음)로 바꿨다. `aria-label="네이버 블로그 공유"`, `title="네이버 블로그에 공유"`.
   - **스레드 공유 버튼 추가**: 페이스북→X→카카오→네이버 블로그→밴드 다음에 **검정 원(#000000) + 흰색 Threads 공식 심볼 SVG**(`.sh-threads`, 38×38 · `aria-label="스레드 공유"`)를 추가하고 `https://www.threads.net/intent/post?text=제목 URL`로 연결한다. 모바일 390px에서 원형 버튼 7종이 한 줄에 나란히(≤340px 화면에서는 36px로 살짝 축소), `인쇄`는 아래 줄 유지.
@@ -406,6 +412,9 @@ docker run -d -p 3000:3000 -e AUTO_PROVISION=0 -e AUTO_SEED_DEMO=0 -v news_data:
 | `SITE_URL` | `https://$RAILWAY_PUBLIC_DOMAIN` 또는 설정값 | 자동 개설 시 사이트 URL(OG·sitemap·RSS 절대주소) |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `OnjoDaily!2026` | 자동 개설 시 관리자 계정 덮어쓰기 |
 | `ONJO_API_KEY` | 자동 생성 | 자동 개설 시 온조 API 키 고정(`X-API-Key`) |
+| `R2_ENDPOINT` / `R2_BUCKET` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_PUBLIC_BASE_URL` | (없음) | 모두 설정하면 업로드 이미지를 WebP 로 압축해 Cloudflare R2(S3 호환) `uploads/YYYY/MM/…` 키에 올리고 절대 URL(`R2_PUBLIC_BASE_URL/…`)을 저장 · 없으면 로컬 `uploads/` |
+| `LEGACY_MEDIA_BASE_URL` | (없음) | 굿뉴스365 옛 이미지·첨부 경로(`/data/file/pedian/…` 등)를 같은 경로의 `.webp` 로 301 시킬 공개 도메인(예: `https://media.onjo.kr/goodnews365`) |
+| `SITEMAP_SPLIT_THRESHOLD` / `SITEMAP_CHUNK_SIZE` | `5000` / `40000` | 기사가 임계를 넘으면 `/sitemap.xml` 을 `<sitemapindex>` 로 분할(페이지당 건수) |
 
 
 ---
@@ -435,6 +444,8 @@ docker run -d -p 3000:3000 -e AUTO_PROVISION=0 -e AUTO_SEED_DEMO=0 -v news_data:
 - 스크린샷: `downloads/onjo_news_demo_*.png` (타입 A/B/C PC, 기사, 관리자 대시보드/편집기/설정/배너/제보, 모바일 메인/기사, B·C 모바일 등) + **첫 화면 1440×900** `downloads/onjo_news_top_A.png` · `onjo_news_top_B.png` · `onjo_news_top_C.png` + `onjo_news_ai_summary.png` + **v5 전체 페이지** `downloads/onjo_v5_home_A_1440.png` · `onjo_v5_home_B_1440.png` · `onjo_v5_home_C_1440.png`
 - **v5 추가 검증(총 473항목)**: v5 카테고리 3열·지역 4칸(칸마다 사진 2 + 제목 3) · 포토 1장 쇼케이스(440px·호버 정지·4.5초 자동 롤링·‹ ›) · 사이드광고 3개+sticky · 공고 배너 `/banner/:id`(notice_body·poster·광고 뱃지 우측 상단) · 관리자 WebP 자동 압축(1800×1200 노이즈 JPG → 1200×800 webp 및 용량 감소) · B 밝은 헤더 · C 기사형 목록 · 영상 폭 full/content · 기사 하단 순서·관련기사 조건부·SNS 컬러 원형 버튼 · 네티즌 의견 ON/OFF·캡차 오답/재사용 차단·UI 등록·관리자 삭제 · 푸터 POWERED BY ONJO.
 
+- **v13 추가 검증(전체 617항목)**: 별도 임시 테넌트(`DATA_DIR`)+모의 S3 서버로 R2 WebP 변환·SigV4 서명 PUT(`uploads/YYYY/MM/…webp`·`image/webp`·`immutable`)·공개 URL GET·로컬 uploads 무사본·편집 시 새 객체 PUT, `LEGACY_MEDIA_BASE_URL` 301(jpg/png/jpeg→webp, gif·pdf 유지, thumb 404), 분할 sitemap(임계 5·2건씩: 5건 단일 urlset → 6건 sitemapindex `sitemap-pages`+`sitemap-1~3`, 범위 밖 404), FTS5 INSERT/UPDATE 트리거 동기화 검색, `legacy_idxno` PATCH→`/news/articleView.html?idxno=` 301/302, 280,000건 합성 DB에서 FTS5 검색 10~70ms(웜) 실측. 메인 데모: 옛 주소 301 15종·302 4종·404 5종, FTS5 색인 결과=LIKE 결과, AdSense 설정 저장→`/ads.txt` 200·헤드 스크립트→비움 404.
+
 시연 결과 요약은 이 저장소의 작업 보고(핸드오프 보고)에 남겼습니다.
 
 ---
@@ -445,4 +456,5 @@ docker run -d -p 3000:3000 -e AUTO_PROVISION=0 -e AUTO_SEED_DEMO=0 -v news_data:
 - 업로드 이미지는 `python3` + Pillow가 있는 환경에서 WebP(q85, 최대 1200px)로 자동 압축됩니다. Pillow가 없거나 변환에 실패하면 원본 파일을 그대로 보관합니다.
 - 로그인 레이트리밋, 관리자 2명 이상 권한 분리(에디터/관리자), 유료 구독/결제 연동은 미포함입니다. (네티즌 의견은 `article_comments_enabled`로 ON/OFF하며 스팸방지 그림문자+관리자 삭제만 제공 — 회원·대댓글·신고 기능은 없음)
 - 메일 알림(새 제보·새 기사)은 미포함 — 필요하면 SMTP/웹훅을 `reports` INSERT 지점에 붙이면 됩니다.
+- 검색은 3글자 이상 검색어가 FTS5(trigram) 색인을 타고(28만 건 웜 10~70ms), 1~2글자 검색어는 LIKE 폴백이라 28만 건 규모에서는 느리다(수 초). FTS5 trigram 토크나이저는 SQLite 3.34+ 필요(미지원 빌드에서는 LIKE 폴백). R2 이미지 교체 시 이전 객체는 자동 삭제하지 않는다.
 - `node:sqlite`는 실험 기능이므로 Node 24 LTS 고정 사용을 권장합니다. 캡차 토큰은 단일 프로세스 메모리에 보관되므로 멀티 인스턴스 배포에서는 공유 저장소(REDIS·DB)로 옮겨야 합니다.

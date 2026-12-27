@@ -49,6 +49,19 @@ export function jsonLdScript(obj) {
   return `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
 }
 
+/**
+ * v13: Google AdSense 게시자 ID 정규화 — 'ca-pub-1234567890123456' 형식으로 돌려준다.
+ * 숫자만 입력하면 'ca-pub-' 를 붙이고, 형식이 맞지 않으면 빈 문자열(스크립트 미삽입).
+ */
+export function normalizeAdsenseClientId(raw) {
+  let s = String(raw ?? '').trim().replace(/\s+/g, '').toLowerCase();
+  if (!s) return '';
+  if (/^\d{6,20}$/.test(s)) s = `ca-pub-${s}`;
+  else if (/^pub-\d{6,20}$/.test(s)) s = `ca-${s}`;
+  if (!/^ca-pub-\d{6,20}$/.test(s)) return '';
+  return s;
+}
+
 /** Build <head> inner HTML for a reader page. */
 export function renderHead({ settings, title, description, canonicalPath = '/', og = {}, jsonLd = [], noindex = false }) {
   const siteName = settings.site_name || '뉴스';
@@ -67,6 +80,12 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   if (canonical) parts.push(`<link rel="canonical" href="${esc(canonical)}">`);
   if (settings.site_verification_naver) parts.push(`<meta name="naver-site-verification" content="${esc(settings.site_verification_naver.trim())}">`);
   if (settings.site_verification_google) parts.push(`<meta name="google-site-verification" content="${esc(settings.site_verification_google.trim())}">`);
+  // v13: Google AdSense — 게시자 ID(adsense_client_id)가 설정되면 <head>에 adsbygoogle 스크립트를 넣는다.
+  const adsenseClient = normalizeAdsenseClientId(settings.adsense_client_id);
+  if (adsenseClient) {
+    parts.push(`<meta name="google-adsense-account" content="${esc(adsenseClient)}">`);
+    parts.push(`<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${esc(adsenseClient)}" crossorigin="anonymous"></script>`);
+  }
   parts.push(`<meta name="theme-color" content="${esc(settings.brand_color || '#1E3A8A')}">`);
   parts.push(`<meta name="format-detection" content="telephone=no">`);
   // Open Graph

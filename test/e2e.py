@@ -136,6 +136,42 @@ def http_get(path, host=None):
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode("utf-8", "replace"), dict(e.headers)
 
+# ---------------------------------------------------------------- v13 helpers
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_NO_REDIRECT = urllib.request.build_opener(_NoRedirect)
+
+
+def http_raw(base, path, host=None):
+    """GET without following redirects → (status, headers dict, body text)."""
+    req = urllib.request.Request(base + path, method="GET")
+    if host:
+        req.add_header("Host", host)
+    try:
+        with _NO_REDIRECT.open(req, timeout=30) as r:
+            return r.status, dict(r.headers), r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers), e.read().decode("utf-8", "replace")
+
+
+def hloc(headers):
+    for k, v in (headers or {}).items():
+        if k.lower() == "location":
+            return v
+    return ""
+
+
+def http_get_at(base, path):
+    req = urllib.request.Request(base + path, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.read().decode("utf-8", "replace"), dict(r.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace"), dict(e.headers)
+
 
 def file_data_url(name):
     path = os.path.join(ASSETS, name)
@@ -1925,6 +1961,33 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     st, html, _ = http_get("/")
     check("소유확인 코드 비움 → 메타태그 제거", "naver-site-verification" not in html)
 
+    # --- v13: Google AdSense (adsense_client_id → <head> 스크립트 · adsense_txt → /ads.txt)
+    pg.fill("input[name=adsense_client_id]", "ca-pub-1234567890123456")
+    pg.fill("textarea[name=adsense_txt]", "google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    st_ads, ads_txt, hdr_ads = http_get("/ads.txt")
+    check("v13 /ads.txt 자동 서빙: 200 · text/plain · 입력 내용 그대로", st_ads == 200 and ads_txt.strip() == "google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0" and "text/plain" in hdr_ads.get("Content-Type", ""), (st_ads, ads_txt[:80], hdr_ads.get("Content-Type")))
+    st_h, home_ads, _ = http_get("/")
+    check("v13 adsense_client_id 설정 → 모든 독자 페이지 <head>에 adsbygoogle 스크립트(client=ca-pub-…) 삽입",
+          st_h == 200 and "pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1234567890123456" in home_ads
+          and 'crossorigin="anonymous"' in home_ads and home_ads.index("adsbygoogle.js") < home_ads.index("</head>")
+          and '<meta name="google-adsense-account" content="ca-pub-1234567890123456">' in home_ads, home_ads.count("adsbygoogle"))
+    st_a2, art_ads, _ = http_get("/article/1")
+    check("v13 기사 상세 헤드에도 AdSense 스크립트", st_a2 == 200 and "adsbygoogle.js?client=ca-pub-1234567890123456" in art_ads, art_ads.count("adsbygoogle"))
+    pg.fill("input[name=adsense_client_id]", "1234567890123456")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    st_h2, home_ads2, _ = http_get("/")
+    check("v13 adsense_client_id 숫자만 입력 → ca-pub- 정규화 출력", "adsbygoogle.js?client=ca-pub-1234567890123456" in home_ads2, home_ads2.count("adsbygoogle"))
+    pg.fill("input[name=adsense_client_id]", "")
+    pg.fill("textarea[name=adsense_txt]", "")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    st_h3, home_ads3, _ = http_get("/")
+    st_txt3, _, _ = http_get("/ads.txt")
+    check("v13 AdSense 설정 비움 → 헤드 스크립트 제거 · /ads.txt 404", st_h3 == 200 and "googlesyndication" not in home_ads3 and "google-adsense-account" not in home_ads3 and st_txt3 == 404, (st_txt3, home_ads3.count("adsbygoogle")))
+
     # 고충처리인 · 신문사(매체) 소개 저장 → /ombudsman · /about 반영, 비우면 자동 기본값
     orig_omb = pg.input_value("input[name=ombudsman]")
     orig_about = pg.input_value("textarea[name=about_text]")
@@ -2087,6 +2150,292 @@ def run_seo_tests():
     check("favicon.svg 200 (브랜드 색)", st == 200 and "#1E3A8A" in body)
 
 
+def run_v13_tests():
+    section("v13 GoodNews365 옛 주소 301 · FTS5 검색 · ads.txt")
+    import sqlite3
+    db_path = os.path.join(ROOT, "data/tenants/onjodaily/site.db")
+    con = sqlite3.connect(db_path)
+    try:
+        cols = [r[1] for r in con.execute("PRAGMA table_info(articles)").fetchall()]
+        idx = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='articles'").fetchall()]
+        objs = {r[0]: r[1] for r in con.execute("SELECT name, type FROM sqlite_master").fetchall()}
+        check("v13 articles.legacy_idxno 컬럼 · idx_articles_legacy_idxno 인덱스", "legacy_idxno" in cols and "idx_articles_legacy_idxno" in idx, (cols[-3:], idx))
+        check("v13 FTS5 가상 테이블 articles_fts + 동기화 트리거 3종(ai/ad/au)", objs.get("articles_fts") == "table" and all(objs.get(t) == "trigger" for t in ("articles_fts_ai", "articles_fts_ad", "articles_fts_au")), {k: v for k, v in objs.items() if "fts" in k})
+        fts_n = con.execute("SELECT COUNT(*) FROM articles_fts WHERE articles_fts MATCH ?", ('"세종시의회"',)).fetchone()[0]
+        like_n = con.execute("SELECT COUNT(*) FROM articles a WHERE a.status='published' AND (a.title LIKE ? OR a.subtitle LIKE ? OR a.body LIKE ? OR a.reporter LIKE ?)", ("%세종시의회%",) * 4).fetchone()[0]
+        check("v13 FTS5 색인 결과 = LIKE 결과 ('세종시의회' · 0보다 큼)", fts_n > 0 and fts_n == like_n, (fts_n, like_n))
+        fts_short = con.execute("SELECT COUNT(*) FROM articles_fts WHERE articles_fts MATCH ?", ('"예산"',)).fetchone()[0]
+        check("v13 trigram 토크나이저: 2글자('예산')는 색인 매칭 불가 → LIKE 폴백 대상(검색 자체는 아래 HTTP 검증)", fts_short == 0, fts_short)
+    finally:
+        con.close()
+    t0 = time.time()
+    st, sbody, _ = http_get("/search?q=" + urllib.parse.quote("세종시의회"))
+    dt = time.time() - t0
+    check("v13 검색 '세종시의회'(3글자↑ → FTS5) → 200 · 결과 카드", st == 200 and sbody.count('<li class="list-card"') >= 1 and "검색 결과가 없습니다" not in sbody, (st, sbody.count('<li class="list-card"')))
+    check("v13 검색 응답 속도(로컬 HTTP < 1초)", dt < 1.0, "%.3fs" % dt)
+    st, sbody2, _ = http_get("/search?q=" + urllib.parse.quote("예산"))
+    check("v13 2글자 검색어 '예산' → LIKE 폴백 결과 유지(≥ 2건)", st == 200 and sbody2.count('<li class="list-card"') >= 2, sbody2.count('<li class="list-card"'))
+    st, sbody3, _ = http_get("/search?q=" + urllib.parse.quote("세종시의회 예산"))
+    check("v13 여러 단어 검색('세종시의회 예산' — 2글자 토큰 포함) → LIKE 폴백 200 · 결과 있음", st == 200 and sbody3.count('<li class="list-card"') >= 1, (st, sbody3.count('<li class="list-card"')))
+
+    redir_301 = [
+        ("/bbs/board.php?bo_table=news&wr_id=347842", "/article/347842"),
+        ("/news/347842", "/article/347842"),
+        ("/347842", "/article/347842"),
+        ("/bbs/board.php?bo_table=news&me_code=1010", "/category/politics"),
+        ("/bbs/board.php?bo_table=news&me_id=2&me_code=2010", "/category/sejong"),
+        ("/bbs/board.php?bo_table=news&me_id=20", "/category/local"),
+        ("/bbs/board.php?bo_table=news&page=5", "/articles?page=5"),
+        ("/bbs/board.php?bo_table=news", "/articles"),
+        ("/bbs/all.php?bo_table=news&page=3", "/articles?page=3"),
+        ("/bbs/page.php?bo_table=news", "/articles"),
+        ("/bbs/search.php?bo_table=news&stx=%EC%98%88%EC%82%B0", "/search?q=%EC%98%88%EC%82%B0"),
+        ("/bbs/search.php", "/search"),
+        ("/bbs/rss.php?bo_table=news", "/rss.xml"),
+        ("/bbs/sitemap.php", "/sitemap.xml"),
+        ("/sitemap.php", "/sitemap.xml"),
+    ]
+    for path, loc in redir_301:
+        s, h, _ = http_raw(API, path)
+        check("v13 301 %s → %s" % (path, loc), s == 301 and hloc(h) == loc, (s, hloc(h)))
+    redir_302 = [
+        ("/bbs/board.php?bo_table=news&me_code=7010", "/articles"),
+        ("/bbs/board.php?bo_table=news&me_code=60", "/articles"),
+        ("/news/articleView.html?idxno=999999", "/articles"),
+        ("/news/articleView.html", "/articles"),
+    ]
+    for path, loc in redir_302:
+        s, h, _ = http_raw(API, path)
+        check("v13 302 %s → %s" % (path, loc), s == 302 and hloc(h) == loc, (s, hloc(h)))
+    for path in ["/bbs/board.php?bo_table=gallery&wr_id=1", "/data/file/pedian/2612/a.jpg", "/news/photo/201806/a.jpg", "/data/editor/2612/a.jpg", "/data/file/news/a.jpg"]:
+        s, h, _ = http_raw(API, path)
+        check("v13 이전 안 한 게시판·LEGACY_MEDIA_BASE_URL 미설정 미디어 → 404 %s" % path, s == 404, (s, hloc(h)))
+    st, _, _ = http_get("/ads.txt")
+    check("v13 ads.txt 미설정 → 404 (기본)", st == 404, st)
+
+
+def run_v13_instance_tests():
+    section("v13 R2 이미지 스토리지(모의 S3) · LEGACY_MEDIA_BASE_URL · 분할 sitemap · FTS 동기화")
+    import hashlib
+    import shutil as _shutil
+    import subprocess
+    import tempfile
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    store = {"puts": [], "objects": {}}
+
+    class MockS3(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_PUT(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(n)
+            store["puts"].append({"path": self.path, "headers": {k.lower(): v for k, v in self.headers.items()}, "body": body})
+            store["objects"][self.path] = (body, self.headers.get("Content-Type", ""), self.headers.get("Cache-Control", ""))
+            self.send_response(200)
+            self.send_header("ETag", '"mock-etag"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_GET(self):
+            if self.path.startswith("/public/"):
+                obj = store["objects"].get("/goodnews365-img/" + self.path[len("/public/"):])
+                if obj:
+                    self.send_response(200)
+                    self.send_header("Content-Type", obj[1] or "application/octet-stream")
+                    self.send_header("Content-Length", str(len(obj[0])))
+                    self.end_headers()
+                    self.wfile.write(obj[0])
+                    return
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    mock = ThreadingHTTPServer(("127.0.0.1", 0), MockS3)
+    mport = mock.server_address[1]
+    threading.Thread(target=mock.serve_forever, daemon=True).start()
+    pub = "http://127.0.0.1:%d/public" % mport
+    tmp_dir = tempfile.mkdtemp(prefix="onjo-v13-")
+    node_bin = _shutil.which("node") or "/workspace/.local/node24/bin/node"
+    env = dict(os.environ)
+    env["DATA_DIR"] = tmp_dir
+    prov = subprocess.run([node_bin, "--disable-warning=ExperimentalWarning", "provision.mjs", "--config", "examples/onjodaily.json", "--json"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
+    check("v13 임시 테넌트 개설(별도 DATA_DIR · provision)", prov.returncode == 0, (prov.returncode, prov.stderr[-200:]))
+    inst2 = json.load(open(os.path.join(tmp_dir, "tenants/onjodaily/instance.json"), encoding="utf-8"))
+    key2 = inst2["apiKey"]
+    PORT2 = 3198
+    API2 = "http://127.0.0.1:%d" % PORT2
+    env2 = dict(env)
+    env2.update({
+        "TENANT": "onjodaily", "PORT": str(PORT2), "HOST": "127.0.0.1",
+        "R2_ENDPOINT": "http://127.0.0.1:%d" % mport,
+        "R2_BUCKET": "goodnews365-img",
+        "R2_ACCESS_KEY_ID": "test-access-key",
+        "R2_SECRET_ACCESS_KEY": "test-secret-key",
+        "R2_PUBLIC_BASE_URL": pub,
+        "LEGACY_MEDIA_BASE_URL": "https://media.onjo.kr/goodnews365",
+        "SITEMAP_SPLIT_THRESHOLD": "5",
+        "SITEMAP_CHUNK_SIZE": "2",
+    })
+    log_path = os.path.join(tmp_dir, "server.log")
+    logf = open(log_path, "w")
+    proc = subprocess.Popen([node_bin, "--disable-warning=ExperimentalWarning", "server.mjs"], cwd=ROOT, env=env2, stdout=logf, stderr=subprocess.STDOUT)
+
+    def api2(method, path, body=None, key=key2):
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(API2 + path, data=data, method=method)
+        req.add_header("Content-Type", "application/json")
+        if key:
+            req.add_header("X-API-Key", key)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                raw = r.read().decode("utf-8")
+                try:
+                    return r.status, json.loads(raw)
+                except Exception:
+                    return r.status, {"raw": raw[:200]}
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8")
+            try:
+                return e.code, json.loads(raw)
+            except Exception:
+                return e.code, {"raw": raw[:200]}
+
+    try:
+        ready = False
+        for _ in range(120):
+            try:
+                with urllib.request.urlopen(API2 + "/api/health", timeout=1) as r:
+                    if r.status == 200:
+                        ready = True
+                        break
+            except Exception:
+                time.sleep(0.25)
+        check("v13 임시 인스턴스 서버 기동(127.0.0.1:%d)" % PORT2, ready, log_path)
+
+        # ---- R2 이미지 업로드 (모의 S3 · SigV4)
+        s1, j1 = api2("POST", "/api/onjo/articles", {"title": "v13 R2 업로드 검증 기사", "body": "R2 업로드 검증용 본문입니다.", "category": "society", "image_base64": file_data_url("a1_council.jpg")})
+        art1 = j1.get("article") or {}
+        img1 = art1.get("image") or ""
+        rx = re.compile(r"^%s/uploads/(\d{4})/(\d{2})/([a-z0-9]+-[0-9a-f]{8}\.webp)$" % re.escape(pub))
+        m1 = rx.match(img1)
+        check("v13 R2 업로드: 기사 image = R2_PUBLIC_BASE_URL/uploads/YYYY/MM/…webp 절대 URL", s1 == 201 and m1 is not None, (s1, img1))
+        put1 = store["puts"][-1] if store["puts"] else None
+        want_path = ("/goodnews365-img/uploads/%s/%s/%s" % (m1.group(1), m1.group(2), m1.group(3))) if m1 else ""
+        check("v13 R2 PUT: 버킷 경로·객체 키가 uploads/YYYY/MM/파일명.webp 와 일치", bool(put1) and put1["path"] == want_path, (put1 or {}).get("path"))
+        hdrs = (put1 or {}).get("headers") or {}
+        body1 = (put1 or {}).get("body") or b""
+        auth = hdrs.get("authorization", "")
+        check("v13 R2 PUT: AWS SigV4 서명(자격증명/auto·s3·aws4_request/서명 헤더/x-amz-content-sha256 해시 일치)",
+              auth.startswith("AWS4-HMAC-SHA256 Credential=test-access-key/") and "/auto/s3/aws4_request" in auth
+              and "SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date" in auth
+              and hdrs.get("x-amz-content-sha256") == hashlib.sha256(body1).hexdigest(), auth[:100])
+        check("v13 R2 PUT: Content-Type image/webp · Cache-Control immutable · 본문이 WebP(RIFF/WEBP)",
+              hdrs.get("content-type") == "image/webp" and "immutable" in hdrs.get("cache-control", "")
+              and body1[:4] == b"RIFF" and body1[8:12] == b"WEBP", (hdrs.get("content-type"), hdrs.get("cache-control"), body1[:12]))
+        with urllib.request.urlopen(img1, timeout=10) as r:
+            pub_bytes = r.read()
+            pub_ct = r.headers.get("Content-Type", "")
+        check("v13 R2 공개 URL GET 200 · image/webp · 업로드한 WebP 바이트와 일치", pub_ct.startswith("image/webp") and pub_bytes == body1, (pub_ct, len(pub_bytes), len(body1)))
+        local_files = []
+        for dp, _, fns in os.walk(os.path.join(tmp_dir, "tenants/onjodaily/uploads")):
+            local_files += fns
+        check("v13 R2 설정 시 로컬 uploads/ 에 사본을 남기지 않음", len(local_files) == 0, local_files[:3])
+        s_g, j_g = api2("GET", "/api/onjo/articles/%s" % art1.get("id"))
+        img_html_st, _, img_html = http_raw(API2, "/article/%s" % art1.get("id"))
+        check("v13 기사 상세 HTML·API 모두 R2 이미지 URL 사용", s_g == 200 and (j_g.get("article") or {}).get("image") == img1 and img_html_st == 200 and img1 in img_html, img1)
+
+        # ---- R2 편집(사진 교체) → 새 객체 PUT
+        s2, j2 = api2("PATCH", "/api/onjo/articles/%s" % art1.get("id"), {"image_base64": file_data_url("a2_housing.jpg")})
+        img2 = (j2.get("article") or {}).get("image") or ""
+        check("v13 R2 편집: 새 사진이 새 객체(uploads/YYYY/MM/…webp)로 PUT되고 image 갱신", s2 == 200 and img2 != img1 and rx.match(img2) is not None and len(store["puts"]) == 2 and "image" in (j2.get("updated") or []), (s2, img2))
+
+        # ---- FTS5 자동 동기화 (INSERT / UPDATE 트리거)
+        s_f, j_f = api2("POST", "/api/onjo/articles", {"title": "온조에프티에스 검증 기사", "body": "에프티에스고유단어가 본문에 들어 있습니다.", "category": "society"})
+        fid = j_f.get("id")
+        st_s, sb, _ = http_get_at(API2, "/search?q=" + urllib.parse.quote("에프티에스고유단어"))
+        check("v13 FTS5 INSERT 동기화: 새 기사가 3글자↑ 검색어(FTS)로 즉시 검색", st_s == 200 and ("/article/%s" % fid) in sb and "검색 결과가 없습니다" not in sb, (st_s, fid))
+        api2("PATCH", "/api/onjo/articles/%s" % fid, {"body": "업데이트고유단어로 바꾼 본문입니다."})
+        st_old, sb_old, _ = http_get_at(API2, "/search?q=" + urllib.parse.quote("에프티에스고유단어"))
+        st_new, sb_new, _ = http_get_at(API2, "/search?q=" + urllib.parse.quote("업데이트고유단어"))
+        check("v13 FTS5 UPDATE 동기화: 수정 후 옛 단어 0건 · 새 단어 1건", st_old == 200 and "검색 결과가 없습니다" in sb_old and st_new == 200 and ("/article/%s" % fid) in sb_new, (("/article/%s" % fid) in sb_old, ("/article/%s" % fid) in sb_new))
+
+        # ---- legacy_idxno API · /news/articleView.html?idxno=M
+        s_l, j_l = api2("PATCH", "/api/onjo/articles/%s" % art1.get("id"), {"legacy_idxno": 770001})
+        check("v13 API PATCH legacy_idxno 저장", s_l == 200 and (j_l.get("article") or {}).get("legacy_idxno") == 770001, (s_l, (j_l.get("article") or {}).get("legacy_idxno")))
+        s_a, h_a, _ = http_raw(API2, "/news/articleView.html?idxno=770001")
+        check("v13 /news/articleView.html?idxno=770001 → 301 /article/{id}", s_a == 301 and hloc(h_a) == "/article/%s" % art1.get("id"), (s_a, hloc(h_a)))
+        api2("PATCH", "/api/onjo/articles/%s" % art1.get("id"), {"legacy_idxno": 770002})
+        s_a1, h_a1, _ = http_raw(API2, "/news/articleView.html?idxno=770001")
+        s_a2, h_a2, _ = http_raw(API2, "/news/articleView.html?idxno=770002")
+        check("v13 idxno 매핑 변경: 옛 번호 302 /articles · 새 번호 301 /article/{id}", s_a1 == 302 and hloc(h_a1) == "/articles" and s_a2 == 301 and hloc(h_a2) == "/article/%s" % art1.get("id"), (s_a1, hloc(h_a1), s_a2, hloc(h_a2)))
+        s_c, j_c = api2("PATCH", "/api/onjo/articles/%s" % art1.get("id"), {"legacy_idxno": None})
+        s_a3, h_a3, _ = http_raw(API2, "/news/articleView.html?idxno=770002")
+        check("v13 legacy_idxno 해제(null) → idxno 302 /articles", s_c == 200 and (j_c.get("article") or {}).get("legacy_idxno") is None and s_a3 == 302 and hloc(h_a3) == "/articles", (s_c, s_a3, hloc(h_a3)))
+
+        # ---- LEGACY_MEDIA_BASE_URL 이미지·첨부 301
+        media_cases = [
+            ("/data/file/pedian/2612/261228_2558_01.jpg", "https://media.onjo.kr/goodnews365/data/file/pedian/2612/261228_2558_01.webp"),
+            ("/news/photo/201806/52643_48399_5003.png", "https://media.onjo.kr/goodnews365/news/photo/201806/52643_48399_5003.webp"),
+            ("/data/editor/2612/abc.jpeg", "https://media.onjo.kr/goodnews365/data/editor/2612/abc.webp"),
+            ("/data/file/news/foo.webp", "https://media.onjo.kr/goodnews365/data/file/news/foo.webp"),
+            ("/data/file/news/notice.pdf", "https://media.onjo.kr/goodnews365/data/file/news/notice.pdf"),
+            ("/news/photo/201806/anim.gif", "https://media.onjo.kr/goodnews365/news/photo/201806/anim.gif"),
+        ]
+        for path, loc in media_cases:
+            s, h, _ = http_raw(API2, path)
+            check("v13 옛 미디어 301 %s → %s" % (path, loc), s == 301 and hloc(h) == loc, (s, hloc(h)))
+        for path in ["/data/file/news/thumb/foo.jpg", "/data/file/pedian/2612/thumb-261228_2558_01.jpg", "/data/file/news/thumb/abc.png"]:
+            s, h, _ = http_raw(API2, path)
+            check("v13 이전 제외 썸네일 404 %s" % path, s == 404, (s, hloc(h)))
+
+        # ---- 분할 sitemap (임계 5 · 페이지당 2건 — 환경변수로 축소 검증)
+        created = [art1.get("id"), fid]
+        for n in range(3):
+            s_m, j_m = api2("POST", "/api/onjo/articles", {"title": "v13 분할 사이트맵 기사 %d" % (n + 3), "body": "분할 사이트맵 검증 본문 %d." % (n + 3), "category": "society"})
+            created.append(j_m.get("id"))
+        st5, sm5, _ = http_get_at(API2, "/sitemap.xml")
+        check("v13 기사 5건(임계 이하) → /sitemap.xml 단일 <urlset> · 기사 5건 포함", st5 == 200 and "<urlset" in sm5 and "<sitemapindex" not in sm5 and ("/article/%s</loc>" % created[0]) in sm5 and sm5.count("<url>") >= 5 + 10, (st5, sm5.count("<url>"), sm5[:120]))
+        s_m, j_m = api2("POST", "/api/onjo/articles", {"title": "v13 분할 사이트맵 기사 6", "body": "분할 사이트맵 검증 본문 6.", "category": "society"})
+        created.append(j_m.get("id"))
+        st6, sm6, hdr6 = http_get_at(API2, "/sitemap.xml")
+        check("v13 기사 6건(임계 초과) → /sitemap.xml <sitemapindex> · sitemap-pages + sitemap-1~3 (2건씩)",
+              st6 == 200 and "<sitemapindex" in sm6 and sm6.count("<sitemap>") == 4
+              and "<loc>https://onjodaily.kr/sitemap-pages.xml</loc>" in sm6
+              and all(("<loc>https://onjodaily.kr/sitemap-%d.xml</loc>" % i) in sm6 for i in (1, 2, 3))
+              and "sitemap-4.xml" not in sm6, (st6, sm6[:300]))
+        check("v13 sitemapindex Content-Type application/xml", "application/xml" in hdr6.get("Content-Type", ""), hdr6.get("Content-Type"))
+        chunk_ids = []
+        for i in (1, 2, 3):
+            si, sx, _ = http_get_at(API2, "/sitemap-%d.xml" % i)
+            ids = [int(x) for x in re.findall(r"/article/(\d+)</loc>", sx)]
+            chunk_ids += ids
+            check("v13 /sitemap-%d.xml → urlset · 기사 2건" % i, si == 200 and "<urlset" in sx and len(ids) == 2, (si, ids))
+        check("v13 분할 사이트맵 1~3 전체 = 생성 기사 6건(중복·누락 없음)", sorted(chunk_ids) == sorted(int(x) for x in created), (sorted(chunk_ids), sorted(int(x) for x in created)))
+        s4, _, _ = http_raw(API2, "/sitemap-4.xml")
+        check("v13 범위 밖 /sitemap-4.xml → 404", s4 == 404, s4)
+        sp_s, sp_x, _ = http_get_at(API2, "/sitemap-pages.xml")
+        check("v13 /sitemap-pages.xml → 홈·카테고리·목록 정적 URL(기사 URL 없음)", sp_s == 200 and "<urlset" in sp_x and "<loc>https://onjodaily.kr/category/politics</loc>" in sp_x and "<loc>https://onjodaily.kr/articles</loc>" in sp_x and "/article/" not in sp_x, sp_s)
+    finally:
+        try:
+            proc.terminate()
+            proc.wait(timeout=5)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+        logf.close()
+        try:
+            mock.shutdown()
+            mock.server_close()
+        except Exception:
+            pass
+        _shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 def run_translate_tests(browser):
     section("상단 국기 다국어 번역 (Google Translate 위젯 · 차단 환경 방어)")
     # 1) 번역 스크립트가 빈 응답(차단/미동작)이어도 오류 없이 동작하고, 쿠키·언어 상태가 반영된다
@@ -2158,6 +2507,8 @@ def main():
 
     api_info = run_api_tests()
     run_seo_tests()
+    run_v13_tests()
+    run_v13_instance_tests()
 
     with sync_playwright() as p:
         browser = p.chromium.launch(args=[

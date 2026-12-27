@@ -18,6 +18,7 @@ import { send, sendHtml, sendText, sendJson, redirect } from './src/http.mjs';
 import { renderErrorPage } from './src/views/pages.mjs';
 import { setThumbBrand } from './src/views/layout.mjs';
 import { nowIso } from './src/util.mjs';
+import { handleLegacyRedirect } from './src/legacy.mjs';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -144,6 +145,11 @@ async function handle(req, res) {
     user: null,
   };
 
+  /* ----------------------- v13: GoodNews365 옛 주소 301 리다이렉트 ----------------------- */
+  if (method === 'GET' || method === 'HEAD') {
+    if (handleLegacyRedirect(ctx)) return;
+  }
+
   /* ---------------------------------- API ---------------------------------- */
   if (decoded === '/api/health' && (method === 'GET' || method === 'HEAD')) return api.health(ctx, res);
   if (decoded === '/api/onjo/articles') {
@@ -245,6 +251,10 @@ async function handle(req, res) {
     if (decoded === '/privacy' || decoded === '/terms' || decoded === '/youth' || decoded === '/about' || decoded === '/ombudsman' || decoded === '/ethics' || decoded === '/copyright' || decoded === '/email-policy') return reader.policy(ctx, res, decoded.slice(1));
     if (decoded === '/robots.txt') return reader.robots(ctx, res);
     if (decoded === '/sitemap.xml') return reader.sitemap(ctx, res);
+    if (decoded === '/sitemap-pages.xml') return reader.sitemapPages(ctx, res);
+    let sm = /^\/sitemap-(\d+)\.xml$/.exec(decoded);
+    if (sm) return reader.sitemapChunk(ctx, res, Number(sm[1]));
+    if (decoded === '/ads.txt') return reader.adsTxt(ctx, res);
     if (decoded === '/rss.xml') return reader.rss(ctx, res);
     if (decoded === '/favicon.svg' || decoded === '/favicon.ico') return reader.favicon(ctx, res);
     let capM = /^\/captcha\/([A-Za-z0-9.]+)\.svg$/.exec(decoded);

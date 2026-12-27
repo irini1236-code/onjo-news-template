@@ -809,8 +809,16 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
         <a href="/robots.txt" target="_blank" rel="noopener">/robots.txt</a>
         <a href="/sitemap.xml" target="_blank" rel="noopener">/sitemap.xml</a>
         <a href="/rss.xml" target="_blank" rel="noopener">/rss.xml</a>
+        <a href="/ads.txt" target="_blank" rel="noopener">/ads.txt</a>
         <span class="adm-hint">자동 생성됩니다. 검색엔진·포털에 위 주소를 등록하세요.</span>
       </div>
+    </section>
+
+    <section class="adm-card" id="adsense">
+      <header class="adm-card-head"><h2>Google AdSense <span class="adm-muted">게시자 ID · ads.txt</span></h2></header>
+      <label class="adm-field"><span>애드센스 게시자 ID (client) <small>예: ca-pub-1234567890123456 — 입력하면 모든 독자 페이지 &lt;head&gt;에 adsbygoogle 스크립트가 자동 삽입됩니다 (비우면 미삽입)</small></span><input type="text" name="adsense_client_id" value="${esc(s.adsense_client_id || '')}" maxlength="60" placeholder="ca-pub-1234567890123456"></label>
+      <label class="adm-field"><span>ads.txt 내용 <small>비우면 /ads.txt 가 꺼집니다(404). 애드센스에서 받은 줄(한 줄 또는 여러 줄)을 그대로 붙여 넣으세요</small></span><textarea name="adsense_txt" rows="4" maxlength="4000" placeholder="google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0">${esc(s.adsense_txt || '')}</textarea></label>
+      <p class="adm-hint">설정을 저장하면 <code>/ads.txt</code> 로 즉시 출력되고(Content-Type: text/plain), 게시자 ID가 있으면 모든 독자 페이지 헤드에 Google AdSense 스크립트가 들어갑니다.</p>
     </section>
 
     <section class="adm-card" id="video-position">

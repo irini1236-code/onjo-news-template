@@ -90,6 +90,7 @@ function articlePublic(settings, a) {
     effective_at: a.effective_at,
     created_at: a.created_at,
     updated_at: a.updated_at,
+    legacy_idxno: a.legacy_idxno == null ? null : Number(a.legacy_idxno),
     url: articleFullUrl(settings, a.id),
   };
 }
@@ -189,6 +190,21 @@ function extractMediaUrl(f) {
   return '';
 }
 
+// v13: 굿뉴스365 구 CMS 기사번호(legacy_idxno · wr_4 → /news/articleView.html?idxno=N 매핑).
+//   값이 없으면 undefined(변경 없음), 빈 값이면 null(매핑 해제), 양의 정수면 그 값.
+function parseLegacyIdxno(f, keys = ['legacy_idxno', 'legacyIdxno', 'idxno', 'wr_4']) {
+  for (const k of keys) {
+    if (!Object.prototype.hasOwnProperty.call(f, k)) continue;
+    const v = f[k];
+    if (v === null || v === undefined) return null;
+    const s = String(v).trim();
+    if (!s) return null;
+    const n = Number(s);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  }
+  return undefined;
+}
+
 /* ---------------------------------- health ---------------------------------- */
 
 export function health(ctx, res) {
@@ -244,7 +260,7 @@ export async function createArticle(ctx, res) {
   const media = extractMediaData(f, files);
   if (media) {
     try {
-      const saved = saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024 });
+      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024 });
       image = saved.url;
     } catch (e) {
       return apiError(res, e.status || 400, 'invalid_image', e.message);
@@ -257,7 +273,7 @@ export async function createArticle(ctx, res) {
   const videoMedia = extractVideoData(f, files);
   if (videoMedia) {
     try {
-      const saved = saveMedia(ctx.tenant, videoMedia.data, { allowed: ['mp4'], maxBytes: 28 * 1024 * 1024 });
+      const saved = await saveMedia(ctx.tenant, videoMedia.data, { allowed: ['mp4'], maxBytes: 28 * 1024 * 1024 });
       videoUrl = saved.url;
       if (!hasField(f, ['article_type', 'articleType', 'kind', 'media_type'])) articleType = 'video';
     } catch (e) {
@@ -287,10 +303,11 @@ export async function createArticle(ctx, res) {
   const subtitle = pick(f, ['subtitle', 'sub_headline', 'summary'], 300);
   const aiSummary = normalizeAiSummary(pickLines(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'], 4000));
   const tags = pick(f, ['tags', 'tag', 'keywords'], 300);
+  const legacyIdxno = parseLegacyIdxno(f);
 
-  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, body_prefix, article_type, video_url, video_orientation, views, source)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
-    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation);
+  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
+    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
   const id = Number(info.lastInsertRowid);
   // 헤드라인 톱기사는 여러 기사를 동시에 지정할 수 있다(최신순 1→2→3→4위 자동 배치).
 
@@ -344,7 +361,7 @@ export async function patchArticle(ctx, res, id) {
   const vmediaPatch = extractVideoData(f, files);
   if (vmediaPatch) {
     try {
-      const saved = saveMedia(ctx.tenant, vmediaPatch.data, { allowed: ['mp4'], maxBytes: 28 * 1024 * 1024 });
+      const saved = await saveMedia(ctx.tenant, vmediaPatch.data, { allowed: ['mp4'], maxBytes: 28 * 1024 * 1024 });
       if (existing.video_url && existing.video_url.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, existing.video_url);
       setVal('video_url', saved.url);
     } catch (e) {
@@ -359,6 +376,10 @@ export async function patchArticle(ctx, res, id) {
   if (hasField(f, ['is_top', 'isTop', 'featured', 'top'])) setVal('is_top', parseBool(pick(f, ['is_top', 'isTop', 'featured', 'top'], 10), false) ? 1 : 0);
   if (hasField(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'])) setVal('is_breaking', parseBool(pick(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'], 10), false) ? 1 : 0);
   if (hasField(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'])) setVal('body_prefix', parseBool(pick(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'], 10), true) ? 1 : 0);
+  if (hasField(f, ['legacy_idxno', 'legacyIdxno', 'idxno', 'wr_4'])) {
+    const lv = parseLegacyIdxno(f);
+    setVal('legacy_idxno', lv === undefined ? null : lv);
+  }
 
   if (hasField(f, ['image_caption', 'caption', 'photo_caption', 'imageCaption', 'image_credit', 'credit', 'photo_source', 'photo_credit', 'imageCredit'])) {
     const cc = parseCaptionCredit(f, existing);
@@ -375,7 +396,7 @@ export async function patchArticle(ctx, res, id) {
   const media = extractMediaData(f, files);
   if (media) {
     try {
-      const saved = saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024 });
+      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024 });
       if (existing.image && existing.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, existing.image);
       setVal('image', saved.url);
     } catch (e) {
@@ -482,7 +503,7 @@ export async function createBanner(ctx, res) {
   const media = extractMediaData(f, files);
   if (media) {
     try {
-      const saved = saveMedia(ctx.tenant, media.data, { allowed: MEDIA_EXTS, maxBytes: 20 * 1024 * 1024 });
+      const saved = await saveMedia(ctx.tenant, media.data, { allowed: MEDIA_EXTS, maxBytes: 20 * 1024 * 1024 });
       image = saved.url;
       mediaType = saved.mediaType;
     } catch (e) {
@@ -514,7 +535,7 @@ export async function createBanner(ctx, res) {
   }
   if (noticeData) {
     try {
-      const saved = saveMedia(ctx.tenant, noticeData, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024 });
+      const saved = await saveMedia(ctx.tenant, noticeData, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024 });
       noticeImage = saved.url;
     } catch (e) {
       return apiError(res, e.status || 400, 'invalid_image', e.message);

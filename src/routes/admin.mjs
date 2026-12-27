@@ -152,7 +152,7 @@ export async function articleSave(ctx) {
   const file = body.files && body.files.image;
   if (file && file.data && file.data.length) {
     try {
-      const saved = saveMedia(tenant, file.data, { allowed: IMAGE_EXTS });
+      const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS });
       if (image && image.startsWith('/uploads/')) deleteUploadByUrl(tenant, image);
       image = saved.url;
     } catch (e) {
@@ -181,7 +181,7 @@ export async function articleSave(ctx) {
   const videoFile = body.files && body.files.video;
   if (videoFile && videoFile.data && videoFile.data.length) {
     try {
-      const saved = saveMedia(tenant, videoFile.data, { allowed: ['mp4'] });
+      const saved = await saveMedia(tenant, videoFile.data, { allowed: ['mp4'] });
       if (existing && existing.video_url && existing.video_url.startsWith('/uploads/')) deleteUploadByUrl(tenant, existing.video_url);
       videoUrl = saved.url;
     } catch (e) {
@@ -276,7 +276,7 @@ export async function bannerSave(ctx) {
   const file = body.files && body.files.image;
   if (file && file.data && file.data.length) {
     try {
-      const saved = saveMedia(tenant, file.data, { allowed: MEDIA_EXTS });
+      const saved = await saveMedia(tenant, file.data, { allowed: MEDIA_EXTS });
       if (image && image.startsWith('/uploads/')) deleteUploadByUrl(tenant, image);
       image = saved.url;
       mediaType = saved.mediaType;
@@ -298,7 +298,7 @@ export async function bannerSave(ctx) {
   const noticeFile = body.files && body.files.notice_image;
   if (noticeFile && noticeFile.data && noticeFile.data.length) {
     try {
-      const saved = saveMedia(tenant, noticeFile.data, { allowed: IMAGE_EXTS });
+      const saved = await saveMedia(tenant, noticeFile.data, { allowed: IMAGE_EXTS });
       if (noticeImage && noticeImage.startsWith('/uploads/')) deleteUploadByUrl(tenant, noticeImage);
       noticeImage = saved.url;
     } catch (e) {
@@ -482,7 +482,7 @@ export async function settingsPost(ctx) {
   const logoFile = body.files && body.files.logo;
   if (logoFile && logoFile.data && logoFile.data.length) {
     try {
-      const saved = saveMedia(tenant, logoFile.data, { allowed: IMAGE_EXTS });
+      const saved = await saveMedia(tenant, logoFile.data, { allowed: IMAGE_EXTS });
       if (logoUrl && logoUrl.startsWith('/uploads/')) deleteUploadByUrl(tenant, logoUrl);
       logoUrl = saved.url;
     } catch (e) {
@@ -513,6 +513,8 @@ export async function settingsPost(ctx) {
     og_image: ogInput,
     site_verification_naver: str(f.site_verification_naver, 120),
     site_verification_google: str(f.site_verification_google, 120),
+    adsense_client_id: str(f.adsense_client_id, 60),
+    adsense_txt: String(f.adsense_txt || '').replace(/\r\n/g, '\n').trim().slice(0, 4000),
     use_name_prefix: f.use_name_prefix === '1' ? '1' : '0',
     show_ai_summary: f.show_ai_summary === '1' ? '1' : '0',
     article_comments_enabled: f.article_comments_enabled === '1' ? '1' : '0',
