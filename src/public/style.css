@@ -888,14 +888,18 @@ a.chip:hover { background: var(--brand-soft); }
 .sh-btn svg { flex: none; }
 .sh-btn:hover { filter: brightness(.94); }
 .sh-btn:active { transform: scale(.96); }
-.sh-fb, .sh-x, .sh-kakao, .sh-nv, .sh-band { width: 38px; height: 38px; padding: 0; border: 0; color: #fff; box-shadow: 0 4px 10px -4px rgba(15, 23, 42, .35); }
+.sh-fb, .sh-x, .sh-kakao, .sh-nv, .sh-band, .sh-threads { width: 38px; height: 38px; padding: 0; border: 0; color: #fff; box-shadow: 0 4px 10px -4px rgba(15, 23, 42, .35); }
 .sh-fb { background: #1877F2; }
 .sh-x { background: #111827; }
 .sh-kakao { background: #FEE500; color: #3C1E1E; }
+/* v12: 네이버 버튼 — ‘N’ 대신 시사픽처럼 초록 원(#03C75A) 안에 흰색 ‘blog’ 글자(네이버 블로그 공유) */
 .sh-nv { background: #03C75A; }
+.sh-nv-mark { display: inline-block; font-family: var(--font-sans); font-size: 13.5px; font-weight: 800; line-height: 1; letter-spacing: -0.04em; white-space: nowrap; color: #fff; }
 /* v11: 밴드 버튼 — 시사픽처럼 짙은 회색 원 위 흰 테두리 BAND 로고(‘B’ 한 글자로 블로그와 혼동되는 것 방지) */
 .sh-band { background: #5C5A65; }
 .sh-band-mark { display: inline-flex; align-items: center; justify-content: center; height: 15px; padding: 0 3px; border: 1.5px solid #fff; border-radius: 5px; font-family: var(--font-sans); font-size: 9px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; white-space: nowrap; }
+/* v12: 스레드 버튼 — 검정 원(#000000) 위 흰색 Threads 공식 심볼 */
+.sh-threads { background: #000000; }
 /* v10: 링크 복사도 SNS처럼 동그란 원형 아이콘 버튼(흰 바탕 · 얇은 회색 테두리 · 파랑/검정 연결 고리) — SNS 원형 버튼과 한 줄에 나란히 */
 .sh-copy { width: 38px; height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: #fff; color: #111827; box-shadow: 0 4px 10px -6px rgba(15, 23, 42, .28); }
 .sh-copy svg { width: 20px; height: 20px; }
@@ -1302,6 +1306,14 @@ a.chip:hover { background: var(--brand-soft); }
   .fl-links { gap: 5px 12px; font-size: 11.5px; }
   .fl-links a { white-space: nowrap; }
   .site-footer { margin-top: 32px; }
+}
+
+/* v12: 아주 좁은 화면(≤340px)에서도 원형 SNS 버튼 7종이 한 줄에 들어가도록 살짝 줄인다 */
+@media (max-width: 340px) {
+  .share { gap: 5px; }
+  .sh-fb, .sh-x, .sh-kakao, .sh-nv, .sh-band, .sh-threads, .sh-copy { width: 36px; height: 36px; min-width: 36px; }
+  .sh-nv-mark { font-size: 12.5px; }
+  .sh-band-mark { height: 14px; font-size: 8.5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

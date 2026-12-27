@@ -9,7 +9,8 @@ export const ICON = {
   search: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>',
   x: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M18.9 2H22l-6.8 7.8L23.3 22h-6.3l-4.9-6.5L6.5 22H3.4l7.3-8.3L1.2 2h6.4l4.4 5.9L18.9 2zm-1.1 18h1.7L7.1 3.9H5.3L17.8 20z"/></svg>',
   facebook: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M13.5 22v-8.2h2.8l.4-3.2h-3.2V8.5c0-.9.3-1.6 1.6-1.6h1.7V4c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.4H7.3v3.2h2.8V22h3.4z"/></svg>',
-  naver: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M4 4h5.3l5.4 8.2V4H20v16h-5.3l-5.4-8.2V20H4V4z"/></svg>',
+  // v12: 네이버 버튼 — ‘N’ 글리프 대신 시사픽처럼 초록 원 안에 흰색 ‘blog’ 글자(네이버 블로그 공유)
+  naver: '<span class="sh-nv-mark" aria-hidden="true">blog</span>',
   link: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l2.8-2.8a5 5 0 0 0-7.1-7.1L11.4 4.5" stroke="#2563EB"></path><path d="M14 11a5 5 0 0 0-7.1 0L4.1 13.8a5 5 0 0 0 7.1 7.1l1.4-1.4" stroke="#111827"></path></svg>',
   print: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"></path><rect x="3" y="9" width="18" height="8" rx="2"></rect><path d="M6 14h12v7H6z"></path></svg>',
   heart: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 21s-7.6-4.6-10-9.2C.3 8.3 2.5 4.5 6.2 4.5c2.2 0 3.9 1.2 4.8 2.8.9-1.6 2.6-2.8 4.8-2.8 3.7 0 5.9 3.8 4.2 7.3C19.6 16.4 12 21 12 21z"/></svg>',
@@ -25,6 +26,8 @@ export const ICON = {
   kakao: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 3.4C6.9 3.4 2.8 6.6 2.8 10.6c0 2.6 1.6 4.8 4.1 6.3l-1 3.5c-.1.4.3.7.7.5l4.2-2.8c.4.1.8.1 1.2.1 5.1 0 9.2-3.2 9.2-7.2S17.1 3.4 12 3.4z"/></svg>',
   // v11: 시사픽처럼 BAND 테두리 로고 글자(짙은 회색 원 위 흰 테두리 pill) — B 한 글자로는 밴드인지 블로그인지 헷갈림
   band: '<span class="sh-band-mark" aria-hidden="true">BAND</span>',
+  // v12: 스레드 공유 — 흰색 Threads 공식 심볼(검정 원 위)
+  threads: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12.186 24h-.007c-3.581-.024-6.334-1.205-8.184-3.509C2.35 18.44 1.5 15.586 1.472 12.01v-.017c.03-3.579.879-6.43 2.525-8.482C5.845 1.205 8.6.024 12.18 0h.014c2.746.02 5.043.725 6.826 2.098 1.677 1.29 2.858 3.13 3.509 5.467l-2.04.569c-1.104-3.96-3.898-5.984-8.304-6.015-2.91.022-5.11.936-6.54 2.717C4.307 6.504 3.616 8.914 3.589 12c.027 3.086.718 5.496 2.057 7.164 1.43 1.783 3.631 2.698 6.54 2.717 2.623-.02 4.358-.631 5.8-2.045 1.647-1.613 1.618-3.593 1.09-4.798-.31-.71-.873-1.3-1.634-1.75-.192 1.352-.622 2.446-1.284 3.272-.886 1.102-2.14 1.704-3.73 1.79-1.202.065-2.361-.218-3.259-.801-1.063-.689-1.685-1.74-1.752-2.964-.065-1.19.408-2.285 1.33-3.082.88-.76 2.119-1.207 3.583-1.291a13.853 13.853 0 0 1 3.02.142c-.126-.742-.375-1.332-.75-1.757-.513-.586-1.308-.883-2.359-.89h-.029c-.844 0-1.992.232-2.721 1.32L7.734 7.847c.98-1.454 2.568-2.256 4.478-2.256h.044c3.194.02 5.097 1.975 5.287 5.388.108.046.216.094.321.142 1.49.7 2.58 1.761 3.154 3.07.797 1.82.871 4.79-1.548 7.158-1.85 1.81-4.094 2.628-7.277 2.65Zm1.003-11.69c-.242 0-.487.007-.739.021-1.836.103-2.98.946-2.916 2.143.067 1.256 1.452 1.839 2.784 1.767 1.224-.065 2.818-.543 3.086-3.71a10.5 10.5 0 0 0-2.215-.221z"/></svg>',
 };
 
 export function siteUrlOf(settings) {
@@ -94,7 +97,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=14">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=15">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -341,7 +344,7 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=8" defer></script>
+<script src="/assets/app.js?v=9" defer></script>
 </body>
 </html>`;
 }
@@ -540,8 +543,9 @@ export function shareButtons({ url, title, cls = '', includePrint = true }) {
     <a class="sh-btn sh-fb" href="https://www.facebook.com/sharer/sharer.php?u=${eu}" target="_blank" rel="noopener" aria-label="페이스북 공유" title="페이스북에 공유">${ICON.facebook}</a>
     <a class="sh-btn sh-x" href="https://twitter.com/intent/tweet?text=${et}&url=${eu}" target="_blank" rel="noopener" aria-label="X 공유" title="X에 공유">${ICON.x}</a>
     <button class="sh-btn sh-kakao" type="button" data-share-kakao data-share-url="${esc(url)}" data-share-title="${esc(title)}" aria-label="카카오톡 공유" title="카카오톡에 공유">${ICON.kakao}</button>
-    <a class="sh-btn sh-nv" href="https://share.naver.com/web/shareView?url=${eu}&title=${et}" target="_blank" rel="noopener" aria-label="네이버 공유" title="네이버에 공유">${ICON.naver}</a>
+    <a class="sh-btn sh-nv" href="https://share.naver.com/web/shareView?url=${eu}&title=${et}" target="_blank" rel="noopener" aria-label="네이버 블로그 공유" title="네이버 블로그에 공유">${ICON.naver}</a>
     <a class="sh-btn sh-band" href="https://band.us/plugin/share?body=${eb}${bandRoute}" target="_blank" rel="noopener" aria-label="밴드 공유" title="밴드에 공유">${ICON.band}</a>
+    <a class="sh-btn sh-threads" href="https://www.threads.net/intent/post?text=${eb}" target="_blank" rel="noopener" aria-label="스레드 공유" title="스레드에 공유">${ICON.threads}</a>
     <button class="sh-btn sh-copy" type="button" data-copy-url="${esc(url)}" aria-label="링크 복사" title="링크 복사">${ICON.link}<span class="sh-label">링크 복사</span></button>
     ${includePrint ? `<span class="share-break" aria-hidden="true"></span><button class="sh-btn sh-print" type="button" data-print aria-label="인쇄" title="인쇄">${ICON.print}<span>인쇄</span></button>` : ''}
   </div>`;

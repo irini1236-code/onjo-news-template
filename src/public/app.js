@@ -41,7 +41,25 @@
       ev.preventDefault();
       var shareUrl = kakaoBtn.getAttribute('data-share-url') || window.location.href;
       if (shareUrl.charAt(0) === '/') shareUrl = window.location.origin + shareUrl;
-      copyText(shareUrl, '카카오톡에 붙여넣을 기사 링크가 복사되었습니다');
+      var shareTitle = kakaoBtn.getAttribute('data-share-title') || document.title;
+      var kakaoFallback = function () { copyText(shareUrl, '카카오톡에 붙여넣을 기사 링크가 복사되었습니다'); };
+      // v12: 모바일에서는 폰 기본 공유 시트(navigator.share)로 카카오톡 등을 바로 고를 수 있게 한다.
+      //      사용자가 공유 시트를 닫으면(AbortError) 토스트 없이 조용히 끝내고, 지원하지 않거나 다른 오류면 링크 복사로 대체한다.
+      if (typeof navigator.share === 'function') {
+        try {
+          var sharePromise = navigator.share({ title: shareTitle, url: shareUrl });
+          if (sharePromise && typeof sharePromise.catch === 'function') {
+            sharePromise.catch(function (err) {
+              if (err && err.name === 'AbortError') return;
+              kakaoFallback();
+            });
+          }
+        } catch (e) {
+          kakaoFallback();
+        }
+        return;
+      }
+      kakaoFallback();
       return;
     }
     var copyUrl = ev.target.closest('[data-copy-url]');
