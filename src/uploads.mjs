@@ -1,9 +1,59 @@
 // Upload storage: validation by magic bytes, saving to tenant uploads dir, storage usage.
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { KST_OFFSET_MS } from './util.mjs';
+
+// v5: 업로드 이미지(JPG·PNG·WebP)는 선명도를 유지하는 고화질 WebP(quality 85, 최대 가로 1200px, 확대 금지)로
+// 자동 변환·압축해 저장한다. GIF(애니메이션 유지)·MP4는 원본 그대로 저장.
+// 런타임에 실제로 쓸 수 있는 인코더를 확인한다 — ① sharp(설치돼 있으면) ② python3 + Pillow(현재 환경에 설치됨).
+// 둘 다 없거나 변환에 실패하면 원본을 그대로 저장해 업로드가 막히지 않는다.
+export const WEBP_QUALITY = 85;
+export const WEBP_MAX_WIDTH = 1200;
+const WEBP_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'webp_encode.py');
+const WEBP_EXTS = ['jpg', 'png', 'webp'];
+
+let webpEncoderChecked = null;
+function webpEncoder() {
+  if (webpEncoderChecked) return webpEncoderChecked;
+  try {
+    const r = spawnSync('python3', ['-c', 'from PIL import Image; print("ok")'], { encoding: 'utf8', timeout: 8000 });
+    if (r.status === 0 && String(r.stdout || '').includes('ok')) { webpEncoderChecked = 'python3-pil'; return webpEncoderChecked; }
+  } catch { /* ignore */ }
+  webpEncoderChecked = '';
+  return webpEncoderChecked;
+}
+
+/**
+ * Convert a JPG/PNG/WebP buffer into an optimized WebP buffer (quality 85, max width 1200px).
+ * Returns { data, width, height, srcWidth, srcHeight } or null when conversion is unavailable/failed.
+ */
+export function compressToWebp(data, { quality = WEBP_QUALITY, maxWidth = WEBP_MAX_WIDTH } = {}) {
+  if (webpEncoder() !== 'python3-pil') return null;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'onjo-webp-'));
+  const inPath = path.join(tmpDir, 'in.bin');
+  const outPath = path.join(tmpDir, 'out.webp');
+  try {
+    fs.writeFileSync(inPath, data);
+    const r = spawnSync('python3', [WEBP_SCRIPT, inPath, outPath, String(quality), String(maxWidth)], { encoding: 'utf8', timeout: 30000 });
+    if (r.status !== 0) return null;
+    let meta = null;
+    try { meta = JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { meta = null; }
+    if (!meta || !meta.ok) return null;
+    const out = fs.readFileSync(outPath);
+    if (!out || out.length < 12) return null;
+    if (out.subarray(0, 4).toString('latin1') !== 'RIFF' || out.subarray(8, 12).toString('latin1') !== 'WEBP') return null;
+    return { data: out, width: meta.w, height: meta.h, srcWidth: meta.srcW, srcHeight: meta.srcH };
+  } catch {
+    return null;
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+}
 
 const EXT_MIME = {
   jpg: 'image/jpeg',
@@ -65,10 +115,28 @@ export function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 
   const folder = kstFolder();
   const dir = path.join(tenant.uploadsDir, folder);
   fs.mkdirSync(dir, { recursive: true });
-  const name = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
-  fs.writeFileSync(path.join(dir, name), data);
-  const mediaType = ext === 'mp4' ? 'video' : (ext === 'gif' ? 'gif' : 'image');
-  return { url: `/uploads/${folder}/${name}`, ext, mime: extMime(ext), size: data.length, mediaType };
+  // v5: 사진(JPG/PNG/WebP)은 고화질 WebP로 자동 압축 저장 (GIF·MP4는 원본 유지)
+  let outData = data;
+  let outExt = ext;
+  let compressed = false;
+  let originalSize = data.length;
+  let dims = null;
+  if (WEBP_EXTS.includes(ext)) {
+    const conv = compressToWebp(data);
+    if (conv) {
+      outData = conv.data;
+      outExt = 'webp';
+      compressed = outExt !== ext || conv.data.length !== data.length;
+      dims = { width: conv.width, height: conv.height, srcWidth: conv.srcWidth, srcHeight: conv.srcHeight };
+    }
+  }
+  const name = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}.${outExt}`;
+  fs.writeFileSync(path.join(dir, name), outData);
+  const mediaType = outExt === 'mp4' ? 'video' : (outExt === 'gif' ? 'gif' : 'image');
+  return {
+    url: `/uploads/${folder}/${name}`, ext: outExt, mime: extMime(outExt), size: outData.length, mediaType,
+    compressed, originalSize, ...(dims ? { width: dims.width, height: dims.height } : {}),
+  };
 }
 
 /** Resolve a /uploads/... URL into an absolute file path inside the tenant's uploads dir (or null). */

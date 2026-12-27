@@ -36,6 +36,14 @@
   }
 
   document.addEventListener('click', function (ev) {
+    var kakaoBtn = ev.target.closest('[data-share-kakao]');
+    if (kakaoBtn) {
+      ev.preventDefault();
+      var shareUrl = kakaoBtn.getAttribute('data-share-url') || window.location.href;
+      if (shareUrl.charAt(0) === '/') shareUrl = window.location.origin + shareUrl;
+      copyText(shareUrl, '카카오톡에 붙여넣을 기사 링크가 복사되었습니다');
+      return;
+    }
     var copyUrl = ev.target.closest('[data-copy-url]');
     if (copyUrl) {
       ev.preventDefault();
@@ -70,7 +78,9 @@
     }
   });
 
-  // 영상·포토 가로 스트립: 스크롤바 대신 ‹ › 화살표로 카드 한 칸씩 부드럽게 넘기기
+  // 영상·포토 가로 스트립: 스크롤바 대신 ‹ › 화살표로 카드 한 칸씩 부드럽게 넘기기.
+  // data-autoroll(ms)이 붙은 스트립(포토)은 한 칸 틀 안에서 자동 롤링하고, 마우스 호버·포커스·터치 중에는 멈춘다.
+  var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   var mediaStrips = document.querySelectorAll('[data-media-strip]');
   mediaStrips.forEach(function (strip) {
     var track = strip.querySelector('[data-media-track]');
@@ -89,16 +99,123 @@
       prev.disabled = track.scrollLeft <= 4;
       next.disabled = max <= 4 || track.scrollLeft >= max - 4;
     };
+    var interval = parseInt(strip.getAttribute('data-autoroll') || '0', 10) || 0;
+    var timer = null;
+    var stopAuto = function () {
+      if (timer) { clearInterval(timer); timer = null; }
+    };
+    var startAuto = function () {
+      stopAuto();
+      if (!interval || reduceMotion) return;
+      timer = setInterval(function () {
+        if (document.hidden) return;
+        var max = track.scrollWidth - track.clientWidth;
+        if (max <= 4) return;
+        if (track.scrollLeft >= max - 4) {
+          track.scrollTo({ left: 0, behavior: 'smooth' });
+        } else {
+          track.scrollBy({ left: step(), behavior: 'smooth' });
+        }
+      }, interval);
+    };
     prev.addEventListener('click', function () {
       track.scrollBy({ left: -step(), behavior: 'smooth' });
+      startAuto();
     });
     next.addEventListener('click', function () {
       track.scrollBy({ left: step(), behavior: 'smooth' });
+      startAuto();
     });
     track.addEventListener('scroll', sync, { passive: true });
     window.addEventListener('resize', sync);
+    if (interval) {
+      strip.addEventListener('mouseenter', stopAuto);
+      strip.addEventListener('mouseleave', startAuto);
+      strip.addEventListener('focusin', stopAuto);
+      strip.addEventListener('focusout', startAuto);
+      strip.addEventListener('touchstart', stopAuto, { passive: true });
+      strip.addEventListener('touchend', startAuto, { passive: true });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) stopAuto(); else startAuto();
+      });
+      startAuto();
+    }
     sync();
   });
+
+  /* ---------------------------------- v5 포토 1장 쇼케이스 (4.5초 자동 롤링 · 호버·포커스·터치 정지) ---------------------------------- */
+  document.querySelectorAll('[data-photo-showcase]').forEach(function (root) {
+    var track = root.querySelector('[data-ps-track]');
+    var slides = Array.prototype.slice.call(root.querySelectorAll('[data-ps-slide]'));
+    var copies = Array.prototype.slice.call(root.querySelectorAll('[data-ps-copy]'));
+    var prev = root.querySelector('[data-ps-prev]');
+    var next = root.querySelector('[data-ps-next]');
+    var count = root.querySelector('[data-ps-count]');
+    if (!track || !slides.length) return;
+    var interval = parseInt(root.getAttribute('data-autoroll') || '4500', 10) || 4500;
+    var idx = 0;
+    var paused = false;
+    var timer = null;
+    var setLinkTab = function (el, on) { var a = el.querySelector('a'); if (a) { if (on) a.removeAttribute('tabindex'); else a.setAttribute('tabindex', '-1'); } };
+    var render = function () {
+      track.style.transform = 'translate3d(' + (-idx * 100) + '%,0,0)';
+      slides.forEach(function (s, i) {
+        s.classList.toggle('is-active', i === idx);
+        s.setAttribute('aria-hidden', i === idx ? 'false' : 'true');
+        setLinkTab(s, i === idx);
+      });
+      copies.forEach(function (c, i) {
+        c.classList.toggle('is-active', i === idx);
+        if (i === idx) c.removeAttribute('hidden'); else c.setAttribute('hidden', '');
+        setLinkTab(c, i === idx);
+      });
+      if (count) count.textContent = (idx + 1) + ' / ' + slides.length;
+      root.setAttribute('data-index', String(idx));
+    };
+    var restart = function () {
+      clearInterval(timer);
+      if (slides.length < 2) return;
+      timer = setInterval(function () {
+        if (paused || document.hidden) return;
+        idx = (idx + 1) % slides.length;
+        render();
+      }, interval);
+    };
+    var go = function (n) { idx = (n + slides.length) % slides.length; render(); restart(); };
+    var setPaused = function (v) { paused = v; root.setAttribute('data-paused', v ? 'true' : 'false'); };
+    if (prev) prev.addEventListener('click', function (ev) { ev.preventDefault(); go(idx - 1); });
+    if (next) next.addEventListener('click', function (ev) { ev.preventDefault(); go(idx + 1); });
+    root.addEventListener('mouseenter', function () { setPaused(true); });
+    root.addEventListener('mouseleave', function () { setPaused(false); });
+    root.addEventListener('focusin', function (ev) {
+      try { if (ev.target && ev.target.matches(':focus-visible')) setPaused(true); } catch (e) { /* ignore */ }
+    });
+    root.addEventListener('focusout', function () { setPaused(false); });
+    root.addEventListener('touchstart', function () { setPaused(true); }, { passive: true });
+    root.addEventListener('touchend', function () { setPaused(false); }, { passive: true });
+    render();
+    restart();
+  });
+
+  /* ---------------------------------- v5 오른쪽 사이드바 sticky (화면보다 크면 하단 고정) ---------------------------------- */
+  var homeSides = Array.prototype.slice.call(document.querySelectorAll('[data-home-side]'));
+  function updateStickySides() {
+    if (!homeSides.length) return;
+    var vh = window.innerHeight || 900;
+    homeSides.forEach(function (side) {
+      var h = side.scrollHeight;
+      if (h + 18 > vh) {
+        side.style.top = (vh - h - 18) + 'px';
+        side.setAttribute('data-sticky-mode', 'bottom');
+      } else {
+        side.style.top = '';
+        side.setAttribute('data-sticky-mode', 'top');
+      }
+    });
+  }
+  updateStickySides();
+  window.addEventListener('resize', updateStickySides);
+  window.addEventListener('load', updateStickySides);
 
   /* ---------------------------------- 2차 하위 메뉴 (가로 한 줄 펼침 / 세로 드로다운) ---------------------------------- */
   document.querySelectorAll('.nav-wrap').forEach(function (wrap) {
@@ -172,7 +289,7 @@
     var prev = root.querySelector('[data-hc-prev]');
     var next = root.querySelector('[data-hc-next]');
     if (!track || slides.length < 2) return;
-    var interval = parseInt(root.getAttribute('data-carousel-interval') || '5500', 10) || 5500;
+    var interval = parseInt(root.getAttribute('data-carousel-interval') || '4500', 10) || 4500;
     var idx = 0;
     var paused = false;
     var timer = null;
@@ -221,7 +338,7 @@
     var slides = Array.prototype.slice.call(root.querySelectorAll('[data-roll-slide]'));
     var tabs = Array.prototype.slice.call(root.querySelectorAll('[data-roll-tab]'));
     if (slides.length < 2) return;
-    var interval = parseInt(root.getAttribute('data-roll-interval') || '6000', 10) || 6000;
+    var interval = parseInt(root.getAttribute('data-roll-interval') || '5000', 10) || 5000;
     var idx = 0;
     var timer = null;
     var render = function () {
@@ -390,4 +507,85 @@
       });
     }
   }
+  /* ---------------------------------- v5 네티즌 의견(댓글) — 0/300자 카운터 · 캡차 새로고침 · 등록 ---------------------------------- */
+  document.querySelectorAll('[data-comments]').forEach(function (root) {
+    var form = root.querySelector('[data-comment-form]');
+    if (!form) return;
+    var articleId = root.getAttribute('data-article-id');
+    var nameInput = form.querySelector('input[name="author_name"]');
+    var contentInput = form.querySelector('[data-comment-content]');
+    var answerInput = form.querySelector('[data-captcha-answer]');
+    var tokenInput = form.querySelector('[data-captcha-token]');
+    var capImg = form.querySelector('[data-captcha-img]');
+    var capBtn = form.querySelector('[data-captcha-refresh]');
+    var counter = form.querySelector('[data-comment-counter]');
+    var alertEl = form.querySelector('[data-comment-alert]');
+    var list = root.querySelector('[data-comment-list]');
+    var emptyEl = root.querySelector('[data-comment-empty]');
+    var countEl = root.querySelector('[data-comment-count]');
+    var showAlert = function (msg) { if (!alertEl) return; alertEl.textContent = msg || ''; alertEl.hidden = !msg; };
+    if (contentInput && counter) {
+      var syncCount = function () { counter.textContent = contentInput.value.length + '/300자'; };
+      contentInput.addEventListener('input', syncCount);
+      syncCount();
+    }
+    var refreshCaptcha = function () {
+      fetch('/api/captcha', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j || !j.ok) return;
+          if (tokenInput) tokenInput.value = j.token;
+          if (capImg) capImg.src = j.svg_url + '?t=' + Date.now();
+          if (answerInput) answerInput.value = '';
+        })
+        .catch(function () { /* ignore */ });
+    };
+    if (capBtn) capBtn.addEventListener('click', refreshCaptcha);
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      showAlert('');
+      var authorName = (nameInput ? nameInput.value : '').trim();
+      var content = (contentInput ? contentInput.value : '').trim();
+      var answer = (answerInput ? answerInput.value : '').trim();
+      if (authorName.length < 2 || authorName.length > 20) { showAlert('작성자명은 2~20자로 입력해 주세요.'); if (nameInput) nameInput.focus(); return; }
+      if (!content) { showAlert('의견 내용을 입력해 주세요.'); if (contentInput) contentInput.focus(); return; }
+      if (content.length > 300) { showAlert('의견은 최대 300자까지 입력할 수 있습니다.'); return; }
+      if (!answer) { showAlert('스팸방지 그림 문자를 입력해 주세요.'); if (answerInput) answerInput.focus(); return; }
+      var btn = form.querySelector('.cm-submit');
+      if (btn) btn.disabled = true;
+      fetch('/api/articles/' + encodeURIComponent(articleId) + '/comments', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ author_name: authorName, content: content, captcha_token: tokenInput ? tokenInput.value : '', captcha_answer: answer }),
+      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          if (btn) btn.disabled = false;
+          if (!res.ok || !res.j || !res.j.ok) {
+            showAlert((res.j && res.j.message) || '의견을 등록하지 못했습니다.');
+            refreshCaptcha();
+            return;
+          }
+          var c = res.j.comment;
+          if (list) {
+            var li = document.createElement('li');
+            li.className = 'comment-item'; li.setAttribute('data-comment-id', c.id);
+            var head = document.createElement('div'); head.className = 'cm-item-head';
+            var av = document.createElement('span'); av.className = 'cm-avatar'; av.setAttribute('aria-hidden', 'true'); av.textContent = Array.from(String(c.author_name || 'ㅇ'))[0];
+            var meta = document.createElement('div'); meta.className = 'cm-item-meta';
+            var strong = document.createElement('strong'); strong.className = 'cm-author'; strong.textContent = c.author_name;
+            var tm = document.createElement('time'); tm.textContent = (c.created_at || '').slice(0, 16).replace('T', ' ').replace(/-/g, '.');
+            meta.appendChild(strong); meta.appendChild(tm); head.appendChild(av); head.appendChild(meta);
+            var p = document.createElement('p'); p.className = 'cm-text'; p.textContent = c.content;
+            li.appendChild(head); li.appendChild(p);
+            list.insertBefore(li, list.firstChild);
+          }
+          if (emptyEl) emptyEl.hidden = true;
+          if (countEl) countEl.innerHTML = '총 <b>' + (res.j.count || 0) + '</b>개';
+          if (contentInput) { contentInput.value = ''; if (counter) counter.textContent = '0/300자'; }
+          if (answerInput) answerInput.value = '';
+          toast('의견이 등록되었습니다');
+          refreshCaptcha();
+        })
+        .catch(function () { if (btn) btn.disabled = false; showAlert('서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.'); });
+    });
+  });
 })();

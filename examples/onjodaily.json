@@ -6,6 +6,7 @@
   "color": "#1E3A8A",
   "plan": "30GB",
   "tagline": "세종의 오늘을 가장 먼저 기록하는 지역 언론",
+  "logoMark": "/assets/onjo-logo.svg",
   "nameEn": "Onjo Daily",
   "categories": ["정치", "경제", "사회", "문화", "오피니언", "지역"],
   "subcategories": { "지역": ["세종", "천안", "아산", "충남"] },

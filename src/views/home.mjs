@@ -2,10 +2,10 @@
 //  classic (A 정통 종합형) / magazine (B 모던 와이드형) / briefing (C 속보 브리핑형)
 
 import { esc, truncate, fmtShort, fmtDateTime, fmtTime, relativeTime } from '../util.mjs';
-import { VIDEO_SECTION_POSITIONS } from '../db.mjs';
+import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
 import {
   ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf, metaLine,
-  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl,
+  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide,
 } from './layout.mjs';
 
 // Where the photo·video section sits on the home page (admin setting, shared by types A·B·C).
@@ -13,6 +13,12 @@ import {
 export function videoSectionPosition(settings) {
   const p = String((settings && settings.video_section_position) || '');
   return Object.hasOwn(VIDEO_SECTION_POSITIONS, p) ? p : 'after_latest';
+}
+
+// ‘영상’ 섹션 폭 — content(본문 칼럼 폭, 기본) / full(양옆 전체 폭 100%)
+export function videoSectionWidth(settings) {
+  const w = String((settings && settings.video_section_width) || '');
+  return Object.hasOwn(VIDEO_SECTION_WIDTHS, w) ? w : 'content';
 }
 
 function timestamps(a) {
@@ -31,9 +37,19 @@ function shortNewsList(articles, { numbered = false, cls = '' } = {}) {
     </li>`).join('')}</ol>`;
 }
 
+// 세로 쇼츠(9:16) 카드 — 짧은 세로 영상 전용.
 export function shortsCard(a) {
-  return `<a class="shorts-card" href="/article/${a.id}">
+  return `<a class="shorts-card" href="/article/${a.id}" data-video-shape="9:16">
     <span class="shorts-thumb">${thumbHtml(a)}<span class="shorts-play">${ICON.play}</span><span class="shorts-tag">SHORTS</span></span>
+    <span class="shorts-title">${esc(a.title)}</span>
+    <span class="shorts-meta">${a.category_name ? esc(a.category_name) : ''}${a.category_name ? ' · ' : ''}${esc(fmtShort(a.effective_at))}</span>
+  </a>`;
+}
+
+// 가로 영상(16:9) 카드 — 일반 유튜브·와이드 영상 전용. 쇼츠 카드와 썸네일 높이를 맞춘다.
+export function videoCard(a) {
+  return `<a class="video-card is-wide" href="/article/${a.id}" data-video-shape="16:9">
+    <span class="shorts-thumb video-thumb">${thumbHtml(a)}<span class="shorts-play">${ICON.play}</span><span class="shorts-tag video-tag">VIDEO</span></span>
     <span class="shorts-title">${esc(a.title)}</span>
     <span class="shorts-meta">${a.category_name ? esc(a.category_name) : ''}${a.category_name ? ' · ' : ''}${esc(fmtShort(a.effective_at))}</span>
   </a>`;
@@ -47,17 +63,90 @@ export function photoCard(a, { tall = false } = {}) {
   </a>`;
 }
 
-function mediaGallery({ videos = [], photos = [], variant = 'classic' } = {}) {
-  const cards = [
-    ...videos.map((a) => shortsCard(a)),
-    ...photos.map((a) => photoCard(a)),
-  ].join('');
+function videoGallery({ videos = [], variant = 'classic', kind = 'video' } = {}) {
+  // 영상은 16:9 가로 카드(.video-card.is-wide)와 9:16 세로 쇼츠(.shorts-card)를 구분해 렌더링한다.
+  const cards = videos.map((a) => (videoIsWide(a) ? videoCard(a) : shortsCard(a))).join('');
   if (!cards) return '';
-  return `<div class="media-strip" data-media-strip>
+  return `<div class="media-strip" data-media-strip data-media-kind="${esc(kind)}">
       <div class="media-track media-${variant}" data-drag-scroll data-media-track>${cards}</div>
       <button type="button" class="media-nav media-prev" data-media-prev aria-label="이전" disabled>${ICON.chevron}</button>
       <button type="button" class="media-nav media-next" data-media-next aria-label="다음">${ICON.chevron}</button>
     </div>`;
+}
+
+/**
+ * v5 포토 섹션 — 한 칸에 큰 사진 1장(width 100% · 16:9 · 높이 약 380~440px)이 꽉 차고
+ * 사진 아래에 제목·날짜가 깔끔히 뜨는 1장 쇼케이스. ‹ › 화살표와 4.5초 자동 롤링(호버·포커스·터치 시 정지).
+ */
+function photoShowcase(photos) {
+  const list = photos || [];
+  if (!list.length) return '';
+  const slides = list.map((a, i) => `<div class="ps-slide${i === 0 ? ' is-active' : ''}" data-ps-slide data-index="${i}" aria-hidden="${i === 0 ? 'false' : 'true'}">
+        <a class="ps-link" href="/article/${a.id}"${i === 0 ? '' : ' tabindex="-1"'} draggable="false" aria-label="${esc(truncate(a.title, 60))}">${thumbHtml(a, { eager: i === 0 })}${typeBadge(a)}</a>
+      </div>`).join('');
+  const copies = list.map((a, i) => `<div class="ps-copy${i === 0 ? ' is-active' : ''}" data-ps-copy data-index="${i}"${i === 0 ? '' : ' hidden'}>
+        <h3 class="ps-title"><a href="/article/${a.id}"${i === 0 ? '' : ' tabindex="-1"'}>${esc(a.title)}</a></h3>
+        <p class="ps-meta">${a.category_name ? `<span class="ps-cat">${esc(a.category_name)}</span>` : ''}<time datetime="${esc(a.effective_at || '')}">${esc(fmtDateTime(a.effective_at) || fmtShort(a.effective_at))}</time>${a.reporter ? `<span class="ps-reporter">${esc(a.reporter)}</span>` : ''}</p>
+      </div>`).join('');
+  return `<div class="photo-showcase" data-photo-showcase data-autoroll="4500" data-index="0">
+      <div class="ps-stage">
+        <div class="ps-track" data-ps-track>${slides}</div>
+        <button type="button" class="ps-arrow ps-prev" data-ps-prev aria-label="이전 포토">${ICON.chevron}</button>
+        <button type="button" class="ps-arrow ps-next" data-ps-next aria-label="다음 포토">${ICON.chevron}</button>
+        <span class="photo-tag ps-tag">PHOTO</span>
+        <span class="ps-count" data-ps-count>1 / ${list.length}</span>
+      </div>
+      <div class="ps-copies">${copies}</div>
+    </div>`;
+}
+
+/**
+ * v5 지역 멀티 칼럼 — 하위 카테고리가 있는 상위 카테고리(예: 지역 ▸ 세종·천안·아산·충남)를
+ * 가로 4칸(태블릿 2칸·모바일 1칸)으로 배치. 각 칸: 위 2개 [작은 사진 + 제목], 아래 최대 3개 [• 제목].
+ */
+function regionSections(blocks) {
+  if (!blocks || !blocks.length) return '';
+  return blocks.map((block) => {
+    const parent = block.cat || {};
+    const cols = (block.children || []).map((child) => {
+      const list = child.articles || [];
+      const leads = list.slice(0, 2);
+      const rest = list.slice(2, 5);
+      const slug = encodeURIComponent(child.cat.slug);
+      return `<section class="region-col" data-region="${esc(child.cat.slug)}">
+          <header class="region-head">
+            <h3><a href="/category/${slug}">${esc(child.cat.name)}</a></h3>
+            <a class="region-more" href="/category/${slug}" aria-label="${esc(child.cat.name)} 더보기">더보기 ${ICON.chevron}</a>
+          </header>
+          <div class="region-leads">${leads.map((a) => `<article class="region-lead">
+            <a class="region-thumb" href="/article/${a.id}">${thumbHtml(a)}${typeBadge(a)}</a>
+            <h4 class="region-title"><a href="/article/${a.id}">${esc(a.title)}</a></h4>
+          </article>`).join('')}</div>
+          ${rest.length ? `<ul class="region-list">${rest.map((a) => `<li class="region-li"><span class="rg-dot" aria-hidden="true"></span><a href="/article/${a.id}">${esc(a.title)}</a></li>`).join('')}</ul>` : ''}
+        </section>`;
+    }).join('');
+    const parentSlug = encodeURIComponent(parent.slug || '');
+    return `<section class="section region-section" data-section="region-columns" data-parent="${esc(parent.slug || '')}">
+      <header class="sec-head"><h2>${esc(parent.name || '지역')}</h2><a class="sec-more" href="/category/${parentSlug}">더보기 ${ICON.chevron}</a></header>
+      <div class="region-grid">${cols}</div>
+    </section>`;
+  }).join('');
+}
+
+/** v5 타입 C 기사형 목록 — [왼쪽 큼직한 사진(약 200px · 16:10) + 오른쪽 굵은 제목·3~4줄 요약·기자·날짜] */
+function briefFeedItem(a) {
+  const sub = String(a.subtitle || '').trim();
+  const body = String(a.body || '').replace(/\s+/g, ' ').trim();
+  const sum = truncate(sub && body ? `${sub} — ${body}` : (sub || body), 210);
+  return `<article class="bf-item">
+      <a class="bf-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
+      <div class="bf-body">
+        ${categoryChip(a)}
+        <h3 class="bf-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
+        ${sum ? `<p class="bf-sum">${esc(sum)}</p>` : ''}
+        ${metaLine(a)}
+      </div>
+    </article>`;
 }
 
 function catBlockClassic(section) {
@@ -105,28 +194,36 @@ export function classicHome(d) {
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
   const pos = videoSectionPosition(settings);
+  const videoFull = videoSectionWidth(settings) === 'full';
 
   const videoBlock = videos.length ? `<section class="section media-section video-section" data-media-section="video">
           <header class="sec-head"><h2>영상</h2><a class="sec-more" href="/videos">전체보기 ${ICON.chevron}</a></header>
-          ${mediaGallery({ videos, variant: 'classic' })}
+          ${videoGallery({ videos, variant: 'classic' })}
         </section>` : '';
   const photoBlock = photos.length ? `<section class="section media-section photo-section" data-media-section="photo">
           <header class="sec-head"><h2>포토</h2><a class="sec-more" href="/photos">전체보기 ${ICON.chevron}</a></header>
-          ${mediaGallery({ photos, variant: 'classic' })}
+          ${photoShowcase(photos)}
         </section>` : '';
   const mediaBlock = `${videoBlock}${photoBlock}`;
   const latestBlock = grid.length ? `<section class="section latest-section">
           <header class="sec-head"><h2>최신 뉴스</h2><a class="sec-more" href="/articles">전체보기 ${ICON.chevron}</a></header>
           ${cardGrid(grid, { cols: 3, cls: 'latest-grid' })}
         </section>` : '';
-  const catsBlock = sections.length ? `<section class="section cats-section">
+  // v5: 카테고리별 뉴스는 .home-shell 왼쪽 칼럼에 가두지 않고 본문 아래 전체 폭 3열로 뺀다.
+  //     하위 카테고리가 있는 상위 카테고리(예: 지역)는 별도의 4칸 멀티 칼럼 섹션으로 배치한다.
+  const catSections = (sections || []).filter((s) => !(s.children && s.children.length));
+  const catsBlock = catSections.length ? `<section class="section cats-section">
           <header class="sec-head"><h2>카테고리별 뉴스</h2></header>
-          <div class="cat2col">${sections.slice(0, 6).map(catBlockClassic).join('')}</div>
+          <div class="cat3col">${catSections.slice(0, 9).map(catBlockClassic).join('')}</div>
         </section>` : '';
-  const mainOrder = pos === 'after_hero' ? ['latest', 'cats'] : (pos === 'bottom' ? ['latest', 'cats', 'media'] : ['latest', 'media', 'cats']);
-  const mainBlocks = { media: mediaBlock, latest: latestBlock, cats: catsBlock };
+  const regionBlock = regionSections(d.regionSections || []);
+  // 본문 칼럼(.home-main) 안 + 전체 폭 본문 아래(.full-sections) 배치
+  const topMedia = pos === 'after_hero' ? (videoFull ? `${videoBlock}${photoBlock}` : mediaBlock) : '';
+  const mainInner = pos === 'after_latest' ? `${latestBlock}${videoFull ? photoBlock : mediaBlock}` : latestBlock;
+  const fullVideo = pos === 'after_latest' && videoFull && videoBlock ? `<div class="container full-video-wrap">${videoBlock}</div>` : '';
+  const bottomMedia = pos === 'bottom' ? (videoFull ? `${videoBlock}${photoBlock}` : mediaBlock) : '';
 
-  const heroCarousel = carousel.length ? `<div class="hero-main hero-carousel" data-hero-carousel data-carousel-interval="5500">
+  const heroCarousel = carousel.length ? `<div class="hero-main hero-carousel" data-hero-carousel data-carousel-interval="4500">
           <div class="hc-viewport">
             <div class="hc-track" data-hc-track>
               ${carousel.map((a, i) => `<a class="hc-slide${i === 0 ? ' is-active' : ''}" href="/article/${a.id}" data-hc-slide data-index="${i}"${i === 0 ? '' : ' tabindex="-1" aria-hidden="true"'} aria-label="${esc(truncate(a.title, 60))}" draggable="false">${thumbHtml(a, { eager: i === 0 })}${typeBadge(a)}</a>`).join('\n              ')}
@@ -136,25 +233,21 @@ export function classicHome(d) {
             <div class="hc-dots" role="tablist" aria-label="헤드라인 순위">
               ${carousel.map((a, i) => `<button type="button" class="hc-dot${i === 0 ? ' is-active' : ''}" data-hc-dot data-index="${i}" role="tab" aria-selected="${i === 0 ? 'true' : 'false'}" aria-label="${i + 1}위 헤드라인 보기"></button>`).join('')}
             </div>
-          </div>
-          <div class="hc-bodies">
-            ${carousel.map((a, i) => `<div class="hc-copy${i === 0 ? ' is-active' : ''}" data-hc-copy data-index="${i}"${i === 0 ? '' : ' hidden'}>
-              ${categoryChip(a)}
-              <h2 class="hero-main-title"><a href="/article/${a.id}">${esc(a.title)}</a></h2>
-              <p class="hero-main-sum">${esc(summaryOf(a, 120))}</p>
-              ${metaLine(a)}
-            </div>`).join('\n            ')}
+            <div class="hc-bodies">
+              ${carousel.map((a, i) => `<div class="hc-copy${i === 0 ? ' is-active' : ''}" data-hc-copy data-index="${i}"${i === 0 ? '' : ' hidden'}>
+                ${categoryChip(a, { cls: 'chip-invert' })}
+                <h2 class="hero-main-title"><a href="/article/${a.id}">${esc(a.title)}</a></h2>
+                <p class="hero-main-sum">${esc(summaryOf(a, 120))}</p>
+                ${metaLine(a)}
+              </div>`).join('\n              ')}
+            </div>
           </div>
         </div>` : '';
+  // 가운데 3개 카드: 사진(위) + 제목(아래 2줄) 세로 스택 — 좌우 여백을 줄여 슬림하게.
   const heroSubsBlock = `<div class="hero-subs" aria-label="헤드라인 4~6위">
           ${heroSubs.map((a, i) => `<article class="hero-sub" data-hero-rank="${i + 4}">
-            <a class="hero-sub-thumb" href="/article/${a.id}">${thumbHtml(a)}</a>
-            <div class="hero-sub-body">
-              <span class="hero-rank">${i + 4}</span>
-              ${categoryChip(a)}
-              <h3><a href="/article/${a.id}">${esc(a.title)}</a></h3>
-              ${metaLine(a, { showReporter: false })}
-            </div>
+            <a class="hero-sub-thumb" href="/article/${a.id}">${thumbHtml(a)}${typeBadge(a)}</a>
+            <h3><a href="/article/${a.id}">${esc(a.title)}</a></h3>
           </article>`).join('')}
         </div>`;
   const railCat = heroSection.cat;
@@ -177,14 +270,14 @@ export function classicHome(d) {
         ${heroRailBlock}
       </section>
       ${topBanner ? `<div class="hero-ad">${topBanner}</div>` : ''}
-      ${pos === 'after_hero' ? mediaBlock : ''}
+      ${topMedia}
     </div>
     ${strip ? `<div class="container strip-wrap">${strip}</div>` : ''}
     <div class="container home-shell">
       <div class="home-main">
-        ${mainOrder.map((k) => mainBlocks[k]).join('\n        ')}
+        ${mainInner}
       </div>
-      <aside class="home-side">
+      <aside class="home-side" data-home-side>
         ${sideBanner}
         <section class="side-box rank-box">
           <header class="side-box-head"><h3>많이 본 뉴스</h3></header>
@@ -194,6 +287,12 @@ export function classicHome(d) {
         ${reportCtaBox(settings)}
       </aside>
     </div>
+    ${fullVideo}
+    ${(catsBlock || regionBlock || bottomMedia) ? `<div class="container full-sections">
+      ${catsBlock}
+      ${regionBlock}
+      ${bottomMedia}
+    </div>` : ''}
   </main>`;
   return body;
 }
@@ -216,10 +315,9 @@ function magazineRoll(roll) {
         </span>
       </a>`).join('');
   const tabs = items.map((a, i) => `<a class="roll-tab${i === 0 ? ' is-active' : ''}" href="/article/${a.id}" data-roll-tab data-index="${i}" role="tab" aria-selected="${i === 0 ? 'true' : 'false'}">
-        <span class="roll-num">${String(i + 1).padStart(2, '0')}</span>
         <span class="roll-tab-body"><span class="roll-cat">${esc(a.category_name || '뉴스')}</span><span class="roll-tab-title">${esc(a.title)}</span></span>
       </a>`).join('');
-  return `<section class="mag-roll" data-hero-roll data-roll-interval="6000" aria-label="헤드라인 롤링">
+  return `<section class="mag-roll" data-hero-roll data-roll-interval="5000" aria-label="헤드라인 롤링">
     <div class="container wide mag-roll-in">
       <div class="roll-stage">${slides}</div>
       <div class="roll-tabs" role="tablist" aria-label="헤드라인 목록">${tabs}</div>
@@ -236,91 +334,90 @@ export function magazineHome(d) {
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
   const pos = videoSectionPosition(settings);
+  const videoFull = videoSectionWidth(settings) === 'full';
 
-  const catBlocks = sections.slice(0, 6).map((s) => {
+  // 타입 B 카테고리 섹션: 타입 A처럼 2열 그리드로 촘촘하게(대표사진 1장 + 제목 리스트 3건).
+  // 하위 카테고리가 있는 상위 카테고리(예: 지역)는 아래의 별도 4칸 멀티 칼럼 섹션으로 배치한다.
+  const catSections = (sections || []).filter((s) => !(s.children && s.children.length));
+  const catBlocks = catSections.slice(0, 8).map((s) => {
     const lead = s.articles[0];
-    const more = s.articles.slice(1, 5);
-    return `<section class="mag-cat">
-      <header class="mag-head">
+    const more = s.articles.slice(1, 4);
+    return `<section class="cat-block mag-cat-block">
+      <header class="mag-head sm">
         <div><span class="mag-kicker">${esc(s.cat.slug.toUpperCase())}</span><h2>${esc(s.cat.name)}</h2></div>
         <a href="/category/${encodeURIComponent(s.cat.slug)}" class="mag-more">더보기 ${ICON.arrow}</a>
       </header>
-      <div class="mag-cat-grid">
-        <article class="mag-lead">
-          <a class="mag-lead-thumb" href="/article/${lead.id}">${thumbHtml(lead)}${typeBadge(lead)}</a>
-          <div class="mag-lead-body">
-            ${categoryChip(lead)}
-            <h3><a href="/article/${lead.id}">${esc(lead.title)}</a></h3>
-            <p>${esc(summaryOf(lead, 120))}</p>
-            ${metaLine(lead)}
-          </div>
-        </article>
-        ${more.map((a) => `<article class="card${a.article_type !== 'news' ? ' card-media' : ''}">
-          <a class="card-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
-          <div class="card-body">
-            ${categoryChip(a)}
-            <h3 class="card-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
-            ${metaLine(a, { showReporter: false })}
-          </div>
-        </article>`).join('')}
-      </div>
+      <article class="cat-lead">
+        <a class="cat-lead-thumb" href="/article/${lead.id}">${thumbHtml(lead)}${typeBadge(lead)}</a>
+        <div class="cat-lead-body">
+          <h3><a href="/article/${lead.id}">${esc(lead.title)}</a></h3>
+          <p>${esc(summaryOf(lead, 84))}</p>
+          ${metaLine(lead)}
+        </div>
+      </article>
+      ${more.length ? `<ul class="cat-ul">${more.map((a) => `<li><a href="/article/${a.id}"><span>${esc(a.title)}</span><time>${esc(fmtShort(a.effective_at))}</time></a></li>`).join('')}</ul>` : ''}
     </section>`;
   }).join('');
 
-  const latestWrap = `<div class="container wide mag-wrap">
-      ${topBanner}
-      ${latest.length ? `<section class="mag-section latest-section">
+  const latestBlock = latest.length ? `<section class="mag-section latest-section">
         <header class="mag-head">
           <div><span class="mag-kicker">LATEST</span><h2>최신 뉴스</h2></div>
           <a class="mag-more" href="/articles">전체 기사 ${ICON.arrow}</a>
         </header>
         ${cardGrid(latest, { cols: 4, cls: 'mag-cards' })}
-      </section>` : ''}
-    </div>`;
-  const galleryBlock = (videos.length || photos.length) ? `<section class="mag-gallery media-section" data-media-section>
-      <div class="container wide">
-        ${videos.length ? `<div class="mag-gallery-block video-section" data-media-section="video">
+      </section>` : '';
+  const videoBlock = videos.length ? `<div class="mag-gallery-block video-section" data-media-section="video">
           <header class="mag-head">
             <div><span class="mag-kicker">VIDEO</span><h2>영상</h2></div>
             <a class="mag-more" href="/videos">전체보기 ${ICON.arrow}</a>
           </header>
-          ${mediaGallery({ videos, variant: 'magazine' })}
-        </div>` : ''}
-        ${photos.length ? `<div class="mag-gallery-block" data-media-section="photo">
+          ${videoGallery({ videos, variant: 'magazine', kind: 'video' })}
+        </div>` : '';
+  const photoBlock = photos.length ? `<div class="mag-gallery-block photo-section" data-media-section="photo">
           <header class="mag-head">
             <div><span class="mag-kicker">PHOTO</span><h2>포토</h2></div>
             <a class="mag-more" href="/photos">전체보기 ${ICON.arrow}</a>
           </header>
-          ${mediaGallery({ photos, variant: 'magazine' })}
-        </div>` : ''}
-      </div>
-    </section>` : '';
-  const stripBlock = strip ? `<div class="container wide strip-wrap">${strip}</div>` : '';
-  const catsWrap = `<div class="container wide mag-wrap cats-wrap">
-      ${catBlocks}
-    </div>`;
-  const midSections = pos === 'after_hero'
-    ? [galleryBlock, latestWrap, stripBlock, catsWrap]
-    : (pos === 'bottom' ? [latestWrap, stripBlock, catsWrap, galleryBlock] : [latestWrap, galleryBlock, stripBlock, catsWrap]);
+          ${photoShowcase(photos)}
+        </div>` : '';
+  const inMainVideo = videoFull ? '' : videoBlock;
+  const galleryBlock = (inMainVideo || photoBlock) ? `<div class="mag-gallery media-section" data-media-section>
+      ${inMainVideo}
+      ${photoBlock}
+    </div>` : '';
+  const stripBlock = strip ? `<div class="strip-wrap mag-strip">${strip}</div>` : '';
+  const catsBlock = catBlocks ? `<div class="cats-wrap mag-cats"><div class="cat2col mag-cat2col">${catBlocks}</div></div>` : '';
+  const regionBlock = regionSections(d.regionSections || []);
+  const mainOrder = pos === 'after_hero'
+    ? [galleryBlock, latestBlock, stripBlock, catsBlock]
+    : (pos === 'bottom' ? [latestBlock, stripBlock, catsBlock, galleryBlock] : [latestBlock, galleryBlock, stripBlock, catsBlock]);
+  const fullVideoBlock = videoFull && videoBlock ? `<div class="container wide full-video-wrap mag-full-video">${videoBlock}</div>` : '';
 
+  // 타입 B 와이드형: 맨 아래 다크 밴드 없이 본문 2단(왼쪽 메인 + 오른쪽 사이드바)로 구성하고,
+  // 사이드 광고·많이 본 뉴스(7)·오피니언·제보를 오른쪽 사이드바 맨 위로 올린다. 하단은 신문사 소개(푸터)만.
   const body = `<main id="main" class="home home-magazine">
     ${magazineRoll(roll)}
-    ${midSections.filter(Boolean).join('\n    ')}
-    <section class="mag-band">
-      <div class="container wide mag-band-grid">
-        <div class="mag-band-rank">
-          <header class="mag-head light">
-            <div><span class="mag-kicker">MOST READ</span><h2>많이 본 뉴스</h2></div>
-          </header>
-          ${rankList(rankingList, { limit: 7, cls: 'rank-cols' })}
-        </div>
-        <aside class="mag-band-side">
-          ${sideBanner}
-          ${opinionBox(opinions, { cls: 'side-box-dark' })}
-          ${reportCtaBox(settings)}
-        </aside>
+    ${topBanner ? `<div class="container wide mag-top-ad">${topBanner}</div>` : ''}
+    ${videoFull && pos === 'after_hero' ? fullVideoBlock : ''}
+    <div class="container wide home-shell mag-shell">
+      <div class="home-main">
+        ${mainOrder.filter(Boolean).join('\n        ')}
       </div>
-    </section>
+      <aside class="home-side mag-side" data-home-side>
+        ${sideBanner}
+        <section class="side-box rank-box">
+          <header class="side-box-head"><h3>많이 본 뉴스</h3></header>
+          ${rankList(rankingList, { limit: 7 })}
+        </section>
+        ${opinionBox(opinions)}
+        ${reportCtaBox(settings)}
+      </aside>
+    </div>
+    ${videoFull && pos === 'after_latest' ? fullVideoBlock : ''}
+    ${(regionBlock || (videoFull && pos === 'bottom')) ? `<div class="container wide mag-full-sections">
+      ${regionBlock}
+      ${videoFull && pos === 'bottom' ? fullVideoBlock : ''}
+    </div>` : ''}
   </main>`;
   return body;
 }
@@ -328,22 +425,30 @@ export function magazineHome(d) {
 /* ---------------------------------- Type C: briefing ---------------------------------- */
 
 export function briefingHome(d) {
-  const { settings, top, rest, rankingList, breaking, banners, sections, photos, videos, opinions } = d;
+  const { settings, top, rest, rankingList, banners, sections, photos, videos, opinions } = d;
   const headlines = rest.slice(0, 5);
-  const timeline = breaking.slice(0, 8);
+  // v5: 속보 타임라인을 없애고 굿뉴스365식 기사형 목록(왼쪽 큰 사진 200px · 오른쪽 제목+3~4줄 요약+기자·날짜)으로 교체.
+  const feed = rest.slice(headlines.length, headlines.length + 10);
   const topBanner = bannerSlot('top', banners, 'ad-top');
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
   const pos = videoSectionPosition(settings);
+  const videoFull = videoSectionWidth(settings) === 'full';
   const videoBlock = videos.length ? `<section class="brief-media media-section video-section" data-media-section="video">
             <header class="brief-sec-head"><h2>영상</h2><a href="/videos">전체보기</a></header>
-            ${mediaGallery({ videos, variant: 'briefing' })}
+            ${videoGallery({ videos, variant: 'briefing', kind: 'video' })}
           </section>` : '';
   const photoBlock = photos.length ? `<section class="brief-media media-section photo-section" data-media-section="photo">
             <header class="brief-sec-head"><h2>포토</h2><a href="/photos">전체보기</a></header>
-            ${mediaGallery({ photos, variant: 'briefing' })}
+            ${photoShowcase(photos)}
           </section>` : '';
   const mediaBlock = `${videoBlock}${photoBlock}`;
+  const inMainVideo = videoFull ? '' : videoBlock;
+  const inMainMedia = `${inMainVideo}${photoBlock}`;
+  // 하위 카테고리가 있는 상위 카테고리(예: 지역)는 별도 4칸 멀티 칼럼으로, 나머지는 컴팩트 2열로
+  const catSections = (sections || []).filter((s) => !(s.children && s.children.length));
+  const regionBlock = regionSections(d.regionSections || []);
+  const fullVideoBlock = videoFull && videoBlock ? `<div class="brief-full-video full-video-wrap">${videoBlock}</div>` : '';
 
   const body = `<main id="main" class="home home-briefing">
     <div class="container">
@@ -370,38 +475,30 @@ export function briefingHome(d) {
 
           ${topBanner ? `<div class="brief-ad">${topBanner}</div>` : ''}
 
-          ${pos === 'after_hero' ? mediaBlock : ''}
+          ${pos === 'after_hero' ? inMainMedia : ''}
 
-          <section class="brief-timeline">
-            <header class="brief-sec-head"><h2><span class="live-dot" aria-hidden="true"></span>속보 타임라인</h2><span class="bsh-desc">최신 등록 순</span></header>
-            ${timeline.length ? `<ol class="timeline">${timeline.map((a, i) => `
-              <li class="tl-item${i === 0 ? ' is-latest' : ''}">
-                <time class="tl-time" datetime="${esc(a.effective_at || '')}">${esc(fmtTime(a.effective_at))}</time>
-                <span class="tl-dot" aria-hidden="true"></span>
-                <a class="tl-body" href="/article/${a.id}">
-                  <span class="tl-title">${esc(a.title)}</span>
-                  <span class="tl-meta">${esc(a.category_name || '')}${a.category_name ? ' · ' : ''}${esc(relativeTime(a.effective_at))}${a.is_breaking ? ' · <b>속보</b>' : ''}</span>
-                </a>
-              </li>`).join('')}</ol>` : '<p class="empty-note">등록된 속보가 없습니다.</p>'}
+          <section class="brief-feed" data-section="brief-feed">
+            <header class="brief-sec-head"><h2>최신 뉴스</h2><span class="bsh-desc">사진으로 보는 오늘의 주요 기사</span></header>
+            ${feed.length ? `<div class="brief-feed-list">${feed.map(briefFeedItem).join('')}</div>` : '<p class="empty-note">등록된 기사가 없습니다.</p>'}
           </section>
 
-          ${pos === 'after_latest' ? mediaBlock : ''}
+          ${pos === 'after_latest' ? inMainMedia : ''}
 
           ${strip ? `<div class="strip-wrap brief-strip">${strip}</div>` : ''}
 
-          ${sections.length ? `<section class="brief-cats">
+          ${catSections.length ? `<section class="brief-cats">
             <div class="brief-cat-grid">
-              ${sections.slice(0, 6).map((s) => `<div class="brief-cat">
+              ${catSections.slice(0, 8).map((s) => `<div class="brief-cat">
                 <header class="brief-sec-head sm"><h2>${esc(s.cat.name)}</h2><a href="/category/${encodeURIComponent(s.cat.slug)}">더보기</a></header>
                 <ul class="brief-cat-list">${s.articles.slice(0, 5).map((a) => `<li><a href="/article/${a.id}"><span>${esc(a.title)}</span><time>${esc(fmtShort(a.effective_at))}</time></a></li>`).join('')}</ul>
               </div>`).join('')}
             </div>
           </section>` : ''}
 
-          ${pos === 'bottom' ? mediaBlock : ''}
+          ${pos === 'bottom' ? inMainMedia : ''}
         </div>
 
-        <aside class="brief-side">
+        <aside class="brief-side" data-home-side>
           ${sideBanner}
           ${opinionBox(opinions, { cls: 'brief-opinion' })}
           <section class="side-box rank-box">
@@ -411,6 +508,8 @@ export function briefingHome(d) {
           ${reportCtaBox(settings)}
         </aside>
       </div>
+      ${fullVideoBlock}
+      ${regionBlock}
     </div>
   </main>`;
   return body;
@@ -426,13 +525,20 @@ export function briefingHome(d) {
 export function renderHomePopup(banners) {
   const list = ((banners && banners.popup) || []).filter((b) => b && b.image).slice(0, 2);
   if (!list.length) return '';
+  const opLink = (b) => {
+    const url = String(b.link_url || '').trim();
+    if (url) return { href: url, external: true };
+    if (String(b.notice_body || '').trim() || String(b.notice_image || '').trim()) return { href: `/banner/${Number(b.id) || 0}`, external: false };
+    return null;
+  };
   const cards = list.map((b) => {
     const isVideo = b.media_type === 'video';
     const media = isVideo
       ? `<video src="${esc(b.image)}" autoplay muted loop playsinline preload="metadata"></video>`
       : `<img src="${esc(b.image)}" alt="${esc(b.title || '팝업 안내')}">`;
-    const inner = b.link_url
-      ? `<a class="home-popup-link" href="${esc(b.link_url)}" target="_blank" rel="noopener sponsored">${media}</a>`
+    const lnk = opLink(b);
+    const inner = lnk
+      ? `<a class="home-popup-link" href="${esc(lnk.href)}"${lnk.external ? ' target="_blank" rel="noopener sponsored"' : ''}>${media}</a>`
       : media;
     return `<article class="home-popup-card" data-popup-id="${Number(b.id) || 0}">
         <div class="home-popup-media">${inner}</div>

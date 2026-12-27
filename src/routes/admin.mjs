@@ -1,7 +1,7 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
 import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary } from '../util.mjs';
-import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, topCategories } from '../db.mjs';
+import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, topCategories } from '../db.mjs';
 import * as store from '../store.mjs';
 import {
   sendHtml, redirect, parseRequest, isSameOrigin, withQuery, clientIp,
@@ -11,7 +11,7 @@ import {
   checkCsrf, generateApiKey,
 } from '../auth.mjs';
 import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
-import { loginPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, settingsPage } from '../views/admin.mjs';
+import { loginPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage } from '../views/admin.mjs';
 
 function str(v, max = 500) {
   return String(v ?? '').trim().slice(0, max);
@@ -173,6 +173,7 @@ export async function articleSave(ctx) {
   const reporter = str(f.reporter, 40);
   const reporterEmail = str(f.reporter_email, 80);
   const aiSummary = normalizeAiSummary(f.ai_summary, 1000);
+  const tags = str(f.tags, 300);
   const imageCaption = str(f.image_caption, 200);
   const imageCredit = str(f.image_credit, 80);
   let videoUrl = str(f.video_url, 500);
@@ -193,13 +194,13 @@ export async function articleSave(ctx) {
 
   let articleId;
   if (existing) {
-    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, is_top=?, is_breaking=?, body_prefix=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation, id);
+    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, is_top=?, is_breaking=?, body_prefix=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation, id);
     articleId = id;
   } else {
-    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, body_prefix, article_type, video_url, video_orientation, views, source)
-      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation);
+    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, body_prefix, article_type, video_url, video_orientation, views, source)
+      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation);
     articleId = Number(info.lastInsertRowid);
   }
   // `헤드라인 톱기사`는 여러 기사를 동시에 체크할 수 있다 — 체크된 기사들이 최신순으로 1→2→3→4위로 자동 배치된다.
@@ -285,16 +286,36 @@ export async function bannerSave(ctx) {
   }
   if (!image) return back(res, backPath, '배너 이미지(또는 영상)를 업로드하거나 URL을 입력해 주세요.', true);
 
+  // v5: 공고·안내 원문 보기(/banner/:id) — 공고문 내용(notice_body) · 원문 포스터 이미지(notice_image)
+  const noticeBody = String(f.notice_body || '').trim().slice(0, 5000);
+  let noticeImage = existing ? String(existing.notice_image || '') : '';
+  if (f.remove_notice_image === '1' && noticeImage) {
+    if (noticeImage.startsWith('/uploads/')) deleteUploadByUrl(tenant, noticeImage);
+    noticeImage = '';
+  }
+  const noticeUrl = validMediaUrl(f.notice_image_url);
+  if (noticeUrl && noticeUrl !== noticeImage) noticeImage = noticeUrl;
+  const noticeFile = body.files && body.files.notice_image;
+  if (noticeFile && noticeFile.data && noticeFile.data.length) {
+    try {
+      const saved = saveMedia(tenant, noticeFile.data, { allowed: IMAGE_EXTS });
+      if (noticeImage && noticeImage.startsWith('/uploads/')) deleteUploadByUrl(tenant, noticeImage);
+      noticeImage = saved.url;
+    } catch (e) {
+      return back(res, backPath, `공고 포스터 업로드 실패: ${e.message}`, true);
+    }
+  }
+
   const active = f.active === '1' ? 1 : 0;
   const sort = Math.max(0, Math.min(999, parseInt(f.sort || '0', 10) || 0));
 
   if (existing) {
-    db.prepare('UPDATE banners SET title=?, position=?, media_type=?, image=?, link_url=?, starts_at=?, ends_at=?, active=?, sort=? WHERE id=?')
-      .run(title, position, mediaType, image, linkUrl, startsAt, endsAt, active, sort, id);
+    db.prepare('UPDATE banners SET title=?, position=?, media_type=?, image=?, link_url=?, notice_body=?, notice_image=?, starts_at=?, ends_at=?, active=?, sort=? WHERE id=?')
+      .run(title, position, mediaType, image, linkUrl, noticeBody, noticeImage, startsAt, endsAt, active, sort, id);
     return back(res, '/admin/banners', '배너가 수정되었습니다.');
   }
-  db.prepare('INSERT INTO banners (title, position, media_type, image, link_url, starts_at, ends_at, active, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(title, position, mediaType, image, linkUrl, startsAt, endsAt, active, sort, nowIso());
+  db.prepare('INSERT INTO banners (title, position, media_type, image, link_url, notice_body, notice_image, starts_at, ends_at, active, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(title, position, mediaType, image, linkUrl, noticeBody, noticeImage, startsAt, endsAt, active, sort, nowIso());
   return back(res, '/admin/banners', '배너가 등록되었습니다.');
 }
 
@@ -306,6 +327,7 @@ export async function bannerDelete(ctx, id) {
   if (!b) return back(ctx.res, '/admin/banners', '배너를 찾을 수 없습니다.', true);
   ctx.db.prepare('DELETE FROM banners WHERE id = ?').run(id);
   if (b.image && b.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, b.image);
+  if (b.notice_image && b.notice_image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, b.notice_image);
   return back(ctx.res, '/admin/banners', `배너 #${id}을(를) 삭제했습니다.`);
 }
 
@@ -404,6 +426,26 @@ export async function reportDelete(ctx, id) {
   return back(ctx.res, '/admin/reports', `제보 #${id}을(를) 삭제했습니다.`);
 }
 
+/* ---------------------------------- comments (네티즌 의견) ---------------------------------- */
+
+export function commentsGet(ctx) {
+  const settings = getAllSettings(ctx.db);
+  const comments = store.allComments(ctx.db, { limit: 300 });
+  const html = commentsPage({ settings, user: ctx.user, csrf: ctx.user.token, comments, query: ctx.query });
+  sendHtml(ctx.res, 200, html);
+}
+
+export async function commentDelete(ctx, id) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/comments', '보안 토큰이 확인되지 않았습니다.', true);
+  const removed = store.deleteComment(ctx.db, id);
+  const backTarget = safeLocal(String(f.back || '').split('#')[0]);
+  if (!removed) return back(ctx.res, backTarget || '/admin/comments', '의견을 찾을 수 없습니다.', true);
+  return back(ctx.res, backTarget || '/admin/comments', `의견 #${id}을(를) 삭제했습니다.`);
+}
+
 /* ---------------------------------- settings ---------------------------------- */
 
 export function settingsGet(ctx) {
@@ -473,9 +515,13 @@ export async function settingsPost(ctx) {
     site_verification_google: str(f.site_verification_google, 120),
     use_name_prefix: f.use_name_prefix === '1' ? '1' : '0',
     show_ai_summary: f.show_ai_summary === '1' ? '1' : '0',
+    article_comments_enabled: f.article_comments_enabled === '1' ? '1' : '0',
     video_section_position: Object.hasOwn(VIDEO_SECTION_POSITIONS, String(f.video_section_position || ''))
       ? String(f.video_section_position)
       : (Object.hasOwn(VIDEO_SECTION_POSITIONS, String(cur.video_section_position || '')) ? cur.video_section_position : 'after_latest'),
+    video_section_width: Object.hasOwn(VIDEO_SECTION_WIDTHS, String(f.video_section_width || ''))
+      ? String(f.video_section_width)
+      : (Object.hasOwn(VIDEO_SECTION_WIDTHS, String(cur.video_section_width || '')) ? cur.video_section_width : 'content'),
     submenu_style: Object.hasOwn(SUBMENU_STYLES, String(f.submenu_style || ''))
       ? String(f.submenu_style)
       : (Object.hasOwn(SUBMENU_STYLES, String(cur.submenu_style || '')) ? cur.submenu_style : 'horizontal'),

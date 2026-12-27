@@ -1,9 +1,11 @@
 // REST API for automation integration (온조 데스크 · 온조 배너).
 // Auth: X-API-Key: <key>  or  Authorization: Bearer <key>.  /api/health is public.
 
+import crypto from 'node:crypto';
 import { nowIso, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary } from '../util.mjs';
-import { parseRequest, sendJson, redirect } from '../http.mjs';
+import { parseRequest, sendJson, redirect, clientIp } from '../http.mjs';
 import { checkApiKey } from '../auth.mjs';
+import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
 import { saveMedia, deleteUploadByUrl, decodeBase64, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
 import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL } from '../db.mjs';
 import * as store from '../store.mjs';
@@ -12,6 +14,15 @@ import { siteUrlOf } from '../views/layout.mjs';
 function str(v, max = 500) {
   if (v == null) return '';
   return String(v).trim().slice(0, max);
+}
+
+// video_ratio(16:9 · 9:16) 입력을 article.video_orientation(wide · shorts) 값으로 변환한다.
+const RATIO_KEYS = ['video_ratio', 'videoRatio', 'video_aspect', 'aspect_ratio', 'aspectRatio'];
+function ratioToOrientation(f) {
+  const r = pick(f, RATIO_KEYS, 20).replace(/\s+/g, '').toLowerCase();
+  if (['16:9', '16/9', '16x9', 'wide', 'horizontal', 'landscape'].includes(r)) return 'wide';
+  if (['9:16', '9/16', '9x16', 'shorts', 'vertical', 'portrait'].includes(r)) return 'shorts';
+  return '';
 }
 
 function apiError(res, status, code, message, extra = {}) {
@@ -66,6 +77,7 @@ function articlePublic(settings, a) {
     title: a.title,
     subtitle: a.subtitle,
     ai_summary: a.ai_summary || '',
+    tags: a.tags || '',
     status: a.status,
     category: a.category_slug ? { slug: a.category_slug, name: a.category_name } : null,
     reporter: a.reporter,
@@ -254,6 +266,7 @@ export async function createArticle(ctx, res) {
   }
   if (articleType === 'news' && videoUrl) articleType = 'video';
   let videoOrientation = pick(f, ['video_orientation', 'videoOrientation'], 20).toLowerCase();
+  if (!videoOrientation) videoOrientation = ratioToOrientation(f);
   if (articleType === 'video' && !videoOrientation) videoOrientation = /shorts/i.test(videoUrl) ? 'shorts' : 'wide';
   if (!['shorts', 'wide'].includes(videoOrientation)) videoOrientation = '';
 
@@ -273,10 +286,11 @@ export async function createArticle(ctx, res) {
   const reporterEmail = pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80);
   const subtitle = pick(f, ['subtitle', 'sub_headline', 'summary'], 300);
   const aiSummary = normalizeAiSummary(pickLines(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'], 4000));
+  const tags = pick(f, ['tags', 'tag', 'keywords'], 300);
 
-  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, body_prefix, article_type, video_url, video_orientation, views, source)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
-    .run(externalId, title, subtitle, bodyText, aiSummary, catId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation);
+  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, body_prefix, article_type, video_url, video_orientation, views, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
+    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation);
   const id = Number(info.lastInsertRowid);
   // 헤드라인 톱기사는 여러 기사를 동시에 지정할 수 있다(최신순 1→2→3→4위 자동 배치).
 
@@ -309,6 +323,7 @@ export async function patchArticle(ctx, res, id) {
   if (hasField(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'])) {
     setVal('ai_summary', normalizeAiSummary(pickLines(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'], 4000)));
   }
+  if (hasField(f, ['tags', 'tag', 'keywords'])) setVal('tags', pick(f, ['tags', 'tag', 'keywords'], 300));
   if (hasField(f, ['body', 'content', 'text'])) {
     const b = pick(f, ['body', 'content', 'text'], 100000);
     if (!b) return apiError(res, 400, 'invalid_body', '본문은 비울 수 없습니다.');
@@ -336,8 +351,9 @@ export async function patchArticle(ctx, res, id) {
       return apiError(res, e.status || 400, 'invalid_video', e.message);
     }
   }
-  if (hasField(f, ['video_orientation', 'videoOrientation'])) {
-    const o = pick(f, ['video_orientation', 'videoOrientation'], 20).toLowerCase();
+  if (hasField(f, ['video_orientation', 'videoOrientation', ...RATIO_KEYS])) {
+    let o = pick(f, ['video_orientation', 'videoOrientation'], 20).toLowerCase();
+    if (!o) o = ratioToOrientation(f);
     setVal('video_orientation', ['shorts', 'wide'].includes(o) ? o : '');
   }
   if (hasField(f, ['is_top', 'isTop', 'featured', 'top'])) setVal('is_top', parseBool(pick(f, ['is_top', 'isTop', 'featured', 'top'], 10), false) ? 1 : 0);
@@ -480,16 +496,83 @@ export async function createBanner(ctx, res) {
 
   const active = hasField(f, ['active', 'enabled']) ? (parseBool(pick(f, ['active', 'enabled'], 10), true) ? 1 : 0) : 1;
   const sort = Math.max(0, Math.min(999, parseInt(pick(f, ['sort', 'order'], 10) || '0', 10) || 0));
-  const info = ctx.db.prepare('INSERT INTO banners (title, position, media_type, image, link_url, starts_at, ends_at, active, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(title, position, mediaType, image, linkUrl, startsAt, endsAt, active, sort, nowIso());
+
+  // v5: 공고·안내 원문 (선택) — link_url이 없으면 배너 클릭 시 /banner/:id 원문 페이지로 연결된다.
+  const noticeBody = pick(f, ['notice_body', 'noticeBody'], 5000);
+  let noticeImage = '';
+  let noticeData = null;
+  const nf = files && files.notice_image;
+  if (nf && nf.data && nf.data.length) noticeData = nf.data;
+  else {
+    for (const k of ['notice_image_base64', 'noticeImageBase64']) {
+      const v = f[k];
+      if (typeof v === 'string' && v.trim() && !/^https?:\/\//i.test(v.trim())) {
+        const d = decodeBase64(v);
+        if (d && d.length) { noticeData = d; break; }
+      }
+    }
+  }
+  if (noticeData) {
+    try {
+      const saved = saveMedia(ctx.tenant, noticeData, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024 });
+      noticeImage = saved.url;
+    } catch (e) {
+      return apiError(res, e.status || 400, 'invalid_image', e.message);
+    }
+  } else {
+    const nu = pick(f, ['notice_image_url', 'noticeImageUrl'], 600);
+    if (nu && (/^https?:\/\//i.test(nu) || /^\/uploads\/[A-Za-z0-9_\-./]+$/.test(nu))) noticeImage = nu;
+  }
+
+  const info = ctx.db.prepare('INSERT INTO banners (title, position, media_type, image, link_url, notice_body, notice_image, starts_at, ends_at, active, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(title, position, mediaType, image, linkUrl, noticeBody, noticeImage, startsAt, endsAt, active, sort, nowIso());
   const id = Number(info.lastInsertRowid);
-  return sendJson(res, 201, { ok: true, id, position, media_type: mediaType, image, link_url: linkUrl, active: !!active, starts_at: startsAt, ends_at: endsAt });
+  const hasNotice = !!(noticeBody || noticeImage);
+  return sendJson(res, 201, { ok: true, id, position, media_type: mediaType, image, link_url: linkUrl, notice_body: noticeBody, notice_image: noticeImage, notice_url: hasNotice && !linkUrl ? `/banner/${id}` : null, active: !!active, starts_at: startsAt, ends_at: endsAt });
 }
 
 export function listBanners(ctx, res) {
   if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
   const rows = store.allBanners(ctx.db);
-  sendJson(res, 200, { ok: true, banners: rows.map((b) => ({ id: b.id, title: b.title, position: b.position, media_type: b.media_type, image: b.image, link_url: b.link_url, starts_at: b.starts_at, ends_at: b.ends_at, active: !!b.active, sort: b.sort })) });
+  sendJson(res, 200, { ok: true, banners: rows.map((b) => ({ id: b.id, title: b.title, position: b.position, media_type: b.media_type, image: b.image, link_url: b.link_url, notice_body: b.notice_body || '', notice_image: b.notice_image || '', notice_url: (!b.link_url && (String(b.notice_body || '').trim() || b.notice_image)) ? `/banner/${b.id}` : null, starts_at: b.starts_at, ends_at: b.ends_at, active: !!b.active, sort: b.sort })) });
+}
+
+/* ---------------------------------- 네티즌 의견 (article comments) ---------------------------------- */
+
+/** 스팸방지 그림 문자 새 발급 — GET /api/captcha → { ok, token, svg_url } */
+export function getCaptcha(ctx, res) {
+  const c = issueCaptcha(ctx.settings.api_key || 'onjo-captcha');
+  sendJson(res, 200, { ok: true, token: c.token, svg_url: c.svgUrl });
+}
+
+/** POST /api/articles/:id/comments — article_comments_enabled === '1'일 때만 허용 (+ 스팸방지 캡차 검증) */
+export async function createComment(ctx, res, articleId) {
+  if (String(ctx.settings.article_comments_enabled ?? '1') === '0') {
+    return apiError(res, 403, 'comments_disabled', '이 언론사는 네티즌 의견(댓글) 기능을 사용하지 않습니다.');
+  }
+  const article = store.getVisibleArticle(ctx.db, Number(articleId), ctx.now);
+  if (!article) return apiError(res, 404, 'not_found', '기사를 찾을 수 없습니다.');
+  let body;
+  try { body = await parseRequest(ctx.req, 32 * 1024); } catch (e) {
+    return apiError(res, e.status || 400, 'bad_request', e.status === 413 ? '요청 본문이 너무 큽니다.' : '요청을 읽을 수 없습니다.');
+  }
+  const f = body.fields || {};
+  const authorName = String(f.author_name ?? f.authorName ?? f.name ?? '').trim();
+  const content = String(f.content ?? f.body ?? '').trim();
+  const token = String(f.captcha_token ?? f.captchaToken ?? '').trim();
+  const answer = String(f.captcha_answer ?? f.captchaAnswer ?? f.captcha ?? '').trim();
+  if (authorName.length < 2 || authorName.length > 20) return apiError(res, 400, 'invalid_author', '작성자명은 2~20자로 입력해 주세요.');
+  if (!content) return apiError(res, 400, 'missing_content', '의견 내용을 입력해 주세요.');
+  if (content.length > 300) return apiError(res, 400, 'content_too_long', '의견은 최대 300자까지 입력할 수 있습니다.');
+  if (!token || !answer) return apiError(res, 400, 'missing_captcha', '스팸방지 그림 문자를 입력해 주세요.');
+  if (!verifyCaptcha(ctx.settings.api_key || 'onjo-captcha', token, answer)) {
+    return apiError(res, 400, 'invalid_captcha', '스팸방지 그림 문자가 올바르지 않습니다. 새 문자로 다시 시도해 주세요.');
+  }
+  const ip = clientIp(ctx.req) || '';
+  const ipHash = crypto.createHash('sha256').update(`${ctx.settings.api_key || 'onjo'}:${ip}`).digest('hex').slice(0, 32);
+  const saved = store.addArticleComment(ctx.db, article.id, authorName.slice(0, 20), content.slice(0, 300), ipHash);
+  const count = store.countArticleComments(ctx.db, article.id);
+  return sendJson(res, 201, { ok: true, id: saved.id, count, comment: { id: saved.id, article_id: saved.article_id, author_name: saved.author_name, content: saved.content, created_at: saved.created_at } });
 }
 
 /* ---------------------------------- simple HTML fallback ---------------------------------- */

@@ -3,9 +3,12 @@
 import { nowIso, fmtDateTime, fmtLongDate } from '../util.mjs';
 import { getAllSettings, listCategories, topCategories, childCategories, categoryScopeIds } from '../db.mjs';
 import * as store from '../store.mjs';
+import { issueCaptcha, svgFromToken } from '../captcha.mjs';
+import { getSessionUser } from '../auth.mjs';
 import { renderHomePage } from '../views/home.mjs';
 import {
   renderCategoryPage, renderAllArticlesPage, renderSearchPage, renderMediaListPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
+  renderBannerNoticePage,
 } from '../views/pages.mjs';
 import { robotsTxt, sitemapXml, rssXml, faviconSvg } from '../views/seo.mjs';
 import { sendHtml, sendText, redirect, parseRequest, clientIp } from '../http.mjs';
@@ -68,6 +71,18 @@ export function home(ctx, res) {
       return { cat: c, children: childCategories(ctx.categories, c.id), articles: all.filter((a) => ids.has(Number(a.category_id))) };
     })
     .filter((s) => s.articles.length);
+  // 하위 카테고리가 있는 상위 카테고리(예: 지역 ▸ 세종·천안·아산·충남) — 메인의 4칸 멀티 칼럼용.
+  // 각 하위 지역별 최신 기사 5건(위 2건 사진+제목, 아래 3건 목록)을 뽑는다.
+  const regionSections = sections
+    .filter((s) => s.children && s.children.length)
+    .map((s) => ({
+      cat: s.cat,
+      children: s.children.map((ch) => ({
+        cat: ch,
+        articles: store.visibleArticles(db, now, { categoryId: ch.id, limit: 5 }),
+      })),
+    }))
+    .filter((r) => r.children.some((ch) => ch.articles.length));
   const data = {
     settings: ctx.settings,
     all, top, rest, hero,
@@ -75,6 +90,7 @@ export function home(ctx, res) {
     rankingList: store.ranking(db, now, 7),
     breaking: ctx.ticker,
     sections,
+    regionSections,
     photos: all.filter((a) => a.article_type === 'photo').slice(0, 10),
     videos: all.filter((a) => a.article_type === 'video').slice(0, 10),
     opinions: opinionCat ? all.filter((a) => a.category_id === opinionCat.id).slice(0, 5) : [],
@@ -156,12 +172,34 @@ export function article(ctx, res, id) {
   }
   try { ctx.db.prepare('UPDATE articles SET views = views + 1 WHERE id = ?').run(a.id); } catch { /* ignore */ }
   a.views = Number(a.views || 0) + 1;
-  const related = store.relatedArticles(ctx.db, a, ctx.now, 3);
+  const related = store.relatedArticles(ctx.db, a, ctx.now, 4);
+  // v5: ‘네티즌 의견’ (article_comments_enabled !== '0') — 댓글 목록·스팸방지 캡차·관리자 로그인 시 삭제 버튼
+  const commentsEnabled = String(ctx.settings.article_comments_enabled ?? '1') !== '0';
+  const comments = commentsEnabled ? store.listArticleComments(ctx.db, a.id, { limit: 100 }) : [];
+  const captchaIssue = commentsEnabled ? issueCaptcha(ctx.settings.api_key || 'onjo-captcha') : null;
+  const adminUser = getSessionUser(ctx.db, ctx.req);
   const html = renderArticlePage({
     ...docProps(ctx), activeSlug: a.category_slug || '', article: a, related,
     rankingList: store.ranking(ctx.db, ctx.now, 7),
+    comments: commentsEnabled ? comments : null,
+    captcha: captchaIssue ? { token: captchaIssue.token, svgUrl: captchaIssue.svgUrl } : null,
+    viewerIsAdmin: !!adminUser, viewerCsrf: adminUser ? adminUser.token : '',
   });
   sendHtml(res, 200, html);
+}
+
+export function bannerNotice(ctx, res, id) {
+  const b = store.bannerById(ctx.db, Number(id));
+  if (!b) return notFound(ctx, res, '요청하신 공고·안내 원문을 찾을 수 없습니다.');
+  const html = renderBannerNoticePage({ ...docProps(ctx), activeSlug: '', banner: b });
+  sendHtml(res, 200, html);
+}
+
+/** 스팸방지 그림 문자 SVG — GET /captcha/:token.svg */
+export function captchaImage(ctx, res, token) {
+  const svg = svgFromToken(ctx.settings.api_key || 'onjo-captcha', token);
+  if (!svg) return send(res, 404, 'Not found', { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  return send(res, 200, svg, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'no-store' });
 }
 
 export async function reportGet(ctx, res, query) {

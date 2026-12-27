@@ -142,6 +142,8 @@ function buildOptions(cli) {
   o.subcategories = pickBoth(['subcategories'], ['subcategories']) || null;
   o.slug = String(pickBoth(['slug'], ['slug']) ?? '').trim().toLowerCase();
   o.logo = pickBoth(['logo'], ['logo']) || '';
+  // 심벌 로고(제후 왼쪽에 이름과 함께 표시) — 기본 데모는 공식 온조 SVG(/assets/onjo-logo.svg)
+  o.logoMark = pickBoth(['logo-mark', 'logoMark'], ['logoMark']) || '';
   o.sampleRaw = pickBoth(['sample-articles', 'sampleArticles'], ['sampleArticles']);
   o.adminId = String(pickBoth(['admin-id', 'adminId'], ['adminId']) ?? cfgAdmin.id ?? 'admin').trim();
   o.adminPassword = String(pickCli(['admin-password', 'adminPassword']) ?? cfgAdmin.password ?? '');
@@ -318,6 +320,7 @@ async function main() {
     domain: o.domain,
     site_url: siteUrl,
     logo_url: logoUrl,
+    logo_mark_url: o.logoMark,
     brand_color: color,
     site_type: type,
     reg_number: o.regNumber,

@@ -21,16 +21,22 @@ export function planLimitBytes(plan) {
 }
 
 export const SITE_TYPES = {
-  classic: { code: 'A', name: '정통 종합형', en: 'Classic', desc: '3단 헤드라인 + 서브뉴스 + 우측 속보/랭킹 + 2열 카테고리 섹션. 지역 종합 인터넷신문 표준.' },
-  magazine: { code: 'B', name: '모던 와이드형', en: 'Magazine Wide', desc: '1440px 와이드 컨테이너 + 풀폭 히어로 + 3~4열 카드 그리드 + 풀폭 영상·포토 갤러리. 문화·매거진·전문지.' },
-  briefing: { code: 'C', name: '속보 브리핑형', en: 'Briefing', desc: '최상단 실시간 속보 타임라인 + 촘촘한 텍스트 리스트 + 우측 오피니언·인기 기사. 정치·행정·경제·정책.' },
+  classic: { code: 'A', name: '정통 종합형', en: 'Classic', desc: '3단 헤드라인 + 서브뉴스 + 우측 랭킹 + 전체 폭 3열 카테고리·지역 4칸 멀티 칼럼. 지역 종합 인터넷신문 표준.' },
+  magazine: { code: 'B', name: '모던 와이드형', en: 'Magazine Wide', desc: '1440px 와이드 컨테이너 + 밝은 헤더 + 풀폭 롤링 헤드라인 + 4열 카드 그리드 + 영상·포토 갤러리. 문화·매거진·전문지.' },
+  briefing: { code: 'C', name: '속보 브리핑형', en: 'Briefing', desc: '최상단 최신 뉴스 바 + 기사형 목록(왼쪽 큰 사진·오른쪽 요약) + 우측 오피니언·인기 기사. 정치·행정·경제·정책.' },
 };
 
 // 영상·포토 섹션 placement on the home page (types A·B·C all honour this).
 export const VIDEO_SECTION_POSITIONS = {
   after_hero: { name: '헤드라인 바로 아래', desc: '톱기사·히어로 다음, 최신 뉴스·카테고리 위에 영상·포토 섹션을 배치' },
-  after_latest: { name: '최신 뉴스 아래 (기본)', desc: '최신 뉴스 다음, 카테고리 섹션 위에 배치 (브리핑형 C는 속보 타임라인 아래)' },
+  after_latest: { name: '최신 뉴스 아래 (기본)', desc: '최신 뉴스 다음, 카테고리 섹션 위에 배치 (브리핑형 C는 기사 목록 아래)' },
   bottom: { name: '카테고리 아래 (맨 아래)', desc: '카테고리별 뉴스 섹션 다음, 메인 맨 아래에 배치' },
+};
+
+// ‘영상’ 섹션 폭 — 본문 칼럼 폭(기본) 또는 양옆 전체 폭(카테고리별 뉴스·지역 4칸처럼 100%)
+export const VIDEO_SECTION_WIDTHS = {
+  content: { name: '본문 폭 (기본)', desc: '왼쪽 본문 칼럼 안에 배치 — 오른쪽 사이드바 옆까지 차지' },
+  full: { name: '양옆 전체 폭 (꽉 차게)', desc: '본문·사이드바 아래 전체 폭(100%)으로 시원하게 꽉 차게 배치' },
 };
 
 export const BANNER_POSITIONS = {
@@ -83,8 +89,10 @@ export const DEFAULT_SETTINGS = {
   og_image: '',
   use_name_prefix: '1',
   show_ai_summary: '0',
+  article_comments_enabled: '1',
   default_status: 'published',
   video_section_position: 'after_latest',
+  video_section_width: 'content',
   submenu_style: 'horizontal',
   enable_translate: '1',
   hero_right_category_slug: 'politics',
@@ -110,6 +118,7 @@ CREATE TABLE IF NOT EXISTS categories (
   parent_id INTEGER DEFAULT NULL,
   created_at TEXT NOT NULL
 );
+
 CREATE TABLE IF NOT EXISTS articles (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   external_id TEXT,
@@ -117,6 +126,7 @@ CREATE TABLE IF NOT EXISTS articles (
   subtitle TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL DEFAULT '',
   ai_summary TEXT NOT NULL DEFAULT '',
+  tags TEXT NOT NULL DEFAULT '',
   category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
   reporter TEXT NOT NULL DEFAULT '',
   reporter_email TEXT NOT NULL DEFAULT '',
@@ -147,6 +157,8 @@ CREATE TABLE IF NOT EXISTS banners (
   media_type TEXT NOT NULL DEFAULT 'image',
   image TEXT NOT NULL DEFAULT '',
   link_url TEXT NOT NULL DEFAULT '',
+  notice_body TEXT NOT NULL DEFAULT '',
+  notice_image TEXT NOT NULL DEFAULT '',
   starts_at TEXT,
   ends_at TEXT,
   active INTEGER NOT NULL DEFAULT 1,
@@ -178,14 +190,29 @@ CREATE TABLE IF NOT EXISTS reports (
   created_at TEXT NOT NULL,
   ip TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS article_comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  article_id INTEGER NOT NULL,
+  author_name TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  ip_hash TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'visible',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_article_comments_article ON article_comments(article_id, status, id);
 `;
 
 // Columns added after the first release — applied to existing tenant DBs on open.
 const ARTICLE_MIGRATIONS = [
   ['ai_summary', "TEXT NOT NULL DEFAULT ''"],
+  ['tags', "TEXT NOT NULL DEFAULT ''"],
 ];
 const CATEGORY_MIGRATIONS = [
   ['parent_id', 'INTEGER DEFAULT NULL'],
+];
+const BANNER_MIGRATIONS = [
+  ['notice_body', "TEXT NOT NULL DEFAULT ''"],
+  ['notice_image', "TEXT NOT NULL DEFAULT ''"],
 ];
 
 export function initSchema(db) {
@@ -198,6 +225,11 @@ export function initSchema(db) {
   const catCols = new Set(db.prepare('PRAGMA table_info(categories)').all().map((c) => c.name));
   for (const [col, def] of CATEGORY_MIGRATIONS) {
     if (!catCols.has(col)) db.exec(`ALTER TABLE categories ADD COLUMN ${col} ${def}`);
+  }
+  // 기존 DB 호환: banners.notice_body · notice_image (공고·포스터 원문 보기) 컬럼을 안전하게 추가한다.
+  const banCols = new Set(db.prepare('PRAGMA table_info(banners)').all().map((c) => c.name));
+  for (const [col, def] of BANNER_MIGRATIONS) {
+    if (!banCols.has(col)) db.exec(`ALTER TABLE banners ADD COLUMN ${col} ${def}`);
   }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id)'); } catch { /* ignore */ }
 }

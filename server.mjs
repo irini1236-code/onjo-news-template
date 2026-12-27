@@ -159,6 +159,13 @@ async function handle(req, res) {
     if (method === 'GET') return api.listBanners(ctx, res);
     return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
   }
+  // v5: 네티즌 의견(댓글) — 스팸방지 캡차 발급 + 댓글 등록 API
+  if (decoded === '/api/captcha' && (method === 'GET' || method === 'HEAD')) return api.getCaptcha(ctx, res);
+  let cmApi = /^\/api\/articles\/(\d+)\/comments$/.exec(decoded);
+  if (cmApi) {
+    if (method === 'POST') return api.createComment(ctx, res, Number(cmApi[1]));
+    return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+  }
   if (decoded === '/api/onjo' || decoded.startsWith('/api/')) return api.apiNotFound(ctx, res);
 
   /* ---------------------------------- Admin auth ---------------------------------- */
@@ -190,6 +197,7 @@ async function handle(req, res) {
       if (decoded === '/admin/banners/new') return admin.bannerNew(ctx);
       m = /^\/admin\/banners\/(\d+)\/edit$/.exec(decoded);
       if (m) return admin.bannerEdit(ctx, Number(m[1]));
+      if (decoded === '/admin/comments') return admin.commentsGet(ctx);
       if (decoded === '/admin/categories') return admin.categoriesGet(ctx);
       if (decoded === '/admin/reports') return admin.reportsGet(ctx);
       if (decoded === '/admin/settings') return admin.settingsGet(ctx);
@@ -204,6 +212,8 @@ async function handle(req, res) {
       if (m) return admin.bannerDelete(ctx, Number(m[1]));
       m = /^\/admin\/banners\/(\d+)\/toggle$/.exec(decoded);
       if (m) return admin.bannerToggle(ctx, Number(m[1]));
+      m = /^\/admin\/comments\/(\d+)\/delete$/.exec(decoded);
+      if (m) return admin.commentDelete(ctx, Number(m[1]));
       if (decoded === '/admin/categories/save') return admin.categorySave(ctx);
       m = /^\/admin\/categories\/(\d+)\/delete$/.exec(decoded);
       if (m) return admin.categoryDelete(ctx, Number(m[1]));
@@ -234,8 +244,12 @@ async function handle(req, res) {
     if (decoded === '/sitemap.xml') return reader.sitemap(ctx, res);
     if (decoded === '/rss.xml') return reader.rss(ctx, res);
     if (decoded === '/favicon.svg' || decoded === '/favicon.ico') return reader.favicon(ctx, res);
+    let capM = /^\/captcha\/([A-Za-z0-9.]+)\.svg$/.exec(decoded);
+    if (capM) return reader.captchaImage(ctx, res, capM[1]);
     let m2 = /^\/article\/(\d+)$/.exec(decoded);
     if (m2) return reader.article(ctx, res, Number(m2[1]));
+    m2 = /^\/banner\/(\d+)$/.exec(decoded);
+    if (m2) return reader.bannerNotice(ctx, res, Number(m2[1]));
     m2 = /^\/category\/([^/]+)$/.exec(decoded);
     if (m2) return reader.category(ctx, res, m2[1], query);
     return reader.notFound(ctx, res);

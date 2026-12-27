@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="playClip">
+      <path d="M 355 315
+               C 355 278, 392 256, 424 275
+               L 732 456
+               C 764 475, 764 549, 732 568
+               L 424 749
+               C 392 768, 355 746, 355 709
+               Z"/>
+    </clipPath>
+  </defs>
+  <!-- Rounded Square Deep Blue Badge -->
+  <rect x="64" y="64" width="896" height="896" rx="210" ry="210" fill="#10214B"/>
+  <!-- Rounded Play Triangle + Clipped Fountain Pen Cutout -->
+  <g clip-path="url(#playClip)">
+    <rect x="350" y="250" width="420" height="524" fill="#FF6B00"/>
+    <circle cx="480" cy="512" r="34" fill="#FFFFFF"/>
+    <rect x="480" y="499" width="290" height="26" fill="#FFFFFF"/>
+  </g>
+</svg>

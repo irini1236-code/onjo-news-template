@@ -190,8 +190,63 @@ function videoEmbed(settings, a) {
   return `<div class="video-link-card"><a class="btn btn-brand" href="${esc(url)}" target="_blank" rel="noopener">${ICON.play} 영상 보기</a></div>`;
 }
 
+/* ---------------------------------- 네티즌 의견 (article comments) ---------------------------------- */
+
+function commentItemHtml(c, { isAdmin = false, csrf = '', back = '' } = {}) {
+  const initial = esc(Array.from(String(c.author_name || 'ㅇ').trim() || 'ㅇ')[0]);
+  return `<li class="comment-item" data-comment-id="${Number(c.id) || 0}">
+      <div class="cm-item-head">
+        <span class="cm-avatar" aria-hidden="true">${initial}</span>
+        <div class="cm-item-meta"><strong class="cm-author">${esc(c.author_name)}</strong><time datetime="${esc(c.created_at || '')}">${esc(fmtDateTime(c.created_at))}</time></div>
+        ${isAdmin ? `<form method="post" action="/admin/comments/${Number(c.id) || 0}/delete" class="cm-del-form" data-confirm="이 의견을 삭제하시겠습니까?"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="back" value="${esc(back)}"><button type="submit" class="cm-del-btn">삭제</button></form>` : ''}
+      </div>
+      <p class="cm-text">${esc(c.content).replace(/\n/g, '<br>')}</p>
+    </li>`;
+}
+
+const CAPTCHA_REFRESH_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"></path><path d="M20 4v7h-7"></path></svg>';
+
+/**
+ * v5 ‘네티즌 의견’ 섹션 — 설정 article_comments_enabled !== '0'일 때 독자 응원 카드 아래에 표시.
+ * 헤더(💬 네티즌 의견 + 총 N개 뱃지) · 연한 배경 작성 카드 · 둥근 textarea(0/300자) · 댓글 카드 목록.
+ */
+function renderCommentsSection({ article, comments = [], captcha, isAdmin = false, csrf = '' }) {
+  if (!captcha) return '';
+  const back = `/article/${article.id}`;
+  const items = comments.map((c) => commentItemHtml(c, { isAdmin, csrf, back })).join('\n      ');
+  return `<section class="comments-section" id="comments" data-comments data-article-id="${article.id}">
+        <header class="comments-head">
+          <h2 class="comments-title">네티즌 의견 <span class="comments-count" data-comment-count>총 <b>${comments.length}</b>개</span></h2>
+        </header>
+        <form class="comment-form" data-comment-form novalidate>
+          <div class="cm-form-row">
+            <label class="cm-field cm-name"><span class="cm-label">작성자명</span><input type="text" name="author_name" maxlength="20" minlength="2" required autocomplete="off" placeholder="이름 (2~20자)"></label>
+            <div class="cm-field cm-captcha">
+              <label class="cm-label" for="cmCaptchaAnswer">스팸방지 문자</label>
+              <div class="captcha-row">
+                <img class="captcha-img" data-captcha-img src="${esc(captcha.svgUrl)}" width="120" height="44" alt="스팸방지 그림 문자">
+                <button type="button" class="captcha-refresh" data-captcha-refresh aria-label="스팸방지 문자 새로고침" title="다른 문자 보기">${CAPTCHA_REFRESH_ICON}</button>
+                <input id="cmCaptchaAnswer" type="text" name="captcha_answer" data-captcha-answer maxlength="8" required autocomplete="off" placeholder="그림 문자 입력" aria-label="스팸방지 그림 문자 입력">
+              </div>
+            </div>
+          </div>
+          <input type="hidden" name="captcha_token" data-captcha-token value="${esc(captcha.token)}">
+          <div class="cm-textarea-wrap">
+            <textarea name="content" data-comment-content maxlength="300" rows="4" required placeholder="사이트 관리 규정에 어긋나는 의견글은 예고 없이 삭제될 수 있습니다."></textarea>
+            <span class="cm-counter" data-comment-counter>0/300자</span>
+          </div>
+          <div class="cm-actions">
+            <span class="cm-alert" data-comment-alert role="alert" hidden></span>
+            <button type="submit" class="cm-submit">의견 등록</button>
+          </div>
+        </form>
+        <ul class="comment-list" data-comment-list>${items}</ul>
+        <p class="cm-empty" data-comment-empty${comments.length ? ' hidden' : ''}>아직 등록된 의견이 없습니다. 첫 번째 의견을 남겨주세요.</p>
+      </section>`;
+}
+
 export function renderArticlePage(p) {
-  const { settings, categories, article: a, related, rankingList, banners, tickerItems, lastEdited } = p;
+  const { settings, categories, article: a, related, rankingList, banners, tickerItems, lastEdited, comments = null, captcha = null, viewerIsAdmin = false, viewerCsrf = '' } = p;
   const siteUrl = siteUrlOf(settings);
   const canonicalPath = `/article/${a.id}`;
   const abs = absUrl(settings, canonicalPath);
@@ -254,12 +309,23 @@ export function renderArticlePage(p) {
     },
     jsonLd: [jsonLd],
   });
+  // v5: 기사 하단 순서 — ①본문 아래 구분선 안쪽 오른쪽 기자 전체기사 링크 ②구분선 아래 컬러 원형 SNS 공유·인쇄 줄
+  //     ③얇은 구분선 + 기사별 카피라이트 ④관련기사(실제 태그·키워드 겹침이 있을 때만) ⑤독자 응원(후원) 카드
+  const copyrightYear = new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
+  const copyrightText = `Copyright © ${copyrightYear} ${settings.site_name || ''}. All rights reserved. 무단 전재 및 재배포 금지`;
+  const reporterLink = a.reporter
+    ? `<div class="art-byline-end"><a class="reporter-all" href="/search?q=${encodeURIComponent(a.reporter)}">${esc(a.reporter)}의 전체기사 보기${ICON.chevron}</a></div>`
+    : '';
+  const relatedHtml = related && related.length ? `<section class="related-section" aria-label="관련기사">
+            <header class="related-head"><h2>관련기사</h2></header>
+            <ul class="related-list">${related.map((r) => `<li class="related-li"><a href="/article/${r.id}"><span class="rel-arrow" aria-hidden="true">↳</span><span class="rel-title">${esc(r.title)}</span><time datetime="${esc(r.effective_at || '')}">${esc(fmtShort(r.effective_at))}</time></a></li>`).join('')}</ul>
+          </section>` : '';
 
   const body = `<main id="main" class="article-page">
     <div class="container">
       ${bannerSlot('top', banners, 'ad-top')}
       <div class="article-layout">
-        <article class="article" itemscope itemtype="https://schema.org/NewsArticle">
+        <article class="article article-main" itemscope itemtype="https://schema.org/NewsArticle">
           <nav class="breadcrumb" aria-label="위치">
             <a href="/">홈</a>${a.parent_category_slug ? `<span>${ICON.chevron}</span><a href="/category/${encodeURIComponent(a.parent_category_slug)}">${esc(a.parent_category_name)}</a>` : ''}${a.category_name ? `<span>${ICON.chevron}</span><a href="/category/${encodeURIComponent(a.category_slug)}">${esc(a.category_name)}</a>` : ''}
           </nav>
@@ -293,23 +359,14 @@ export function renderArticlePage(p) {
             ${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}
           </div>
           <div class="art-ending">
-            <div class="reporter-card">
-              <span class="reporter-avatar" aria-hidden="true">${esc(Array.from(a.reporter || settings.site_name || '기')[0])}</span>
-              <div class="reporter-info">
-                <strong>${esc(a.reporter || settings.site_name)}</strong>
-                ${a.reporter_email ? `<a class="reporter-mail" href="mailto:${esc(a.reporter_email)}">${ICON.mail} ${esc(a.reporter_email)}</a>` : ''}
-                <p>기사 제보와 취재 문의는 <a href="/report">제보하기</a>${settings.email ? ` 또는 <a href="mailto:${esc(settings.email)}">${esc(settings.email)}</a>` : ''}로 보내주세요.</p>
-              </div>
-            </div>
-            ${shareButtons({ url: abs || canonicalPath, title: a.title, cls: 'share-bottom' })}
+            ${reporterLink}
+            <div class="art-share-row">${shareButtons({ url: abs || canonicalPath, title: a.title, cls: 'share-bottom' })}</div>
           </div>
+          <p class="copyright-line">${esc(copyrightText)}</p>
+          ${relatedHtml}
           ${donationCard(settings)}
-          <p class="copyright-line">저작권자 © ${esc(settings.site_name)} 무단 전재 및 재배포 금지</p>
+          ${comments ? renderCommentsSection({ article: a, comments, captcha, isAdmin: viewerIsAdmin, csrf: viewerCsrf }) : ''}
           ${bannerSlot('article_bottom', banners, 'ad-bottom')}
-          ${related && related.length ? `<section class="related">
-            <header class="sec-head"><h2>관련 기사</h2></header>
-            ${cardGrid(related, { cols: 3, cls: 'related-grid', showSummary: false })}
-          </section>` : ''}
         </article>
         <aside class="article-side">
           ${bannerSlot('side', banners)}
@@ -589,6 +646,51 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
     og: { type: 'website' }, ...(jsonLd.length ? { jsonLd } : {}),
   });
   return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: kind === 'about' ? 'page-policy page-about' : 'page-policy' });
+}
+
+/* ---------------------------------- banner notice (공고·안내 원문 보기) ---------------------------------- */
+
+/**
+ * v5: 배너를 눌렀을 때 열리는 ‘공고 · 안내 원문 보기’ 페이지.
+ * 배너 이미지·제목·게재 기간과 함께 공고문 내용(notice_body)·원문 포스터 이미지(notice_image)를 깔끔하게 보여 준다.
+ */
+export function renderBannerNoticePage({ settings, categories, banners, tickerItems, lastEdited, banner: b }) {
+  const noticeBody = String(b.notice_body || '').replace(/\r\n/g, '\n').trim();
+  const bodyHtml = noticeBody
+    ? noticeBody.split(/\n\s*\n/).map((p) => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('\n')
+    : '';
+  const posterSrc = String(b.notice_image || '').trim() || (b.media_type !== 'video' ? String(b.image || '') : '');
+  const posterAlt = b.notice_image ? `${b.title} 원문 포스터` : `${b.title} 안내 이미지`;
+  const startText = b.starts_at ? fmtDate(b.starts_at) : '';
+  const endText = b.ends_at ? fmtDate(b.ends_at) : '';
+  const periodText = (startText || endText) ? `${startText || '즉시'} ~ ${endText || '기한 없음'}` : '';
+  const linkUrl = String(b.link_url || '').trim();
+  const hasLink = /^https?:\/\//i.test(linkUrl);
+  const inner = `<main id="main" class="notice-page">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="위치"><a href="/">홈</a><span>›</span><span>공고 · 안내</span></nav>
+      <article class="notice-article">
+        <header class="notice-head">
+          <span class="page-kicker">공고 · 안내 원문</span>
+          <h1 class="notice-title">${esc(b.title || '공고 · 안내')}</h1>
+          <p class="notice-meta">${periodText ? `<span><b>게재 기간</b> ${esc(periodText)}</span>` : ''}${b.created_at ? `<span><b>등록</b> ${esc(fmtDateTime(b.created_at))}</span>` : ''}<span class="notice-tag">광고 · 안내</span></p>
+        </header>
+        ${posterSrc ? `<figure class="notice-poster"><img src="${esc(posterSrc)}" alt="${esc(posterAlt)}">${b.notice_image ? '<figcaption>공고 원문 포스터</figcaption>' : ''}</figure>` : ''}
+        ${bodyHtml ? `<div class="notice-body">${bodyHtml}</div>` : ''}
+        ${!posterSrc && !bodyHtml ? '<p class="empty-note">등록된 공고 내용이 없습니다.</p>' : ''}
+        ${hasLink ? `<p class="notice-link"><a class="btn btn-brand" href="${esc(linkUrl)}" target="_blank" rel="noopener sponsored">관련 페이지 바로가기 ${ICON.arrow}</a></p>` : ''}
+        <p class="notice-back"><a class="btn btn-outline" href="/">메인으로 돌아가기</a></p>
+      </article>
+    </div>
+  </main>`;
+  const head = renderHead({
+    settings,
+    title: `${b.title || '공고 · 안내'} — 공고·안내 원문`,
+    description: noticeBody ? truncate(noticeBody.replace(/\s+/g, ' '), 160) : (b.title || '공고 · 안내'),
+    canonicalPath: `/banner/${Number(b.id) || 0}`,
+    og: { type: 'article', image: posterSrc || '', imageAlt: posterAlt },
+  });
+  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: 'page-notice' });
 }
 
 /* ---------------------------------- 404 ---------------------------------- */

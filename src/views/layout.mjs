@@ -21,6 +21,9 @@ export const ICON = {
   eye: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>',
   arrow: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>',
   chevron: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>',
+  // SNS 공유용 브랜드 글리프(v5 — 컬러 원형 아이콘 버튼)
+  kakao: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 3.4C6.9 3.4 2.8 6.6 2.8 10.6c0 2.6 1.6 4.8 4.1 6.3l-1 3.5c-.1.4.3.7.7.5l4.2-2.8c.4.1.8.1 1.2.1 5.1 0 9.2-3.2 9.2-7.2S17.1 3.4 12 3.4z"/></svg>',
+  band: '<span class="sh-glyph" aria-hidden="true">B</span>',
 };
 
 export function siteUrlOf(settings) {
@@ -89,21 +92,25 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="icon" type="image/svg+xml" href="/favicon.svg">`);
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
-  parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@700&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=6">`);
+  parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=9">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
 
 export function paletteStyle(settings) {
   const p = palette(settings.brand_color);
-  return `--brand:${p.brand};--brand-dark:${p.dark};--brand-deep:${p.deep};--brand-night:${p.night};--brand-tint:${p.tint};--brand-soft:${p.soft};--brand-mid:${p.mid};--on-brand:${p.onBrand};--brand-accent:${p.accent};`;
+  return `--brand:${p.brand};--brand-dark:${p.dark};--brand-deep:${p.deep};--brand-night:${p.night};--brand-tint:${p.tint};--brand-soft:${p.soft};--brand-mid:${p.mid};--on-brand:${p.onBrand};--brand-contrast:${p.onBrand};--brand-accent:${p.accent};`;
 }
 
 function logoHtml(settings, { light = false } = {}) {
   const name = settings.site_name || '뉴스';
   if (settings.logo_url) {
     return `<img class="logo-img" src="${esc(settings.logo_url)}" alt="${esc(name)}" />`;
+  }
+  //심벌 로고(logo_mark_url)가 있으면 심벌 + 제후 텍스트로 표시(기본 데모: 공식 온조 심벌)
+  if (settings.logo_mark_url) {
+    return `<span class="logo-symbol"><img src="${esc(settings.logo_mark_url)}" alt="" aria-hidden="true"></span><span class="logo-text">${esc(name)}</span>`;
   }
   const mark = esc(Array.from(name)[0] || 'N');
   return `<span class="logo-mark" aria-hidden="true">${mark}</span><span class="logo-text">${esc(name)}</span>`;
@@ -210,19 +217,22 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
   const headerBanner = bannerSlot('header', banners, 'ad-header');
 
   if (type === 'magazine') {
+    // v5: 타입 B 헤더·메뉴 줄을 밝고 산뜻한 화이트/라이트 톤으로 — 깜깜한 남색을 없앤다.
     return `<header class="site-header hdr-magazine">
-      <div class="topbar topbar-dark">
+      <div class="topbar">
         <div class="container topbar-in">
           <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
           <div class="topbar-right">
-            ${langSwitchHtml(settings)}<a href="/search">검색</a><a href="/report" class="topbar-report">제보하기</a><a href="/admin/login">로그인</a>
+            ${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보하기</a><a href="/admin/login">로그인</a>
           </div>
         </div>
       </div>
       <div class="mast-mag container">
         <a class="brand brand-mag" href="/">${logoHtml(settings)}</a>
-        ${navBlock(categories, activeSlug, 'nav-list nav-list-mag', settings)}
-        <div class="mast-mag-right">${searchForm('search-form search-form-dark')}</div>
+        <div class="mast-mag-right">${searchForm('search-form')}</div>
+      </div>
+      <div class="nav-mag">
+        <div class="container">${navBlock(categories, activeSlug, 'nav-list nav-list-mag', settings)}</div>
       </div>
       ${tickerHtml(tickerItems, { label: '최신 뉴스', variant: 'thin' })}
     </header>`;
@@ -234,7 +244,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
       <div class="topbar">
         <div class="container topbar-in">
           <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
-          <div class="topbar-right">${langSwitchHtml(settings)}<a href="/search">검색</a><a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
+          <div class="topbar-right">${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
         </div>
       </div>
       <div class="mast-brief container">
@@ -253,7 +263,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
     <div class="topbar">
       <div class="container topbar-in">
         <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
-        <div class="topbar-right">${langSwitchHtml(settings)}<a href="/search">검색</a><a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
+        <div class="topbar-right">${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
       </div>
     </div>
     <div class="mast-classic container">
@@ -304,7 +314,10 @@ export function renderSiteFooter({ settings, categories }) {
       ${items2.length ? `<p class="fl-row">${items2.join('')}</p>` : ''}
       ${items3.length ? `<p class="fl-row">${items3.join('')}</p>` : ''}
       <p class="fl-links"><a href="/about">매체소개</a><a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a><a href="/youth">청소년보호정책</a><a href="/ombudsman">고충처리인</a><a href="/ethics">윤리강령</a><a href="/copyright">저작권보호정책</a><a href="/email-policy">이메일무단수집거부</a><a href="/report">기사제보</a></p>
-      <p class="copyright">COPYRIGHT © ${year} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
+      <div class="footer-bottom-row">
+        <p class="copyright">COPYRIGHT © ${year} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
+        <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 — AI 미디어 토탈 솔루션" aria-label="POWERED BY ONJO — 온조 AI 미디어 토탈 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="22" height="22"><span class="pb-name">ONJO</span></a>
+      </div>
     </div>
   </footer>`;
 }
@@ -326,25 +339,45 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=5" defer></script>
+<script src="/assets/app.js?v=7" defer></script>
 </body>
 </html>`;
 }
 
 /* ---------------------------------- components ---------------------------------- */
 
+// 배너에 공고문/포스터 원문(notice_body · notice_image)이 있으면 전용 페이지(/banner/:id)로 연결한다.
+export function bannerHasNotice(b) {
+  return !!(b && (String(b.notice_body || '').trim() || String(b.notice_image || '').trim()));
+}
+
+/** 배너 클릭 대상 — ① 외부/내부 link_url ② 없으면 공고 원문 페이지(/banner/:id) ③ 둘 다 없으면 링크 없음. */
+export function bannerLink(b) {
+  if (!b) return null;
+  const url = String(b.link_url || '').trim();
+  if (url) return { href: url, external: true, notice: false };
+  if (bannerHasNotice(b)) return { href: `/banner/${Number(b.id) || 0}`, external: false, notice: true };
+  return null;
+}
+
+/** 사이드바(side) 배너는 최대 3개까지 세로로 노출한다. */
+export const BANNER_SLOT_MAX = { side: 3 };
+
 export function bannerSlot(position, banners, extraClass = '') {
-  const list = (banners && banners[position]) || [];
+  let list = (banners && banners[position]) || [];
+  const max = BANNER_SLOT_MAX[position];
+  if (max) list = list.slice(0, max);
   if (!list.length) return '';
   const items = list.map((b) => {
     const isVideo = b.media_type === 'video';
     const media = isVideo
       ? `<video src="${esc(b.image)}" autoplay muted loop playsinline preload="metadata"></video>`
       : `<img src="${esc(b.image)}" alt="${esc(b.title || '광고 배너')}" loading="lazy">`;
-    const inner = b.link_url
-      ? `<a class="ad-link" href="${esc(b.link_url)}" target="_blank" rel="noopener sponsored">${media}</a>`
+    const link = bannerLink(b);
+    const inner = link
+      ? `<a class="ad-link${link.notice ? ' ad-link-notice' : ''}" href="${esc(link.href)}"${link.external ? ' target="_blank" rel="noopener sponsored"' : ''}>${media}</a>`
       : media;
-    return `<div class="ad-item${isVideo ? ' ad-video' : ''}"><span class="ad-tag">광고</span>${inner}</div>`;
+    return `<div class="ad-item${isVideo ? ' ad-video' : ''}${link && link.notice ? ' ad-notice' : ''}" data-banner-id="${Number(b.id) || 0}"><span class="ad-tag">광고</span>${inner}</div>`;
   }).join('');
   // 섹션 사이 띠배너(strip)는 2개 이상이면 PC에서 2열 나란히 배치한다(.ad-strip.is-2col).
   const isTwoCol = position === 'strip' && list.length > 1;
@@ -363,10 +396,11 @@ export function renderWingBanners(banners) {
     const media = isVideo
       ? `<video src="${esc(b.image)}" autoplay muted loop playsinline preload="metadata"></video>`
       : `<img src="${esc(b.image)}" alt="${esc(b.title || '광고 배너')}" loading="lazy">`;
-    const inner = b.link_url
-      ? `<a class="ad-link" href="${esc(b.link_url)}" target="_blank" rel="noopener sponsored">${media}</a>`
+    const link = bannerLink(b);
+    const inner = link
+      ? `<a class="ad-link${link.notice ? ' ad-link-notice' : ''}" href="${esc(link.href)}"${link.external ? ' target="_blank" rel="noopener sponsored"' : ''}>${media}</a>`
       : media;
-    return `<aside class="wing-banner wing-${side}" aria-label="광고"><div class="ad-item${isVideo ? ' ad-video' : ''}"><span class="ad-tag">광고</span>${inner}</div></aside>`;
+    return `<aside class="wing-banner wing-${side}" aria-label="광고"><div class="ad-item${isVideo ? ' ad-video' : ''}" data-banner-id="${Number(b.id) || 0}"><span class="ad-tag">광고</span>${inner}</div></aside>`;
   };
   return `${one('wing_left', 'left')}${one('wing_right', 'right')}`;
 }
@@ -376,9 +410,29 @@ export function categoryChip(article, { cls = '' } = {}) {
   return `<a class="chip ${cls}" href="/category/${encodeURIComponent(article.category_slug)}">${esc(article.category_name)}</a>`;
 }
 
+/**
+ * 영상 기사가 가로(16:9)인지 판별한다.
+ * 우선순위: video_ratio(16:9 / 9:16) → video_orientation(wide / shorts) → video_url(/shorts/ 여부).
+ * 어디에도 해당하지 않으면 세로 쇼츠(9:16)로 본다.
+ */
+export function videoIsWide(article) {
+  if (!article) return false;
+  const ratio = String(article.video_ratio || article.videoRatio || '').replace(/\s+/g, '').toLowerCase();
+  if (['16:9', '16/9', '16x9', 'wide', 'horizontal', 'landscape'].includes(ratio)) return true;
+  if (['9:16', '9/16', '9x16', 'shorts', 'vertical', 'portrait'].includes(ratio)) return false;
+  const o = String(article.video_orientation || '').toLowerCase();
+  if (['wide', '16:9', '16/9', 'horizontal'].includes(o)) return true;
+  if (['shorts', '9:16', '9/16', 'vertical'].includes(o)) return false;
+  const url = String(article.video_url || '');
+  if (/\/shorts\/|youtube\.com\/shorts|#shorts/i.test(url)) return false;
+  if (/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/)|youtu\.be\/)/i.test(url)) return true;
+  if (/wide|landscape|16x9/i.test(url)) return true;
+  return false;
+}
+
 export function typeBadge(article) {
   if (article.article_type === 'photo') return '<span class="tb tb-photo">포토</span>';
-  if (article.article_type === 'video') return `<span class="tb tb-video">${article.video_orientation === 'shorts' ? '쇼츠' : '영상'}</span>`;
+  if (article.article_type === 'video') return `<span class="tb tb-video">${videoIsWide(article) ? '영상' : '쇼츠'}</span>`;
   return '';
 }
 
@@ -452,12 +506,15 @@ export function pagination({ basePath, query = {}, page, totalPages }) {
 export function shareButtons({ url, title, cls = '', includePrint = true }) {
   const eu = encodeURIComponent(url);
   const et = encodeURIComponent(title);
+  const eb = encodeURIComponent(`${title} ${url}`);
   return `<div class="share ${cls}">
-    <a class="sh-btn sh-x" href="https://twitter.com/intent/tweet?text=${et}&url=${eu}" target="_blank" rel="noopener" aria-label="X 공유">${ICON.x}<span>X</span></a>
-    <a class="sh-btn sh-fb" href="https://www.facebook.com/sharer/sharer.php?u=${eu}" target="_blank" rel="noopener" aria-label="페이스북 공유">${ICON.facebook}<span>페이스북</span></a>
-    <a class="sh-btn sh-nv" href="https://share.naver.com/webhare?title=${et}&url=${eu}" target="_blank" rel="noopener" aria-label="네이버 공유">${ICON.naver}<span>네이버</span></a>
-    <button class="sh-btn sh-copy" type="button" data-copy-url="${esc(url)}">${ICON.link}<span>링크 복사</span></button>
-    ${includePrint ? `<button class="sh-btn sh-print" type="button" data-print>${ICON.print}<span>인쇄</span></button>` : ''}
+    <a class="sh-btn sh-fb" href="https://www.facebook.com/sharer/sharer.php?u=${eu}" target="_blank" rel="noopener" aria-label="페이스북 공유" title="페이스북에 공유">${ICON.facebook}</a>
+    <a class="sh-btn sh-x" href="https://twitter.com/intent/tweet?text=${et}&url=${eu}" target="_blank" rel="noopener" aria-label="X 공유" title="X에 공유">${ICON.x}</a>
+    <button class="sh-btn sh-kakao" type="button" data-share-kakao data-share-url="${esc(url)}" data-share-title="${esc(title)}" aria-label="카카오톡 공유" title="카카오톡에 공유">${ICON.kakao}</button>
+    <a class="sh-btn sh-nv" href="https://share.naver.com/webhare?title=${et}&url=${eu}" target="_blank" rel="noopener" aria-label="네이버 공유" title="네이버에 공유">${ICON.naver}</a>
+    <a class="sh-btn sh-band" href="https://band.us/plugin/share?body=${eb}&route=${eu}" target="_blank" rel="noopener" aria-label="밴드 공유" title="밴드에 공유">${ICON.band}</a>
+    <button class="sh-btn sh-copy" type="button" data-copy-url="${esc(url)}" aria-label="링크 복사" title="링크 복사">${ICON.link}<span>링크 복사</span></button>
+    ${includePrint ? `<button class="sh-btn sh-print" type="button" data-print aria-label="인쇄" title="인쇄">${ICON.print}<span>인쇄</span></button>` : ''}
   </div>`;
 }
 

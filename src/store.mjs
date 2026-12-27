@@ -98,19 +98,40 @@ export function countSearch(db, q, now) {
   return row ? Number(row.n) : 0;
 }
 
-export function relatedArticles(db, article, now, limit = 3) {
-  const same = article.category_id
-    ? db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.id != ? AND a.category_id = ? ORDER BY ${articleOrder()} LIMIT ?`).all(now, article.id, article.category_id, limit)
-    : [];
-  if (same.length >= limit) return same;
-  const fill = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.id != ? ORDER BY ${articleOrder()} LIMIT ?`).all(now, article.id, limit + same.length);
-  const seen = new Set(same.map((a) => a.id));
-  const out = [...same];
-  for (const a of fill) {
-    if (out.length >= limit) break;
-    if (!seen.has(a.id)) { out.push(a); seen.add(a.id); }
+/**
+ * v5 관련 기사 — 같은 카테고리를 무조건 뽑지 않고, 같은 태그(tags)가 겹치거나
+ * 제목·부제의 핵심 키워드가 실제로 겹치는 기사만 점수순으로 최대 limit건 돌려준다.
+ * 관련 기사가 1건도 없으면 빈 배열 → 기사 상세에서 관련기사 섹션을 아예 출력하지 않는다.
+ */
+export function parseTags(raw) {
+  return new Set(String(raw ?? '').split(/[,\n#]+/).map((s) => s.trim().toLowerCase()).filter((s) => s.length >= 1));
+}
+
+const KW_STOP = new Set(['기자', '뉴스', '포토', '영상', '쇼츠', '칼럼', '기고', '내년', '올해', '오늘', '관련', '대한', '위한', '밝혔다', '말했다', '있다', '한다', '된다', '이다', '그리고', '하지만', '등을', '등이', '에서', '으로', '까지', '부터', '보다', '처럼', '같은', '모든', '다시', '이번', '지난', '오는', '본격', '추진']);
+
+export function articleKeywords(title, subtitle = '') {
+  const text = `${title || ''} ${subtitle || ''}`.replace(/\[[^\]]*\]/g, ' ').replace(/[^\p{L}\p{N}\s]/gu, ' ');
+  return new Set(text.split(/\s+/).map((w) => w.trim()).filter((w) => w.length >= 2 && !KW_STOP.has(w)));
+}
+
+export function relatedArticles(db, article, now, limit = 4) {
+  const tags = parseTags(article.tags);
+  const kw = articleKeywords(article.title, article.subtitle);
+  const pool = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.id != ? ORDER BY ${articleOrder()} LIMIT 150`).all(now, article.id);
+  const scored = [];
+  for (const a of pool) {
+    const at = parseTags(a.tags);
+    let tagHit = 0;
+    for (const t of tags) if (at.has(t)) tagHit += 1;
+    const akw = articleKeywords(a.title, a.subtitle);
+    let kwHit = 0;
+    for (const w of akw) if (kw.has(w)) kwHit += 1;
+    if (tagHit === 0 && kwHit === 0) continue;
+    const sameCat = article.category_id && a.category_id && Number(a.category_id) === Number(article.category_id) ? 0.25 : 0;
+    scored.push({ a, score: tagHit * 3 + kwHit + sameCat });
   }
-  return out;
+  scored.sort((x, y) => y.score - x.score || (Date.parse(y.a.effective_at || 0) || 0) - (Date.parse(x.a.effective_at || 0) || 0));
+  return scored.slice(0, limit).map((s) => s.a);
 }
 
 export function activeBanners(db, now) {
@@ -129,6 +150,39 @@ export function activeBanners(db, now) {
 
 export function allBanners(db) {
   return db.prepare('SELECT * FROM banners ORDER BY sort ASC, id DESC').all();
+}
+
+/* ---------------------------------- 네티즌 의견 (article_comments) ---------------------------------- */
+
+export function listArticleComments(db, articleId, { limit = 100 } = {}) {
+  return db.prepare("SELECT * FROM article_comments WHERE article_id = ? AND status = 'visible' ORDER BY id DESC LIMIT ?").all(articleId, limit);
+}
+
+export function countArticleComments(db, articleId) {
+  const row = db.prepare("SELECT COUNT(*) AS n FROM article_comments WHERE article_id = ? AND status = 'visible'").get(articleId);
+  return row ? Number(row.n || 0) : 0;
+}
+
+export function addArticleComment(db, articleId, authorName, content, ipHash) {
+  const info = db.prepare("INSERT INTO article_comments (article_id, author_name, content, ip_hash, status, created_at) VALUES (?, ?, ?, ?, 'visible', ?)")
+    .run(articleId, authorName, content, ipHash, new Date().toISOString());
+  return db.prepare('SELECT * FROM article_comments WHERE id = ?').get(Number(info.lastInsertRowid));
+}
+
+export function allComments(db, { limit = 300 } = {}) {
+  return db.prepare(`SELECT c.*, a.title AS article_title FROM article_comments c LEFT JOIN articles a ON a.id = c.article_id ORDER BY c.id DESC LIMIT ?`).all(limit);
+}
+
+export function countAllComments(db) {
+  const row = db.prepare('SELECT COUNT(*) AS n FROM article_comments').get();
+  return row ? Number(row.n || 0) : 0;
+}
+
+export function deleteComment(db, id) {
+  const c = db.prepare('SELECT * FROM article_comments WHERE id = ?').get(id);
+  if (!c) return null;
+  db.prepare('DELETE FROM article_comments WHERE id = ?').run(id);
+  return c;
 }
 
 export function bannerById(db, id) {

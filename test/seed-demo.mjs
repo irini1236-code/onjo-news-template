@@ -237,32 +237,154 @@ const POLITICS = [
   },
 ];
 
-// `지역` 2차 하위 메뉴(세종·천안·아산·충남) 기사 4건.
+// `지역` 2차 하위 메뉴(세종·천안·아산·충남) 기사 — v5: 지역별 5건씩(위 2건 사진+제목, 아래 3건 목록) 빈 칸 없이 채운다.
 const LOCAL_SUB = [
+  // ── 세종 (5건)
   {
     ext: 'demo-local-sejong', category: 'sejong', title: '세종시, 한글문화도시 조성사업 내년 본격 추진', subtitle: '한글 특화 거리·문화공간 조성…시민 참여 프로그램 확대',
     image: 'a5_park.jpg', image_caption: '세종호수공원 주변 시민 산책로', image_credit: '세종시',
     body: ['세종시는 내년부터 한글문화도시 조성사업을 본격 추진한다고 밝혔다.', '시는 한글을 주제로 한 특화 거리와 문화공간을 조성하고 시민이 참여하는 글쓰기·전시 프로그램을 확대할 계획이다.', '시 관계자는 “한글이 세종의 대표 문화 자산으로 자리 잡도록 하겠다”고 말했다.'].join('\n\n'),
   },
   {
+    ext: 'demo-local-sejong-2', category: 'sejong', title: '세종시, 스마트시티 통합플랫폼 구축 완료…시민 체감 서비스 확대', subtitle: '교통·안전·환경 데이터 한곳에…내년 상반기 시민 서비스 개방',
+    image: 'pol4_talk.jpg', image_caption: '세종시청 시민 소통 공간', image_credit: '세종시',
+    body: ['세종시가 스마트시티 통합플랫폼 구축을 완료하고 내년 상반기부터 시민 서비스를 본격 개방한다.', '교통과 안전, 환경 데이터를 한곳에서 통합 관리해 실시간 혼잡 안내와 재난 대응에 활용한다.', '시는 시민 의견을 반영해 서비스 범위를 단계적으로 넓힐 방침이다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-sejong-3', category: 'sejong', title: '세종시의회, 청소년 의회교실 참가자 모집', subtitle: '관내 중·고교생 대상…의회 체험과 모의 의결 진행',
+    image: 'pol1_session.jpg', image_caption: '세종시의회 본회의장', image_credit: '세종시의회',
+    body: ['세종시의회는 내년 청소년 의회교실에 참여할 관내 중·고등학생을 모집한다.', '참가 학생들은 본회의장에서 모의 의결을 체험하고 지방의회의 역할을 배우게 된다.', '신청은 학교별 단체 접수로 받는다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-sejong-4', category: 'sejong', title: '세종시, 겨울방학 초등 돌봄교실 운영 확대', subtitle: '맞벌이 가정 지원…거점 학교 12곳으로 늘려',
+    image: 'a2_housing.jpg', image_caption: '세종시 생활권 주거단지 전경', image_credit: '세종시',
+    body: ['세종시는 겨울방학 동안 초등 돌봄교실을 운영하는 거점 학교를 12곳으로 늘린다.', '체험·예체능 프로그램과 급식을 함께 제공해 맞벌이 가정의 돌봄 공백을 줄인다.', '참여 신청은 각 학교를 통해 받는다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-sejong-5', category: 'sejong', title: '세종시, 2027년 마을공동체 공모사업 참여 단체 모집', subtitle: '주민 주도 이웃 돌봄·환경 사업 지원…1월 말까지 접수',
+    image: 'pol2_roadmap.jpg', image_caption: '세종시 도심 전경', image_credit: '행복청',
+    body: ['세종시는 내년 마을공동체 공모사업에 참여할 주민 모임과 단체를 모집한다.', '이웃 돌봄과 마을 환경 개선 등 주민이 직접 기획한 사업을 지원한다.', '접수는 1월 말까지 진행된다.'].join('\n\n'),
+  },
+  // ── 천안 (5건)
+  {
     ext: 'demo-local-cheonan', category: 'cheonan', title: '천안시, 독립기념관 겨울 문화예술 프로그램 운영', subtitle: '겨울방학 가족 대상 전시·체험 프로그램 풍성',
     image: 'p2_skyline.jpg', image_caption: '저녁노을이 내려앉은 천안 도심 전경', image_credit: '온조데일리',
     body: ['천안시는 독립기념관과 함께 겨울방학 기간 가족 대상 문화예술 프로그램을 운영한다.', '전시 해설과 역사 체험, 작은 음악회 등을 준비해 아이와 부모가 함께 즐길 수 있는 행사로 구성했다.', '프로그램 참여는 홈페이지에서 사전 신청하면 된다.'].join('\n\n'),
   },
+  {
+    ext: 'demo-local-cheonan-2', category: 'cheonan', title: '천안시, 내년 소상공인 경영환경개선 지원 확대', subtitle: '시설 개선·장비 구입비 최대 300만 원 지원',
+    image: 'a3_market.jpg', image_caption: '천안 전통시장 상가 거리', image_credit: '천안시',
+    body: ['천안시는 내년 소상공인 경영환경개선 지원사업의 규모를 확대한다.', '점포 시설 개선과 장비 구입비를 업체당 최대 300만 원까지 지원한다.', '상반기부터 시청 홈페이지에서 신청을 받는다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-cheonan-3', category: 'cheonan', title: '천안시, 도시재생사업 현장 점검…주민 의견 수렴', subtitle: '원도심 정비 구역 함께 살피고 개선 방안 논의',
+    image: 'pol4_talk.jpg', image_caption: '주민 의견을 듣는 현장 간담회', image_credit: '천안시',
+    body: ['천안시는 도시재생사업 추진 현장을 점검하고 주민 의견을 들었다.', '주민들은 보행 환경과 주차장 확보, 공동체 공간 운영 방안을 제안했다.', '시는 의견을 반영해 사업 계획을 보완할 방침이다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-cheonan-4', category: 'cheonan', title: '천안시, 겨울철 제설 대책 본격 가동', subtitle: '제설 차량 60여 대 투입…간선도로·고갯길 집중 관리',
+    image: 'a4_snow.jpg', image_caption: '눈이 내린 도로 구간의 제설 작업', image_credit: '천안시',
+    body: ['천안시는 겨울철 제설 대책을 본격 가동한다고 밝혔다.', '주요 간선도로와 교량, 고갯길에 제설 차량과 인력을 집중 배치한다.', '실시간 도로 상황을 안내하는 창구도 운영한다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-cheonan-5', category: 'cheonan', title: '천안시, 청년 주거·일자리 통합지원센터 개소 준비', subtitle: '주거 상담과 취업 연계 원스톱 운영…상반기 문 열어',
+    image: 'a2_housing.jpg', image_caption: '천안시 청년 주거 지원 단지 전경', image_credit: '천안시',
+    body: ['천안시는 청년을 위한 주거·일자리 통합지원센터 개소를 준비하고 있다.', '주거 상담과 취업 연계, 금융 교육을 한 자리에서 받을 수 있는 원스톱 서비스를 제공한다.', '센터는 내년 상반기 문을 열 예정이다.'].join('\n\n'),
+  },
+  // ── 아산 (5건)
   {
     ext: 'demo-local-asan', category: 'asan', title: '아산시, 외암민속마을 겨울 전통체험 한마당 개최', subtitle: '연날리기·전통놀이·장 담그기 체험…주말마다 운영',
     image: 'a3_market.jpg', image_caption: '전통시장 한복판의 활기찬 풍경', image_credit: '온조데일리',
     body: ['아산시는 외암민속마을에서 겨울 전통체험 한마당을 개최한다.', '연날리기와 전통놀이, 장 담그기 체험 등 가족 단위 방문객이 참여할 수 있는 프로그램이 주말마다 운영된다.', '시는 방문객 편의를 위해 셔틀버스와 임시 주차장도 운영한다.'].join('\n\n'),
   },
   {
+    ext: 'demo-local-asan-2', category: 'asan', title: '아산시, 내년 예산 1조 3천억 원 편성…복지·교육 집중', subtitle: '돌봄·교육·교통 분야 비중 확대…시의회 심사 앞둬',
+    image: 'pol3_budget.jpg', image_caption: '아산시청 예산 심의 관련 전경', image_credit: '아산시',
+    body: ['아산시가 내년도 예산안을 1조 3천억 원 규모로 편성했다.', '시는 돌봄과 교육, 대중교통 분야 예산을 늘려 시민 체감도를 높이겠다고 밝혔다.', '예산안은 시의회 심사를 거쳐 확정된다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-asan-3', category: 'asan', title: '아산시, 탕정 신도시 교통개선 대책 마련', subtitle: '광역버스 증차·환승센터 조성…출퇴근 불편 해소',
+    image: 'pol5_assembly.jpg', image_caption: '아산 탕정 신도시 주변 도로 전경', image_credit: '아산시',
+    body: ['아산시는 탕정 신도시 주민들의 출퇴근 불편을 해소하기 위한 교통개선 대책을 마련했다.', '광역버스 증차와 환승센터 조성, 주요 교차로 개선을 추진한다.', '시는 내년 상반기부터 단계적으로 적용할 계획이다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-asan-4', category: 'asan', title: '아산시, 겨울방학 도서관 프로그램 수강생 모집', subtitle: '독서교실·창의체험·작가 특강…관내 도서관 6곳',
+    image: 'a5_park.jpg', image_caption: '아산 시민공원 산책로', image_credit: '아산시',
+    body: ['아산시는 겨울방학을 맞아 관내 도서관에서 운영하는 프로그램 수강생을 모집한다.', '독서교실과 창의체험, 작가 특강 등 연령별 맞춤 프로그램이 마련됐다.', '신청은 각 도서관 홈페이지에서 받는다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-asan-5', category: 'asan', title: '아산시, 농촌 활성화 지원사업 참여 마을 공모', subtitle: '마을 경관·공동체 프로그램 지원…2월까지 접수',
+    image: 'a2_housing.jpg', image_caption: '아산 농촌마을 전경', image_credit: '아산시',
+    body: ['아산시는 내년 농촌 활성화 지원사업에 참여할 마을을 공모한다.', '마을 경관 개선과 공동체 프로그램 운영 계획을 제안한 마을을 선정해 사업비를 지원한다.', '접수는 2월까지 진행된다.'].join('\n\n'),
+  },
+  // ── 충남 (5건)
+  {
     ext: 'demo-local-chungnam', category: 'chungnam', title: '충남도, 내년 농촌마을 가꾸기 공모사업 추진', subtitle: '마을 단위 경관·공동체 사업 지원…다음 달 신청 접수',
     image: 'a4_snow.jpg', image_caption: '눈 내린 농촌마을 풍경', image_credit: '충남도',
     body: ['충남도는 내년 농촌마을 가꾸기 공모사업을 추진한다고 밝혔다.', '마을 단위로 경관 개선과 공동체 활성화 사업을 제안하면 심사를 거쳐 사업비를 지원한다.', '신청은 다음 달부터 도 홈페이지에서 받는다.'].join('\n\n'),
   },
+  {
+    ext: 'demo-local-chungnam-2', category: 'chungnam', title: '충남도, 내년도 예산안 3조 원 편성…복지·재난안전 집중', subtitle: '도민 생활밀착 분야 예산 확대…도의회 심사 착수',
+    image: 'pol3_budget.jpg', image_caption: '충남도청 전경', image_credit: '충남도',
+    body: ['충남도가 내년도 예산안을 3조 원 규모로 편성해 도의회에 제출했다.', '복지와 재난안전, 대중교통 분야 예산을 늘려 도민 생활 안정에 집중한다.', '도의회 예산결산위원회 심사가 이어진다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-chungnam-3', category: 'chungnam', title: '충남도, 도립미술관 겨울 기획전 개막', subtitle: '지역 작가 30인의 신작 소개…2월까지 전시',
+    image: 'a5_park.jpg', image_caption: '충남도립미술관 주변 풍경', image_credit: '충남도',
+    body: ['충남도립미술관이 겨울 기획전을 개막했다.', '지역 작가 30인의 신작을 소개하는 이번 전시는 2월까지 이어진다.', '도는 관람객을 위한 해설 프로그램도 운영한다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-chungnam-4', category: 'chungnam', title: '충남도, 설 연휴 대비 민생 안정 대책 추진', subtitle: '물가·교통·안전 분야 점검…전통시장 이용 캠페인 병행',
+    image: 'a3_market.jpg', image_caption: '명절을 앞둔 전통시장 풍경', image_credit: '충남도',
+    body: ['충남도는 설 연휴를 앞두고 민생 안정 대책을 추진한다.', '성수품 물가와 교통, 안전 분야를 집중 점검하고 전통시장 이용 캠페인도 병행한다.', '도는 도민 불편 신고 창구를 연휴 기간 운영한다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-chungnam-5', category: 'chungnam', title: '충남도, 청년농업인 육성 지원 강화', subtitle: '영농 정착금·멘토링 확대…내년 참여자 모집',
+    image: 'a2_housing.jpg', image_caption: '충남 농촌마을 전경', image_credit: '충남도',
+    body: ['충남도는 청년농업인 육성 지원을 한층 강화한다.', '영농 정착금과 선배 농업인 멘토링을 확대해 안정적인 정착을 돕는다.', '내년 참여자 모집은 다음 달 시작된다.'].join('\n\n'),
+  },
 ];
+// 포토 섹션 롤링용 추가 포토 기사 4건(전체 6건) — 기존 데모 사진 자산 재사용, 마지막에 시드한다.
+const MORE_PHOTOS = [
+  {
+    ext: 'demo-photo-03', title: '[포토] 고요한 겨울 호수공원 산책로', subtitle: '찰랑이는 수면과 겨울 나무가 어우러진 풍경',
+    category: 'culture', article_type: 'photo', reporter: '온조데일리 포토팀',
+    image: 'a5_park.jpg', image_caption: '겨울 호수공원 산책로의 고요한 풍경', image_credit: '온조데일리',
+    body: '겨울 바람이 잔잔한 수면을 스치자 호수공원 산책로가 한결 맑게 빛났다.\n\n산책하는 시민들의 발소리만 들릴 만큼 공원은 고요했다.',
+  },
+  {
+    ext: 'demo-photo-04', title: '[포토] 눈 내린 마을, 하얗게 덮인 겨울 들녘', subtitle: '소복이 쌓인 눈이 만든 고요한 겨울 풍경',
+    category: 'society', article_type: 'photo', reporter: '온조데일리 포토팀',
+    image: 'a4_snow.jpg', image_caption: '눈이 소복이 쌓인 겨울 마을 풍경', image_credit: '충남도',
+    body: '밤새 내린 눈이 마을과 들녘을 하얗게 덮었다.\n\n집집마다 지붕 위로 쌓인 눈이 겨울 아침의 차분한 풍경을 만들었다.',
+  },
+  {
+    ext: 'demo-photo-05', title: '[포토] 활기찬 전통시장 장날 풍경', subtitle: '제철 먹거리와 인사가 오가는 시장 골목',
+    category: 'economy', article_type: 'photo', reporter: '온조데일리 포토팀',
+    image: 'a3_market.jpg', image_caption: '상인과 시민이 오가는 전통시장 골목', image_credit: '온조데일리',
+    body: '이른 아침부터 전통시장 골목은 장을 보는 사람들로 북적였다.\n\n상인들의 힘찬 외침과 웃음소리가 좁은 골목을 가득 채웠다.',
+  },
+  {
+    ext: 'demo-photo-06', title: '[포토] 겨울빛 축제 준비된 호수공원의 밤', subtitle: '개막을 앞둔 빛 조형물과 미디어아트 현장',
+    category: 'culture', article_type: 'photo', reporter: '온조데일리 포토팀',
+    image: 's1_festival.jpg', image_caption: '겨울빛 축제를 앞두고 불빛이 켜진 호수공원', image_credit: '세종시',
+    body: '내달 개막하는 겨울빛 축제를 앞두고 호수공원 일원에 빛 조형물이 들어섰다.\n\n밤이 되자 산책로 곳곳이 은은한 불빛으로 물들었다.',
+  },
+];
+const MORE_PHOTO_MIN_AGO = [530, 555, 580, 605];
 const BANNERS = [
-  { position: 'top', title: '세종시 소상공인 특별금융 지원사업 신청 안내', image: 'banner_top.png', link_url: '/category/economy', sort: 0 },
+  {
+    position: 'top', title: '세종시 소상공인 특별금융 지원사업 신청 안내', image: 'banner_top.png', link_url: '', sort: 0,
+    notice_image: 'notice_poster_finance.png',
+    notice_body: [
+      '세종시는 고금리·경기 침체로 어려움을 겪는 소상공인을 위해 내년도 특례보증 규모를 678억 원으로 확대한다고 밝혔다.',
+      '· 신청 기간: 2027년 1월 5일(월) ~ 1월 31일(일)\n· 지원 대상: 세종시에 사업장을 둔 소상공인·자영업자\n· 지원 한도: 업체당 최대 5,000만 원 (대출 금리·보증료 일부 시 부담)\n· 신청 방법: 세종시 소상공인 지원 온라인 창구\n· 문의: 세종시 경제정책과 044-000-0000',
+      '※ 본 공고문은 시연용 예시입니다.',
+    ].join('\n\n'),
+  },
   { position: 'side', title: '세종호수공원 겨울빛 축제 2027.1.9~2.1', image: 'banner_side.png', link_url: '/category/culture', sort: 0 },
+  { position: 'side', title: '세종시 소상공인 특례보증 678억 원 지원', image: 'banner_side2.png', link_url: '/category/economy', sort: 1 },
+  { position: 'side', title: '행정수도 세종 완성 5개 기관 이전 로드맵', image: 'banner_side3.png', link_url: '/category/politics', sort: 2 },
   { position: 'strip', title: '2027년 공공주택 3천 호 공급 설명회', image: 'banner_strip.png', link_url: '/category/politics', sort: 0 },
   { position: 'article_bottom', title: '독자 제보 안내 — 온조데일리 제보하기', image: 'banner_bottom.png', link_url: '/report', sort: 0 },
 ];
@@ -327,14 +449,15 @@ async function main() {
     console.log(`pol    #${r.id} ${a.title.slice(0, 34)}… (politics)`);
   }
 
-  // 2차 하위 메뉴(지역 ▸ 세종·천안·아산·충남) 기사 4건
-  const LOCAL_MIN_AGO = [455, 470, 490, 515];
+  // 2차 하위 메뉴(지역 ▸ 세종·천안·아산·충남) 기사 20건(지역별 5건)
   for (let i = 0; i < LOCAL_SUB.length; i++) {
     const a = LOCAL_SUB[i];
+    const regionIdx = ['sejong', 'cheonan', 'asan', 'chungnam'].indexOf(a.category);
+    const slotIdx = LOCAL_SUB.slice(0, i).filter((x) => x.category === a.category).length;
     const payload = {
       external_id: a.ext, title: a.title, subtitle: a.subtitle, body: a.body, category: a.category,
       reporter: '김도윤 기자', reporter_email: 'doyun@onjodaily.kr', status: 'published', is_top: false, is_breaking: false,
-      published_at: kstFromNow(LOCAL_MIN_AGO[i]),
+      published_at: kstFromNow(360 + regionIdx * 28 + slotIdx * 5),
       image_base64: dataUrl(a.image), image_caption: a.image_caption, image_credit: a.image_credit,
     };
     const r = await api('POST', '/api/onjo/articles', payload);
@@ -342,12 +465,26 @@ async function main() {
     console.log(`local  #${r.id} ${a.title.slice(0, 34)}… (${a.category})`);
   }
 
-  for (const b of BANNERS) {
-    const r = await api('POST', '/api/onjo/banners', {
-      position: b.position, title: b.title, image_base64: dataUrl(b.image), link_url: b.link_url, active: true, sort: b.sort,
+  // 포토 섹션 롤링용 추가 포토 기사 4건(기존 id 유지 위해 맨 끝에 시드)
+  for (let i = 0; i < MORE_PHOTOS.length; i++) {
+    const a = MORE_PHOTOS[i];
+    const r = await api('POST', '/api/onjo/articles', {
+      external_id: a.ext, title: a.title, subtitle: a.subtitle, body: a.body, category: a.category,
+      reporter: a.reporter, reporter_email: '', status: 'published', article_type: 'photo',
+      is_top: false, is_breaking: false, published_at: kstFromNow(MORE_PHOTO_MIN_AGO[i]),
+      image_base64: dataUrl(a.image), image_caption: a.image_caption, image_credit: a.image_credit,
     });
-    created.banners.push({ id: r.id, position: r.position, media_type: r.media_type, image: r.image, title: b.title });
-    console.log(`banner #${r.id} [${r.position}] ${b.title}`);
+    created.extra.push({ id: r.id, title: a.title, type: 'photo', url: r.url });
+    console.log(`photo  #${r.id} ${a.title.slice(0, 34)}… (${a.category})`);
+  }
+
+  for (const b of BANNERS) {
+    const payload = { position: b.position, title: b.title, image_base64: dataUrl(b.image), link_url: b.link_url || '', active: true, sort: b.sort };
+    if (b.notice_body) payload.notice_body = b.notice_body;
+    if (b.notice_image) payload.notice_image_base64 = dataUrl(b.notice_image);
+    const r = await api('POST', '/api/onjo/banners', payload);
+    created.banners.push({ id: r.id, position: r.position, media_type: r.media_type, image: r.image, title: b.title, notice_url: r.notice_url || null });
+    console.log(`banner #${r.id} [${r.position}] ${b.title}${r.notice_url ? ` → ${r.notice_url}` : ''}`);
   }
 
   console.log('\nSEED_RESULT ' + JSON.stringify(created));

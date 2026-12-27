@@ -1,7 +1,7 @@
 // Admin CMS (기자·관리자) server-rendered views.
 
 import { esc, fmtDateTime, fmtShort, fmtDate, toKstInput, formatBytes, palette, truncate, composeCaption, parseKstInput } from '../util.mjs';
-import { SITE_TYPES, VIDEO_SECTION_POSITIONS, BANNER_POSITIONS, SUBMENU_STYLES, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
+import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, SUBMENU_STYLES, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
 
 export const BRAND_PRESETS = [
   { name: '딥네이비', hex: '#1E3A8A' },
@@ -33,6 +33,7 @@ const NAV = [
   { key: 'banners', href: '/admin/banners', label: '배너 관리' },
   { key: 'categories', href: '/admin/categories', label: '카테고리' },
   { key: 'reports', href: '/admin/reports', label: '제보 관리' },
+  { key: 'comments', href: '/admin/comments', label: '네티즌 의견' },
   { key: 'settings', href: '/admin/settings', label: '언론사 설정' },
 ];
 
@@ -271,7 +272,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const defaultReporter = userDisplay || String(settings.default_reporter || '').trim() || String((user && user.username) || '').trim();
   const defaultReporterEmail = userEmail || String(settings.email || '').trim();
   const a = article || {
-    id: 0, title: '', subtitle: '', body: '', ai_summary: '', category_id: categories[0] ? categories[0].id : '', reporter: defaultReporter, reporter_email: defaultReporterEmail,
+    id: 0, title: '', subtitle: '', body: '', ai_summary: '', tags: '', category_id: categories[0] ? categories[0].id : '', reporter: defaultReporter, reporter_email: defaultReporterEmail,
     status: 'published', embargo_at: '', published_at: '', created_at: '', updated_at: '',
     image: '', image_caption: '', image_credit: '', is_top: 0, is_breaking: 0, body_prefix: 1,
     article_type: 'news', video_url: '', video_orientation: '', views: 0,
@@ -300,6 +301,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
             <textarea name="ai_summary" rows="2" maxlength="1000" placeholder="예: 세종시의회가 내년도 예산안 1조 2천억 원을 편성해 복지·교통·행정수도에 집중한다.">${esc(a.ai_summary || '')}</textarea></label>
           <label class="adm-field"><span>본문 <em>*</em> <small>빈 줄로 문단을 구분합니다. 첫 문단 앞에 [${esc(settings.site_name || '제호')}] 말머리가 자동으로 붙습니다(아래 옵션).</small></span>
             <textarea name="body" rows="18" required placeholder="본문을 입력하세요.&#10;&#10;문단과 문단 사이는 빈 줄로 구분합니다.">${esc(a.body)}</textarea></label>
+          <label class="adm-field"><span>태그 <small>(선택 · 쉼표로 구분 — 같은 태그·핵심 키워드가 겹치는 기사를 기사 하단 ‘관련기사’에 묶습니다)</small></span><input type="text" name="tags" value="${esc(a.tags || '')}" maxlength="300" placeholder="예: 세종시의회, 예산안, 복지"></label>
         </section>
       </div>
       <aside class="editor-side">
@@ -510,7 +512,7 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
         const st = stateOf(b);
         return `<tr>
           <td class="td-num">${b.id}</td>
-          <td class="td-banner"><div class="banner-thumb">${bannerMedia(b)}</div><div><strong>${esc(b.title || '(제목 없음)')}</strong><span class="td-sub">${esc(b.media_type === 'video' ? 'MP4 영상' : (b.media_type === 'gif' ? 'GIF' : '이미지'))}${b.link_url ? ` · ${esc(truncate(b.link_url, 38))}` : ''}</span></div></td>
+          <td class="td-banner"><div class="banner-thumb">${bannerMedia(b)}</div><div><strong>${esc(b.title || '(제목 없음)')}</strong><span class="td-sub">${esc(b.media_type === 'video' ? 'MP4 영상' : (b.media_type === 'gif' ? 'GIF' : '이미지'))}${b.link_url ? ` · ${esc(truncate(b.link_url, 38))}` : (String(b.notice_body || '').trim() || b.notice_image ? ' · 공고 원문 페이지(/banner/' + b.id + ')' : ' · 링크 없음')}</span></div></td>
           <td><span class="cat-tag">${esc((BANNER_POSITIONS[b.position] || {}).name || b.position)}</span></td>
           <td class="td-time">${b.starts_at ? esc(fmtShort(b.starts_at)) : '즉시'} ~ ${b.ends_at ? esc(fmtShort(b.ends_at)) : '제한 없음'}</td>
           <td><span class="badge badge-${st.cls}">${st.label}</span></td>
@@ -527,7 +529,7 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
 }
 
 export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
-  const b = banner || { id: 0, title: '', position: 'top', media_type: 'image', image: '', link_url: '', starts_at: '', ends_at: '', active: 1, sort: 0 };
+  const b = banner || { id: 0, title: '', position: 'top', media_type: 'image', image: '', link_url: '', notice_body: '', notice_image: '', starts_at: '', ends_at: '', active: 1, sort: 0 };
   const posOptions = Object.entries(BANNER_POSITIONS).map(([k, v]) => `<option value="${k}" ${b.position === k ? 'selected' : ''}>${esc(v.name)} — ${esc(v.where)}</option>`).join('');
   const body = `${bannerGuideHtml()}<form method="post" action="/admin/banners/save" enctype="multipart/form-data" class="editor-form">
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
@@ -538,7 +540,20 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
           <header class="adm-card-head"><h2>배너 정보</h2></header>
           <label class="adm-field"><span>배너 제목 <small>관리용 이름·이미지 대체 텍스트</small></span><input type="text" name="title" value="${esc(b.title)}" maxlength="120" required placeholder="예: 세종시 소상공인 특별금융 지원사업"></label>
           <label class="adm-field"><span>노출 위치</span><select name="position">${posOptions}</select></label>
-          <label class="adm-field"><span>클릭 시 이동할 링크 URL <small>(선택, http:// 또는 https://)</small></span><input type="text" name="link_url" value="${esc(b.link_url)}" placeholder="https://example.com"></label>
+          <label class="adm-field"><span>클릭 시 이동할 링크 URL <small>(선택, http:// 또는 https:// — 비우고 아래 공고 내용을 넣으면 ‘공고 · 안내 원문 보기’ 페이지로 연결)</small></span><input type="text" name="link_url" value="${esc(b.link_url)}" placeholder="https://example.com"></label>
+        </section>
+        <section class="adm-card" id="noticeFields">
+          <header class="adm-card-head"><h2>공고 · 안내 원문 <span class="adm-muted">배너 클릭 시 열리는 페이지 (/banner/${b.id || ':id'})</span></h2></header>
+          <p class="adm-hint">연결 URL을 비워 두고 아래 <strong>공고문 내용</strong>이나 <strong>원문 포스터 이미지</strong>를 입력하면, 배너를 누를 때 깔끔한 <strong>‘공고 · 안내 원문 보기’</strong> 페이지가 열립니다. 링크 URL을 넣은 경우에는 링크 URL로 이동합니다.</p>
+          <label class="adm-field"><span>공고문 · 안내 내용 <small>(선택 · 빈 줄로 문단 구분, 최대 5000자)</small></span><textarea name="notice_body" rows="6" maxlength="5000" placeholder="예: 신청 기간 2027.1.5~1.31 / 지원 대상 세종시 소상공인 / 문의 044-000-0000">${esc(b.notice_body || '')}</textarea></label>
+          <div class="img-edit">
+            <div class="img-preview banner-preview" id="noticePreview">${b.notice_image ? `<img src="${esc(b.notice_image)}" alt="공고 원문 포스터">` : '<span>원문 포스터 미리보기</span>'}</div>
+            <div class="img-fields">
+              <label class="adm-field"><span>원문 포스터 이미지 업로드 <small>JPG·PNG·WebP·GIF, 20MB 이하 — 고화질 WebP로 자동 압축</small></span><input type="file" name="notice_image" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+              <label class="adm-field"><span>또는 포스터 이미지 URL</span><input type="url" name="notice_image_url" value="${/^https?:\/\//i.test(b.notice_image || '') ? esc(b.notice_image) : ''}" placeholder="https://..."></label>
+              ${b.notice_image ? `<label class="adm-check"><input type="checkbox" name="remove_notice_image" value="1"><span>원문 포스터 이미지 삭제</span></label>` : ''}
+            </div>
+          </div>
         </section>
         <section class="adm-card">
           <header class="adm-card-head"><h2>배너 이미지 / 영상</h2></header>
@@ -568,6 +583,28 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
     </div>
   </form>`;
   return adminShell({ settings, user, csrf, title: isNew ? '새 배너 등록' : `배너 수정 #${b.id}`, active: 'banners', body, query });
+}
+
+/* ---------------------------------- comments (네티즌 의견) ---------------------------------- */
+
+export function commentsPage({ settings, user, csrf, comments = [], query }) {
+  const body = `
+  <div class="adm-toolbar">
+    <p class="adm-toolbar-note">기사 하단 ‘네티즌 의견’에 독자가 등록한 의견 ${comments.length}건입니다. <a href="/admin/settings#comments-setting">언론사 설정</a>에서 네티즌 의견 기능을 켜고 끌 수 있습니다.</p>
+  </div>
+  <section class="adm-card">
+    ${comments.length ? `<div class="adm-table-wrap"><table class="adm-table">
+      <thead><tr><th>번호</th><th>기사</th><th>의견</th><th>작성</th><th>관리</th></tr></thead>
+      <tbody>${comments.map((c) => `<tr>
+        <td class="td-num">${c.id}</td>
+        <td class="td-title"><a href="/article/${c.article_id}" target="_blank" rel="noopener">${esc(truncate(c.article_title || '(삭제된 기사)', 34))}</a></td>
+        <td><strong class="cm-adm-author">${esc(c.author_name)}</strong><p class="cm-adm-text">${esc(truncate(c.content, 140))}</p></td>
+        <td class="td-time">${esc(fmtDateTime(c.created_at))}</td>
+        <td class="td-actions"><form method="post" action="/admin/comments/${c.id}/delete" data-confirm="이 의견을 삭제하시겠습니까?"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form></td>
+      </tr>`).join('')}</tbody>
+    </table></div>` : `<div class="adm-empty">등록된 네티즌 의견이 없습니다.</div>`}
+  </section>`;
+  return adminShell({ settings, user, csrf, title: '네티즌 의견 관리', active: 'comments', body, query });
 }
 
 /* ---------------------------------- categories ---------------------------------- */
@@ -783,7 +820,12 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
           ${Object.entries(VIDEO_SECTION_POSITIONS).map(([key, p]) => `<option value="${key}" ${(s.video_section_position || 'after_latest') === key ? 'selected' : ''}>${esc(p.name)} — ${esc(p.desc)}</option>`).join('')}
         </select>
       </label>
-      <p class="adm-hint">선택 후 아래 <strong>설정 저장</strong>을 누르면 홈페이지 메인에 바로 반영됩니다. 영상(쇼츠)과 포토 섹션은 ‘영상 → 포토’ 순서로 나란히 배치되며, 해당 기사가 없으면 섹션은 표시되지 않습니다.</p>
+      <label class="adm-field" id="video-width"><span>‘영상’ 섹션 폭 <small>본문 칼럼 폭 ↔ 양옆 전체 폭(꽉 차게) — 타입 A·B·C 모두 적용</small></span>
+        <select name="video_section_width">
+          ${Object.entries(VIDEO_SECTION_WIDTHS).map(([key, w]) => `<option value="${key}" ${(s.video_section_width || 'content') === key ? 'selected' : ''}>${esc(w.name)} — ${esc(w.desc)}</option>`).join('')}
+        </select>
+      </label>
+      <p class="adm-hint">선택 후 아래 <strong>설정 저장</strong>을 누르면 홈페이지 메인에 바로 반영됩니다. 영상(쇼츠)과 포토 섹션은 ‘영상 → 포토’ 순서로 나란히 배치되며, 해당 기사가 없으면 섹션은 표시되지 않습니다. <strong>양옆 전체 폭</strong>을 고르면 영상 섹션이 본문·사이드바 아래에서 카테고리별 뉴스·지역 4칸처럼 100% 폭으로 꽉 차게 펼쳐집니다.</p>
       <label class="adm-field" id="hero-right-category"><span>타입 A 헤드라인 3단 — 맨 오른쪽 칼럼 섹션 <small>정통 종합형(타입 A) 3단 히어로의 맨 오른쪽에 그 섹션 최신 기사 5~6건을 보여줍니다</small></span>
         <select name="hero_right_category_slug">${heroCatOptions}</select>
       </label>
@@ -804,6 +846,7 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
       <header class="adm-card-head"><h2>기사 표시 옵션</h2></header>
       <label class="adm-check"><input type="checkbox" name="use_name_prefix" value="1" ${s.use_name_prefix !== '0' ? 'checked' : ''}><span>본문 첫 문단에 <strong>[${esc(s.site_name || '제호')}]</strong> 말머리 자동 표시 (기사별로 개별 해제 가능)</span></label>
       <label class="adm-check"><input type="checkbox" name="show_ai_summary" value="1" ${s.show_ai_summary === '1' ? 'checked' : ''}><span><strong>✨ AI 핵심 한 줄 요약 노출 (ON/OFF)</strong> — 기사에 ‘AI 핵심 한 줄 요약’이 있으면 상세 페이지 본문 맨 위에 요약 박스를 표시합니다 (끄면 숨김)</span></label>
+      <label class="adm-check" id="comments-setting"><input type="checkbox" name="article_comments_enabled" value="1" ${s.article_comments_enabled !== '0' ? 'checked' : ''}><span><strong>기사 하단 ‘네티즌 의견’ (댓글) ON/OFF</strong> — ON이면 기사 상세 하단에 독자 의견 작성란(스팸방지 그림 문자 포함)과 의견 목록이 표시됩니다. 끄면 섹션이 완전히 숨겨지고 댓글 등록도 막힙니다.</span></label>
     </section>
 
     <section class="adm-card">
