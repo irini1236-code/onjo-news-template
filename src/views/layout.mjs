@@ -10,7 +10,7 @@ export const ICON = {
   x: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M18.9 2H22l-6.8 7.8L23.3 22h-6.3l-4.9-6.5L6.5 22H3.4l7.3-8.3L1.2 2h6.4l4.4 5.9L18.9 2zm-1.1 18h1.7L7.1 3.9H5.3L17.8 20z"/></svg>',
   facebook: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M13.5 22v-8.2h2.8l.4-3.2h-3.2V8.5c0-.9.3-1.6 1.6-1.6h1.7V4c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.4H7.3v3.2h2.8V22h3.4z"/></svg>',
   naver: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M4 4h5.3l5.4 8.2V4H20v16h-5.3l-5.4-8.2V20H4V4z"/></svg>',
-  link: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.1 0l2.8-2.8a5 5 0 0 0-7.1-7.1L11.4 4.5"></path><path d="M14 11a5 5 0 0 0-7.1 0L4.1 13.8a5 5 0 0 0 7.1 7.1l1.4-1.4"></path></svg>',
+  link: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l2.8-2.8a5 5 0 0 0-7.1-7.1L11.4 4.5" stroke="#2563EB"></path><path d="M14 11a5 5 0 0 0-7.1 0L4.1 13.8a5 5 0 0 0 7.1 7.1l1.4-1.4" stroke="#111827"></path></svg>',
   print: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"></path><rect x="3" y="9" width="18" height="8" rx="2"></rect><path d="M6 14h12v7H6z"></path></svg>',
   heart: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 21s-7.6-4.6-10-9.2C.3 8.3 2.5 4.5 6.2 4.5c2.2 0 3.9 1.2 4.8 2.8.9-1.6 2.6-2.8 4.8-2.8 3.7 0 5.9 3.8 4.2 7.3C19.6 16.4 12 21 12 21z"/></svg>',
   play: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5z"/></svg>',
@@ -93,7 +93,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=12">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=13">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -437,13 +437,35 @@ export function typeBadge(article) {
   return '';
 }
 
+// v10: 사진 없는 기사의 썸네일 폴백 — 카테고리 첫 글자(지·오) 박스 대신 '해당 언론사 로고' 카드로 표시한다.
+//      목록·카드의 썸네일 자리에서만 보이며, 기사 상세 본문에는 넣지 않는다.
+//      렌더링은 요청 단위로 동기 실행되므로 server.mjs가 요청 시작 시 setThumbBrand(settings)로 현재 언론사 로고를 지정한다.
+let thumbBrand = { name: '뉴스', logoUrl: '', markUrl: '/assets/onjo-logo.svg' };
+
+export function setThumbBrand(settings) {
+  const s = settings || {};
+  thumbBrand = {
+    name: String(s.site_name || '뉴스').trim() || '뉴스',
+    logoUrl: String(s.logo_url || '').trim(),
+    markUrl: String(s.logo_mark_url || '').trim() || '/assets/onjo-logo.svg',
+  };
+  return thumbBrand;
+}
+
 export function thumbHtml(article, { cls = '', eager = false, alt = '' } = {}) {
   const altText = alt || article.image_caption || article.title || '';
   if (article.image) {
     return `<img class="${cls}" src="${esc(article.image)}" alt="${esc(altText)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
   }
-  const ch = esc(Array.from(String(article.category_name || 'N'))[0] || 'N');
-  return `<span class="thumb-ph ${cls}" aria-hidden="true"><i>${ch}</i></span>`;
+  const b = thumbBrand;
+  const label = `${b.name} 로고`;
+  const loadAttr = `${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"`;
+  // ① 언론사 로고 이미지(logo_url)가 있으면 그 로고를 카드 가운데에 담는다.
+  if (b.logoUrl) {
+    return `<span class="thumb-ph thumb-brand thumb-brand-img ${cls}" role="img" aria-label="${esc(label)}"><img class="thumb-brand-logo" src="${esc(b.logoUrl)}" alt="" aria-hidden="true" ${loadAttr}></span>`;
+  }
+  // ② 없으면 공식 심벌(logo_mark_url → 기본 온조 펜촉) + 제호를 나란히 세운 로고 락업으로 표시한다.
+  return `<span class="thumb-ph thumb-brand ${cls}" role="img" aria-label="${esc(label)}"><img class="thumb-brand-mark" src="${esc(b.markUrl)}" alt="" aria-hidden="true" ${loadAttr}><span class="thumb-brand-name" aria-hidden="true">${esc(b.name)}</span></span>`;
 }
 
 export function summaryOf(article, max = 90) {
@@ -515,8 +537,8 @@ export function shareButtons({ url, title, cls = '', includePrint = true }) {
     <button class="sh-btn sh-kakao" type="button" data-share-kakao data-share-url="${esc(url)}" data-share-title="${esc(title)}" aria-label="카카오톡 공유" title="카카오톡에 공유">${ICON.kakao}</button>
     <a class="sh-btn sh-nv" href="https://share.naver.com/webhare?title=${et}&url=${eu}" target="_blank" rel="noopener" aria-label="네이버 공유" title="네이버에 공유">${ICON.naver}</a>
     <a class="sh-btn sh-band" href="https://band.us/plugin/share?body=${eb}&route=${eu}" target="_blank" rel="noopener" aria-label="밴드 공유" title="밴드에 공유">${ICON.band}</a>
-    <button class="sh-btn sh-copy" type="button" data-copy-url="${esc(url)}" aria-label="링크 복사" title="링크 복사">${ICON.link}<span>링크 복사</span></button>
-    ${includePrint ? `<button class="sh-btn sh-print" type="button" data-print aria-label="인쇄" title="인쇄">${ICON.print}<span>인쇄</span></button>` : ''}
+    <button class="sh-btn sh-copy" type="button" data-copy-url="${esc(url)}" aria-label="링크 복사" title="링크 복사">${ICON.link}<span class="sh-label">링크 복사</span></button>
+    ${includePrint ? `<span class="share-break" aria-hidden="true"></span><button class="sh-btn sh-print" type="button" data-print aria-label="인쇄" title="인쇄">${ICON.print}<span>인쇄</span></button>` : ''}
   </div>`;
 }
 

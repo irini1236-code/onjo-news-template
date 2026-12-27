@@ -12,10 +12,12 @@ import {
 } from '../views/pages.mjs';
 import { robotsTxt, sitemapXml, rssXml, faviconSvg } from '../views/seo.mjs';
 import { sendHtml, sendText, redirect, parseRequest, clientIp } from '../http.mjs';
+import { setThumbBrand } from '../views/layout.mjs';
 
 export function baseCtx(tenant) {
   const db = tenant.db;
   const settings = getAllSettings(db);
+  setThumbBrand(settings);
   const now = nowIso();
   const categories = listCategories(db);
   const banners = store.activeBanners(db, now);

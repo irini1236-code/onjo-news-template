@@ -16,6 +16,7 @@ import * as api from './src/routes/api.mjs';
 import { getSessionUser } from './src/auth.mjs';
 import { send, sendHtml, sendText, sendJson, redirect } from './src/http.mjs';
 import { renderErrorPage } from './src/views/pages.mjs';
+import { setThumbBrand } from './src/views/layout.mjs';
 import { nowIso } from './src/util.mjs';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -131,6 +132,8 @@ async function handle(req, res) {
   const db = tenant.db;
   const now = nowIso();
   const settings = getAllSettings(db);
+  // v10: 사진 없는 기사 썸네일 폴백에 쓸 '현재 언론사 로고'를 요청 시작 시 지정
+  setThumbBrand(settings);
   const categories = listCategories(db);
   const ctx = {
     req, res, url, query, method, path: decoded,
