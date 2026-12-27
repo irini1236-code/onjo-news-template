@@ -93,7 +93,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=9">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=10">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -316,7 +316,7 @@ export function renderSiteFooter({ settings, categories }) {
       <p class="fl-links"><a href="/about">매체소개</a><a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a><a href="/youth">청소년보호정책</a><a href="/ombudsman">고충처리인</a><a href="/ethics">윤리강령</a><a href="/copyright">저작권보호정책</a><a href="/email-policy">이메일무단수집거부</a><a href="/report">기사제보</a></p>
       <div class="footer-bottom-row">
         <p class="copyright">COPYRIGHT © ${year} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
-        <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO — 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="22" height="22"><span class="pb-name">ONJO</span></a>
+        <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO · 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="22" height="22"><span class="pb-name">ONJO</span></a>
       </div>
     </div>
   </footer>`;
@@ -339,7 +339,7 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=7" defer></script>
+<script src="/assets/app.js?v=8" defer></script>
 </body>
 </html>`;
 }
@@ -536,7 +536,7 @@ export function reportCtaBox(settings) {
 export function opinionBox(articles, { title = '오피니언 · 칼럼', cls = '' } = {}) {
   if (!articles || !articles.length) return '';
   return `<section class="side-box opinion-box ${cls}">
-    <header class="side-box-head"><h3>${esc(title)}</h3></header>
+    <header class="side-box-head"><div class="sb-title"><span class="sb-kicker">OPINION</span><h3>${esc(title)}</h3></div></header>
     <ul class="opinion-list">${articles.slice(0, 5).map((a) => `
       <li><a href="/article/${a.id}">
         <span class="op-author">${esc(a.reporter || '칼럼')}</span>

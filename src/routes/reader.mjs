@@ -64,11 +64,42 @@ export function home(ctx, res) {
   }
   // 1차 카테고리별 섹션 — 상위 카테고리 섹션에는 2차 하위 카테고리 기사까지 모아 보여준다.
   const opinionCat = ctx.categories.find((c) => c.slug === 'opinion' || c.name.includes('오피니언') || c.name.includes('칼럼'));
+  const siteType = ['classic', 'magazine', 'briefing'].includes(ctx.settings.site_type) ? ctx.settings.site_type : 'classic';
+  // v6: 1면 상단 헤드라인(타입 A 3단 히어로 · 타입 B 롤링 · 타입 C 리드+헤드라인 목록)에 이미 노출된 기사 ID.
+  //     바로 아래 최신 뉴스·카테고리별 뉴스에서는 빠지고, 기사가 모자라 빈 칸이 생길 때만 부족분을 되채운다.
+  let leadIds;
+  let backOrder;
+  if (siteType === 'magazine') {
+    leadIds = new Set(hero.slice(0, 5).map((a) => a.id));
+    backOrder = hero.slice(0, 5).slice().reverse();
+  } else if (siteType === 'briefing') {
+    const leadList = [top, ...rest.slice(0, 5)].filter(Boolean);
+    leadIds = new Set(leadList.map((a) => a.id));
+    backOrder = leadList.slice().reverse();
+  } else {
+    leadIds = new Set([...hero.map((a) => a.id), ...heroSectionArticles.map((a) => a.id)]);
+    // 부족분을 되채울 때는 덜 눈에 띄는 지정 섹션(오른쪽 목록) → 가운데 카드 → 큰 사진 순으로 채운다.
+    backOrder = [...heroSectionArticles, ...hero.slice().reverse()];
+  }
+  const dedupe = (list, min = 0) => {
+    const fresh = list.filter((a) => !leadIds.has(a.id));
+    if (fresh.length >= min) return fresh;
+    const inList = new Set(list.map((a) => a.id));
+    const back = [];
+    const seen = new Set();
+    for (const a of [...backOrder, ...list]) {
+      if (!inList.has(a.id) || seen.has(a.id) || !leadIds.has(a.id)) continue;
+      seen.add(a.id);
+      back.push(a);
+    }
+    return fresh.concat(back).slice(0, min);
+  };
+  const sectionMin = siteType === 'magazine' ? 4 : 5;
   const sections = topCategories(ctx.categories)
     .filter((c) => !(opinionCat && c.id === opinionCat.id))
     .map((c) => {
       const ids = new Set(categoryScopeIds(ctx.categories, c));
-      return { cat: c, children: childCategories(ctx.categories, c.id), articles: all.filter((a) => ids.has(Number(a.category_id))) };
+      return { cat: c, children: childCategories(ctx.categories, c.id), articles: dedupe(all.filter((a) => ids.has(Number(a.category_id))), sectionMin) };
     })
     .filter((s) => s.articles.length);
   // 하위 카테고리가 있는 상위 카테고리(예: 지역 ▸ 세종·천안·아산·충남) — 메인의 4칸 멀티 칼럼용.
@@ -79,10 +110,13 @@ export function home(ctx, res) {
       cat: s.cat,
       children: s.children.map((ch) => ({
         cat: ch,
-        articles: store.visibleArticles(db, now, { categoryId: ch.id, limit: 5 }),
+        articles: dedupe(store.visibleArticles(db, now, { categoryId: ch.id, limit: 15 }), 5),
       })),
     }))
     .filter((r) => r.children.some((ch) => ch.articles.length));
+  // 최신 뉴스 목록 — 헤드라인에 이미 나온 기사를 빼고 채운다(부족분만 fallback). 오피니언·칼럼은 오른쪽 칼럼 상자에 따로 보여 준다.
+  const latestSource = (siteType === 'classic' && opinionCat) ? all.filter((a) => a.category_id !== opinionCat.id) : all;
+  const latestPool = dedupe(latestSource, siteType === 'magazine' ? 8 : 9);
   const data = {
     settings: ctx.settings,
     all, top, rest, hero,
@@ -91,6 +125,7 @@ export function home(ctx, res) {
     breaking: ctx.ticker,
     sections,
     regionSections,
+    latestPool,
     photos: all.filter((a) => a.article_type === 'photo').slice(0, 10),
     videos: all.filter((a) => a.article_type === 'video').slice(0, 10),
     opinions: opinionCat ? all.filter((a) => a.category_id === opinionCat.id).slice(0, 5) : [],

@@ -217,6 +217,56 @@
   window.addEventListener('resize', updateStickySides);
   window.addEventListener('load', updateStickySides);
 
+  /* ---------------------------------- v6 상단 메뉴 바 sticky (스크롤 시 상단에 56~60px 고정) ---------------------------------- */
+  (function initStickyNav() {
+    var header = document.querySelector('.site-header');
+    if (!header) return;
+    var nav = header.querySelector('.nav-classic, .nav-mag, .nav-brief');
+    if (!nav) return;
+    var spacer = null;
+    var navDocTop = 0;
+    var pinned = false;
+    var scrollY = function () { return window.pageYOffset || document.documentElement.scrollTop || 0; };
+    var measure = function () {
+      if (pinned) return;
+      navDocTop = nav.getBoundingClientRect().top + scrollY();
+    };
+    var pin = function (on) {
+      if (on === pinned) return;
+      pinned = on;
+      if (on) {
+        var h = nav.getBoundingClientRect().height;
+        spacer = document.createElement('div');
+        spacer.className = 'nav-pin-spacer';
+        spacer.setAttribute('aria-hidden', 'true');
+        spacer.style.height = h + 'px';
+        if (nav.parentNode) nav.parentNode.insertBefore(spacer, nav.nextSibling);
+        header.classList.add('is-nav-pinned');
+      } else {
+        header.classList.remove('is-nav-pinned');
+        if (spacer && spacer.parentNode) spacer.parentNode.removeChild(spacer);
+        spacer = null;
+      }
+    };
+    var update = function () {
+      var y = scrollY();
+      if (!pinned && y > navDocTop) pin(true);
+      else if (pinned && y <= navDocTop) pin(false);
+    };
+    var refresh = function () {
+      var wasPinned = pinned;
+      if (wasPinned) pin(false);
+      measure();
+      if (wasPinned) pin(true);
+      update();
+    };
+    measure();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', refresh);
+    window.addEventListener('load', refresh);
+    update();
+  })();
+
   /* ---------------------------------- 2차 하위 메뉴 (가로 한 줄 펼침 / 세로 드로다운) ---------------------------------- */
   document.querySelectorAll('.nav-wrap').forEach(function (wrap) {
     var triggers = wrap.querySelectorAll('[data-submenu-trigger]');

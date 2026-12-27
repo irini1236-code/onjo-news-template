@@ -175,6 +175,25 @@ def overflow_x(pg):
     return pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
 
 
+def sticky_nav_probe(pg):
+    """v6: 헤더·메뉴 바 높이 → 스크롤 900 → 메뉴 바 상단 고정 상태 → 맨 위로 돌아와 고정 해제."""
+    top = pg.evaluate("""(() => { const h = document.querySelector('.site-header').getBoundingClientRect(); const nav = document.querySelector('.nav-classic, .nav-mag, .nav-brief'); const nr = nav.getBoundingClientRect(); const tb = document.querySelector('.topbar-in'); return { hdrH: Math.round(h.height), navH: Math.round(nr.height), navTop: Math.round(nr.top), navInHeader: !!nav.closest('.site-header'), hdrBottom: Math.round(h.bottom), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, topbarH: Math.round(tb.getBoundingClientRect().height) }; })()""")
+    pg.evaluate("window.scrollTo(0, 900)")
+    pg.wait_for_timeout(400)
+    pin = pg.evaluate("""(() => { const header = document.querySelector('.site-header'); const nav = document.querySelector('.nav-classic, .nav-mag, .nav-brief'); const r = nav.getBoundingClientRect(); const cs = getComputedStyle(nav); const el = document.elementFromPoint(Math.round(innerWidth / 2), 24); return { pinned: header.classList.contains('is-nav-pinned'), pos: cs.position, top: Math.round(r.top), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), vw: window.innerWidth, z: parseInt(cs.zIndex, 10) || 0, onTop: !!(el && el.closest('.nav-classic, .nav-mag, .nav-brief') !== null), spacer: document.querySelectorAll('.nav-pin-spacer').length, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
+    pg.evaluate("window.scrollTo(0, 0)")
+    pg.wait_for_timeout(400)
+    back = pg.evaluate("""(() => { const header = document.querySelector('.site-header'); const nav = document.querySelector('.nav-classic, .nav-mag, .nav-brief'); const r = nav.getBoundingClientRect(); const cs = getComputedStyle(nav); return { pinned: header.classList.contains('is-nav-pinned'), pos: cs.position, top: Math.round(r.top), spacer: document.querySelectorAll('.nav-pin-spacer').length }; })()""")
+    return {"top": top, "pin": pin, "back": back}
+
+
+def sticky_ok(st):
+    """v6 sticky 메뉴 바: 스크롤 시 상단 고정(fixed · top 0 · 높이 56~60px · 화면 가득 · z≥80 · 자리표시 1) + 맨 위에서 제자리."""
+    p = st["pin"]
+    b = st["back"]
+    return bool(p["pinned"] and p["pos"] == "fixed" and p["top"] == 0 and 56 <= p["h"] <= 60 and p["left"] == 0 and abs(p["right"] - p["vw"]) <= 1 and p["w"] == p["vw"] and p["z"] >= 80 and p["onTop"] and p["spacer"] == 1 and p["overflow"] == 0 and (not b["pinned"]) and b["pos"] != "fixed" and b["spacer"] == 0 and b["top"] > 0)
+
+
 def missing_images(pg):
     # only visible images (hidden slots such as .ad-header on mobile are intentionally not loaded)
     return pg.evaluate(
@@ -437,8 +456,9 @@ def run_reader_tests(browser):
     pg.locator(".photo-section [data-photo-showcase]").hover()
     pg.wait_for_timeout(250)
     pho = pg.evaluate("""(() => { const root = document.querySelector('.photo-section [data-photo-showcase]'); if (!root) return null; const stage = root.querySelector('.ps-stage').getBoundingClientRect(); const link = root.querySelector('.ps-slide.is-active .ps-link'); const lr = link.getBoundingClientRect(); const im = link.querySelector('img'); const cap = root.querySelector('.ps-copy.is-active'); const cr = cap.getBoundingClientRect(); const title = cap.querySelector('.ps-title').getBoundingClientRect(); const meta = cap.querySelector('.ps-meta'); const prev = root.querySelector('[data-ps-prev]').getBoundingClientRect(); const next = root.querySelector('[data-ps-next]').getBoundingClientRect(); return { n: root.querySelectorAll('[data-ps-slide]').length, copies: root.querySelectorAll('[data-ps-copy]').length, stageW: Math.round(stage.width), stageH: Math.round(stage.height), photoW: Math.round(lr.width), photoH: Math.round(lr.height), ratio: +(lr.width / lr.height).toFixed(2), imgOk: !!(im && im.complete && im.naturalWidth > 0), fit: im ? getComputedStyle(im).objectFit : '', captionBelow: cr.top >= lr.bottom - 1, titleBelowPhoto: title.top >= lr.bottom - 1, title: cap.querySelector('.ps-title').innerText.trim(), meta: meta ? meta.innerText.replace(/\\s+/g, ' ').trim() : '', metaHasDate: !!meta && /\\d{4}\\.\\d{2}\\.\\d{2}/.test(meta.innerText), arrowsInside: prev.left >= stage.left && next.right <= stage.right && Math.abs((prev.top + prev.height / 2) - (stage.top + stage.height / 2)) <= 2, arrowSize: Math.round(prev.width), autoroll: root.getAttribute('data-autoroll'), index: parseInt(root.getAttribute('data-index'), 10), counter: root.querySelector('[data-ps-count]') ? root.querySelector('[data-ps-count]').innerText.trim() : '', activeCopies: root.querySelectorAll('.ps-copy.is-active').length, activeSlides: root.querySelectorAll('.ps-slide.is-active').length, hiddenCopies: root.querySelectorAll('.ps-copy[hidden]').length, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
-    check("v5 포토 섹션: 한 칸에 큰 사진 1장(가로 100% · 높이 380~440px · 16:9) + 사진 아래 제목·날짜 + 6장", bool(pho) and pho["n"] == 6 and pho["copies"] == 6 and pho["photoW"] == pho["stageW"] and 380 <= pho["photoH"] <= 440 and pho["ratio"] >= 1.6 and pho["imgOk"] and pho["fit"] == "cover" and pho["captionBelow"] and pho["titleBelowPhoto"] and pho["title"] and pho["metaHasDate"] and pho["activeCopies"] == 1 and pho["activeSlides"] == 1 and pho["hiddenCopies"] == 5 and pho["overflow"] == 0, pho)
+    check("v5 포토 섹션: 한 칸에 큰 사진 1장(가로 100% · 높이 380~450px · 16:9) + 사진 아래 제목·날짜 + 6장", bool(pho) and pho["n"] == 6 and pho["copies"] == 6 and pho["photoW"] == pho["stageW"] and 380 <= pho["photoH"] <= 450 and pho["ratio"] >= 1.6 and pho["imgOk"] and pho["fit"] == "cover" and pho["captionBelow"] and pho["titleBelowPhoto"] and pho["title"] and pho["metaHasDate"] and pho["activeCopies"] == 1 and pho["activeSlides"] == 1 and pho["hiddenCopies"] == 5 and pho["overflow"] == 0, pho)
     check("v5 포토 쇼케이스: 사진 안 ‹ › 화살표(가운데) · 자동 롤링 4.5초(data-autoroll=4500) · N / 6 카운터", bool(pho) and pho["arrowsInside"] and pho["arrowSize"] >= 36 and pho["autoroll"] == "4500" and pho["counter"] == "%d / 6" % (pho["index"] + 1), pho)
+    check("v6 포토 쇼케이스 16:9 비율(가로/세로 비 1.778)", bool(pho) and abs(pho["ratio"] - 16 / 9) < 0.02, (pho or {}).get("ratio"))
     idx0 = int(pho["index"])
     pg.wait_for_timeout(4650)
     idx_h = int(pg.get_attribute(".photo-section [data-photo-showcase]", "data-index"))
@@ -490,7 +510,7 @@ def run_reader_tests(browser):
     footer = pg.inner_text("footer")
     check("법적 푸터(제호·등록번호·등록일·발행인·편집인·청소년보호책임자·주소·전화·이메일)", all(k in footer for k in ["제호", "등록번호", "등록일", "발행인", "편집인", "청소년보호책임자", "주소", "전화", "이메일", "세종 아00001", "김도윤", "이서연", "박지훈", "news@onjodaily.kr"]))
     pw = pg.evaluate("""(() => { const a = document.querySelector('.site-footer .powered-by'); if (!a) return null; const ar = a.getBoundingClientRect(); const foot = document.querySelector('.site-footer').getBoundingClientRect(); const legal = document.querySelector('.footer-legal').getBoundingClientRect(); const logo = a.querySelector('.pb-logo'); const label = a.querySelector('.pb-label'); const name = a.querySelector('.pb-name'); const lr = logo ? logo.getBoundingClientRect() : null; return { href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel'), title: a.getAttribute('title'), text: a.innerText.replace(/\\s+/g, ' ').trim(), logoOk: !!(logo && logo.complete && logo.naturalWidth > 0), logoSrc: logo ? logo.getAttribute('src') : '', logoW: lr ? Math.round(lr.width) : 0, labelColor: label ? getComputedStyle(label).color : '', nameColor: name ? getComputedStyle(name).color : '', nameSize: name ? parseFloat(getComputedStyle(name).fontSize) : 0, logoBg: logo ? getComputedStyle(logo).backgroundColor : '', rightAligned: Math.round(legal.right - ar.right) <= 40 && Math.round(legal.right - ar.right) >= -2, bottomArea: ar.top >= legal.top && ar.bottom <= foot.bottom + 1, inViewport: ar.left >= 0 && ar.right <= innerWidth }; })()""")
-    check("v5 푸터 우측 하단 ‘POWERED BY ONJO’ 제작사 크레딧(온조 로고 · onjo.kr 새 창 링크)", bool(pw) and pw["href"] == "https://onjo.kr" and pw["target"] == "_blank" and "noopener" in (pw["rel"] or "") and pw["text"] == "POWERED BY ONJO" and pw["logoOk"] and pw["logoSrc"] == "/assets/onjo-logo.svg" and pw["logoW"] >= 20 and pw["logoBg"] == "rgb(255, 255, 255)" and pw["rightAligned"] and pw["bottomArea"] and pw["inViewport"] and "AI 통합 솔루션" in (pw["title"] or ""), pw)
+    check("v5 푸터 우측 하단 ‘POWERED BY ONJO’ 제작사 크레딧(온조 로고 · onjo.kr 새 창 링크)", bool(pw) and pw["href"] == "https://onjo.kr" and pw["target"] == "_blank" and "noopener" in (pw["rel"] or "") and pw["text"] == "POWERED BY ONJO" and pw["logoOk"] and pw["logoSrc"] == "/assets/onjo-logo.svg" and pw["logoW"] >= 20 and pw["logoBg"] == "rgb(255, 255, 255)" and pw["rightAligned"] and pw["bottomArea"] and pw["inViewport"] and pw["title"] == "온조 | AI 통합 솔루션", pw)
     check("v5 푸터 크레딧 대비: 어두운 푸터 위에서 POWERED BY·ONJO 글자가 밝게 보임", bool(pw) and pw["nameColor"] == "rgb(255, 255, 255)" and pw["labelColor"].startswith("rgba(255, 255, 255") and pw["nameSize"] >= 13, [(pw or {}).get("nameColor"), (pw or {}).get("labelColor")])
     check("PC 홈 가로 오버플로 없음", overflow_x(pg) == 0, overflow_x(pg))
     hero_a = pg.evaluate("""(() => { const row = document.querySelector('.hero3'); const rr = row.getBoundingClientRect(); const main = document.querySelector('.hero-main').getBoundingClientRect(); const vp = document.querySelector('.hc-viewport').getBoundingClientRect(); const slide = document.querySelector('.hc-slide.is-active').getBoundingClientRect(); const subs = document.querySelector('.hero-subs'); const sr = subs.getBoundingClientRect(); const subEls = Array.from(document.querySelectorAll('.hero-sub')); const rail = document.querySelector('.hero-rail'); const rl = rail.getBoundingClientRect(); const railList = rail.querySelector('.rail-list'); const copy = document.querySelector('[data-hc-copy].is-active'); const cp = copy.parentElement.getBoundingClientRect(); const tEl = copy.querySelector('.hero-main-title'); const t = tEl.getBoundingClientRect(); const meta = copy.querySelector('.meta').getBoundingClientRect(); const cs = getComputedStyle(tEl); const sEl = copy.querySelector('.hero-main-sum'); return { rowH: Math.round(rr.height), rowCols: getComputedStyle(row).gridTemplateColumns.split(' ').length, gap: parseFloat(getComputedStyle(row).columnGap), mainW: Math.round(main.width), mainH: Math.round(main.height), vpW: Math.round(vp.width), vpH: Math.round(vp.height), slideH: Math.round(slide.height), mainBottom: Math.round(main.bottom), subsBottom: Math.round(sr.bottom), railBottom: Math.round(rl.bottom), subsRows: getComputedStyle(subs).gridTemplateRows.split(' ').map(s => Math.round(parseFloat(s))), subCards: subEls.map(e => { const r = e.getBoundingClientRect(); const th = e.querySelector('.hero-sub-thumb').getBoundingClientRect(); const h3 = e.querySelector('h3').getBoundingClientRect(); return { w: Math.round(r.width), top: Math.round(r.top), bottom: Math.round(r.bottom), thumbBottom: Math.round(th.bottom), titleTop: Math.round(h3.top), stacked: th.bottom <= h3.top + 1, noNum: !e.querySelector('.hero-rank') && !/^[0-9]+$/.test(e.innerText.trim().slice(0, 2)) }; }), railH: Math.round(rl.height), railScroll: rail.scrollHeight, railClient: rail.clientHeight, railItems: rail.querySelectorAll('.rail-item').length, railLastBottom: Math.round(railList.lastElementChild.getBoundingClientRect().bottom), railInnerBottom: Math.round(rl.bottom - parseFloat(getComputedStyle(rail).paddingBottom)), copyOverlay: getComputedStyle(copy.parentElement).position === 'absolute' && Math.abs(cp.bottom - vp.bottom) <= 1 && cp.left >= vp.left - 1 && cp.right <= vp.right + 1, titleColor: cs.color, titleInPhoto: t.top >= vp.top && t.bottom <= vp.bottom - 2 && t.bottom > vp.top + vp.height * 0.5, sumHidden: sEl ? getComputedStyle(sEl).display === 'none' : true, metaBottom: Math.round(meta.bottom), metaInPhoto: meta.bottom <= vp.bottom + 1, titleBottom: Math.round(t.bottom), vh: innerHeight }; })()""")
@@ -509,6 +529,47 @@ def run_reader_tests(browser):
     check("기사 사진 모서리 6px(단정)", thumb_r == "6px", thumb_r)
     tag_pos = pg.evaluate("(() => { const t = document.querySelector('.mast-left .ad-header .ad-tag').getBoundingClientRect(); const i = document.querySelector('.mast-left .ad-header img').getBoundingClientRect(); return { tagRight: Math.round(i.right - t.right), tagLeftShare: Math.round((t.left - i.left) / i.width * 100), tagTop: Math.round(t.top - i.top) }; })()")
     check("헤더 배너 광고 뱃지가 글자 영역을 가리지 않음(우측 배치)", 0 <= tag_pos["tagRight"] <= 12 and tag_pos["tagLeftShare"] >= 70, tag_pos)
+    # --- v6: 해외 언론사(BBC·가디언·CNN)식 에디토리얼 마무리 4종
+    v6_a = pg.evaluate("""(() => {
+      const cs = (e) => e ? getComputedStyle(e) : null;
+      const t = document.querySelector('.hero-main-title'); const tcs = cs(t);
+      const th = document.querySelector('.latest-grid .card-thumb'); const thr = th.getBoundingClientRect();
+      const cth = document.querySelector('.cat-lead-thumb'); const cthr = cth.getBoundingClientRect();
+      const rth = document.querySelector('.region-thumb'); const rthr = rth ? rth.getBoundingClientRect() : null;
+      const rank = document.querySelector('.home-side .rank-box'); const rcs = cs(rank);
+      const cb = document.querySelector('.cat-block'); const cbcs = cs(cb);
+      const rc = document.querySelector('.region-col'); const rccs = cs(rc);
+      const kickers = Array.from(document.querySelectorAll('.sec-kicker')).map(k => k.innerText.trim());
+      const sideKickers = Array.from(document.querySelectorAll('.sb-kicker')).map(k => k.innerText.trim());
+      const ad = document.querySelector('.hero-ad .ad-item, .ad-wide .ad-item, .ad-top .ad-item'); const sh = document.querySelector('.shorts-thumb');
+      return {
+        titleFs: parseFloat(tcs.fontSize), titleLH: parseFloat(tcs.lineHeight) / parseFloat(tcs.fontSize), titleWrap: tcs.textWrap || tcs.textWrapStyle,
+        thumbRatio: +(thr.width / thr.height).toFixed(3), catThumbRatio: +(cthr.width / cthr.height).toFixed(3), regionThumbRatio: rthr ? +(rthr.width / rthr.height).toFixed(3) : 0,
+        rankBg: rcs.backgroundColor, rankBorderTop: rcs.borderTopWidth, rankRadius: rcs.borderTopLeftRadius, rankShadow: rcs.boxShadow,
+        catBg: cbcs.backgroundColor, catRadius: cbcs.borderTopLeftRadius, catBorderTop: cbcs.borderTopWidth,
+        regBg: rccs.backgroundColor, regRadius: rccs.borderTopLeftRadius, regBorderTop: rccs.borderTopWidth,
+        kickers, sideKickers,
+        hcRadius: cs(document.querySelector('.hc-viewport')).borderTopLeftRadius,
+        adRadius: cs(ad).borderTopLeftRadius, adShadow: cs(ad).boxShadow, shortShadow: cs(sh).boxShadow, psRadius: cs(document.querySelector('.ps-stage')).borderTopLeftRadius,
+      };
+    })()""")
+    check("v6 회색 둥근 박스 제거: 사이드 박스·카테고리 블록·지역 칸이 흰 바탕 + 1px 상단 헤어라인(radius 0 · 그림자 없음)", v6_a["rankBg"] == "rgb(255, 255, 255)" and v6_a["rankBorderTop"] == "1px" and v6_a["rankRadius"] == "0px" and v6_a["rankShadow"] == "none" and v6_a["catBg"] == "rgb(255, 255, 255)" and v6_a["catBorderTop"] == "1px" and v6_a["catRadius"] == "0px" and v6_a["regBg"] == "rgb(255, 255, 255)" and v6_a["regBorderTop"] == "1px" and v6_a["regRadius"] == "0px", v6_a)
+    check("v6 섹션 키커/헤드: LATEST·VIDEO·PHOTO·SECTIONS·REGION + MOST READ·OPINION 작은 대문자 키커", all(k in v6_a["kickers"] for k in ["LATEST", "VIDEO", "PHOTO", "SECTIONS", "REGION"]) and "MOST READ" in v6_a["sideKickers"] and "OPINION" in v6_a["sideKickers"], (v6_a["kickers"], v6_a["sideKickers"]))
+    check("v6 1등 대표 기사 제목 확대: .hero-main-title 34px(1440) · 줄간격 1.26 · text-wrap balance", v6_a["titleFs"] >= 32 and abs(v6_a["titleLH"] - 1.26) < 0.03 and v6_a["titleWrap"] == "balance", (v6_a["titleFs"], v6_a["titleLH"], v6_a["titleWrap"]))
+    check("v6 일반 기사 카드 썸네일 16:9 통일(최신 뉴스 카드 · 카테고리 대표사진 · 지역 사진)", abs(v6_a["thumbRatio"] - 16 / 9) < 0.02 and abs(v6_a["catThumbRatio"] - 16 / 9) < 0.02 and abs(v6_a["regionThumbRatio"] - 16 / 9) < 0.03, (v6_a["thumbRatio"], v6_a["catThumbRatio"], v6_a["regionThumbRatio"]))
+    check("v6 카드 모서리 6px 절제 · 광고·쇼츠·포토 틀 그림자 제거", v6_a["hcRadius"] == "6px" and v6_a["psRadius"] == "6px" and float(v6_a["adRadius"].replace("px", "")) <= 6 and v6_a["adShadow"] == "none" and v6_a["shortShadow"] == "none", (v6_a["adRadius"], v6_a["adShadow"], v6_a["shortShadow"], v6_a["psRadius"]))
+    dedup_a = pg.evaluate("""(() => {
+      const hrefs = (root) => Array.from(new Set(Array.from(root.querySelectorAll('a[href]')).map(a => a.getAttribute('href')).filter(h => /^\\/article\\/\\d+$/.test(h))));
+      const heroIds = new Set(hrefs(document.querySelector('.hero3')));
+      const latest = hrefs(document.querySelector('.latest-grid'));
+      const blocks = Array.from(document.querySelectorAll('.cats-section .cat-block')).map(b => { const hs = hrefs(b); return { name: (b.querySelector('h2') ? b.querySelector('h2').innerText.trim() : ''), links: hs.length, fresh: hs.filter(h => !heroIds.has(h)).length, firstFresh: hs.length ? !heroIds.has(hs[0]) : false }; });
+      return { heroN: heroIds.size, latestN: latest.length, overlap: latest.filter(h => heroIds.has(h)), blocks };
+    })()""")
+    check("v6 1면 헤드라인 중복 기사 제외: 최신 뉴스 9장에 3단 히어로(캐러셀·4~6위·지정 섹션) 기사 없음", dedup_a["heroN"] >= 10 and dedup_a["latestN"] == 9 and len(dedup_a["overlap"]) == 0, (dedup_a["heroN"], dedup_a["latestN"], dedup_a["overlap"]))
+    check("v6 카테고리별 뉴스도 헤드라인 기사 제외(새 기사 우선 · 기사가 모자란 정치 칸만 부족분 fallback으로 채움)", all(b["links"] >= 1 for b in dedup_a["blocks"]) and all(b["firstFresh"] for b in dedup_a["blocks"] if b["fresh"] > 0) and [b["name"] for b in dedup_a["blocks"] if b["fresh"] == 0] == ["정치"] and sum(1 for b in dedup_a["blocks"] if b["fresh"] > 0) == 3, dedup_a["blocks"])
+    st_a = sticky_nav_probe(pg)
+    check("v6 상단 헤더 슬림화: 4줄 전체 높이 200px 이하 · topbar 30px · 메뉴 바 56~60px", st_a["top"]["hdrH"] <= 200 and st_a["top"]["topbarH"] == 30 and 56 <= st_a["top"]["navH"] <= 60 and st_a["top"]["navInHeader"] and st_a["top"]["overflow"] == 0, st_a["top"])
+    check("v6 스크롤 시 메뉴 바 상단 고정(sticky): fixed · top 0 · 높이 56~60px · 화면 가득 · 본문 위(z≥80) · 맨 위에서 제자리", sticky_ok(st_a), st_a)
     pg.evaluate("window.scrollTo(0,0)")
     pg.wait_for_timeout(300)
     pg.screenshot(path=os.path.join(DL, "onjo_news_top_A.png"))
@@ -862,6 +923,17 @@ def run_reader_tests(browser):
     mpg.wait_for_timeout(500)
     mi = missing_images(mpg)
     check("모바일 홈 이미지 모두 로드", len(mi) == 0, mi[:3])
+    # v6 모바일 메뉴 바 sticky: 스크롤 시 상단 고정·가로 넘침 없음·맨 위에서 제자리
+    mpg.evaluate("window.scrollTo(0, 0)")
+    mpg.wait_for_timeout(250)
+    mst_top = mpg.evaluate("(() => { const nav = document.querySelector('.nav-classic'); const r = nav.getBoundingClientRect(); return { h: Math.round(r.height), top: Math.round(r.top) }; })()")
+    mpg.evaluate("window.scrollTo(0, 900)")
+    mpg.wait_for_timeout(400)
+    mst = mpg.evaluate("""(() => { const header = document.querySelector('.site-header'); const nav = document.querySelector('.nav-classic'); const r = nav.getBoundingClientRect(); const cs = getComputedStyle(nav); return { pinned: header.classList.contains('is-nav-pinned'), pos: cs.position, top: Math.round(r.top), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), vw: window.innerWidth, spacer: document.querySelectorAll('.nav-pin-spacer').length, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
+    mpg.evaluate("window.scrollTo(0, 0)")
+    mpg.wait_for_timeout(350)
+    mst_back = mpg.evaluate("(() => ({ pinned: document.querySelector('.site-header').classList.contains('is-nav-pinned'), spacer: document.querySelectorAll('.nav-pin-spacer').length }))()")
+    check("v6 모바일에서도 메뉴 바 sticky: 스크롤 시 상단 고정(fixed · top 0 · 화면 가득 · 44~60px) + 가로 넘침 0 · 맨 위에서 제자리", mst_top["h"] <= 60 and mst["pinned"] and mst["pos"] == "fixed" and mst["top"] == 0 and 44 <= mst["h"] <= 60 and mst["left"] == 0 and abs(mst["right"] - mst["vw"]) <= 1 and mst["spacer"] == 1 and mst["overflow"] == 0 and (not mst_back["pinned"]) and mst_back["spacer"] == 0, (mst_top, mst, mst_back))
     mpg.evaluate("window.scrollTo(0,0)")
     mpg.wait_for_timeout(300)
     mpg.screenshot(path=os.path.join(SHOTS, "mobile_main.png"), full_page=True)
@@ -1406,6 +1478,21 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     check("B 헤더: 최상단 줄에 로고·제호(공식 온조 심벌 + 굵은 제호) + 검색, 그 아래 독립된 메뉴 줄(구분선·여백)", bool(b_hdr) and b_hdr["separated"] and (not b_hdr["navInMast"]) and b_hdr["searchInMast"] and b_hdr["sym"] and b_hdr["symOk"] and b_hdr["symBg"] == "rgb(255, 255, 255)" and b_hdr["text"] == "온조데일리" and int(b_hdr["weight"] or 0) >= 800 and b_hdr["size"] >= 30 and b_hdr["navBorderTop"] == "1px" and b_hdr["navPadTop"] >= 10 and b_hdr["brandGap"] is not None and b_hdr["brandGap"] >= 12, b_hdr)
     b_light = pg.evaluate("""(() => { const hdr = document.querySelector('.hdr-magazine'); const mast = document.querySelector('.hdr-magazine .mast-mag'); const nav = document.querySelector('.hdr-magazine .nav-mag'); const item = nav ? nav.querySelector('.nav-list-mag .nav-item') : null; const ticker = document.querySelector('.hdr-magazine .ticker'); const logoText = document.querySelector('.brand-mag .logo-text'); const sym = document.querySelector('.brand-mag .logo-symbol'); const lum = (c) => { const m = /rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/.exec(c || ''); return m ? (0.2126 * +m[1] + 0.7152 * +m[2] + 0.0722 * +m[3]) : -1; }; const cs = (e) => e ? getComputedStyle(e) : null; return { hdrBg: cs(hdr).backgroundColor, mastBg: cs(mast).backgroundColor, navBg: cs(nav).backgroundColor, navBorder: cs(nav).borderBottomColor, navBorderW: cs(nav).borderBottomWidth, itemColor: item ? cs(item).color : '', tickerBg: ticker ? cs(ticker).backgroundColor : '', logoTextColor: logoText ? cs(logoText).color : '', symBg: sym ? cs(sym).backgroundColor : '', hdrLum: lum(cs(hdr).backgroundColor), mastLum: lum(cs(mast).backgroundColor), navLum: lum(cs(nav).backgroundColor), tickerLum: ticker ? lum(cs(ticker).backgroundColor) : -1, topbarDark: !!document.querySelector('.hdr-magazine .topbar-dark'), searchDark: !!document.querySelector('.hdr-magazine .search-form-dark') }; })()""")
     check("v5 B 헤더 밝은 톤: 흰 제호 줄 + 밝은 슬레이트 메뉴 바(--brand-tint) + 브랜드 하단 포인트 선 · 어두운 상단 바 제거", bool(b_light) and b_light["hdrBg"] == "rgb(255, 255, 255)" and b_light["mastBg"] == "rgba(0, 0, 0, 0)" and b_light["hdrLum"] >= 240 and b_light["navLum"] >= 220 and b_light["navBg"] == "rgb(239, 241, 247)" and b_light["navBorder"] == "rgb(30, 58, 138)" and b_light["navBorderW"] == "2px" and b_light["itemColor"] == "rgb(55, 65, 81)" and b_light["tickerLum"] >= 220 and b_light["logoTextColor"] == "rgb(17, 24, 39)" and b_light["symBg"] == "rgb(255, 255, 255)" and not b_light["topbarDark"] and not b_light["searchDark"], b_light)
+    # --- v6: 타입 B 헤드라인 타이포·포토 비율·중복 제거·메뉴 바 sticky
+    v6_b = pg.evaluate("""(() => {
+      const cs = (e) => getComputedStyle(e);
+      const rt = document.querySelector('.roll-title'); const rc = cs(rt);
+      const hero = new Set(Array.from(document.querySelectorAll('.mag-roll a[href^="/article/"]')).map(a => a.getAttribute('href')));
+      const latest = Array.from(document.querySelectorAll('.latest-section .card-thumb')).map(a => a.getAttribute('href'));
+      const blocks = Array.from(document.querySelectorAll('.mag-cats .cat-block')).map(b => { const hs = Array.from(new Set(Array.from(b.querySelectorAll('a[href]')).map(a => a.getAttribute('href')).filter(h => /^\\/article\\/\\d+$/.test(h)))); return { fresh: hs.filter(h => !hero.has(h)).length, firstFresh: hs.length ? !hero.has(hs[0]) : false }; });
+      const ph = document.querySelector('.photo-section .ps-link'); const pr = ph.getBoundingClientRect();
+      const lc = document.querySelector('.latest-section .card-thumb'); const lr = lc.getBoundingClientRect();
+      return { rollFs: parseFloat(rc.fontSize), rollLH: parseFloat(rc.lineHeight) / parseFloat(rc.fontSize), rollWrap: rc.textWrap || rc.textWrapStyle, overlap: latest.filter(h => hero.has(h)), latestN: latest.length, blocks, photoRatio: +(pr.width / pr.height).toFixed(3), cardRatio: +(lr.width / lr.height).toFixed(3), hdrH: Math.round(document.querySelector('.site-header').getBoundingClientRect().height) };
+    })()""")
+    check("v6 B 1등 롤링 제목 확대: .roll-title 40px · 줄간격 1.26 · text-wrap balance + 헤더 슬림(≤200px)", v6_b["rollFs"] >= 38 and abs(v6_b["rollLH"] - 1.26) < 0.03 and v6_b["rollWrap"] == "balance" and v6_b["hdrH"] <= 200, v6_b)
+    check("v6 B 카드·포토 쇼케이스 16:9 통일 · 최신 뉴스 8장에 롤링 헤드라인 중복 없음 · 카테고리 블록은 새 기사 우선", abs(v6_b["cardRatio"] - 16 / 9) < 0.02 and abs(v6_b["photoRatio"] - 16 / 9) < 0.02 and len(v6_b["overlap"]) == 0 and v6_b["latestN"] == 8 and all(b["firstFresh"] or b["fresh"] == 0 for b in v6_b["blocks"]) and any(b["fresh"] >= 4 for b in v6_b["blocks"]), v6_b)
+    st_b = sticky_nav_probe(pg)
+    check("v6 B 메뉴 바 sticky: 스크롤 시 상단 고정(fixed · 56~60px · 화면 가득) · 맨 위에서 제자리", sticky_ok(st_b), st_b)
     # 탭 호버 → 즉시 해당 기사로 전환
     pg.locator("[data-roll-tab]").nth(2).hover()
     pg.wait_for_timeout(300)
@@ -1438,7 +1525,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     print("   shot -> downloads/onjo_news_top_B.png (1440x900 first screen)")
     pg.screenshot(path=os.path.join(SHOTS, "type_B.png"), full_page=True)
     print("   shot -> type_B.png (height %s)" % pg.evaluate("document.documentElement.scrollHeight"))
-    for _dest in ("onjo_v4_home_B_1440.png", "onjo_v5_home_B_1440.png"):
+    for _dest in ("onjo_v4_home_B_1440.png", "onjo_v5_home_B_1440.png", "onjo_v6_home_B_1440.png"):
         shutil.copyfile(os.path.join(SHOTS, "type_B.png"), os.path.join(DL, _dest))
         print("   shot -> downloads/" + _dest + " (full page 1440)")
     # mobile magazine
@@ -1461,13 +1548,27 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     check("타입 C 클릭 → 속보 브리핑형 전환 플래시", "속보 브리핑형" in flash_text(pg) and "타입 C" in flash_text(pg), flash_text(pg))
     pg.goto(BASE + "/", wait_until="networkidle")
     c_feed = pg.evaluate("""(() => { const items = Array.from(document.querySelectorAll('.brief-feed .bf-item')); const first = items[0]; if (!first) return null; const th = first.querySelector('.bf-thumb').getBoundingClientRect(); const sum = first.querySelector('.bf-sum'); const ttl = first.querySelector('.bf-title'); const meta = first.querySelector('.bf-meta, .meta'); const body = first.querySelector('.bf-body').getBoundingClientRect(); const tr = first.querySelector('.bf-thumb').getBoundingClientRect(); return { n: items.length, thumbW: Math.round(th.width), ratio: +(th.width / th.height).toFixed(2), titleSize: parseFloat(getComputedStyle(ttl).fontSize), titleWeight: getComputedStyle(ttl).fontWeight, sumClamp: getComputedStyle(sum).webkitLineClamp, sumLines: Math.round(sum.getBoundingClientRect().height / parseFloat(getComputedStyle(sum).lineHeight)), hasMeta: !!(meta && /\\d{2}\\.\\d{2}/.test(meta.innerText)), thumbLeft: tr.left < body.left + 1, titleAfterThumbRight: ttl.getBoundingClientRect().left >= tr.right - 1, allThumbs: items.every(it => it.querySelector('.bf-thumb img')), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
-    check("v5 C 홈: 속보 타임라인 제거(.timeline 0) → 굿뉴스식 기사형 목록(왼쪽 200px 사진 16:10 + 제목 + 3~4줄 요약 + 기자·날짜)", pg.get_attribute("body", "data-type") == "briefing" and pg.locator(".hdr-briefing .ticker-top").count() == 1 and pg.locator(".timeline").count() == 0 and bool(c_feed) and c_feed["n"] == 10 and c_feed["thumbW"] == 200 and abs(c_feed["ratio"] - 1.6) < 0.02 and c_feed["titleSize"] >= 18 and int(c_feed["titleWeight"]) >= 700 and c_feed["sumClamp"] == "4" and 2 <= c_feed["sumLines"] <= 4 and c_feed["hasMeta"] and c_feed["thumbLeft"] and c_feed["titleAfterThumbRight"] and c_feed["allThumbs"] and c_feed["overflow"] == 0, c_feed)
+    check("v6 C 홈: 굿뉴스식 기사형 목록(왼쪽 200px 사진 16:9 + 제목 + 3~4줄 요약 + 기자·날짜)", pg.get_attribute("body", "data-type") == "briefing" and pg.locator(".hdr-briefing .ticker-top").count() == 1 and pg.locator(".timeline").count() == 0 and bool(c_feed) and c_feed["n"] == 10 and c_feed["thumbW"] == 200 and abs(c_feed["ratio"] - 16 / 9) < 0.02 and c_feed["titleSize"] >= 18 and int(c_feed["titleWeight"]) >= 700 and c_feed["sumClamp"] == "4" and 2 <= c_feed["sumLines"] <= 4 and c_feed["hasMeta"] and c_feed["thumbLeft"] and c_feed["titleAfterThumbRight"] and c_feed["allThumbs"] and c_feed["overflow"] == 0, c_feed)
     c_cols = pg.evaluate("(() => { const l = document.querySelector('.brief-layout'); const main = document.querySelector('.brief-main').getBoundingClientRect(); const side = document.querySelector('.brief-side').getBoundingClientRect(); const sec = document.querySelector('.region-section'); const grid = sec ? sec.querySelector('.region-grid') : null; const btn = document.querySelector('.cm-submit'); return { cols: l ? getComputedStyle(l).gridTemplateColumns.split(' ').length : 0, sideW: Math.round(side.width), sideRight: side.left >= main.right - 1, sideAds: document.querySelectorAll('.brief-side .ad-side .ad-item').length, regionCols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0, regionLeads: document.querySelectorAll('.region-section .region-lead').length, regionList: document.querySelectorAll('.region-section .region-list .region-li').length }; })()")
     check("v5 C 홈: 가로 2단(기사형 목록 + 오른쪽 사이드바) 유지 · 사이드바 광고 3개 · 지역 4칸 블록", c_cols["cols"] == 2 and c_cols["sideRight"] and 300 <= c_cols["sideW"] <= 360 and c_cols["sideAds"] == 3 and c_cols["regionCols"] == 4 and c_cols["regionLeads"] == 8 and c_cols["regionList"] == 12, c_cols)
     check("C 홈: 헤드라인 리스트 + 텍스트 중심", pg.locator(".brief-headlines li").count() == 5 and pg.locator(".brief-lead").count() == 1)
     check("v5 C 홈: 우측 오피니언·인기 기사 1~7·배너 3개", pg.locator(".brief-side .opinion-box").count() == 1 and pg.locator(".brief-side .rank-item").count() == 7 and pg.locator(".brief-side .ad-side .ad-item").count() == 3 and pg.locator(".brief-side .ad-side img").count() >= 3)
     c_top = pg.evaluate("(() => { const t = document.querySelector('.brief-top').getBoundingClientRect(); const a = document.querySelector('.brief-ad .ad-top'); if (!a) return null; const ar = a.getBoundingClientRect(); const first = document.querySelector('.brief-main').firstElementChild; return { adAfterHeadline: ar.top >= t.bottom - 1, briefFirst: !!(first && first.classList.contains('brief-top')), adImgs: a.querySelectorAll('img').length }; })()")
     check("C 홈: 헤드라인 위 광고 없음 — top 배너는 헤드라인 아래", bool(c_top) and c_top["adAfterHeadline"] and c_top["briefFirst"] and c_top["adImgs"] >= 1, c_top)
+    v6_c = pg.evaluate("""(() => {
+      const hero = new Set(Array.from(document.querySelectorAll('.brief-top a[href]')).map(a => a.getAttribute('href')).filter(h => /^\\/article\\/\\d+$/.test(h)));
+      const blocks = Array.from(document.querySelectorAll('.brief-cat')).map(b => { const hs = Array.from(new Set(Array.from(b.querySelectorAll('a[href]')).map(a => a.getAttribute('href')).filter(h => /^\\/article\\/\\d+$/.test(h)))); return { fresh: hs.filter(h => !hero.has(h)).length, firstFresh: hs.length ? !hero.has(hs[0]) : false }; });
+      const t = document.querySelector('.brief-lead-title'); const tc = getComputedStyle(t);
+      const lead = document.querySelector('.brief-lead-thumb').getBoundingClientRect();
+      const fth = document.querySelector('.brief-feed .bf-thumb').getBoundingClientRect();
+      const cb = document.querySelector('.brief-cat'); const ccs = getComputedStyle(cb);
+      return { fs: parseFloat(tc.fontSize), lh: parseFloat(tc.lineHeight) / parseFloat(tc.fontSize), wrap: tc.textWrap || tc.textWrapStyle, blocks, leadRatio: +(lead.width / lead.height).toFixed(3), feedRatio: +(fth.width / fth.height).toFixed(3), catBg: ccs.backgroundColor, catBorderTop: ccs.borderTopWidth, catRadius: ccs.borderTopLeftRadius, hdrH: Math.round(document.querySelector('.site-header').getBoundingClientRect().height) };
+    })()""")
+    check("v6 C 1등 리드 제목 확대: .brief-lead-title 32px · 줄간격 1.26 · text-wrap balance + 헤더 슬림(≤200px)", v6_c["fs"] >= 30 and abs(v6_c["lh"] - 1.26) < 0.03 and v6_c["wrap"] == "balance" and v6_c["hdrH"] <= 200, v6_c)
+    check("v6 C 리드·기사형 목록 사진 16:9 · 카테고리 칸은 흰 바탕 + 1px 상단 헤어라인(radius 0)", abs(v6_c["leadRatio"] - 16 / 9) < 0.02 and abs(v6_c["feedRatio"] - 16 / 9) < 0.02 and v6_c["catBg"] == "rgb(255, 255, 255)" and v6_c["catBorderTop"] == "1px" and v6_c["catRadius"] == "0px", v6_c)
+    check("v6 C 헤드라인 중복 제거: 카테고리 목록은 1면 헤드라인 기사를 빼고 새 기사 우선(부족분만 fallback)", len(v6_c["blocks"]) >= 4 and all(b["firstFresh"] for b in v6_c["blocks"] if b["fresh"] > 0) and sum(1 for b in v6_c["blocks"] if b["fresh"] > 0) >= 3, v6_c["blocks"])
+    st_c = sticky_nav_probe(pg)
+    check("v6 C 메뉴 바 sticky: 스크롤 시 상단 고정(fixed · 56~60px · 화면 가득) · 맨 위에서 제자리", sticky_ok(st_c), st_c)
     check("C 홈: 가로 오버플로 없음", overflow_x(pg) == 0, overflow_x(pg))
     autoscroll(pg)
     pg.wait_for_timeout(500)
@@ -1480,6 +1581,8 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     print("   shot -> type_C.png (height %s)" % pg.evaluate("document.documentElement.scrollHeight"))
     shutil.copyfile(os.path.join(SHOTS, "type_C.png"), os.path.join(DL, "onjo_v5_home_C_1440.png"))
     print("   shot -> downloads/onjo_v5_home_C_1440.png (full page 1440)")
+    shutil.copyfile(os.path.join(SHOTS, "type_C.png"), os.path.join(DL, "onjo_v6_home_C_1440.png"))
+    print("   shot -> downloads/onjo_v6_home_C_1440.png (full page 1440)")
     mpg.goto(BASE + "/", wait_until="networkidle")
     check("C 홈 모바일: 오버플로 없음", overflow_x(mpg) == 0, overflow_x(mpg))
     autoscroll(mpg, step=900, pause=70)
@@ -1503,7 +1606,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     pg.mouse.move(hc_pt["x"], hc_pt["y"])
     pg.wait_for_timeout(800)
     pg.screenshot(path=os.path.join(SHOTS, "type_A_final.png"), full_page=True)
-    for _dest in ("onjo_v4_home_A_1440.png", "onjo_v5_home_A_1440.png"):
+    for _dest in ("onjo_v4_home_A_1440.png", "onjo_v5_home_A_1440.png", "onjo_v6_home_A_1440.png"):
         shutil.copyfile(os.path.join(SHOTS, "type_A_final.png"), os.path.join(DL, _dest))
         print("   shot -> downloads/" + _dest + " (full page 1440)")
     pg.mouse.move(5, 5)
