@@ -1,0 +1,801 @@
+// Admin CMS (기자·관리자) server-rendered views.
+
+import { esc, fmtDateTime, fmtShort, fmtDate, toKstInput, formatBytes, palette, truncate, composeCaption, parseKstInput } from '../util.mjs';
+import { SITE_TYPES, VIDEO_SECTION_POSITIONS, BANNER_POSITIONS, planLimitBytes, articleStatusView } from '../db.mjs';
+
+export const BRAND_PRESETS = [
+  { name: '딥네이비', hex: '#1E3A8A' },
+  { name: '레드', hex: '#C8102E' },
+  { name: '포레스트', hex: '#0F6B3F' },
+  { name: '미드나잇', hex: '#111827' },
+  { name: '오렌지', hex: '#C2410C' },
+  { name: '퍼플', hex: '#5B21B6' },
+  { name: '틸', hex: '#0F766E' },
+  { name: '로즈', hex: '#BE185D' },
+];
+
+export function adminPaletteStyle(settings) {
+  const p = palette(settings.brand_color);
+  return `--brand:${p.brand};--brand-dark:${p.dark};--brand-deep:${p.deep};--brand-night:${p.night};--brand-tint:${p.tint};--brand-soft:${p.soft};--brand-mid:${p.mid};--on-brand:${p.onBrand};--brand-accent:${p.accent};`;
+}
+
+export function flashHtml(query) {
+  const msg = query && query.get ? query.get('msg') : '';
+  if (!msg) return '';
+  const isErr = query.get('err') === '1';
+  return `<div class="adm-flash ${isErr ? 'is-err' : 'is-ok'}" role="status">${esc(msg)}</div>`;
+}
+
+const NAV = [
+  { key: 'dash', href: '/admin', label: '대시보드' },
+  { key: 'articles', href: '/admin/articles', label: '기사 관리' },
+  { key: 'new', href: '/admin/articles/new', label: '새 기사 작성' },
+  { key: 'banners', href: '/admin/banners', label: '배너 관리' },
+  { key: 'categories', href: '/admin/categories', label: '카테고리' },
+  { key: 'reports', href: '/admin/reports', label: '제보 관리' },
+  { key: 'settings', href: '/admin/settings', label: '언론사 설정' },
+];
+
+function adminShell({ settings, user, csrf, title, active, body, query, reportsNew = 0 }) {
+  const siteName = settings.site_name || '관리자';
+  const type = SITE_TYPES[settings.site_type] ? settings.site_type : 'classic';
+  const t = SITE_TYPES[type];
+  const nav = NAV.map((n) => `<a class="adm-nav-item${active === n.key ? ' is-active' : ''}" href="${n.href}">${esc(n.label)}${n.key === 'reports' && reportsNew ? `<span class="adm-badge">${reportsNew}</span>` : ''}</a>`).join('');
+  return `<!doctype html>
+<html lang="ko" style="${adminPaletteStyle(settings)}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>${esc(title)} · ${esc(siteName)} 관리자</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/assets/admin.css?v=5">
+</head>
+<body class="adm-body" data-type="${type}">
+<div class="adm-shell">
+  <aside class="adm-side">
+    <a class="adm-brand" href="/admin">
+      <span class="adm-brand-mark">${esc(Array.from(siteName)[0] || 'A')}</span>
+      <span class="adm-brand-text"><strong>${esc(siteName)}</strong><span>관리자 CMS</span></span>
+    </a>
+    <div class="adm-type-pill"><span>레이아웃</span><b>${esc(t.name)} <em>(${t.code})</em></b></div>
+    <nav class="adm-nav" aria-label="관리자 메뉴">${nav}</nav>
+    <div class="adm-side-foot">
+      <a class="adm-side-link" href="/" target="_blank" rel="noopener">사이트 보기 ↗</a>
+      <form method="post" action="/admin/logout"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="adm-side-link as-btn">로그아웃</button></form>
+    </div>
+  </aside>
+  <div class="adm-main">
+    <header class="adm-top">
+      <h1>${esc(title)}</h1>
+      <div class="adm-top-right">
+        <span class="adm-user">${esc(user.displayName || user.username)}</span>
+        <a class="btn-adm btn-adm-ghost" href="/" target="_blank" rel="noopener">사이트 보기 ↗</a>
+      </div>
+    </header>
+    <div class="adm-content">
+      ${flashHtml(query)}
+      ${body}
+    </div>
+  </div>
+</div>
+<script src="/assets/admin.js?v=3" defer></script>
+</body>
+</html>`;
+}
+
+/* ---------------------------------- login ---------------------------------- */
+
+export function loginPage({ settings, error = '', username = '' }) {
+  const siteName = settings.site_name || '관리자';
+  const type = SITE_TYPES[settings.site_type] ? settings.site_type : 'classic';
+  return `<!doctype html>
+<html lang="ko" style="${adminPaletteStyle(settings)}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>관리자 로그인 · ${esc(siteName)}</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/assets/admin.css?v=5">
+</head>
+<body class="adm-login-body" data-type="${type}">
+<div class="adm-login-wrap">
+  <div class="adm-login-card">
+    <div class="adm-login-head">
+      ${settings.logo_url ? `<img src="${esc(settings.logo_url)}" alt="${esc(siteName)}" class="adm-login-logo">` : `<span class="adm-login-mark">${esc(Array.from(siteName)[0] || 'A')}</span>`}
+      <strong class="adm-login-name">${esc(siteName)}</strong>
+      <span class="adm-login-sub">기자 · 관리자 로그인</span>
+    </div>
+    <form method="post" action="/admin/login" class="adm-login-form">
+      ${error ? `<div class="adm-flash is-err">${esc(error)}</div>` : ''}
+      <label class="adm-field"><span>아이디</span><input type="text" name="username" value="${esc(username)}" autocomplete="username" required autofocus></label>
+      <label class="adm-field"><span>비밀번호</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <button type="submit" class="btn-adm btn-adm-primary btn-adm-lg btn-adm-block">로그인</button>
+    </form>
+    <p class="adm-login-foot"><a href="/">← ${esc(siteName)} 홈으로</a></p>
+  </div>
+  <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
+</div>
+</body>
+</html>`;
+}
+
+/* ---------------------------------- dashboard ---------------------------------- */
+
+export function storageBar(settings, storage) {
+  const limit = planLimitBytes(settings.plan);
+  const pct = Math.min(100, (storage.totalBytes / limit) * 100);
+  const pctLabel = pct < 0.01 ? '<0.01' : pct.toFixed(2);
+  return `<div class="storage">
+    <div class="storage-head"><span>저장 용량</span><strong>${esc(formatBytes(storage.totalBytes))} <em>/ ${esc(settings.plan)} (${esc(formatBytes(limit))})</em></strong></div>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(2)}"><i style="width:${Math.max(pct, 0.6).toFixed(2)}%"></i></div>
+    <div class="storage-meta"><span>업로드 ${esc(formatBytes(storage.uploadsBytes))} · ${storage.uploadFiles}개 파일</span><span>DB ${esc(formatBytes(storage.dbBytes))}</span><span>사용률 ${pctLabel}%</span></div>
+  </div>`;
+}
+
+export function dashboardPage({ settings, user, csrf, stats, storage, recent, query }) {
+  const t = SITE_TYPES[settings.site_type] || SITE_TYPES.classic;
+  const stat = (label, value, sub = '', cls = '') => `<div class="stat-card ${cls}"><span class="stat-label">${esc(label)}</span><strong class="stat-num">${value}</strong><span class="stat-sub">${sub}</span></div>`;
+  const body = `
+  <div class="stat-grid">
+    ${stat('전체 기사', stats.total, '관리자 + 온조 송고')}
+    ${stat('노출 중', stats.visible, `즉시출력 ${stats.published} · 엠바고 해제 ${stats.embargoReleased}`, 'is-brand')}
+    ${stat('등록대기', stats.draft, '미공개 초안')}
+    ${stat('엠바고 예약', stats.embargo, '예약 시각 도래 시 자동 노출', 'is-warn')}
+    ${stat('활성 배너', stats.bannersOn, `전체 ${stats.banners}건`)}
+    ${stat('새 제보', stats.reportsNew, '확인 대기 중', stats.reportsNew ? 'is-alert' : '')}
+  </div>
+  <div class="dash-grid">
+    <section class="adm-card">
+      <header class="adm-card-head"><h2>최근 기사</h2><a class="adm-link" href="/admin/articles">전체 보기 →</a></header>
+      ${recent.length ? `<div class="adm-table-wrap"><table class="adm-table">
+        <thead><tr><th>번호</th><th>제목</th><th>상태</th><th>입력/예약</th><th>조회</th></tr></thead>
+        <tbody>${recent.map((a) => {
+          const sv = articleStatusView(a);
+          return `<tr>
+            <td class="td-num">${a.id}</td>
+            <td class="td-title"><a href="/admin/articles/${a.id}/edit">${esc(truncate(a.title, 46))}</a><span class="td-sub">${esc(a.category_name || '미분류')} · ${esc(a.reporter || '기자 미지정')}</span></td>
+            <td><span class="badge badge-${sv.cls}">${sv.label}</span></td>
+            <td class="td-time">${esc(fmtShort(a.status === 'embargo' ? a.embargo_at : a.published_at || a.created_at))}</td>
+            <td class="td-num">${a.views}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>` : `<div class="adm-empty">아직 등록된 기사가 없습니다. <a href="/admin/articles/new">첫 기사를 작성해 보세요.</a></div>`}
+    </section>
+    <aside class="dash-side">
+      <section class="adm-card">
+        <header class="adm-card-head"><h2>저장 용량 · 요금 플랜</h2><span class="plan-badge">${esc(settings.plan)}</span></header>
+        ${storageBar(settings, storage)}
+        <p class="adm-hint">플랜과 저장 용량은 <a href="/admin/settings#plan">언론사 설정</a>에서 변경합니다.</p>
+      </section>
+      <section class="adm-card">
+        <header class="adm-card-head"><h2>적용 중인 레이아웃</h2><a class="adm-link" href="/admin/settings#type">변경 →</a></header>
+        <div class="type-summary"><span class="type-pill">타입 ${t.code}</span><strong>${esc(t.name)}</strong><p>${esc(t.desc)}</p></div>
+      </section>
+      <section class="adm-card">
+        <header class="adm-card-head"><h2>온조 자동화 API</h2><a class="adm-link" href="/admin/settings#api">키 관리 →</a></header>
+        <dl class="kv">
+          <dt>기사 송고</dt><dd><code>POST /api/onjo/articles</code></dd>
+          <dt>사진·정정 교체</dt><dd><code>PATCH /api/onjo/articles/:id</code></dd>
+          <dt>배너 등록</dt><dd><code>POST /api/onjo/banners</code></dd>
+          <dt>인증</dt><dd><code>X-API-Key: ${esc((settings.api_key || '').slice(0, 12))}…</code></dd>
+        </dl>
+      </section>
+      <section class="adm-card">
+        <header class="adm-card-head"><h2>빠른 작업</h2></header>
+        <div class="quick-actions">
+          <a class="btn-adm btn-adm-primary" href="/admin/articles/new">기사 작성</a>
+          <a class="btn-adm btn-adm-ghost" href="/admin/banners/new">배너 등록</a>
+          <a class="btn-adm btn-adm-ghost" href="/admin/reports">제보 확인</a>
+          <a class="btn-adm btn-adm-ghost" href="/admin/settings">언론사 설정</a>
+        </div>
+      </section>
+    </aside>
+  </div>`;
+  return adminShell({ settings, user, csrf, title: '대시보드', active: 'dash', body, query, reportsNew: stats.reportsNew });
+}
+
+/* ---------------------------------- articles list ---------------------------------- */
+
+export function articlesPage({ settings, user, csrf, rows, total, page, totalPages, status, q, categories, query, counts }) {
+  const tab = (key, label, n) => `<a class="adm-tab${status === key ? ' is-active' : ''}" href="/admin/articles${key ? `?status=${key}` : ''}">${esc(label)}${n != null ? ` <em>${n}</em>` : ''}</a>`;
+  const body = `
+  <div class="adm-toolbar">
+    <div class="adm-tabs">${tab('', '전체', counts.total)}${tab('published', '즉시출력', counts.published)}${tab('draft', '등록대기', counts.draft)}${tab('embargo', '엠바고 예약', counts.embargo)}</div>
+    <form class="adm-search" method="get" action="/admin/articles">
+      ${status ? `<input type="hidden" name="status" value="${esc(status)}">` : ''}
+      <input type="search" name="q" value="${esc(q)}" placeholder="제목·본문 검색">
+      <button type="submit" class="btn-adm btn-adm-ghost">검색</button>
+    </form>
+    <a class="btn-adm btn-adm-primary" href="/admin/articles/new">＋ 새 기사 작성</a>
+  </div>
+  <section class="adm-card">
+    ${rows.length ? `<div class="adm-table-wrap"><table class="adm-table articles-table">
+      <thead><tr><th>번호</th><th>기사</th><th>카테고리</th><th>상태</th><th>입력 · 예약 시각</th><th>조회</th><th>관리</th></tr></thead>
+      <tbody>${rows.map((a) => {
+        const sv = articleStatusView(a);
+        return `<tr>
+          <td class="td-num">${a.id}</td>
+          <td class="td-article">
+            <a class="td-thumb" href="/admin/articles/${a.id}/edit">${a.image ? `<img src="${esc(a.image)}" alt="">` : '<span class="td-thumb-ph">無</span>'}</a>
+            <div class="td-article-body">
+              <a class="td-article-title" href="/admin/articles/${a.id}/edit">${esc(truncate(a.title, 52))}</a>
+              <span class="td-sub">${esc(a.reporter || '기자 미지정')} · ${a.source === 'onjo-api' ? '온조 API 송고' : '관리자 작성'} · ${a.article_type === 'video' ? '영상' : (a.article_type === 'photo' ? '포토' : '기사')}${a.is_top ? ' · 톱기사' : ''}${a.is_breaking ? ' · 속보' : ''}</span>
+            </div>
+          </td>
+          <td><span class="cat-tag">${esc(a.category_name || '미분류')}</span></td>
+          <td><span class="badge badge-${sv.cls}">${sv.label}</span>${a.status === 'embargo' && a.embargo_at ? `<span class="td-sub">${esc(fmtShort(a.embargo_at))}</span>` : ''}</td>
+          <td class="td-time">${esc(fmtDateTime(a.created_at))}</td>
+          <td class="td-num">${a.views}</td>
+          <td class="td-actions">
+            ${a.status !== 'draft' ? `<a class="btn-adm btn-adm-xs" href="/article/${a.id}" target="_blank" rel="noopener">보기</a>` : ''}
+            <a class="btn-adm btn-adm-xs btn-adm-ghost" href="/admin/articles/${a.id}/edit">수정</a>
+            <form method="post" action="/admin/articles/${a.id}/delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
+              <input type="hidden" name="_csrf" value="${esc(csrf)}">
+              <button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button>
+            </form>
+          </td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>` : `<div class="adm-empty">${q ? `‘${esc(q)}’ 검색 결과가 없습니다.` : '등록된 기사가 없습니다.'} <a href="/admin/articles/new">새 기사 작성 →</a></div>`}
+    <div class="adm-pager">
+      <span>총 ${total}건 · ${page} / ${Math.max(1, totalPages)} 페이지</span>
+      <div class="adm-pager-btns">
+        ${page > 1 ? `<a class="btn-adm btn-adm-xs" href="/admin/articles?page=${page - 1}${status ? `&status=${esc(status)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}">← 이전</a>` : ''}
+        ${page < totalPages ? `<a class="btn-adm btn-adm-xs" href="/admin/articles?page=${page + 1}${status ? `&status=${esc(status)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}">다음 →</a>` : ''}
+      </div>
+    </div>
+  </section>`;
+  return adminShell({ settings, user, csrf, title: '기사 관리', active: 'articles', body, query });
+}
+
+/* ---------------------------------- article editor ---------------------------------- */
+
+export function editorPage({ settings, user, csrf, article, categories, isNew, query }) {
+  const a = article || {
+    id: 0, title: '', subtitle: '', body: '', ai_summary: '', category_id: categories[0] ? categories[0].id : '', reporter: '', reporter_email: '',
+    status: 'published', embargo_at: '', published_at: '', created_at: '', updated_at: '',
+    image: '', image_caption: '', image_credit: '', is_top: 0, is_breaking: 0, body_prefix: 1,
+    article_type: 'news', video_url: '', video_orientation: '', views: 0,
+  };
+  const status = a.status || 'published';
+  const sv = articleStatusView(a);
+  const catOptions = categories.map((c) => `<option value="${c.id}" ${Number(a.category_id) === Number(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  const body = `
+  <form method="post" action="/admin/articles/save" enctype="multipart/form-data" class="editor-form" id="editorForm">
+    <input type="hidden" name="_csrf" value="${esc(csrf)}">
+    <input type="hidden" name="id" value="${a.id || ''}">
+    <div class="editor-grid">
+      <div class="editor-main">
+        <section class="adm-card">
+          <label class="adm-field"><span>제목 <em>*</em></span><input type="text" name="title" value="${esc(a.title)}" maxlength="140" required placeholder="기사 제목을 입력하세요"></label>
+          <label class="adm-field"><span>부제</span><textarea name="subtitle" rows="2" maxlength="300" placeholder="부제 또는 요약 (선택)">${esc(a.subtitle)}</textarea></label>
+          <label class="adm-field"><span>✨ AI 핵심 한 줄 요약 <small>45~60자 내외 한 줄 — 기사 상세 본문 맨 위에 ‘AI 핵심 한 줄 요약’ 박스로 표시됩니다(설정 ON 시). 2~3줄을 넣으면 줄별로 깔끔하게 표시됩니다.</small></span>
+            <textarea name="ai_summary" rows="2" maxlength="1000" placeholder="예: 세종시의회가 내년도 예산안 1조 2천억 원을 편성해 복지·교통·행정수도에 집중한다.">${esc(a.ai_summary || '')}</textarea></label>
+          <label class="adm-field"><span>본문 <em>*</em> <small>빈 줄로 문단을 구분합니다. 첫 문단 앞에 [${esc(settings.site_name || '제호')}] 말머리가 자동으로 붙습니다(아래 옵션).</small></span>
+            <textarea name="body" rows="18" required placeholder="본문을 입력하세요.&#10;&#10;문단과 문단 사이는 빈 줄로 구분합니다.">${esc(a.body)}</textarea></label>
+        </section>
+        <section class="adm-card">
+          <header class="adm-card-head"><h2>대표 이미지 · 미디어</h2></header>
+          <div class="img-edit">
+            <div class="img-preview" id="imgPreview">${a.image ? `<img src="${esc(a.image)}" alt="대표 이미지">` : '<span>이미지 없음</span>'}</div>
+            <div class="img-fields">
+              <label class="adm-field"><span>이미지 파일 업로드 <small>JPG·PNG·GIF·WebP, 20MB 이하</small></span><input type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+              <label class="adm-field"><span>또는 이미지 URL</span><input type="url" name="image_url" value="${/^https?:\/\//i.test(a.image || '') ? esc(a.image) : ''}" placeholder="https://..."></label>
+              ${a.image ? `<label class="adm-check"><input type="checkbox" name="remove_image" value="1"><span>현재 대표 이미지 삭제</span></label>` : ''}
+            </div>
+          </div>
+          <div class="adm-row-2">
+            <label class="adm-field"><span>사진 설명 (캡션)</span><input type="text" name="image_caption" value="${esc(a.image_caption)}" maxlength="200" placeholder="예: 세종시청 전경"></label>
+            <label class="adm-field"><span>사진 출처 (기관명)</span><input type="text" name="image_credit" value="${esc(a.image_credit)}" maxlength="80" placeholder="예: 세종시"></label>
+          </div>
+          <p class="adm-hint">기사 화면에는 <strong>“${esc(composeCaption(a.image_caption || '설명', a.image_credit || '기관명'))}”</strong> 형식으로 표시됩니다.</p>
+          <div class="adm-row-3">
+            <label class="adm-field"><span>기사 유형</span><select name="article_type">
+              <option value="news" ${a.article_type === 'news' ? 'selected' : ''}>일반 기사</option>
+              <option value="photo" ${a.article_type === 'photo' ? 'selected' : ''}>포토뉴스</option>
+              <option value="video" ${a.article_type === 'video' ? 'selected' : ''}>영상 (유튜브·쇼츠·MP4)</option>
+            </select></label>
+            <label class="adm-field"><span>영상 URL</span><input type="text" name="video_url" value="${esc(a.video_url)}" placeholder="YouTube / Shorts / .mp4 URL"></label>
+            <label class="adm-field"><span>영상 비율</span><select name="video_orientation">
+              <option value="" ${!a.video_orientation ? 'selected' : ''}>선택 안 함</option>
+              <option value="shorts" ${a.video_orientation === 'shorts' ? 'selected' : ''}>쇼츠 (9:16 세로)</option>
+              <option value="wide" ${a.video_orientation === 'wide' ? 'selected' : ''}>가로 (16:9)</option>
+            </select></label>
+          </div>
+          <div class="adm-row-2">
+            <label class="adm-field"><span>영상 파일 업로드 <small>MP4, 28MB 이하 (온조 컷 결과물)</small></span><input type="file" name="video" accept="video/mp4"></label>
+            <div class="adm-field"><span>현재 등록 영상</span><div class="adm-hint" style="margin-top:4px">${a.video_url ? `<code>${esc(truncate(a.video_url, 70))}</code>` : '등록된 영상 없음'}</div></div>
+          </div>
+        </section>
+      </div>
+      <aside class="editor-side">
+        <section class="adm-card">
+          <header class="adm-card-head"><h2>발행 설정</h2></header>
+          <div class="status-radios">
+            <label class="status-radio"><input type="radio" name="status" value="published" ${status === 'published' ? 'checked' : ''}><span><strong>즉시출력</strong><small>저장과 동시에 사이트에 공개합니다.</small></span></label>
+            <label class="status-radio"><input type="radio" name="status" value="embargo" ${status === 'embargo' ? 'checked' : ''}><span><strong>엠바고 예약</strong><small>지정한 시각이 되면 자동으로 공개합니다.</small></span></label>
+            <label class="status-radio"><input type="radio" name="status" value="draft" ${status === 'draft' ? 'checked' : ''}><span><strong>등록대기</strong><small>사이트에 공개하지 않고 저장만 합니다.</small></span></label>
+          </div>
+          <label class="adm-field" id="embargoField"><span>엠바고 해제 시각 (한국시간)</span><input type="datetime-local" name="embargo_at" value="${esc(toKstInput(a.embargo_at))}"></label>
+          ${a.id ? `<dl class="kv kv-sm"><dt>현재 상태</dt><dd><span class="badge badge-${sv.cls}">${sv.label}</span></dd><dt>입력</dt><dd>${esc(fmtDateTime(a.created_at))}</dd><dt>수정</dt><dd>${esc(fmtDateTime(a.updated_at))}</dd><dt>조회수</dt><dd>${a.views}</dd></dl>` : ''}
+        </section>
+        <section class="adm-card">
+          <header class="adm-card-head"><h2>분류 · 기자</h2></header>
+          <label class="adm-field"><span>카테고리</span><select name="category_id"><option value="">미분류</option>${catOptions}</select></label>
+          <label class="adm-field"><span>기자명</span><input type="text" name="reporter" value="${esc(a.reporter)}" maxlength="40" placeholder="예: 김세종 기자"></label>
+          <label class="adm-field"><span>기자 이메일</span><input type="email" name="reporter_email" value="${esc(a.reporter_email)}" maxlength="80" placeholder="기사 하단에 표시"></label>
+        </section>
+        <section class="adm-card">
+          <header class="adm-card-head"><h2>노출 옵션</h2></header>
+          <label class="adm-check"><input type="checkbox" name="is_top" value="1" ${a.is_top ? 'checked' : ''}><span>헤드라인 톱기사로 지정 (메인 대형 헤드라인)</span></label>
+          <label class="adm-check"><input type="checkbox" name="is_breaking" value="1" ${a.is_breaking ? 'checked' : ''}><span>속보 — 상단 속보 티커·타임라인 우선 노출</span></label>
+          <label class="adm-check"><input type="checkbox" name="body_prefix" value="1" ${a.body_prefix ? 'checked' : ''}><span>본문 첫 문단에 [${esc(settings.site_name || '제호')}] 말머리 자동 표시</span></label>
+        </section>
+      </aside>
+    </div>
+    <div class="editor-actions">
+      <a class="btn-adm btn-adm-ghost" href="/admin/articles">취소</a>
+      <div class="editor-actions-right">
+        ${a.id ? `<a class="btn-adm btn-adm-ghost" href="/article/${a.id}" target="_blank" rel="noopener">기사 보기</a>` : ''}
+        <button type="submit" class="btn-adm btn-adm-primary btn-adm-lg">${isNew ? '기사 저장' : '수정 저장'}</button>
+      </div>
+    </div>
+  </form>
+  ${a.id ? `<form method="post" action="/admin/articles/${a.id}/delete" class="editor-delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
+    <input type="hidden" name="_csrf" value="${esc(csrf)}">
+    <button type="submit" class="btn-adm btn-adm-danger btn-adm-ghost">이 기사 삭제</button>
+  </form>` : ''}`;
+  return adminShell({ settings, user, csrf, title: isNew ? '새 기사 작성' : `기사 수정 #${a.id}`, active: isNew ? 'new' : 'articles', body, query });
+}
+
+/* ---------------------------------- banners ---------------------------------- */
+
+function bannerMedia(b, cls = '') {
+  if (!b.image) return '';
+  if (b.media_type === 'video') return `<video class="${cls}" src="${esc(b.image)}" muted loop autoplay playsinline></video>`;
+  return `<img class="${cls}" src="${esc(b.image)}" alt="${esc(b.title || '배너')}">`;
+}
+
+// 배너 위치별 노출 자리·권장 사이즈 안내 (BANNER_POSITIONS 6종 + style.css 반응형 규칙 기준).
+// 크기는 온조 임대 홈페이지(와이드 1200px+ 레이아웃) 기준이며, 모바일에서는 이미지가 화면 폭에 맞춰
+// 비율 그대로 자동 축소된다. key 값은 온조 배너 API의 position 값과 동일하다.
+const BANNER_GUIDE_ROWS = [
+  { key: 'top', no: 1, zone: '모든 페이지 상단 · 헤더 아래 본문 맨 위', size: '728×90', sub: ['가로 와이드 970×90도 가능'], mobile: '자동 축소 · 320×80 권장' },
+  { key: 'header', no: 2, zone: '제호(로고) 옆 · 헤더 우측', size: '234×60', sub: ['로고·검색창과 한 줄'], mobile: '모바일에서는 표시 안 됨', mobileOff: true },
+  { key: 'side', no: 3, zone: '메인 히어로 · 기사 · 목록 우측 사이드바', size: '300×80', badge: '기본', sub: ['최대 300×250 · 다단 가능'], mobile: '자동 축소 · 320×100 권장' },
+  { key: 'strip', no: 4, zone: '헤드라인·섹션 사이 (가로 전체 폭)', size: '970×90', badge: '1개 전체', sub: ['1200×90도 가능', '2개 나란히 — 각 580×90 · 자동 맞춤', 'PC 2열 / 모바일 1열'], mobile: '자동 축소 · 320×80 권장', highlight: true },
+  { key: 'article_mid', no: 5, zone: '기사 본문 2문단 뒤 삽입 (본문 폭)', size: '728×90', sub: ['또는 300×250'], mobile: '자동 축소 · 320×80 권장' },
+  { key: 'article_bottom', no: 6, zone: '기사 본문 아래 · 관련기사 위', size: '728×90', sub: ['본문·관련기사 사이'], mobile: '자동 축소 · 320×80 권장' },
+  { key: 'popup', no: 7, zone: '메인 첫 화면 레이어 팝업 (닫기 전까지 화면 위에 표시)', size: '480×600', badge: '권장', sub: ['500×500 정사각형도 가능', '한 화면 최대 2개 나란히', '오늘 하루 보지 않기 · 닫기(×) 버튼'], mobile: '화면 폭에 맞춰 중앙 정렬', highlight: true },
+  { key: 'wing_left', no: 8, zone: 'PC 넓은 화면 왼쪽 고정 (스크롤 따라감)', size: '160×600', sub: ['뷰포트 1580px 이상(와이드형 1800px+)', '좁은 노트북·태블릿·모바일 자동 숨김'], mobile: '표시 안 됨 (PC 전용)', mobileOff: true },
+  { key: 'wing_right', no: 9, zone: 'PC 넓은 화면 오른쪽 고정 (스크롤 따라감)', size: '160×600', sub: ['뷰포트 1580px 이상(와이드형 1800px+)', '좁은 노트북·태블릿·모바일 자동 숨김'], mobile: '표시 안 됨 (PC 전용)', mobileOff: true },
+];
+
+function bannerWireMain() {
+  return `<figure class="bg-wire">
+    <figcaption class="bg-wire-cap">메인 페이지 <span>타입 A 기준 · 넓은 PC(1580px+)</span></figcaption>
+    <div class="bg-stage">
+      <div class="bg-slot bg-wing"><b>8</b><span class="bg-wing-label">wing_left</span><small>160×600</small></div>
+      <div class="bg-page">
+        <div class="bg-hdr"><span class="bg-logo">제호</span><span class="bg-nav"><i></i><i></i><i></i><i></i></span><span class="bg-slot bg-slot-hdr"><b>2</b>header</span></div>
+        <div class="bg-bar bg-slot-top"><b>1</b>top<small>728×90</small></div>
+        <div class="bg-hero">
+          <div class="bg-photo"><span>헤드라인 사진</span></div>
+          <div class="bg-hero-col">
+            <div class="bg-subnews"><i></i><i></i><span>서브 기사</span></div>
+            <div class="bg-bar bg-slot-side"><b>3</b>side<small>300×80</small></div>
+          </div>
+        </div>
+        <div class="bg-lines"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="bg-bar bg-slot-strip"><b>4</b>strip<small>1개 전체 · 2개 나란히</small></div>
+        <div class="bg-cols"><div class="bg-col"><span>최신 뉴스 · 섹션별 뉴스</span></div><div class="bg-col bg-col-side"><span>많이 본 뉴스</span></div></div>
+        <div class="bg-slot bg-popup-float"><b>7</b><span>popup</span><small>레이어 팝업</small></div>
+      </div>
+      <div class="bg-slot bg-wing"><b>9</b><span class="bg-wing-label">wing_right</span><small>160×600</small></div>
+    </div>
+  </figure>`;
+}
+
+function bannerWireArticle() {
+  return `<figure class="bg-wire">
+    <figcaption class="bg-wire-cap">기사 페이지 <span>본문 중간 · 하단</span></figcaption>
+    <div class="bg-page">
+      <div class="bg-hdr"><span class="bg-logo">제호</span><span class="bg-nav"><i></i><i></i><i></i><i></i></span><span class="bg-slot bg-slot-hdr"><b>2</b>header</span></div>
+      <div class="bg-bar bg-slot-top"><b>1</b>top<small>728×90</small></div>
+      <div class="bg-art">
+        <div class="bg-art-main">
+          <span class="bg-art-title">기사 제목</span>
+          <div class="bg-photo bg-photo-sm"></div>
+          <i class="bg-line"></i><i class="bg-line"></i><i class="bg-line short"></i>
+          <div class="bg-bar bg-slot-mid"><b>5</b>article_mid<small>728×90</small></div>
+          <i class="bg-line"></i><i class="bg-line short"></i>
+          <div class="bg-bar bg-slot-bottom"><b>6</b>article_bottom<small>728×90</small></div>
+          <div class="bg-related">관련기사</div>
+        </div>
+        <div class="bg-art-side">
+          <div class="bg-bar bg-slot-side"><b>3</b>side<small>300×80</small></div>
+          <div class="bg-rankfill"><span>많이 본 뉴스</span></div>
+        </div>
+      </div>
+    </div>
+  </figure>`;
+}
+
+/** 「배너 위치·권장 사이즈 안내」 접이식 카드 — /admin/banners 와 배너 등록/수정 화면 공용. */
+export function bannerGuideHtml() {
+  const rows = BANNER_GUIDE_ROWS.map((r) => {
+    const name = (BANNER_POSITIONS[r.key] || {}).name || r.key;
+    return `<tr class="bg-row${r.highlight ? ' is-key' : ''}" data-pos="${esc(r.key)}">
+      <td><span class="bg-pos"><span class="bg-pos-top"><span class="bg-no">${r.no}</span><strong>${esc(name)}</strong></span><code class="bg-key">${esc(r.key)}</code></span></td>
+      <td class="bg-zone">${esc(r.zone)}</td>
+      <td class="bg-size-cell"><span class="bg-size">${esc(r.size)}${r.badge ? ` <em>${esc(r.badge)}</em>` : ''}</span>${r.sub.map((s) => `<small class="bg-sub">${esc(s)}</small>`).join('')}</td>
+      <td><span class="bg-mob${r.mobileOff ? ' is-off' : ''}">${esc(r.mobile)}</span></td>
+    </tr>`;
+  }).join('');
+  return `<details class="adm-card bg-guide" id="bannerGuide" open>
+    <summary class="bg-guide-head">
+      <span class="bg-guide-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.2"/><rect x="3" y="11.5" width="10.5" height="8.5" rx="1.2"/><rect x="15.5" y="11.5" width="5.5" height="8.5" rx="1.2"/></svg></span>
+      <span class="bg-guide-title"><strong>배너 위치 · 권장 사이즈 안내</strong><em>9개 노출 자리와 PC·모바일 권장 크기, 온조 배너 API 키를 한눈에 확인하세요.</em></span>
+      <span class="bg-chev" aria-hidden="true">▾</span>
+    </summary>
+    <div class="bg-guide-body">
+      <div class="bg-wires">
+        ${bannerWireMain()}
+        ${bannerWireArticle()}
+      </div>
+      <div class="bg-table-wrap">
+        <table class="bg-table">
+          <thead><tr><th>위치</th><th>노출 자리</th><th>PC 권장 사이즈</th><th>모바일 (자동 반응형)</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <ul class="bg-notes">
+        <li><b>모바일 자동 반응형</b> — 스마트폰(390px)에서는 모든 배너가 화면 폭에 맞춰 <b>비율 그대로 자동 축소</b>됩니다. 글씨가 작아 보이면 <code>320×80</code>·<code>320×100</code> 등 모바일용 크기로 따로 만들어 올리면 또렷합니다. <b>헤더 우측(234×60)</b>은 모바일에서 표시되지 않습니다.</li>
+        <li><b>사이드바</b>는 <code>300×80</code>이 기본입니다(최대 <code>300×250</code>, 여러 장이면 세로로 이어서 노출). <b>섹션 사이 띠배너</b>는 1개면 가운데 1열(<code>970×90</code>·<code>1200×90</code>), 2개 이상이면 PC에서 <b>2열 나란히</b>(각 <code>580×90</code> 자동 맞춤) 배치되고 모바일에서는 1열로 쌓입니다.</li>
+        <li><b>메인 팝업</b>(<code>popup</code>)은 메인 첫 화면 위에 뜨는 레이어 팝업(<code>480×600</code>·<code>500×500</code>)입니다. 여러 개면 PC에서 2개까지 나란히, 모바일은 1열 중앙 정렬이며 방문자가 <b>오늘 하루 보지 않기</b>를 누르면 그 팝업의 하루 숨김 기록이 브라우저에 저장됩니다. <b>좌·우 날개 배너</b>(<code>wing_left</code>·<code>wing_right</code>, <code>160×600</code>)는 넓은 PC 화면(1580px 이상, 와이드형 1800px 이상)에서만 본문 양옆에 고정·스크롤 따라감으로 표시되고 좁은 화면에서는 자동 숨김됩니다.</li>
+        <li><b>파일</b> — JPG·PNG·GIF·WebP·MP4, 20MB 이하. <b>온조 배너 API 연동 키</b> — <code>position</code> 값에 표의 영문 키(<code>top</code>·<code>header</code>·<code>side</code>·<code>strip</code>·<code>article_mid</code>·<code>article_bottom</code>·<code>popup</code>·<code>wing_left</code>·<code>wing_right</code>)를 그대로 보내면 됩니다 (<code>POST /api/onjo/banners</code>).</li>
+      </ul>
+    </div>
+  </details>`;
+}
+
+export function bannersPage({ settings, user, csrf, banners, query }) {
+  const now = Date.now();
+  const stateOf = (b) => {
+    if (!b.active) return { label: 'OFF', cls: 'muted' };
+    if (b.starts_at && Date.parse(b.starts_at) > now) return { label: '게재 예정', cls: 'warn' };
+    if (b.ends_at && Date.parse(b.ends_at) < now) return { label: '기간 만료', cls: 'muted' };
+    return { label: '게재 중', cls: 'ok' };
+  };
+  const body = `
+  <div class="adm-toolbar">
+    <p class="adm-toolbar-note">배너 슬롯: 상단 리더보드 · 헤더 우측 · 사이드바 · 섹션 띠배너 · 본문 중간 · 기사 하단. 이미지·GIF·MP4를 모두 지원합니다.</p>
+    <a class="btn-adm btn-adm-primary" href="/admin/banners/new">＋ 새 배너 등록</a>
+  </div>
+  ${bannerGuideHtml()}
+  <section class="adm-card">
+    ${banners.length ? `<div class="adm-table-wrap"><table class="adm-table">
+      <thead><tr><th>번호</th><th>배너</th><th>위치</th><th>게재 기간</th><th>상태</th><th>관리</th></tr></thead>
+      <tbody>${banners.map((b) => {
+        const st = stateOf(b);
+        return `<tr>
+          <td class="td-num">${b.id}</td>
+          <td class="td-banner"><div class="banner-thumb">${bannerMedia(b)}</div><div><strong>${esc(b.title || '(제목 없음)')}</strong><span class="td-sub">${esc(b.media_type === 'video' ? 'MP4 영상' : (b.media_type === 'gif' ? 'GIF' : '이미지'))}${b.link_url ? ` · ${esc(truncate(b.link_url, 38))}` : ''}</span></div></td>
+          <td><span class="cat-tag">${esc((BANNER_POSITIONS[b.position] || {}).name || b.position)}</span></td>
+          <td class="td-time">${b.starts_at ? esc(fmtShort(b.starts_at)) : '즉시'} ~ ${b.ends_at ? esc(fmtShort(b.ends_at)) : '제한 없음'}</td>
+          <td><span class="badge badge-${st.cls}">${st.label}</span></td>
+          <td class="td-actions">
+            <form method="post" action="/admin/banners/${b.id}/toggle"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs ${b.active ? 'btn-adm-ghost' : 'btn-adm-primary'}">${b.active ? 'OFF 전환' : 'ON 전환'}</button></form>
+            <a class="btn-adm btn-adm-xs btn-adm-ghost" href="/admin/banners/${b.id}/edit">수정</a>
+            <form method="post" action="/admin/banners/${b.id}/delete" data-confirm="이 배너를 삭제하시겠습니까?"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>
+          </td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>` : `<div class="adm-empty">등록된 배너가 없습니다. <a href="/admin/banners/new">첫 배너를 등록해 보세요.</a></div>`}
+  </section>`;
+  return adminShell({ settings, user, csrf, title: '배너 관리', active: 'banners', body, query });
+}
+
+export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
+  const b = banner || { id: 0, title: '', position: 'top', media_type: 'image', image: '', link_url: '', starts_at: '', ends_at: '', active: 1, sort: 0 };
+  const posOptions = Object.entries(BANNER_POSITIONS).map(([k, v]) => `<option value="${k}" ${b.position === k ? 'selected' : ''}>${esc(v.name)} — ${esc(v.where)}</option>`).join('');
+  const body = `${bannerGuideHtml()}<form method="post" action="/admin/banners/save" enctype="multipart/form-data" class="editor-form">
+    <input type="hidden" name="_csrf" value="${esc(csrf)}">
+    <input type="hidden" name="id" value="${b.id || ''}">
+    <div class="editor-grid">
+      <div class="editor-main">
+        <section class="adm-card">
+          <header class="adm-card-head"><h2>배너 정보</h2></header>
+          <label class="adm-field"><span>배너 제목 <small>관리용 이름·이미지 대체 텍스트</small></span><input type="text" name="title" value="${esc(b.title)}" maxlength="120" required placeholder="예: 세종시 소상공인 특별금융 지원사업"></label>
+          <label class="adm-field"><span>노출 위치</span><select name="position">${posOptions}</select></label>
+          <label class="adm-field"><span>클릭 시 이동할 링크 URL <small>(선택, http:// 또는 https://)</small></span><input type="text" name="link_url" value="${esc(b.link_url)}" placeholder="https://example.com"></label>
+        </section>
+        <section class="adm-card">
+          <header class="adm-card-head"><h2>배너 이미지 / 영상</h2></header>
+          <div class="img-edit">
+            <div class="img-preview banner-preview" id="imgPreview">${b.image ? bannerMedia(b) : '<span>배너 미리보기</span>'}</div>
+            <div class="img-fields">
+              <label class="adm-field"><span>파일 업로드 <small>JPG·PNG·GIF·WebP·MP4, 20MB 이하</small></span><input type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4"></label>
+              <label class="adm-field"><span>또는 이미지/영상 URL</span><input type="url" name="image_url" value="${/^https?:\/\//i.test(b.image || '') ? esc(b.image) : ''}" placeholder="https://..."></label>
+            </div>
+          </div>
+          <p class="adm-hint">권장 규격 — 상단 리더보드 728×90, 헤더 우측 234×60, 사이드바 300×80(최대 300×250), 섹션 사이 띠배너 970×90(1개 전체) / 580×90(2개 나란히), 본문 중간 728×90(또는 300×250), 기사 하단 728×90. 모바일에서는 화면 폭에 맞춰 자동 축소됩니다. 온조 배너에서 만든 GIF·MP4를 그대로 올릴 수 있습니다.</p>
+        </section>
+      </div>
+      <aside class="editor-side">
+        <section class="adm-card">
+          <header class="adm-card-head"><h2>게재 설정</h2></header>
+          <label class="adm-field"><span>게재 시작 (한국시간)</span><input type="datetime-local" name="starts_at" value="${esc(toKstInput(b.starts_at))}"><small class="adm-hint">비워 두면 즉시 시작</small></label>
+          <label class="adm-field"><span>게재 종료 (한국시간)</span><input type="datetime-local" name="ends_at" value="${esc(toKstInput(b.ends_at))}"><small class="adm-hint">비워 두면 기간 제한 없음</small></label>
+          <label class="adm-check"><input type="checkbox" name="active" value="1" ${b.active ? 'checked' : ''}><span>배너 게재 ON</span></label>
+          <label class="adm-field"><span>정렬 순서 <small>숫자가 작을수록 먼저</small></span><input type="number" name="sort" value="${Number(b.sort) || 0}" min="0" max="999"></label>
+        </section>
+      </aside>
+    </div>
+    <div class="editor-actions">
+      <a class="btn-adm btn-adm-ghost" href="/admin/banners">취소</a>
+      <button type="submit" class="btn-adm btn-adm-primary btn-adm-lg">${isNew ? '배너 등록' : '배너 수정 저장'}</button>
+    </div>
+  </form>`;
+  return adminShell({ settings, user, csrf, title: isNew ? '새 배너 등록' : `배너 수정 #${b.id}`, active: 'banners', body, query });
+}
+
+/* ---------------------------------- categories ---------------------------------- */
+
+export function categoriesPage({ settings, user, csrf, cats, query }) {
+  const body = `
+  <section class="adm-card">
+    <header class="adm-card-head"><h2>새 카테고리 추가</h2></header>
+    <form method="post" action="/admin/categories/save" class="inline-form">
+      <input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="id" value="">
+      <label class="adm-field"><span>이름</span><input type="text" name="name" required maxlength="20" placeholder="예: 스포츠"></label>
+      <label class="adm-field"><span>슬러그 (URL) <small>비우면 자동 생성</small></span><input type="text" name="slug" maxlength="40" placeholder="예: sports"></label>
+      <label class="adm-field field-narrow"><span>순서</span><input type="number" name="sort" value="${cats.length ? Math.max(...cats.map((c) => Number(c.sort) + 1)) : 0}" min="0" max="999"></label>
+      <button type="submit" class="btn-adm btn-adm-primary">추가</button>
+    </form>
+    <p class="adm-hint">네비게이션 바와 홈 섹션, 카테고리 목록(/category/슬러그)에 이 순서대로 표시됩니다. ‘전체’ 메뉴는 자동으로 맨 앞에 붙습니다.</p>
+  </section>
+  <section class="adm-card">
+    <header class="adm-card-head"><h2>카테고리 목록</h2><span class="adm-muted">${cats.length}개</span></header>
+    ${cats.length ? `<div class="adm-table-wrap"><table class="adm-table cats-table">
+      <thead><tr><th>순서</th><th>이름</th><th>슬러그</th><th>기사 수</th><th>저장</th><th>관리</th></tr></thead>
+      <tbody>${cats.map((c) => `<tr>
+        <td colspan="4"><form method="post" action="/admin/categories/save" class="cat-row-form" id="catForm${c.id}">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="id" value="${c.id}">
+          <input class="cat-in cat-in-sort" type="number" name="sort" value="${c.sort}" min="0" max="999" aria-label="순서">
+          <input class="cat-in cat-in-name" type="text" name="name" value="${esc(c.name)}" maxlength="20" required aria-label="이름">
+          <input class="cat-in cat-in-slug" type="text" name="slug" value="${esc(c.slug)}" maxlength="40" aria-label="슬러그">
+          <span class="cat-count">${c.count}건</span>
+        </form></td>
+        <td><button type="submit" form="catForm${c.id}" class="btn-adm btn-adm-xs btn-adm-primary">저장</button></td>
+        <td class="td-actions">
+          <a class="btn-adm btn-adm-xs btn-adm-ghost" href="/category/${encodeURIComponent(c.slug)}" target="_blank" rel="noopener">보기</a>
+          <form method="post" action="/admin/categories/${c.id}/delete" data-confirm="${esc(c.name)} 카테고리를 삭제하시겠습니까? 소속 기사는 '미분류'로 남습니다."><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>
+        </td>
+      </tr>`).join('')}</tbody>
+    </table></div>` : `<div class="adm-empty">카테고리가 없습니다.</div>`}
+  </section>`;
+  return adminShell({ settings, user, csrf, title: '카테고리 관리', active: 'categories', body, query });
+}
+
+/* ---------------------------------- reports ---------------------------------- */
+
+export function reportsPage({ settings, user, csrf, reports, query }) {
+  const body = `
+  <div class="adm-toolbar">
+    <p class="adm-toolbar-note">독자 제보 폼(<code>/report</code>)으로 접수된 제보입니다. 확인 후 취재에 활용하세요.</p>
+  </div>
+  ${reports.length ? `<div class="report-cards">${reports.map((r) => `
+    <article class="adm-card report-card${r.status === 'new' ? ' is-new' : ''}">
+      <header class="report-head">
+        <div><span class="badge badge-${r.status === 'new' ? 'warn' : 'ok'}">${r.status === 'new' ? '확인 대기' : '처리 완료'}</span><strong class="report-no">제보 #${r.id}</strong><span class="td-sub">${esc(fmtDateTime(r.created_at))}</span></div>
+        <div class="td-actions">
+          ${r.status === 'new'
+            ? `<form method="post" action="/admin/reports/${r.id}/status"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="status" value="done"><button type="submit" class="btn-adm btn-adm-xs btn-adm-primary">처리 완료</button></form>`
+            : `<form method="post" action="/admin/reports/${r.id}/status"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="status" value="new"><button type="submit" class="btn-adm btn-adm-xs btn-adm-ghost">다시 열기</button></form>`}
+          <form method="post" action="/admin/reports/${r.id}/delete" data-confirm="이 제보를 삭제하시겠습니까?"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>
+        </div>
+      </header>
+      <h3 class="report-title">${esc(r.title || '(제목 없음)')}</h3>
+      <p class="report-body">${esc(r.body).replace(/\n/g, '<br>')}</p>
+      <dl class="kv kv-sm report-meta">
+        <dt>제보자</dt><dd>${esc(r.name || '익명')}</dd>
+        <dt>연락처</dt><dd>${esc(r.contact)}</dd>
+        <dt>이메일</dt><dd>${r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : '-'}</dd>
+      </dl>
+    </article>`).join('')}</div>` : `<section class="adm-card"><div class="adm-empty">아직 접수된 제보가 없습니다.</div></section>`}`;
+  return adminShell({ settings, user, csrf, title: '제보 관리', active: 'reports', body, query, reportsNew: reports.filter((r) => r.status === 'new').length });
+}
+
+/* ---------------------------------- settings ---------------------------------- */
+
+export function settingsPage({ settings, user, csrf, storage, query }) {
+  const s = settings;
+  const currentType = SITE_TYPES[s.site_type] ? s.site_type : 'classic';
+  const typeCards = Object.entries(SITE_TYPES).map(([key, t]) => `
+    <button type="submit" name="site_type" value="${key}" class="type-card${currentType === key ? ' is-active' : ''}" aria-pressed="${currentType === key}">
+      <span class="type-preview preview-${key}" aria-hidden="true">
+        ${key === 'classic' ? '<i class="tp-bar"></i><i class="tp-hero"></i><i class="tp-hero-side"></i><i class="tp-rail"></i><i class="tp-g1"></i><i class="tp-g2"></i><i class="tp-g3"></i>'
+          : key === 'magazine' ? '<i class="tp-hero-wide"></i><i class="tp-g1"></i><i class="tp-g2"></i><i class="tp-g3"></i><i class="tp-g4"></i>'
+          : '<i class="tp-bar"></i><i class="tp-main"></i><i class="tp-side"></i>'}
+      </span>
+      <span class="type-card-body">
+        <span class="type-code">타입 ${t.code} · ${esc(t.en)}</span>
+        <strong>${esc(t.name)}</strong>
+        <span class="type-desc">${esc(t.desc)}</span>
+      </span>
+      <span class="type-state">${currentType === key ? '현재 적용 중' : '클릭하여 이 타입으로 전환'}</span>
+    </button>`).join('');
+
+  const presetSwatches = BRAND_PRESETS.map((p) => `<button type="button" class="swatch${(s.brand_color || '').toUpperCase() === p.hex ? ' is-active' : ''}" data-color="${p.hex}" title="${esc(p.name)} ${p.hex}" style="--sw:${p.hex}"><span></span>${esc(p.name)}</button>`).join('');
+
+  const body = `
+  <section class="adm-card" id="type">
+    <header class="adm-card-head"><h2>홈페이지 레이아웃 타입</h2><span class="plan-badge">현재: ${esc(SITE_TYPES[currentType].name)} (${SITE_TYPES[currentType].code})</span></header>
+    <p class="adm-hint">카드를 클릭하면 즉시 전환되어 독자 화면(메인·헤더)에 반영됩니다. 기사·카테고리·배너 데이터는 그대로 유지됩니다.</p>
+    <form method="post" action="/admin/type" class="type-switch">
+      <input type="hidden" name="_csrf" value="${esc(csrf)}">
+      ${typeCards}
+    </form>
+  </section>
+
+  <form method="post" action="/admin/settings" enctype="multipart/form-data" class="settings-form">
+    <input type="hidden" name="_csrf" value="${esc(csrf)}">
+    <section class="adm-card">
+      <header class="adm-card-head"><h2>언론사 기본 정보</h2></header>
+      <div class="adm-row-2">
+        <label class="adm-field"><span>제호 <em>*</em></span><input type="text" name="site_name" value="${esc(s.site_name)}" maxlength="30" required></label>
+        <label class="adm-field"><span>영문 제호 <small>(선택)</small></span><input type="text" name="site_name_en" value="${esc(s.site_name_en)}" maxlength="60"></label>
+      </div>
+      <label class="adm-field"><span>한 줄 소개 (태그라인)</span><input type="text" name="tagline" value="${esc(s.tagline)}" maxlength="100" placeholder="예: 세종의 오늘을 가장 먼저 기록하는 지역 언론"></label>
+      <div class="adm-row-2">
+        <label class="adm-field"><span>도메인</span><input type="text" name="domain" value="${esc(s.domain)}" placeholder="예: onjodaily.kr"></label>
+        <label class="adm-field"><span>사이트 URL <small>비우면 https://도메인</small></span><input type="text" name="site_url" value="${esc(s.site_url)}" placeholder="https://onjodaily.kr"></label>
+      </div>
+      <div class="logo-edit">
+        <div class="logo-preview">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="로고">` : `<span class="adm-login-mark">${esc(Array.from(s.site_name || 'N')[0])}</span><em>로고 이미지 미등록 — 제호 텍스트로 표시</em>`}</div>
+        <div class="logo-fields">
+          <label class="adm-field"><span>로고 이미지 업로드 <small>PNG·JPG·WebP (가로형 권장, 높이 80px 이내)</small></span><input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+          <label class="adm-field"><span>또는 로고 URL</span><input type="url" name="logo_url" value="${/^https?:\/\//i.test(s.logo_url || '') ? esc(s.logo_url) : ''}" placeholder="https://..."></label>
+          ${s.logo_url ? `<label class="adm-check"><input type="checkbox" name="remove_logo" value="1"><span>로고 이미지 삭제 (제호 텍스트로 표시)</span></label>` : ''}
+        </div>
+      </div>
+      <div class="color-field">
+        <span class="adm-label">대표 색상</span>
+        <div class="swatches">${presetSwatches}</div>
+        <div class="color-custom">
+          <input type="color" id="brandColorPicker" value="${esc(normalizeHexOr(s.brand_color, '#1E3A8A'))}" aria-label="대표 색상 선택">
+          <input type="text" name="brand_color" id="brandColorInput" value="${esc(s.brand_color || '#1E3A8A')}" maxlength="7" pattern="#[0-9A-Fa-f]{6}" placeholder="#1E3A8A">
+          <span class="color-preview" id="colorPreview">네비게이션·버튼·배지·헤더에 적용됩니다</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="adm-card">
+      <header class="adm-card-head"><h2>법적 표기 정보 <span class="adm-muted">인터넷신문 푸터에 표시</span></h2></header>
+      <div class="adm-row-3">
+        <label class="adm-field"><span>등록번호</span><input type="text" name="reg_number" value="${esc(s.reg_number)}" placeholder="예: 세종 아00001"></label>
+        <label class="adm-field"><span>등록일</span><input type="text" name="reg_date" value="${esc(s.reg_date)}" placeholder="예: 2026-12-20"></label>
+        <label class="adm-field"><span>사업자등록번호 <small>(선택)</small></span><input type="text" name="business_number" value="${esc(s.business_number)}" placeholder="000-00-00000"></label>
+      </div>
+      <div class="adm-row-3">
+        <label class="adm-field"><span>발행인</span><input type="text" name="publisher" value="${esc(s.publisher)}"></label>
+        <label class="adm-field"><span>편집인</span><input type="text" name="editor" value="${esc(s.editor)}"></label>
+        <label class="adm-field"><span>청소년보호책임자</span><input type="text" name="youth_protector" value="${esc(s.youth_protector)}"></label>
+      </div>
+      <label class="adm-field"><span>주소</span><input type="text" name="address" value="${esc(s.address)}"></label>
+      <div class="adm-row-3">
+        <label class="adm-field"><span>전화</span><input type="text" name="phone" value="${esc(s.phone)}"></label>
+        <label class="adm-field"><span>이메일</span><input type="email" name="email" value="${esc(s.email)}"></label>
+        <label class="adm-field"><span>기본 공유 이미지(OG) URL <small>선택</small></span><input type="url" name="og_image" value="${/^https?:\/\//i.test(s.og_image || '') ? esc(s.og_image) : ''}" placeholder="https://..."></label>
+      </div>
+      <div class="adm-row-2">
+        <label class="adm-field"><span>고충처리인 <small>성명·연락처 또는 안내 — /ombudsman 페이지에 표시</small></span><input type="text" name="ombudsman" value="${esc(s.ombudsman)}" maxlength="160" placeholder="예: 김도윤 (news@onjodaily.kr)"></label>
+      </div>
+      <label class="adm-field"><span>신문사(매체) 소개 <small>비우면 제호·발행인·지역 기반 기본 소개문 자동 생성 — /about 페이지에 표시</small></span><textarea name="about_text" rows="5" maxlength="3000" placeholder="매체 소개문을 입력하세요. 빈 줄로 문단을 나눌 수 있습니다.">${esc(s.about_text)}</textarea></label>
+      <p class="adm-hint">입력한 정보는 모든 페이지 푸터의 <strong>제호 · 등록번호 · 등록일 · 발행인 · 편집인 · 청소년보호책임자 · 고충처리인 · 주소 · 전화 · 이메일</strong> 항목에 그대로 반영되며, <code>/about</code>(매체소개)·<code>/ombudsman</code>(고충처리인)·법적 안내 페이지에도 표시됩니다.</p>
+    </section>
+
+    <section class="adm-card">
+      <header class="adm-card-head"><h2>포털 검색 등록 · SEO</h2></header>
+      <div class="adm-row-2">
+        <label class="adm-field"><span>네이버 서치어드바이저 소유확인 코드 <small>naver-site-verification</small></span><input type="text" name="site_verification_naver" value="${esc(s.site_verification_naver)}" placeholder="네이버가 발급한 확인 값"></label>
+        <label class="adm-field"><span>구글 서치콘솔 소유확인 코드 <small>google-site-verification</small></span><input type="text" name="site_verification_google" value="${esc(s.site_verification_google)}" placeholder="구글이 발급한 확인 값"></label>
+      </div>
+      <div class="seo-links">
+        <a href="/robots.txt" target="_blank" rel="noopener">/robots.txt</a>
+        <a href="/sitemap.xml" target="_blank" rel="noopener">/sitemap.xml</a>
+        <a href="/rss.xml" target="_blank" rel="noopener">/rss.xml</a>
+        <span class="adm-hint">자동 생성됩니다. 검색엔진·포털에 위 주소를 등록하세요.</span>
+      </div>
+    </section>
+
+    <section class="adm-card" id="video-position">
+      <header class="adm-card-head"><h2>홈 섹션 배치 <span class="adm-muted">포토·영상 섹션 위치</span></h2></header>
+      <label class="adm-field"><span>‘포토 · 영상’ 섹션을 메인 어디에 둘까요? <small>타입 A·B·C 모두 적용됩니다</small></span>
+        <select name="video_section_position">
+          ${Object.entries(VIDEO_SECTION_POSITIONS).map(([key, p]) => `<option value="${key}" ${(s.video_section_position || 'after_latest') === key ? 'selected' : ''}>${esc(p.name)} — ${esc(p.desc)}</option>`).join('')}
+        </select>
+      </label>
+      <p class="adm-hint">선택 후 아래 <strong>설정 저장</strong>을 누르면 홈페이지 메인에 바로 반영됩니다. (쇼츠·포토가 없으면 섹션은 표시되지 않습니다.)</p>
+    </section>
+
+    <section class="adm-card">
+      <header class="adm-card-head"><h2>기사 표시 옵션</h2></header>
+      <label class="adm-check"><input type="checkbox" name="use_name_prefix" value="1" ${s.use_name_prefix !== '0' ? 'checked' : ''}><span>본문 첫 문단에 <strong>[${esc(s.site_name || '제호')}]</strong> 말머리 자동 표시 (기사별로 개별 해제 가능)</span></label>
+      <label class="adm-check"><input type="checkbox" name="show_ai_summary" value="1" ${s.show_ai_summary === '1' ? 'checked' : ''}><span><strong>✨ AI 핵심 한 줄 요약 노출 (ON/OFF)</strong> — 기사에 ‘AI 핵심 한 줄 요약’이 있으면 상세 페이지 본문 맨 위에 요약 박스를 표시합니다 (끄면 숨김)</span></label>
+    </section>
+
+    <section class="adm-card">
+      <header class="adm-card-head"><h2>독자 응원(후원) 카드</h2><span class="adm-muted">기사 상세 하단</span></header>
+      <label class="adm-check"><input type="checkbox" name="donation_enabled" value="1" ${s.donation_enabled === '1' ? 'checked' : ''}><span>기사 상세 페이지에 독자 후원 카드 표시 (끄면 완전히 숨겨집니다)</span></label>
+      <div class="adm-row-3">
+        <label class="adm-field"><span>은행</span><input type="text" name="donation_bank" value="${esc(s.donation_bank)}" placeholder="예: 세종은행"></label>
+        <label class="adm-field"><span>계좌번호</span><input type="text" name="donation_account" value="${esc(s.donation_account)}" placeholder="000-000-000000"></label>
+        <label class="adm-field"><span>예금주</span><input type="text" name="donation_holder" value="${esc(s.donation_holder)}"></label>
+      </div>
+      <label class="adm-field"><span>후원 안내 문구</span><input type="text" name="donation_note" value="${esc(s.donation_note)}" maxlength="140" placeholder="독자 여러분의 응원이 지역 저널리즘을 키웁니다."></label>
+    </section>
+
+    <div class="editor-actions sticky-save">
+      <span class="adm-hint">변경 사항은 저장 즉시 독자 화면에 반영됩니다.</span>
+      <button type="submit" class="btn-adm btn-adm-primary btn-adm-lg">설정 저장</button>
+    </div>
+  </form>
+
+  <div class="dash-grid settings-bottom">
+    <section class="adm-card" id="plan">
+      <header class="adm-card-head"><h2>요금 플랜 · 저장 용량</h2><span class="plan-badge">${esc(s.plan)}</span></header>
+      ${storageBar(s, storage)}
+      <form method="post" action="/admin/plan" class="inline-form plan-form">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <label class="adm-field"><span>저장 용량 플랜</span><select name="plan">
+          ${['20GB', '30GB', '50GB'].map((pn) => `<option value="${pn}" ${s.plan === pn ? 'selected' : ''}>${pn} 플랜 — ${pn === '20GB' ? '트래픽 500GB' : (pn === '30GB' ? '트래픽 700GB' : '트래픽 1TB / 올인원')}</option>`).join('')}
+        </select></label>
+        <button type="submit" class="btn-adm btn-adm-ghost">플랜 변경</button>
+      </form>
+    </section>
+
+    <section class="adm-card" id="api">
+      <header class="adm-card-head"><h2>온조 자동화 API 키</h2></header>
+      <label class="adm-field"><span>API Key <small>온조 데스크·온조 배너의 ‘홈페이지 송고’ 설정에 입력</small></span>
+        <div class="key-row"><input type="text" id="apiKeyField" value="${esc(s.api_key)}" readonly><button type="button" class="btn-adm btn-adm-ghost" data-copy-field="apiKeyField">복사</button></div>
+      </label>
+      <dl class="kv kv-sm">
+        <dt>기사 송고</dt><dd><code>POST ${esc(s.site_url || 'https://' + (s.domain || 'domain'))}/api/onjo/articles</code></dd>
+        <dt>정정·사진 교체</dt><dd><code>PATCH /api/onjo/articles/:id</code></dd>
+        <dt>배너 등록</dt><dd><code>POST /api/onjo/banners</code></dd>
+        <dt>인증 헤더</dt><dd><code>X-API-Key</code> 또는 <code>Authorization: Bearer</code></dd>
+      </dl>
+      <form method="post" action="/admin/api-key/regenerate" data-confirm="API 키를 재발급하시겠습니까? 기존 키를 쓰는 온조 자동 송고가 즉시 중단됩니다.">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <button type="submit" class="btn-adm btn-adm-danger btn-adm-ghost">API 키 재발급</button>
+      </form>
+    </section>
+
+    <section class="adm-card" id="password">
+      <header class="adm-card-head"><h2>관리자 비밀번호 변경</h2></header>
+      <form method="post" action="/admin/password" class="pw-form">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <label class="adm-field"><span>현재 비밀번호</span><input type="password" name="current" autocomplete="current-password" required></label>
+        <label class="adm-field"><span>새 비밀번호 <small>6자 이상</small></span><input type="password" name="next" autocomplete="new-password" minlength="6" required></label>
+        <label class="adm-field"><span>새 비밀번호 확인</span><input type="password" name="confirm" autocomplete="new-password" minlength="6" required></label>
+        <button type="submit" class="btn-adm btn-adm-primary">비밀번호 변경</button>
+      </form>
+    </section>
+  </div>`;
+  return adminShell({ settings, user, csrf, title: '언론사 설정', active: 'settings', body, query });
+}
+
+function normalizeHexOr(v, fb) {
+  const m = /^#?[0-9a-fA-F]{6}$/.test(String(v || '').trim()) ? String(v).trim() : '';
+  if (!m) return fb;
+  return m.startsWith('#') ? m.toUpperCase() : `#${m.toUpperCase()}`;
+}

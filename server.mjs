@@ -1,0 +1,266 @@
+#!/usr/bin/env node
+// News template server: multi-tenant white-label internet newspaper host.
+//   Host header → tenant (data/tenants.json) → per-tenant SQLite DB + uploads dir.
+// Usage: PORT=3000 node server.mjs   (TENANT=slug optional; DATA_DIR optional)
+
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolveTenant, closeAllTenants, ROOT_DIR, DATA_DIR, loadRegistry } from './src/tenant.mjs';
+import { getAllSettings, listCategories } from './src/db.mjs';
+import * as store from './src/store.mjs';
+import * as reader from './src/routes/reader.mjs';
+import * as admin from './src/routes/admin.mjs';
+import * as api from './src/routes/api.mjs';
+import { getSessionUser } from './src/auth.mjs';
+import { send, sendHtml, sendText, sendJson, redirect } from './src/http.mjs';
+import { renderErrorPage } from './src/views/pages.mjs';
+import { nowIso } from './src/util.mjs';
+
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '0.0.0.0';
+const PUBLIC_DIR = path.join(ROOT_DIR, 'src', 'public');
+
+const MIME = {
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.mp4': 'video/mp4',
+};
+
+function serveFile(req, res, baseDir, relPath, cacheControl) {
+  const root = path.resolve(baseDir);
+  const abs = path.resolve(root, relPath);
+  if (!abs.startsWith(root + path.sep)) return false;
+  let st;
+  try { st = fs.statSync(abs); } catch { return false; }
+  if (!st.isFile()) return false;
+  const ext = path.extname(abs).toLowerCase();
+  const type = MIME[ext] || 'application/octet-stream';
+  const range = req.headers.range;
+  if (range && /^bytes=/.test(range)) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range.split(',')[0].trim());
+    if (m) {
+      let start = m[1] === '' ? null : parseInt(m[1], 10);
+      let end = m[2] === '' ? null : parseInt(m[2], 10);
+      if (start == null && end != null) { start = Math.max(0, st.size - end); end = st.size - 1; }
+      else { if (start == null) start = 0; if (end == null) end = st.size - 1; }
+      if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= st.size) {
+        res.writeHead(416, { 'Content-Range': `bytes */${st.size}` });
+        res.end();
+        return true;
+      }
+      end = Math.min(end, st.size - 1);
+      res.writeHead(206, {
+        'Content-Type': type, 'Content-Length': end - start + 1,
+        'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Accept-Ranges': 'bytes',
+        'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff',
+      });
+      fs.createReadStream(abs, { start, end }).pipe(res);
+      return true;
+    }
+  }
+  res.writeHead(200, {
+    'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes',
+    'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff',
+  });
+  if ((req.method || 'GET').toUpperCase() === 'HEAD') { res.end(); return true; }
+  fs.createReadStream(abs).pipe(res);
+  return true;
+}
+
+export function createNewsServer() {
+  const server = http.createServer(async (req, res) => {
+    try {
+      await handle(req, res);
+    } catch (err) {
+      console.error('[error]', req.method, req.url, err && err.stack ? err.stack : err);
+      if (!res.headersSent) {
+        const isApi = String(req.url || '').startsWith('/api/');
+        if (isApi) sendJson(res, 500, { ok: false, error: 'server_error', message: '서버 오류가 발생했습니다.' });
+        else sendHtml(res, 500, renderErrorPage('서버 오류', '잠시 후 다시 시도해 주세요. 문제가 계속되면 관리자에게 문의해 주세요.'));
+      } else {
+        try { res.end(); } catch { /* ignore */ }
+      }
+    }
+  });
+  return server;
+}
+
+async function handle(req, res) {
+  const method = (req.method || 'GET').toUpperCase();
+  const hostHeader = req.headers.host || '';
+  let url;
+  try { url = new URL(req.url || '/', `http://${hostHeader || 'localhost'}`); } catch { return sendText(res, 400, 'Bad Request'); }
+  let pathname = url.pathname || '/';
+  if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.replace(/\/+$/, '');
+  let decoded;
+  try { decoded = decodeURIComponent(pathname); } catch { decoded = pathname; }
+  const query = url.searchParams;
+
+  const tenant = resolveTenant(req);
+  if (!tenant) {
+    return sendHtml(res, 503, renderErrorPage('사이트 준비 중', '아직 개설된 사이트가 없습니다. <code>node provision.mjs --name "제호" --domain "example.kr"</code> 로 첫 인스턴스를 개설하세요.'));
+  }
+
+  // Static assets & uploads (fast path, no DB)
+  if (method === 'GET' || method === 'HEAD') {
+    if (decoded.startsWith('/assets/')) {
+      const ok = serveFile(req, res, PUBLIC_DIR, decoded.slice('/assets/'.length), 'public, max-age=3600');
+      if (ok) return;
+      return sendText(res, 404, 'Not found');
+    }
+    if (decoded.startsWith('/uploads/')) {
+      const ok = serveFile(req, res, tenant.uploadsDir, decoded.slice('/uploads/'.length), 'public, max-age=86400');
+      if (ok) return;
+      return sendText(res, 404, 'Not found');
+    }
+  }
+
+  const db = tenant.db;
+  const now = nowIso();
+  const settings = getAllSettings(db);
+  const categories = listCategories(db);
+  const ctx = {
+    req, res, url, query, method, path: decoded,
+    tenant, db, settings, categories, now,
+    banners: store.activeBanners(db, now),
+    lastEd: store.lastEdited(db, now),
+    ticker: store.breakingItems(db, now, 6),
+    user: null,
+  };
+
+  /* ---------------------------------- API ---------------------------------- */
+  if (decoded === '/api/health' && (method === 'GET' || method === 'HEAD')) return api.health(ctx, res);
+  if (decoded === '/api/onjo/articles') {
+    if (method === 'POST') return api.createArticle(ctx, res);
+    if (method === 'GET') return api.listArticles(ctx, res);
+    return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+  }
+  let m = /^\/api\/onjo\/articles\/(\d+)$/.exec(decoded);
+  if (m) {
+    if (method === 'GET') return api.getArticleApi(ctx, res, Number(m[1]));
+    if (method === 'PATCH' || method === 'PUT') return api.patchArticle(ctx, res, Number(m[1]));
+    return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+  }
+  if (decoded === '/api/onjo/banners') {
+    if (method === 'POST') return api.createBanner(ctx, res);
+    if (method === 'GET') return api.listBanners(ctx, res);
+    return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+  }
+  if (decoded === '/api/onjo' || decoded.startsWith('/api/')) return api.apiNotFound(ctx, res);
+
+  /* ---------------------------------- Admin auth ---------------------------------- */
+  if (decoded === '/admin/login') {
+    if (method === 'GET') return admin.loginGet(ctx);
+    if (method === 'POST') return admin.loginPost(ctx);
+    return sendText(res, 405, 'Method Not Allowed');
+  }
+  if (decoded === '/admin/logout' && method === 'POST') {
+    ctx.user = getSessionUser(db, req);
+    return admin.logoutPost(ctx);
+  }
+
+  if (decoded === '/admin' || decoded.startsWith('/admin/')) {
+    const user = getSessionUser(db, req);
+    if (!user) {
+      if (method === 'GET') return redirect(res, '/admin/login');
+      return redirect(res, '/admin/login');
+    }
+    ctx.user = user;
+
+    if (method === 'GET') {
+      if (decoded === '/admin') return admin.dashboard(ctx);
+      if (decoded === '/admin/articles') return admin.articlesGet(ctx);
+      if (decoded === '/admin/articles/new') return admin.editorNew(ctx);
+      m = /^\/admin\/articles\/(\d+)\/edit$/.exec(decoded);
+      if (m) return admin.editorEdit(ctx, Number(m[1]));
+      if (decoded === '/admin/banners') return admin.bannersGet(ctx);
+      if (decoded === '/admin/banners/new') return admin.bannerNew(ctx);
+      m = /^\/admin\/banners\/(\d+)\/edit$/.exec(decoded);
+      if (m) return admin.bannerEdit(ctx, Number(m[1]));
+      if (decoded === '/admin/categories') return admin.categoriesGet(ctx);
+      if (decoded === '/admin/reports') return admin.reportsGet(ctx);
+      if (decoded === '/admin/settings') return admin.settingsGet(ctx);
+      return sendHtml(res, 404, renderErrorPage('페이지를 찾을 수 없습니다', '요청하신 관리자 페이지가 없습니다.'));
+    }
+    if (method === 'POST') {
+      if (decoded === '/admin/articles/save') return admin.articleSave(ctx);
+      m = /^\/admin\/articles\/(\d+)\/delete$/.exec(decoded);
+      if (m) return admin.articleDelete(ctx, Number(m[1]));
+      if (decoded === '/admin/banners/save') return admin.bannerSave(ctx);
+      m = /^\/admin\/banners\/(\d+)\/delete$/.exec(decoded);
+      if (m) return admin.bannerDelete(ctx, Number(m[1]));
+      m = /^\/admin\/banners\/(\d+)\/toggle$/.exec(decoded);
+      if (m) return admin.bannerToggle(ctx, Number(m[1]));
+      if (decoded === '/admin/categories/save') return admin.categorySave(ctx);
+      m = /^\/admin\/categories\/(\d+)\/delete$/.exec(decoded);
+      if (m) return admin.categoryDelete(ctx, Number(m[1]));
+      m = /^\/admin\/reports\/(\d+)\/status$/.exec(decoded);
+      if (m) return admin.reportStatus(ctx, Number(m[1]));
+      m = /^\/admin\/reports\/(\d+)\/delete$/.exec(decoded);
+      if (m) return admin.reportDelete(ctx, Number(m[1]));
+      if (decoded === '/admin/settings') return admin.settingsPost(ctx);
+      if (decoded === '/admin/type') return admin.typePost(ctx);
+      if (decoded === '/admin/plan') return admin.planPost(ctx);
+      if (decoded === '/admin/api-key/regenerate') return admin.apiKeyRegenerate(ctx);
+      if (decoded === '/admin/password') return admin.passwordPost(ctx);
+      return sendText(res, 404, 'Not found');
+    }
+    return sendText(res, 405, 'Method Not Allowed');
+  }
+
+  /* ---------------------------------- Reader ---------------------------------- */
+  if (method === 'GET' || method === 'HEAD') {
+    if (decoded === '/') return reader.home(ctx, res);
+    if (decoded === '/search') return reader.search(ctx, res, query);
+    if (decoded === '/report') return reader.reportGet(ctx, res, query);
+    if (decoded === '/privacy' || decoded === '/terms' || decoded === '/youth' || decoded === '/about' || decoded === '/ombudsman' || decoded === '/ethics' || decoded === '/copyright' || decoded === '/email-policy') return reader.policy(ctx, res, decoded.slice(1));
+    if (decoded === '/robots.txt') return reader.robots(ctx, res);
+    if (decoded === '/sitemap.xml') return reader.sitemap(ctx, res);
+    if (decoded === '/rss.xml') return reader.rss(ctx, res);
+    if (decoded === '/favicon.svg' || decoded === '/favicon.ico') return reader.favicon(ctx, res);
+    let m2 = /^\/article\/(\d+)$/.exec(decoded);
+    if (m2) return reader.article(ctx, res, Number(m2[1]));
+    m2 = /^\/category\/([^/]+)$/.exec(decoded);
+    if (m2) return reader.category(ctx, res, m2[1], query);
+    return reader.notFound(ctx, res);
+  }
+  if (method === 'POST' && decoded === '/report') return reader.reportPost(ctx, res);
+
+  return sendText(res, 405, 'Method Not Allowed');
+}
+
+/* ---------------------------------- main ---------------------------------- */
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  const server = createNewsServer();
+  server.listen(PORT, HOST, () => {
+    const reg = loadRegistry();
+    let def = reg.default || '-';
+    if (process.env.TENANT) def = `${process.env.TENANT} (TENANT env)`;
+    console.log(`[news-template] listening on http://${HOST}:${PORT}`);
+    console.log(`[news-template] data dir: ${DATA_DIR}`);
+    console.log(`[news-template] default tenant: ${def} · tenants: ${reg.tenants.map((t) => `${t.slug}(${t.domain})`).join(', ') || 'none'}`);
+  });
+  const shutdown = (sig) => {
+    console.log(`[news-template] ${sig} received, shutting down…`);
+    server.close(() => { closeAllTenants(); process.exit(0); });
+    setTimeout(() => { closeAllTenants(); process.exit(0); }, 2000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+}

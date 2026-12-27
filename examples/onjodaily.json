@@ -1,0 +1,38 @@
+{
+  "name": "온조데일리",
+  "slug": "onjodaily",
+  "domain": "onjodaily.kr",
+  "type": "A",
+  "color": "#1E3A8A",
+  "plan": "30GB",
+  "tagline": "세종의 오늘을 가장 먼저 기록하는 지역 언론",
+  "nameEn": "Onjo Daily",
+  "categories": ["정치", "경제", "사회", "문화", "오피니언", "지역"],
+  "admin": {
+    "id": "admin",
+    "password": "OnjoDaily!2026",
+    "name": "온조데일리 편집국"
+  },
+  "legal": {
+    "regNumber": "세종 아00001",
+    "regDate": "2026-12-01",
+    "publisher": "김도윤",
+    "editor": "이서연",
+    "youthProtector": "박지훈",
+    "ombudsman": "김도윤 (news@onjodaily.kr)",
+    "aboutText": "온조데일리는 세종특별자치시를 무대로 지역의 오늘을 가장 가까이에서 기록하는 인터넷신문입니다. 시민의 일상에서 시작되는 작은 소식부터 세종시청·행복청·시의회의 정책과 현안, 경제·문화·교육 현장의 이야기까지 취재진이 직접 발로 뛰며 정확하고 신속하게 전합니다.\n어떤 권력이나 이해관계에도 휘둘리지 않는 독립적인 보도를 원칙으로 하며, 보도에 오류가 확인되면 지체 없이 바로잡습니다. 독자의 제보와 의견은 언제나 열려 있습니다.",
+    "address": "세종특별자치시 한누리대로 100, 5층",
+    "phone": "044-000-0000",
+    "email": "news@onjodaily.kr",
+    "businessNumber": "000-00-00000"
+  },
+  "donation": {
+    "enabled": true,
+    "bank": "세종은행",
+    "account": "123-456-789012",
+    "holder": "온조데일리",
+    "note": "독자 여러분의 응원이 지역 저널리즘을 키웁니다."
+  },
+  "sampleArticles": 0,
+  "default": true
+}

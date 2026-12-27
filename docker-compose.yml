@@ -1,0 +1,19 @@
+services:
+  news:
+    build: .
+    image: onjo-news-template:latest
+    container_name: onjo-news-template
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      DATA_DIR: /app/data
+      # TENANT: onjodaily   # Host가 등록 도메인과 다를 때 사용할 기본 테넌트
+      # AUTO_PROVISION: "1"   # 빈 볼륨 첫 기동 시 온조데일리 자동 개설 (docker-entrypoint.sh)
+      # AUTO_SEED_DEMO: "1"   # 기사 0건이면 데모 기사·배너 자동 시드
+    volumes:
+      - news_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  news_data:

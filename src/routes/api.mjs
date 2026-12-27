@@ -1,0 +1,502 @@
+// REST API for automation integration (온조 데스크 · 온조 배너).
+// Auth: X-API-Key: <key>  or  Authorization: Bearer <key>.  /api/health is public.
+
+import { nowIso, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary } from '../util.mjs';
+import { parseRequest, sendJson, redirect } from '../http.mjs';
+import { checkApiKey } from '../auth.mjs';
+import { saveMedia, deleteUploadByUrl, decodeBase64, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
+import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL } from '../db.mjs';
+import * as store from '../store.mjs';
+import { siteUrlOf } from '../views/layout.mjs';
+
+function str(v, max = 500) {
+  if (v == null) return '';
+  return String(v).trim().slice(0, max);
+}
+
+function apiError(res, status, code, message, extra = {}) {
+  return sendJson(res, status, { ok: false, error: code, message, ...extra });
+}
+
+function hasField(f, keys) {
+  for (const k of keys) if (Object.prototype.hasOwnProperty.call(f, k) && f[k] !== undefined) return true;
+  return false;
+}
+
+function pick(f, keys, max = 500) {
+  for (const k of keys) {
+    if (Object.prototype.hasOwnProperty.call(f, k) && f[k] !== undefined && f[k] !== null) return str(f[k], max);
+  }
+  return '';
+}
+
+// Like pick(), but accepts a JSON array of lines (['줄1','줄2','줄3']) and joins them with newlines.
+function pickLines(f, keys, max = 4000) {
+  for (const k of keys) {
+    if (!Object.prototype.hasOwnProperty.call(f, k) || f[k] === undefined || f[k] === null) continue;
+    const v = f[k];
+    if (Array.isArray(v)) return v.map((x) => String(x ?? '').trim()).filter(Boolean).join('\n').slice(0, max);
+    return String(v).trim().slice(0, max);
+  }
+  return '';
+}
+
+function apiKeyFromReq(req) {
+  const h = req.headers['x-api-key'];
+  if (h) return String(h).trim();
+  const auth = String(req.headers.authorization || '');
+  const m = /^Bearer\s+(.+)$/i.exec(auth);
+  return m ? m[1].trim() : '';
+}
+
+function authorized(ctx) {
+  return checkApiKey(apiKeyFromReq(ctx.req), ctx.settings.api_key);
+}
+
+function articleFullUrl(settings, id) {
+  const base = siteUrlOf(settings);
+  const path = `/article/${id}`;
+  return base ? `${base}${path}` : path;
+}
+
+function articlePublic(settings, a) {
+  return {
+    id: a.id,
+    external_id: a.external_id || null,
+    title: a.title,
+    subtitle: a.subtitle,
+    ai_summary: a.ai_summary || '',
+    status: a.status,
+    category: a.category_slug ? { slug: a.category_slug, name: a.category_name } : null,
+    reporter: a.reporter,
+    article_type: a.article_type,
+    image: a.image || null,
+    is_top: !!a.is_top,
+    is_breaking: !!a.is_breaking,
+    published_at: a.published_at,
+    embargo_at: a.embargo_at,
+    effective_at: a.effective_at,
+    created_at: a.created_at,
+    updated_at: a.updated_at,
+    url: articleFullUrl(settings, a.id),
+  };
+}
+
+function normStatus(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (['published', 'publish', 'now', '즉시출력', '즉시', '출력'].includes(s)) return 'published';
+  if (['draft', 'pending', '등록대기', '대기', 'hold'].includes(s)) return 'draft';
+  if (['embargo', 'reserved', 'scheduled', 'schedule', '엠바고', '예약'].includes(s)) return 'embargo';
+  return null;
+}
+
+function normArticleType(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (['photo', '포토', '포토뉴스', 'image'].includes(s)) return 'photo';
+  if (['video', '영상', 'shorts', '쇼츠', 'youtube', '유튜브'].includes(s)) return 'video';
+  if (['news', 'article', '기사', '일반'].includes(s)) return 'news';
+  return null;
+}
+
+function resolveCategory(db, raw, { create = true } = {}) {
+  const v = str(raw, 30);
+  if (!v) return { id: null, created: false };
+  let row = db.prepare('SELECT * FROM categories WHERE slug = ?').get(v)
+    || db.prepare('SELECT * FROM categories WHERE lower(name) = lower(?)').get(v);
+  if (row) return { id: row.id, created: false };
+  if (!create) return { id: null, created: false };
+  let name = v.replace(/^[>\s]+/, '').slice(0, 20) || '기타';
+  let slug = slugify(name) || `cat-${Date.now().toString(36)}`;
+  if (db.prepare('SELECT id FROM categories WHERE slug = ?').get(slug)) slug = `${slug}-${Math.floor(Date.now() / 1000) % 1000}`;
+  const sortRow = db.prepare('SELECT COALESCE(MAX(sort), -1) AS m FROM categories').get();
+  const info = db.prepare('INSERT INTO categories (slug, name, sort, created_at) VALUES (?, ?, ?, ?)').run(slug, name, Number(sortRow.m) + 1, nowIso());
+  return { id: Number(info.lastInsertRowid), created: true };
+}
+
+function parseCaptionCredit(f, existing = {}) {
+  let caption = hasField(f, ['image_caption', 'caption', 'photo_caption', 'imageCaption'])
+    ? pick(f, ['image_caption', 'caption', 'photo_caption', 'imageCaption'], 200)
+    : undefined;
+  let credit = hasField(f, ['image_credit', 'credit', 'photo_source', 'photo_credit', 'imageCredit', 'source'])
+    ? pick(f, ['image_credit', 'credit', 'photo_source', 'photo_credit', 'imageCredit', 'source'], 80)
+    : undefined;
+  const out = { caption: existing.image_caption || '', credit: existing.image_credit || '' };
+  if (caption !== undefined) {
+    const split = splitCaption(caption);
+    out.caption = split.caption;
+    if (split.credit) out.credit = split.credit;
+  }
+  if (credit !== undefined) out.credit = credit.replace(/^사진\s*=\s*/, '');
+  return out;
+}
+
+/** Extract binary media from JSON base64 fields or multipart file fields. */
+function extractMediaData(f, files) {
+  for (const k of ['image', 'photo', 'banner', 'file']) {
+    const file = files && files[k];
+    if (file && file.data && file.data.length) return { data: file.data, source: 'multipart' };
+  }
+  for (const k of ['image_base64', 'imageBase64', 'photo_base64', 'photoBase64', 'banner_base64', 'bannerBase64', 'image', 'photo', 'banner']) {
+    const v = f[k];
+    if (typeof v !== 'string' || !v.trim()) continue;
+    if (/^https?:\/\//i.test(v.trim())) continue;
+    const data = decodeBase64(v);
+    if (data && data.length) return { data, source: 'base64' };
+  }
+  return null;
+}
+
+function extractVideoData(f, files) {
+  const file = files && files.video;
+  if (file && file.data && file.data.length) return { data: file.data };
+  for (const k of ['video_base64', 'videoBase64', 'video_file_base64', 'clip_base64']) {
+    const v = f[k];
+    if (typeof v === 'string' && v.trim() && !/^https?:\/\//i.test(v.trim())) {
+      const data = decodeBase64(v);
+      if (data && data.length) return { data };
+    }
+  }
+  return null;
+}
+
+function cleanVideoUrl(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  if (/^https?:\/\/[^\s]+$/i.test(s)) return s.slice(0, 500);
+  if (/^\/uploads\/[A-Za-z0-9_\-./]+\.(mp4|webm)(\?.*)?$/i.test(s)) return s.slice(0, 500);
+  return '';
+}
+
+function extractMediaUrl(f) {
+  for (const k of ['image_url', 'imageUrl', 'photo_url', 'photoUrl', 'banner_url', 'bannerUrl', 'image', 'photo', 'banner']) {
+    const v = f[k];
+    if (typeof v !== 'string') continue;
+    const t = v.trim();
+    if (/^https?:\/\/[^\s]+$/i.test(t)) return t.slice(0, 600);
+  }
+  return '';
+}
+
+/* ---------------------------------- health ---------------------------------- */
+
+export function health(ctx, res) {
+  sendJson(res, 200, {
+    ok: true,
+    status: 'ok',
+    service: 'news-template',
+    version: '1.0.0',
+    tenant: { slug: ctx.tenant.slug, name: ctx.settings.site_name, domain: ctx.settings.domain, site_type: ctx.settings.site_type },
+    time: nowIso(),
+  });
+}
+
+/* ---------------------------------- articles ---------------------------------- */
+
+export async function createArticle(ctx, res) {
+  if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다. X-API-Key 헤더를 확인하세요.');
+  let body;
+  try { body = await parseRequest(ctx.req, 30 * 1024 * 1024); } catch (e) {
+    return apiError(res, e.status || 400, 'bad_request', e.status === 413 ? '요청 본문이 너무 큽니다. (최대 30MB)' : '요청을 읽을 수 없습니다.');
+  }
+  const f = body.fields || {};
+  const files = body.files || {};
+
+  const title = pick(f, ['title', 'headline', 'subject'], 200);
+  if (!title) return apiError(res, 400, 'missing_title', 'title(제목)은 필수입니다.');
+  const bodyText = pick(f, ['body', 'content', 'text'], 100000);
+  if (!bodyText) return apiError(res, 400, 'missing_body', 'body(본문)는 필수입니다.');
+
+  const externalId = pick(f, ['external_id', 'externalId', 'source_id', 'sourceId'], 120) || null;
+  if (externalId) {
+    const dup = store.getArticleByExternalId(ctx.db, externalId);
+    if (dup) return sendJson(res, 200, { ok: true, duplicated: true, id: dup.id, status: dup.status, url: articleFullUrl(ctx.settings, dup.id), article: articlePublic(ctx.settings, dup) });
+  }
+
+  const status = hasField(f, ['status']) ? normStatus(f.status) : (ctx.settings.default_status || 'published');
+  if (!status) return apiError(res, 400, 'invalid_status', 'status 값은 published / draft / embargo 중 하나여야 합니다.');
+  const embargoRaw = pick(f, ['embargo_at', 'embargoAt', 'publish_at', 'publishAt', 'reserved_at'], 60);
+  const embargoAt = parseKstInput(embargoRaw);
+  if (status === 'embargo' && !embargoAt) return apiError(res, 400, 'missing_embargo_at', 'status=embargo 일 때 embargo_at(예약 시각)이 필요합니다. 예: "2026-12-28 09:00"');
+
+  const catRaw = pick(f, ['category', 'category_slug', 'categorySlug', 'section'], 30);
+  let catId = null;
+  if (catRaw) catId = resolveCategory(ctx.db, catRaw, { create: parseBool(f.category_create, true) }).id;
+
+  let articleType = hasField(f, ['article_type', 'articleType', 'kind', 'media_type']) ? (normArticleType(pick(f, ['article_type', 'articleType', 'kind', 'media_type'], 20)) || 'news') : 'news';
+  let videoUrl = cleanVideoUrl(pick(f, ['video_url', 'videoUrl', 'video'], 600));
+
+  const { caption, credit } = parseCaptionCredit(f, {});
+
+  // media
+  let image = '';
+  const media = extractMediaData(f, files);
+  if (media) {
+    try {
+      const saved = saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024 });
+      image = saved.url;
+    } catch (e) {
+      return apiError(res, e.status || 400, 'invalid_image', e.message);
+    }
+  } else {
+    image = extractMediaUrl(f);
+  }
+
+  // video clip (온조 컷 / 쇼츠 MP4)
+  const videoMedia = extractVideoData(f, files);
+  if (videoMedia) {
+    try {
+      const saved = saveMedia(ctx.tenant, videoMedia.data, { allowed: ['mp4'], maxBytes: 28 * 1024 * 1024 });
+      videoUrl = saved.url;
+      if (!hasField(f, ['article_type', 'articleType', 'kind', 'media_type'])) articleType = 'video';
+    } catch (e) {
+      return apiError(res, e.status || 400, 'invalid_video', e.message);
+    }
+  }
+  if (articleType === 'news' && videoUrl) articleType = 'video';
+  let videoOrientation = pick(f, ['video_orientation', 'videoOrientation'], 20).toLowerCase();
+  if (articleType === 'video' && !videoOrientation) videoOrientation = /shorts/i.test(videoUrl) ? 'shorts' : 'wide';
+  if (!['shorts', 'wide'].includes(videoOrientation)) videoOrientation = '';
+
+  const isTop = parseBool(pick(f, ['is_top', 'isTop', 'featured', 'top'], 10), false) ? 1 : 0;
+  const isBreaking = parseBool(pick(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'], 10), false) ? 1 : 0;
+  const bodyPrefix = hasField(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'])
+    ? (parseBool(pick(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'], 10), true) ? 1 : 0)
+    : (ctx.settings.use_name_prefix !== '0' ? 1 : 0);
+
+  const now = nowIso();
+  let publishedAt;
+  if (status === 'published') publishedAt = parseKstInput(pick(f, ['published_at', 'publishedAt'], 60)) || now;
+  else if (status === 'embargo') publishedAt = embargoAt;
+  else publishedAt = null;
+
+  const reporter = pick(f, ['reporter', 'author', 'byline'], 40);
+  const reporterEmail = pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80);
+  const subtitle = pick(f, ['subtitle', 'sub_headline', 'summary'], 300);
+  const aiSummary = normalizeAiSummary(pickLines(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'], 4000));
+
+  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, body_prefix, article_type, video_url, video_orientation, views, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
+    .run(externalId, title, subtitle, bodyText, aiSummary, catId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation);
+  const id = Number(info.lastInsertRowid);
+  if (isTop) ctx.db.prepare('UPDATE articles SET is_top = CASE WHEN id = ? THEN 1 ELSE 0 END').run(id);
+
+  const created = store.getArticle(ctx.db, id);
+  return sendJson(res, 201, { ok: true, id, status, url: articleFullUrl(ctx.settings, id), article: articlePublic(ctx.settings, created) });
+}
+
+export async function patchArticle(ctx, res, id) {
+  if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
+  const existing = store.getArticle(ctx.db, id);
+  if (!existing) return apiError(res, 404, 'not_found', `기사 #${id}을(를) 찾을 수 없습니다.`);
+  let body;
+  try { body = await parseRequest(ctx.req, 30 * 1024 * 1024); } catch (e) {
+    return apiError(res, e.status || 400, 'bad_request', e.status === 413 ? '요청 본문이 너무 큽니다. (최대 30MB)' : '요청을 읽을 수 없습니다.');
+  }
+  const f = body.fields || {};
+  const files = body.files || {};
+  const updated = [];
+  const sets = [];
+  const params = [];
+  const setVal = (col, val, key) => { sets.push(`${col} = ?`); params.push(val); updated.push(key || col); };
+  const now = nowIso();
+
+  if (hasField(f, ['title', 'headline', 'subject'])) {
+    const t = pick(f, ['title', 'headline', 'subject'], 200);
+    if (!t) return apiError(res, 400, 'invalid_title', '제목은 비울 수 없습니다.');
+    setVal('title', t);
+  }
+  if (hasField(f, ['subtitle', 'sub_headline', 'summary'])) setVal('subtitle', pick(f, ['subtitle', 'sub_headline', 'summary'], 300));
+  if (hasField(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'])) {
+    setVal('ai_summary', normalizeAiSummary(pickLines(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'], 4000)));
+  }
+  if (hasField(f, ['body', 'content', 'text'])) {
+    const b = pick(f, ['body', 'content', 'text'], 100000);
+    if (!b) return apiError(res, 400, 'invalid_body', '본문은 비울 수 없습니다.');
+    setVal('body', b);
+  }
+  if (hasField(f, ['reporter', 'author', 'byline'])) setVal('reporter', pick(f, ['reporter', 'author', 'byline'], 40));
+  if (hasField(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'])) setVal('reporter_email', pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80));
+  if (hasField(f, ['category', 'category_slug', 'categorySlug', 'section'])) {
+    const raw = pick(f, ['category', 'category_slug', 'categorySlug', 'section'], 30);
+    setVal('category_id', raw ? resolveCategory(ctx.db, raw, { create: parseBool(f.category_create, true) }).id : null);
+  }
+  if (hasField(f, ['article_type', 'articleType', 'kind'])) {
+    const t = normArticleType(pick(f, ['article_type', 'articleType', 'kind'], 20));
+    if (!t) return apiError(res, 400, 'invalid_article_type', 'article_type 값이 올바르지 않습니다.');
+    setVal('article_type', t);
+  }
+  if (hasField(f, ['video_url', 'videoUrl', 'video'])) setVal('video_url', cleanVideoUrl(pick(f, ['video_url', 'videoUrl', 'video'], 600)));
+  const vmediaPatch = extractVideoData(f, files);
+  if (vmediaPatch) {
+    try {
+      const saved = saveMedia(ctx.tenant, vmediaPatch.data, { allowed: ['mp4'], maxBytes: 28 * 1024 * 1024 });
+      if (existing.video_url && existing.video_url.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, existing.video_url);
+      setVal('video_url', saved.url);
+    } catch (e) {
+      return apiError(res, e.status || 400, 'invalid_video', e.message);
+    }
+  }
+  if (hasField(f, ['video_orientation', 'videoOrientation'])) {
+    const o = pick(f, ['video_orientation', 'videoOrientation'], 20).toLowerCase();
+    setVal('video_orientation', ['shorts', 'wide'].includes(o) ? o : '');
+  }
+  if (hasField(f, ['is_top', 'isTop', 'featured', 'top'])) setVal('is_top', parseBool(pick(f, ['is_top', 'isTop', 'featured', 'top'], 10), false) ? 1 : 0);
+  if (hasField(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'])) setVal('is_breaking', parseBool(pick(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'], 10), false) ? 1 : 0);
+  if (hasField(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'])) setVal('body_prefix', parseBool(pick(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'], 10), true) ? 1 : 0);
+
+  if (hasField(f, ['image_caption', 'caption', 'photo_caption', 'imageCaption', 'image_credit', 'credit', 'photo_source', 'photo_credit', 'imageCredit'])) {
+    const cc = parseCaptionCredit(f, existing);
+    setVal('image_caption', cc.caption);
+    setVal('image_credit', cc.credit);
+  }
+
+  // image replacement / removal
+  const clearImage = parseBool(pick(f, ['remove_image', 'removeImage', 'clear_image'], 10), false);
+  if (clearImage) {
+    if (existing.image && existing.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, existing.image);
+    setVal('image', '');
+  }
+  const media = extractMediaData(f, files);
+  if (media) {
+    try {
+      const saved = saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024 });
+      if (existing.image && existing.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, existing.image);
+      setVal('image', saved.url);
+    } catch (e) {
+      return apiError(res, e.status || 400, 'invalid_image', e.message);
+    }
+  } else {
+    const url = extractMediaUrl(f);
+    if (url) setVal('image', url);
+  }
+
+  // status / schedule
+  let status = existing.status;
+  if (hasField(f, ['status'])) {
+    const s = normStatus(f.status);
+    if (!s) return apiError(res, 400, 'invalid_status', 'status 값은 published / draft / embargo 중 하나여야 합니다.');
+    status = s;
+  }
+  let embargoAt = existing.embargo_at || null;
+  if (hasField(f, ['embargo_at', 'embargoAt', 'publish_at', 'publishAt', 'reserved_at'])) {
+    embargoAt = parseKstInput(pick(f, ['embargo_at', 'embargoAt', 'publish_at', 'publishAt', 'reserved_at'], 60));
+  }
+  if (status !== existing.status || hasField(f, ['embargo_at', 'embargoAt', 'publish_at', 'publishAt'])) {
+    if (status === 'embargo') {
+      if (!embargoAt) return apiError(res, 400, 'missing_embargo_at', 'status=embargo 일 때 embargo_at(예약 시각)이 필요합니다.');
+      setVal('status', 'embargo');
+      setVal('embargo_at', embargoAt);
+      setVal('published_at', embargoAt);
+    } else if (status === 'published') {
+      setVal('status', 'published');
+      setVal('embargo_at', null);
+      if (existing.status !== 'published' || !existing.published_at) setVal('published_at', parseKstInput(pick(f, ['published_at', 'publishedAt'], 60)) || now);
+    } else {
+      setVal('status', 'draft');
+      setVal('embargo_at', null);
+    }
+  }
+  if (hasField(f, ['published_at', 'publishedAt']) && status === 'published' && !updated.includes('published_at')) {
+    const p = parseKstInput(pick(f, ['published_at', 'publishedAt'], 60));
+    if (p) setVal('published_at', p);
+  }
+
+  if (!sets.length) return sendJson(res, 200, { ok: true, id, updated: [], article: articlePublic(ctx.settings, existing) });
+  setVal('updated_at', now, 'updated_at');
+  params.push(id);
+  ctx.db.prepare(`UPDATE articles SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+  if (hasField(f, ['is_top', 'isTop', 'featured', 'top']) && parseBool(pick(f, ['is_top', 'isTop', 'featured', 'top'], 10), false)) {
+    ctx.db.prepare('UPDATE articles SET is_top = CASE WHEN id = ? THEN 1 ELSE 0 END').run(id);
+  }
+  const fresh = store.getArticle(ctx.db, id);
+  return sendJson(res, 200, { ok: true, id, updated, url: articleFullUrl(ctx.settings, id), article: articlePublic(ctx.settings, fresh) });
+}
+
+export function listArticles(ctx, res) {
+  if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
+  const status = ctx.query.get('status') || '';
+  const limit = Math.min(100, Math.max(1, parseInt(ctx.query.get('limit') || '20', 10) || 20));
+  const page = Math.max(1, parseInt(ctx.query.get('page') || '1', 10) || 1);
+  const { rows, total } = store.adminArticleList(ctx.db, { status: ['published', 'draft', 'embargo'].includes(status) ? status : '', limit, offset: (page - 1) * limit });
+  sendJson(res, 200, { ok: true, total, page, limit, articles: rows.map((a) => articlePublic(ctx.settings, a)) });
+}
+
+export function getArticleApi(ctx, res, id) {
+  if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
+  const a = store.getArticle(ctx.db, id);
+  if (!a) return apiError(res, 404, 'not_found', `기사 #${id}을(를) 찾을 수 없습니다.`);
+  sendJson(res, 200, { ok: true, article: articlePublic(ctx.settings, a) });
+}
+
+/* ---------------------------------- banners ---------------------------------- */
+
+function normPosition(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  const map = {
+    top: 'top', '상단': 'top', leaderboard: 'top', main: 'top',
+    header: 'header', '헤더': 'header', '헤더우측': 'header',
+    side: 'side', sidebar: 'side', '사이드': 'side', '사이드바': 'side',
+    strip: 'strip', '띠': 'strip', '띠배너': 'strip', section: 'strip',
+    article_mid: 'article_mid', mid: 'article_mid', '본문중간': 'article_mid',
+    article_bottom: 'article_bottom', bottom: 'article_bottom', '기사하단': 'article_bottom',
+    popup: 'popup', '팝업': 'popup', '메인팝업': 'popup', '메인 팝업': 'popup', modal: 'popup',
+    wing_left: 'wing_left', left_wing: 'wing_left', '좌측날개': 'wing_left', '좌측 날개': 'wing_left',
+    wing_right: 'wing_right', right_wing: 'wing_right', '우측날개': 'wing_right', '우측 날개': 'wing_right',
+  };
+  return map[s] || null;
+}
+
+export async function createBanner(ctx, res) {
+  if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
+  let body;
+  try { body = await parseRequest(ctx.req, 30 * 1024 * 1024); } catch (e) {
+    return apiError(res, e.status || 400, 'bad_request', e.status === 413 ? '요청 본문이 너무 큽니다. (최대 30MB)' : '요청을 읽을 수 없습니다.');
+  }
+  const f = body.fields || {};
+  const files = body.files || {};
+
+  const position = normPosition(pick(f, ['position', 'slot', 'placement'], 30));
+  if (!position) return apiError(res, 400, 'invalid_position', `position 값이 올바르지 않습니다. (${Object.keys(BANNER_POSITIONS).join(' / ')})`);
+  const title = pick(f, ['title', 'name', 'headline'], 120) || `${BANNER_POSITIONS[position].name} 배너`;
+  let linkUrl = pick(f, ['link_url', 'linkUrl', 'link', 'url'], 600);
+  if (linkUrl && !/^https?:\/\//i.test(linkUrl) && !linkUrl.startsWith('/')) return apiError(res, 400, 'invalid_link_url', 'link_url은 http:// 또는 https://로 시작해야 합니다.');
+  const startsAt = parseKstInput(pick(f, ['starts_at', 'startsAt', 'start_at', 'startAt', 'from'], 60));
+  const endsAt = parseKstInput(pick(f, ['ends_at', 'endsAt', 'end_at', 'endAt', 'to'], 60));
+  if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) return apiError(res, 400, 'invalid_period', 'ends_at은 starts_at 이후여야 합니다.');
+
+  let image = '';
+  let mediaType = 'image';
+  const media = extractMediaData(f, files);
+  if (media) {
+    try {
+      const saved = saveMedia(ctx.tenant, media.data, { allowed: MEDIA_EXTS, maxBytes: 20 * 1024 * 1024 });
+      image = saved.url;
+      mediaType = saved.mediaType;
+    } catch (e) {
+      return apiError(res, e.status || 400, 'invalid_image', e.message);
+    }
+  } else {
+    image = extractMediaUrl(f);
+    if (!image) return apiError(res, 400, 'missing_image', 'image_base64 / 이미지 파일(multipart image) / image_url 중 하나가 필요합니다.');
+    mediaType = /\.mp4(\?|$)/i.test(image) ? 'video' : (/\.gif(\?|$)/i.test(image) ? 'gif' : 'image');
+  }
+
+  const active = hasField(f, ['active', 'enabled']) ? (parseBool(pick(f, ['active', 'enabled'], 10), true) ? 1 : 0) : 1;
+  const sort = Math.max(0, Math.min(999, parseInt(pick(f, ['sort', 'order'], 10) || '0', 10) || 0));
+  const info = ctx.db.prepare('INSERT INTO banners (title, position, media_type, image, link_url, starts_at, ends_at, active, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(title, position, mediaType, image, linkUrl, startsAt, endsAt, active, sort, nowIso());
+  const id = Number(info.lastInsertRowid);
+  return sendJson(res, 201, { ok: true, id, position, media_type: mediaType, image, link_url: linkUrl, active: !!active, starts_at: startsAt, ends_at: endsAt });
+}
+
+export function listBanners(ctx, res) {
+  if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
+  const rows = store.allBanners(ctx.db);
+  sendJson(res, 200, { ok: true, banners: rows.map((b) => ({ id: b.id, title: b.title, position: b.position, media_type: b.media_type, image: b.image, link_url: b.link_url, starts_at: b.starts_at, ends_at: b.ends_at, active: !!b.active, sort: b.sort })) });
+}
+
+/* ---------------------------------- simple HTML fallback ---------------------------------- */
+
+export function apiNotFound(ctx, res) {
+  sendJson(res, 404, { ok: false, error: 'not_found', message: '존재하지 않는 API 경로입니다.' });
+}

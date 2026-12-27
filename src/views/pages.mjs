@@ -1,0 +1,549 @@
+// Reader pages: category list, search, article detail, report form, policy pages, 404.
+
+import {
+  esc, truncate, fmtDateTime, fmtShort, fmtDate, relativeTime, bodyToHtml, composeCaption, youtubeEmbed, parseAiSummary,
+} from '../util.mjs';
+import {
+  ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf, metaLine, cardGrid,
+  rankList, reportCtaBox, donationCard, spliceMidBanner, pagination, shareButtons,
+  renderDocument, renderHead, absUrl, siteUrlOf,
+} from './layout.mjs';
+
+function sideRail(settings, banners, rankingList) {
+  return `<aside class="listing-side">
+    ${bannerSlot('side', banners)}
+    <section class="side-box rank-box">
+      <header class="side-box-head"><h3>많이 본 뉴스</h3></header>
+      ${rankList(rankingList, { limit: 10 })}
+    </section>
+    ${reportCtaBox(settings)}
+  </aside>`;
+}
+
+function listCards(articles) {
+  return `<ul class="list-cards">${articles.map((a) => `
+    <li class="list-card">
+      <a class="lc-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
+      <div class="lc-body">
+        ${categoryChip(a)}
+        <h3 class="lc-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
+        <p class="lc-sum">${esc(summaryOf(a, 110))}</p>
+        ${metaLine(a)}
+      </div>
+    </li>`).join('')}</ul>`;
+}
+
+function listingFrame({ settings, categories, banners, rankingList, tickerItems, lastEdited, head, bodyClass, inner, activeSlug = '' }) {
+  const headHtml = renderHead({ settings, ...head });
+  const body = `${inner}`;
+  return renderDocument({ settings, categories, activeSlug, tickerItems, banners, lastEdited, head: headHtml, body, bodyClass });
+}
+
+/* ---------------------------------- category ---------------------------------- */
+
+export function renderCategoryPage(p) {
+  const { settings, categories, category, articles, total, page, totalPages, rankingList, banners, tickerItems, lastEdited } = p;
+  const canonicalPath = `/category/${encodeURIComponent(category.slug)}${page > 1 ? `?page=${page}` : ''}`;
+  const inner = `<main id="main" class="listing-page">
+    <div class="container">
+      ${bannerSlot('top', banners, 'ad-top')}
+      <header class="page-head">
+        <span class="page-kicker">SECTION</span>
+        <h1>${esc(category.name)}</h1>
+        <p class="page-desc">총 <strong>${total}</strong>건의 기사</p>
+      </header>
+      <div class="listing-layout">
+        <div class="listing-main">
+          ${articles.length ? listCards(articles) : `<div class="empty-box"><h3>아직 ${esc(category.name)} 섹션에 등록된 기사가 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`}
+          ${pagination({ basePath: `/category/${encodeURIComponent(category.slug)}`, query: {}, page, totalPages })}
+        </div>
+        ${sideRail(settings, banners, rankingList)}
+      </div>
+    </div>
+  </main>`;
+  return listingFrame({
+    settings, categories, banners, rankingList, tickerItems, lastEdited, activeSlug: p.activeSlug || category.slug,
+    head: { title: `${category.name} 뉴스`, description: `${settings.site_name} ${category.name} 섹션 최신 기사`, canonicalPath, og: { type: 'website' } },
+    bodyClass: 'page-category',
+    inner,
+  });
+}
+
+/* ---------------------------------- search ---------------------------------- */
+
+export function renderSearchPage(p) {
+  const { settings, categories, q, articles, total, page, totalPages, rankingList, banners, tickerItems, lastEdited } = p;
+  const canonicalPath = q ? `/search?q=${encodeURIComponent(q)}` : '/search';
+  const inner = `<main id="main" class="listing-page search-page">
+    <div class="container">
+      ${bannerSlot('top', banners, 'ad-top')}
+      <header class="page-head search-head">
+        <span class="page-kicker">SEARCH</span>
+        <h1>${q ? `‘${esc(q)}’ 검색 결과` : '기사 검색'}</h1>
+        <form class="search-big" action="/search" method="get" role="search">
+          <input type="search" name="q" value="${esc(q)}" placeholder="검색어를 입력하세요" aria-label="기사 검색" autofocus>
+          <button type="submit" class="btn btn-brand">${ICON.search} 검색</button>
+        </form>
+        ${q ? `<p class="page-desc">총 <strong>${total}</strong>건의 기사가 검색되었습니다.</p>` : ''}
+      </header>
+      ${q ? `<div class="listing-layout">
+        <div class="listing-main">
+          ${articles.length ? listCards(articles) : `<div class="empty-box"><h3>‘${esc(q)}’에 대한 검색 결과가 없습니다.</h3><p>다른 검색어로 다시 찾아보거나 <a href="/">메인으로</a> 이동해 주세요.</p></div>`}
+          ${pagination({ basePath: '/search', query: { q }, page, totalPages })}
+        </div>
+        ${sideRail(settings, banners, rankingList)}
+      </div>` : `<div class="empty-box"><h3>찾으시는 기사의 키워드를 입력해 주세요.</h3><p>제목·부제·본문·기자명을 기준으로 검색합니다.</p></div>`}
+    </div>
+  </main>`;
+  return listingFrame({
+    settings, categories, banners, rankingList, tickerItems, lastEdited,
+    head: { title: q ? `'${q}' 검색 결과` : '기사 검색', description: q ? `${q} 검색 결과` : '기사 검색', canonicalPath, og: { type: 'website' }, noindex: true },
+    bodyClass: 'page-search',
+    inner,
+  });
+}
+
+/* ---------------------------------- article ---------------------------------- */
+
+function videoEmbed(settings, a) {
+  const url = a.video_url || '';
+  if (!url) return '';
+  const shorts = a.video_orientation === 'shorts';
+  const cls = `video-embed${shorts ? ' is-shorts' : ''}`;
+  const yt = youtubeEmbed(url);
+  if (yt) {
+    return `<div class="${cls}"><iframe src="${esc(yt)}" title="${esc(a.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen loading="lazy"></iframe></div>`;
+  }
+  if (/\.(mp4|webm|ogg)(\?|$)/i.test(url)) {
+    // Relative /uploads/... paths stay relative so the page works on any host/port (local, staging, prod).
+    const poster = a.image ? ` poster="${esc(a.image)}"` : '';
+    return `<div class="${cls}"><video controls playsinline preload="metadata" src="${esc(url)}"${poster}></video></div>`;
+  }
+  return `<div class="video-link-card"><a class="btn btn-brand" href="${esc(url)}" target="_blank" rel="noopener">${ICON.play} 영상 보기</a></div>`;
+}
+
+export function renderArticlePage(p) {
+  const { settings, categories, article: a, related, rankingList, banners, tickerItems, lastEdited } = p;
+  const siteUrl = siteUrlOf(settings);
+  const canonicalPath = `/article/${a.id}`;
+  const abs = absUrl(settings, canonicalPath);
+  const publishedTime = a.effective_at || a.published_at || a.created_at;
+  const usePrefix = a.body_prefix && settings.use_name_prefix !== '0';
+  const rawBody = String(a.body || '');
+  const prefixHtml = usePrefix && !/^\s*\[/.test(rawBody) ? `[${esc(settings.site_name || '')}]` : '';
+  const bodyHtml = bodyToHtml(rawBody, prefixHtml);
+  const midBanner = spliceMidBanner(bodyHtml, bannerSlot('article_mid', banners, 'ad-mid'));
+  const caption = composeCaption(a.image_caption, a.image_credit);
+  // ✨ AI 핵심 한 줄 요약 — shown at the top of the body when enabled in admin settings and present on the article.
+  // (2~3 lines are still rendered as neat bullet rows if a longer summary was entered.)
+  const aiLines = settings.show_ai_summary === '1' ? parseAiSummary(a.ai_summary, 3) : [];
+  const aiSummaryHtml = aiLines.length ? `<aside class="ai-summary${aiLines.length === 1 ? ' is-single' : ''}" aria-label="AI 핵심 한 줄 요약">
+            <div class="ai-summary-head">
+              <span class="ai-summary-icon" aria-hidden="true">✨</span>
+              <strong class="ai-summary-title">AI 핵심 한 줄 요약</strong>
+              <span class="ai-summary-note">한 줄로 읽는 오늘의 핵심</span>
+            </div>
+            <ul class="ai-summary-list">${aiLines.map((line) => `
+              <li><span class="ai-summary-dot" aria-hidden="true"></span><span>${esc(line)}</span></li>`).join('')}
+            </ul>
+          </aside>
+          ` : '';
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'NewsArticle',
+    headline: truncate(a.title, 110),
+    description: truncate(a.subtitle || rawBody, 200),
+    ...(a.image ? { image: [absUrl(settings, a.image)] } : {}),
+    datePublished: new Date(publishedTime).toISOString(),
+    dateModified: new Date(a.updated_at || publishedTime).toISOString(),
+    articleSection: a.category_name || '',
+    ...(a.reporter ? { author: { '@type': 'Person', name: a.reporter } } : { author: { '@type': 'Organization', name: settings.site_name } }),
+    publisher: {
+      '@type': 'NewsMediaOrganization',
+      name: settings.site_name,
+      ...(settings.logo_url ? { logo: { '@type': 'ImageObject', url: absUrl(settings, settings.logo_url) } } : {}),
+    },
+    mainEntityOfPage: { '@type': 'WebPage', '@id': abs },
+    inLanguage: 'ko',
+    ...(a.views != null ? {} : {}),
+  };
+
+  const head = renderHead({
+    settings,
+    title: a.title,
+    description: a.subtitle || truncate(rawBody.replace(/\s+/g, ' '), 160),
+    canonicalPath,
+    og: {
+      type: 'article',
+      title: `${a.title}${a.subtitle ? ` - ${a.subtitle}` : ''}`,
+      image: a.image || settings.og_image || '',
+      imageAlt: a.image_caption || a.title,
+      publishedTime: new Date(publishedTime).toISOString(),
+      modifiedTime: new Date(a.updated_at || publishedTime).toISOString(),
+      section: a.category_name || '',
+      author: a.reporter || settings.site_name,
+    },
+    jsonLd: [jsonLd],
+  });
+
+  const body = `<main id="main" class="article-page">
+    <div class="container">
+      ${bannerSlot('top', banners, 'ad-top')}
+      <div class="article-layout">
+        <article class="article" itemscope itemtype="https://schema.org/NewsArticle">
+          <nav class="breadcrumb" aria-label="위치">
+            <a href="/">홈</a>${a.category_name ? `<span>${ICON.chevron}</span><a href="/category/${encodeURIComponent(a.category_slug)}">${esc(a.category_name)}</a>` : ''}
+          </nav>
+          <header class="art-head">
+            <div class="art-tags">${categoryChip(a, { cls: 'chip-lg' })}${typeBadge(a)}</div>
+            <h1 class="art-title" itemprop="headline">${esc(a.title)}</h1>
+            ${a.subtitle ? `<p class="art-sub" itemprop="description">${esc(a.subtitle)}</p>` : ''}
+            <div class="art-meta">
+              ${a.reporter ? `<span class="art-reporter"><strong>${esc(a.reporter)}</strong></span>` : ''}
+              <span class="art-times"><span>입력 ${esc(fmtDateTime(publishedTime))}</span></span>
+            </div>
+          </header>
+          <div class="art-tools">
+            <div class="art-toolbar">
+              <div class="art-share">${shareButtons({ url: abs || canonicalPath, title: a.title, includePrint: false })}</div>
+              <div class="art-utils">
+                <div class="art-fontsize" role="group" aria-label="본문 글자 크기">
+                  <button class="art-util art-fs" type="button" data-font-dec aria-label="글자 크기 줄이기" title="글자 크기 줄이기">가<span aria-hidden="true">−</span></button>
+                  <button class="art-util art-fs" type="button" data-font-inc aria-label="글자 크기 키우기" title="글자 크기 키우기">가<span aria-hidden="true">+</span></button>
+                </div>
+                <button class="art-util art-print" type="button" data-print aria-label="기사 인쇄">${ICON.print}<span>인쇄</span></button>
+              </div>
+            </div>
+          </div>
+          ${a.article_type === 'video' ? videoEmbed(settings, a) : ''}
+          ${a.image ? `<figure class="art-figure">
+            <img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}" fetchpriority="high">
+            ${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}
+          </figure>` : ''}
+          ${aiSummaryHtml}<div class="art-body" itemprop="articleBody">
+            ${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}
+          </div>
+          <div class="art-ending">
+            <div class="reporter-card">
+              <span class="reporter-avatar" aria-hidden="true">${esc(Array.from(a.reporter || settings.site_name || '기')[0])}</span>
+              <div class="reporter-info">
+                <strong>${esc(a.reporter || settings.site_name)}</strong>
+                ${a.reporter_email ? `<a class="reporter-mail" href="mailto:${esc(a.reporter_email)}">${ICON.mail} ${esc(a.reporter_email)}</a>` : ''}
+                <p>기사 제보와 취재 문의는 <a href="/report">제보하기</a>${settings.email ? ` 또는 <a href="mailto:${esc(settings.email)}">${esc(settings.email)}</a>` : ''}로 보내주세요.</p>
+              </div>
+            </div>
+            ${shareButtons({ url: abs || canonicalPath, title: a.title, cls: 'share-bottom' })}
+          </div>
+          ${donationCard(settings)}
+          <p class="copyright-line">저작권자 © ${esc(settings.site_name)} 무단 전재 및 재배포 금지</p>
+          ${bannerSlot('article_bottom', banners, 'ad-bottom')}
+          ${related && related.length ? `<section class="related">
+            <header class="sec-head"><h2>관련 기사</h2></header>
+            ${cardGrid(related, { cols: 3, cls: 'related-grid', showSummary: false })}
+          </section>` : ''}
+        </article>
+        <aside class="article-side">
+          ${bannerSlot('side', banners)}
+          <section class="side-box rank-box">
+            <header class="side-box-head"><h3>많이 본 뉴스</h3></header>
+            ${rankList(rankingList, { limit: 10 })}
+          </section>
+          ${reportCtaBox(settings)}
+        </aside>
+      </div>
+    </div>
+  </main>`;
+
+  return renderDocument({
+    settings, categories, activeSlug: a.category_slug || '', tickerItems, banners, lastEdited, head, body, bodyClass: 'page-article',
+  });
+}
+
+/* ---------------------------------- report form ---------------------------------- */
+
+export function renderReportPage({ settings, categories, banners, tickerItems, lastEdited, done = null, error = '', values = {} }) {
+  const v = { name: '', contact: '', email: '', title: '', body: '', ...values };
+  const inner = `<main id="main" class="report-page">
+    <div class="container">
+      ${bannerSlot('top', banners, 'ad-top')}
+      <header class="page-head">
+        <span class="page-kicker">TIP OFF</span>
+        <h1>기사 제보</h1>
+        <p class="page-desc">${esc(settings.site_name)} 취재진에게 소중한 제보를 보내주세요. 제보자의 신원과 내용은 철저히 보호됩니다.</p>
+      </header>
+      <div class="report-layout">
+        <div class="report-main">
+          ${done ? `<section class="report-done">
+            <span class="done-icon">✓</span>
+            <h2>제보가 접수되었습니다</h2>
+            <p>접수번호 <strong>#${done}</strong>. 남겨주신 연락처로 취재진이 확인 후 연락드리겠습니다. 감사합니다.</p>
+            <div class="done-actions"><a class="btn btn-brand" href="/">메인으로</a><a class="btn btn-outline" href="/report">새 제보 작성</a></div>
+          </section>` : `<form class="report-form" method="post" action="/report" novalidate>
+            ${error ? `<div class="alert alert-err">${esc(error)}</div>` : ''}
+            <div class="form-row two">
+              <label class="field"><span>이름 <em>(선택)</em></span><input type="text" name="name" value="${esc(v.name)}" maxlength="40" placeholder="익명 가능"></label>
+              <label class="field"><span>연락처 <em>(필수)</em></span><input type="text" name="contact" value="${esc(v.contact)}" maxlength="60" required placeholder="전화번호 또는 이메일"></label>
+            </div>
+            <label class="field"><span>이메일 <em>(선택)</em></span><input type="email" name="email" value="${esc(v.email)}" maxlength="80" placeholder="답변 받으실 이메일"></label>
+            <label class="field"><span>제보 제목 <em>(선택)</em></span><input type="text" name="title" value="${esc(v.title)}" maxlength="100" placeholder="한 줄로 요약해 주세요"></label>
+            <label class="field"><span>제보 내용 <em>(필수)</em></span><textarea name="body" rows="10" required maxlength="5000" placeholder="언제, 어디서, 어떤 일이 있었는지 구체적으로 적어주세요.">${esc(v.body)}</textarea></label>
+            <label class="field hp-field" aria-hidden="true"><span>웹사이트</span><input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+            <label class="check-field"><input type="checkbox" name="consent" value="1" required><span>개인정보 수집·이용에 동의합니다. (수집 항목: 이름, 연락처, 이메일 / 목적: 제보 확인 및 취재 연락 / 보유 기간: 처리 완료 후 3개월)</span></label>
+            <div class="form-actions"><button type="submit" class="btn btn-brand btn-lg">${ICON.pen} 제보 보내기</button></div>
+          </form>`}
+        </div>
+        <aside class="report-side">
+          <section class="side-box">
+            <header class="side-box-head"><h3>제보 안내</h3></header>
+            <ul class="guide-list">
+              <li><strong>사실 확인</strong>제보 내용은 취재를 통해 사실 관계를 확인한 뒤 기사화합니다.</li>
+              <li><strong>신원 보호</strong>제보자의 신원은 동의 없이 외부에 공개하지 않습니다.</li>
+              <li><strong>긴급 제보</strong>${settings.phone ? `전화 <a href="tel:${esc(settings.phone.replace(/[^0-9+]/g, ''))}">${esc(settings.phone)}</a>` : '전화 제보도 받고 있습니다.'}</li>
+              <li><strong>이메일 제보</strong>${settings.email ? `<a href="mailto:${esc(settings.email)}">${esc(settings.email)}</a>` : '이메일로도 제보하실 수 있습니다.'}</li>
+            </ul>
+          </section>
+          ${bannerSlot('side', banners)}
+        </aside>
+      </div>
+    </div>
+  </main>`;
+  const head = renderHead({
+    settings, title: '기사 제보', description: `${settings.site_name} 기사 제보 안내`,
+    canonicalPath: '/report', og: { type: 'website' },
+  });
+  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: 'page-report' });
+}
+
+/* ---------------------------------- policy pages ---------------------------------- */
+
+function policyShell(settings, title, kicker, paragraphs, { metaHtml } = {}) {
+  const desc = metaHtml !== undefined ? metaHtml : `시행일: ${esc(fmtDate(Date.now()))}`;
+  return `<main id="main" class="policy-page">
+    <div class="container">
+      <header class="page-head">
+        <span class="page-kicker">${esc(kicker)}</span>
+        <h1>${esc(title)}</h1>
+        ${desc ? `<p class="page-desc">${desc}</p>` : ''}
+      </header>
+      <div class="policy-body">
+        ${paragraphs.map(([h, body]) => `<section>${h ? `<h2>${esc(h)}</h2>` : ''}${body}</section>`).join('')}
+      </div>
+    </div>
+  </main>`;
+}
+
+function koreanParticle(word, withBatchim, withoutBatchim) {
+  const s = String(word || '').trim();
+  if (!s) return '';
+  const code = s.charCodeAt(s.length - 1);
+  const isHangul = code >= 0xAC00 && code <= 0xD7A3;
+  return s + (isHangul && (code - 0xAC00) % 28 !== 0 ? withBatchim : withoutBatchim);
+}
+
+/** Auto-generated media introduction used when the manager leaves `about_text` empty. */
+export function defaultAboutText(settings) {
+  const name = settings.site_name || '본 매체';
+  const addr = String(settings.address || '').trim();
+  const region = addr ? addr.split(/[\s,]+/)[0] : '';
+  const place = region ? koreanParticle(region, '을', '를') : '지역을';
+  const lines = [];
+  const nameIs = koreanParticle(name, '은', '는');
+  lines.push(`${nameIs} ${place} 무대로 지역의 오늘을 가장 가까이에서 기록하는 인터넷신문입니다. 시민의 일상에서 시작되는 작은 소식부터 행정·의회·경제·문화·교육 현장의 주요 현안까지, 취재진이 직접 발로 뛰며 정확하고 신속하게 전합니다.`);
+  if (settings.tagline) lines.push(`‘${settings.tagline}’이라는 한 줄 소개처럼, ${nameIs} 사실에 근거한 보도와 공정한 시각으로 독자 여러분과 함께하겠습니다.`);
+  lines.push(`어떤 권력이나 이해관계에도 휘둘리지 않는 독립적인 보도를 원칙으로 하며, 오류가 확인되면 지체 없이 바로잡습니다. 독자의 제보와 의견은 언제나 열려 있습니다.${settings.publisher ? ` ${nameIs} ${settings.publisher} 발행인이 이끄는 지역 언론입니다.` : ''}`);
+  return lines.join('\n');
+}
+
+function contactLinkHtml(value) {
+  const c = String(value || '').trim();
+  if (!c) return '';
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c)) return `<a href="mailto:${esc(c)}">${esc(c)}</a>`;
+  if (/^[0-9+\-()\s]{7,}$/.test(c)) return `<a href="tel:${esc(c.replace(/[^0-9+]/g, ''))}">${esc(c)}</a>`;
+  return esc(c);
+}
+
+function ombudsmanInfo(settings) {
+  const raw = String(settings.ombudsman || '').trim();
+  let name = ''; let contact = ''; let note = '';
+  if (raw) {
+    const m = /^(.*?)\s*[<(（]\s*([^)>）]+?)\s*[)>）]\s*$/.exec(raw);
+    if (m && m[1].trim()) { name = m[1].trim(); contact = m[2].trim(); } else { name = raw; }
+  }
+  if (!name && settings.editor) { name = settings.editor; note = '편집인 겸임'; }
+  if (!contact) contact = settings.email || '';
+  return { name, contact, note };
+}
+
+export function renderPolicyPage({ settings, categories, banners, tickerItems, lastEdited, kind }) {
+  const name = settings.site_name || '본 매체';
+  const contact = [settings.email ? `이메일 ${settings.email}` : '', settings.phone ? `전화 ${settings.phone}` : '', settings.address ? `주소 ${settings.address}` : ''].filter(Boolean).join(', ') || '문의처는 관리자 설정에 등록되어 있습니다.';
+  const telHref = settings.phone ? `tel:${esc(settings.phone.replace(/[^0-9+]/g, ''))}` : '';
+  const mailHref = settings.email ? `mailto:${esc(settings.email)}` : '';
+  let title = ''; let kicker = ''; let paras = []; let canonicalPath = ''; let description = ''; let jsonLd = []; let shellOpts = {};
+  if (kind === 'about') {
+    title = '매체소개'; kicker = 'ABOUT US'; canonicalPath = '/about';
+    const rawAbout = String(settings.about_text || '').trim();
+    const aboutText = rawAbout || defaultAboutText(settings);
+    const aboutParas = aboutText.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    const om = ombudsmanInfo(settings);
+    const row = (k, v) => (String(v || '').trim() ? [k, esc(String(v).trim())] : null);
+    const infoRows = [
+      row('제호', name),
+      row('영문 제호', settings.site_name_en),
+      row('등록번호', settings.reg_number),
+      row('등록일', settings.reg_date),
+      row('발행인', settings.publisher),
+      row('편집인', settings.editor),
+      row('청소년보호책임자', settings.youth_protector),
+      row('고충처리인', settings.ombudsman || om.name),
+      row('사업자등록번호', settings.business_number),
+      row('주소', settings.address),
+      telHref ? ['전화', `<a href="${telHref}">${esc(settings.phone)}</a>`] : null,
+      mailHref ? ['이메일', `<a href="${mailHref}">${esc(settings.email)}</a>`] : null,
+      row('도메인', settings.domain),
+    ].filter(Boolean);
+    const infoHtml = infoRows.length
+      ? `<dl class="about-info">${infoRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`
+      : '<p>등록 정보는 관리자 설정에서 입력할 수 있습니다.</p>';
+    paras = [
+      ['신문사 소개', aboutParas.map((t) => `<p>${esc(t)}</p>`).join('')],
+      ['등록 정보', infoHtml],
+      ['취재·편집 원칙', `<p>${esc(name)}은 사실 확인과 공정성, 편집의 독립성을 원칙으로 지역의 현안을 취재·보도합니다. 보도에 오류가 확인되면 지체 없이 바로잡으며, 독자와 기사로 인한 피해에 대한 고충 및 정정·반론 청구는 고충처리인을 통해 처리합니다.</p><div class="policy-cta"><a class="btn btn-outline btn-sm" href="/ethics">언론윤리강령</a><a class="btn btn-outline btn-sm" href="/ombudsman">고충처리인 안내</a><a class="btn btn-brand btn-sm" href="/report">기사 제보</a></div>`],
+    ];
+    description = aboutParas.join(' ');
+    shellOpts = { metaHtml: settings.tagline ? esc(settings.tagline) : '' };
+    jsonLd = [{
+      '@context': 'https://schema.org',
+      '@type': 'NewsMediaOrganization',
+      name,
+      ...(siteUrlOf(settings) ? { url: siteUrlOf(settings) } : {}),
+      ...(settings.logo_url ? { logo: { '@type': 'ImageObject', url: absUrl(settings, settings.logo_url) } } : {}),
+      ...(settings.address ? { address: settings.address } : {}),
+      ...(settings.phone ? { telephone: settings.phone } : {}),
+      ...(settings.email ? { email: settings.email } : {}),
+      publishingPrinciples: absUrl(settings, '/ethics') || '/ethics',
+      ethicsPolicy: absUrl(settings, '/ethics') || '/ethics',
+      diversityPolicy: absUrl(settings, '/ethics') || '/ethics',
+      correctionsPolicy: absUrl(settings, '/ombudsman') || '/ombudsman',
+      actionableFeedbackPolicy: absUrl(settings, '/ombudsman') || '/ombudsman',
+    }];
+  } else if (kind === 'ombudsman') {
+    title = '고충처리인 안내'; kicker = 'OMBUDSMAN'; canonicalPath = '/ombudsman';
+    const om = ombudsmanInfo(settings);
+    const omContact = contactLinkHtml(om.contact);
+    const phoneLink = telHref ? `<a href="${telHref}">${esc(settings.phone)}</a>` : '';
+    const mailLink = mailHref ? `<a href="${mailHref}">${esc(settings.email)}</a>` : '';
+    const ways = [omContact, phoneLink, '<a href="/report">기사 제보·고충 접수 폼</a>'].filter(Boolean).join(' · ');
+    const who = om.name ? `${esc(om.name)}${om.note ? ` <small class="omb-note">(${esc(om.note)})</small>` : ''}` : esc(name);
+    paras = [
+      ['', `<p>${esc(name)}은 독자의 고충과 기사로 인한 피해를 신속·공정하게 처리하기 위해 고충처리인을 운영합니다.</p>`],
+      ['고충처리인', `<div class="omb-card"><span class="omb-kicker">고충처리인</span><strong class="omb-name">${who}</strong>${ways ? `<p class="omb-contact">${ways}</p>` : ''}</div>`],
+      ['고충처리인의 역할', `<ul class="policy-list"><li>독자·이용자의 고충 접수 및 처리</li><li>기사로 인한 권리 침해 상담과 구제 절차 안내</li><li>정정보도·반론보도·추후보도 청구의 접수와 처리</li><li>편집국에 대한 개선 요청 및 언론 윤리 준수 점검</li></ul>`],
+      ['정정 · 반론 · 추후보도 청구 절차', `<ol class="policy-steps"><li><strong>접수</strong> 고충처리인에게 전화·이메일·기사 제보 폼으로 청구 내용과 관련 기사를 알려주세요.</li><li><strong>사실 확인</strong> 접수된 내용의 사실관계와 보도 경위를 취재진이 확인합니다.</li><li><strong>처리</strong> 정정·반론·추후보도 요건에 해당하면 관련 법령과 편집규약에 따라 기사를 수정하거나 반론을 게재합니다.</li><li><strong>결과 통지</strong> 처리 결과를 청구인에게 지체 없이 알려드립니다.</li></ol>`],
+      ['언론 피해 구제', `<p>기사로 인해 명예나 권익이 침해되었다고 판단되면 「언론중재 및 피해구제 등에 관한 법률」에 따라 해당 언론사에 정정보도·반론보도·추후보도를 청구할 수 있으며, 언론중재위원회에 중재를 신청하거나 법원에 소를 제기할 수 있습니다. 고충처리인은 구제 절차 안내와 접수를 돕습니다.</p>`],
+      ['문의 · 접수', `<p>${ways || '관리자 설정에 등록된 연락처로 문의해 주세요.'}</p><div class="policy-cta"><a class="btn btn-brand btn-sm" href="/report">기사 제보·고충 접수하기</a>${mailLink ? `<a class="btn btn-outline btn-sm" href="${mailHref}">이메일 보내기</a>` : ''}</div>`],
+    ];
+    description = `${name} 고충처리인 안내 — 고충처리인 연락처, 정정·반론보도 청구 및 언론 피해 구제 절차`;
+  } else if (kind === 'ethics') {
+    title = '언론윤리강령 · 편집규약'; kicker = 'ETHICS & EDITORIAL CHARTER'; canonicalPath = '/ethics';
+    paras = [
+      ['', `<p>${esc(name)}은 헌법이 보장하는 언론의 자유와 사회적 책임을 함께 받아들이며, 공정하고 정확한 보도를 통해 지역 공동체와 공공의 이익에 기여하기 위해 다음과 같은 언론윤리강령과 편집규약을 지킵니다.</p>`],
+      ['제1조 (정론직필의 원칙)', `<p>공공의 이익을 위해 진실을 추구하고, 권력과 이해관계로부터 독립하여 사실에 근거한 보도를 합니다.</p>`],
+      ['제2조 (사실 확인과 공정성)', `<p>기사는 충분한 취재와 사실 확인을 거쳐 작성하며, 당사자에게 의견을 들을 기회를 제공합니다. 사실과 의견을 명확히 구분합니다.</p>`],
+      ['제3조 (편집의 독립성)', `<p>광고주, 후원자, 정치적·경제적 이해관계는 취재와 편집에 영향을 미치지 않습니다. 기사 작성과 광고·협찬은 명확히 분리합니다.</p>`],
+      ['제4조 (오보 정정과 반론권)', `<p>보도에 오류가 있음이 확인되면 지체 없이 정정하고, 기사로 인한 피해에 대해서는 정정보도·반론보도·추후보도 절차를 성실히 이행합니다.</p>`],
+      ['제5조 (인권과 사생활 보호)', `<p>취재와 보도 과정에서 인격권과 사생활, 초상권을 존중하며, 약자와 사건 피해자의 신분이 드러나지 않도록 주의합니다.</p>`],
+      ['제6조 (청소년 보호)', `<p>청소년에게 유해한 정보를 유통하지 않으며, 청소년 관련 보도에서 인권을 존중합니다.</p>`],
+      ['제7조 (제보자 보호와 취재 윤리)', `<p>제보자의 신원은 동의 없이 공개하지 않으며, 취재 대상에게 불이익을 줄 수 있는 방법을 쓰지 않습니다. 금품·향응을 받지 않습니다.</p>`],
+      ['제8조 (오류 정정 절차)', `<p>오류 정정 요청은 고충처리인을 통해 접수하며, 편집규약에 따라 처리 결과를 통지합니다.</p>`],
+      ['부칙', `<p>이 강령과 규약은 ${esc(name)}의 모든 취재·편집·발행 업무에 적용되며, 모든 임직원이 이를 준수합니다. · <a href="/ombudsman">고충처리인 안내</a> · <a href="/copyright">저작권보호정책</a></p>`],
+    ];
+    description = `${name} 언론윤리강령 및 편집규약 — 정론직필, 편집의 독립성, 오보 정정, 제보자 보호 원칙`;
+  } else if (kind === 'copyright') {
+    title = '저작권보호정책'; kicker = 'COPYRIGHT POLICY'; canonicalPath = '/copyright';
+    const copyContact = [mailHref ? `<a href="${mailHref}">${esc(settings.email)}</a>` : '', telHref ? `<a href="${telHref}">${esc(settings.phone)}</a>` : ''].filter(Boolean).join(' 또는 ') || '관리자 설정에 등록된 문의처';
+    paras = [
+      ['', `<p>${esc(name)}은 모든 콘텐츠의 저작권을 존중하고 보호하기 위해 다음과 같이 저작권보호정책을 운영합니다.</p>`],
+      ['제1조 (저작권의 귀속)', `<p>${esc(name)} 홈페이지에 게재된 기사, 사진, 영상, 카드뉴스, 그래픽, 제호·로고 등 모든 콘텐츠의 저작권은 ${esc(name)} 또는 해당 원저작자에게 있습니다.</p>`],
+      ['제2조 (무단 전재·재배포 금지)', `<p>이용자는 콘텐츠를 회사의 사전 승낙 없이 복제, 전재, 배포, 방송, 수정, 변형하거나 상업적으로 이용할 수 없습니다. 출처를 밝히더라도 무단 전재는 허용되지 않습니다.</p>`],
+      ['제3조 (AI 크롤링·학습·재배포 금지)', `<p>검색엔진 및 뉴스 수집 서비스의 정상적인 색인을 제외하고, 자동화된 수단(크롤러, 스크래퍼 등)으로 콘텐츠를 대량 수집하거나 인공지능(AI) 학습·생성·재배포에 이용하는 행위를 금지합니다.</p>`],
+      ['제4조 (인용과 링크)', `<p>보도 목적의 정당한 인용은 「저작권법」이 정한 범위에서 출처(${esc(name)})와 기사 제목, 링크를 명시하는 경우에 한해 허용됩니다.</p>`],
+      ['제5조 (이용 허락 문의)', `<p>콘텐츠의 전재·인용·제휴 문의: ${copyContact}</p>`],
+      ['제6조 (위반 시 조치)', `<p>저작권을 침해하는 행위가 확인되면 「저작권법」 등 관련 법령에 따른 손해배상 청구, 게시 중단 요청 등 법적 조치를 취할 수 있습니다.</p>`],
+    ];
+    description = `${name} 저작권보호정책 — 저작권 귀속, 무단 전재·AI 크롤링 금지, 이용 허락 안내`;
+  } else if (kind === 'email-policy') {
+    title = '이메일무단수집거부'; kicker = 'EMAIL POLICY'; canonicalPath = '/email-policy';
+    const mailContact = mailHref ? `<a href="${mailHref}">${esc(settings.email)}</a>` : '관리자 설정에 등록된 문의처';
+    paras = [
+      ['', `<p>${esc(name)} 홈페이지에 게시된 이메일 주소가 전자우편 수집 프로그램이나 그 밖의 기술적 장치를 이용하여 무단으로 수집되는 것을 거부하며, 이를 위반할 경우 「정보통신망 이용촉진 및 정보보호 등에 관한 법률」에 따라 처벌을 받게 됩니다.</p>`],
+      ['근거 법령', `<p>「정보통신망 이용촉진 및 정보보호 등에 관한 법률」 제50조의2(전자우편주소의 무단 수집행위 등 금지)에 따라 전자우편주소의 수집을 거부하는 의사가 명시된 인터넷 홈페이지에서 자동으로 전자우편주소를 수집하는 프로그램 그 밖의 기술적 장치를 이용하여 전자우편주소를 수집하는 행위는 금지됩니다. 이를 위반한 자는 같은 법 제71조에 따라 1년 이하의 징역 또는 1천만 원 이하의 벌금에 처해질 수 있습니다.</p>`],
+      ['금지 행위', `<ul class="policy-list"><li>홈페이지에 게시된 이메일 주소를 자동 수집 프로그램·크롤러 등 기술적 장치로 수집하는 행위</li><li>수집한 이메일 주소를 영리 목적의 광고성 정보 전송 등에 이용하는 행위</li><li>이메일 주소를 제3자에게 판매·제공하는 행위</li></ul>`],
+      ['안내', `<p>${esc(name)}의 이메일 주소는 기사 제보, 보도 문의, 독자 민원 등 정당한 소통을 위한 목적으로만 공개되어 있습니다. 이메일 관련 문의: ${mailContact}</p>`],
+    ];
+    description = `${name} 이메일무단수집거부 — 정보통신망법 제50조의2에 따른 이메일 주소 무단 수집 금지 안내`;
+  } else if (kind === 'privacy') {
+    title = '개인정보처리방침'; kicker = 'PRIVACY POLICY'; canonicalPath = '/privacy';
+    paras = [
+      ['', `<p>${esc(name)}(이하 “회사”)은 「개인정보 보호법」 등 관련 법령을 준수하며, 이용자의 개인정보를 안전하게 보호하기 위해 다음과 같이 개인정보처리방침을 수립·공개합니다.</p>`],
+      ['제1조 (수집하는 개인정보 항목 및 방법)', `<p>회사는 기사 제보, 문의 응대, 구독 등 서비스 제공 과정에서 이름, 연락처, 이메일 주소 등 이용자가 직접 입력한 정보를 수집합니다.</p>`],
+      ['제2조 (개인정보의 수집·이용 목적)', `<p>수집한 정보는 제보 내용 확인 및 취재 연락, 민원 처리, 서비스 품질 개선 목적으로만 이용합니다.</p>`],
+      ['제3조 (개인정보의 보유 및 파기)', `<p>개인정보는 수집·이용 목적이 달성되면 지체 없이 파기합니다. 다만, 관련 법령에 따라 보존이 필요한 정보는 해당 기간 동안 보관합니다. 기사 제보 정보는 처리 완료 후 3개월간 보관 후 파기합니다.</p>`],
+      ['제4조 (개인정보의 제3자 제공)', `<p>회사는 이용자의 동의가 있거나 법령에 특별한 규정이 있는 경우를 제외하고는 개인정보를 제3자에게 제공하지 않습니다.</p>`],
+      ['제5조 (이용자의 권리)', `<p>이용자는 언제든지 자신의 개인정보에 대한 열람·정정·삭제를 요청할 수 있으며, 회사는 지체 없이 조치합니다.</p>`],
+      ['제6조 (개인정보 보호책임자 및 문의)', `<p>개인정보 관련 문의: ${esc(contact)}</p>`],
+    ];
+  } else if (kind === 'terms') {
+    title = '이용약관'; kicker = 'TERMS OF SERVICE'; canonicalPath = '/terms';
+    paras = [
+      ['', `<p>본 약관은 ${esc(name)}이 제공하는 인터넷신문 서비스의 이용 조건과 절차, 이용자와 회사의 권리·의무를 규정합니다.</p>`],
+      ['제1조 (목적)', `<p>이 약관은 회사가 운영하는 웹사이트에서 제공하는 뉴스 콘텐츠 및 관련 서비스의 이용에 관한 사항을 정하는 것을 목적으로 합니다.</p>`],
+      ['제2조 (콘텐츠의 저작권)', `<p>회사가 제작·게재한 기사, 사진, 영상 등의 콘텐츠에 대한 저작권은 회사 또는 원저작자에게 있습니다. 이를 무단 전재·복제·배포·변형하는 행위는 저작권법 등 관련 법령에 의해 금지됩니다. 자세한 내용은 <a href="/copyright">저작권보호정책</a>을 참고하세요.</p>`],
+      ['제3조 (이용자의 의무)', `<p>이용자는 서비스를 이용하면서 타인의 권리를 침해하거나 법령에 위반되는 행위를 하여서는 안 됩니다.</p>`],
+      ['제4조 (책임의 한계)', `<p>회사는 천재지변, 시스템 장애 등 불가항력으로 인한 서비스 중단에 대해 책임을 지지 않으며, 기사 내용의 정정은 「언론중재 및 피해구제 등에 관한 법률」 등 관련 절차에 따릅니다.</p>`],
+      ['제5조 (문의)', `<p>서비스 이용 관련 문의: ${esc(contact)}</p>`],
+    ];
+  } else {
+    title = '청소년보호정책'; kicker = 'YOUTH POLICY'; canonicalPath = '/youth';
+    const yp = settings.youth_protector || settings.editor || '';
+    paras = [
+      ['', `<p>${esc(name)}은 청소년이 건전한 인격체로 성장할 수 있도록 유해 정보로부터 청소년을 보호하기 위하여 다음과 같이 청소년보호정책을 수립·시행합니다.</p>`],
+      ['제1조 (청소년보호책임자)', `<p>회사는 청소년 보호 업무를 총괄하는 청소년보호책임자를 지정하고 있습니다.${yp ? ` 청소년보호책임자: ${esc(yp)}` : ''}</p>`],
+      ['제2조 (유해 정보의 관리)', `<p>회사는 청소년에게 유해한 정보가 게재되지 않도록 콘텐츠를 관리하며, 청소년 유해 매체물에 대해서는 관련 표시 기준을 준수합니다.</p>`],
+      ['제3조 (청소년 보호를 위한 교육 및 상담)', `<p>회사는 임직원을 대상으로 청소년 보호 관련 교육을 실시하고, 청소년 피해 발생 시 신속하게 대응합니다.</p>`],
+      ['제4조 (문의 및 신고)', `<p>청소년 보호 관련 문의 및 신고: ${esc(contact)}</p>`],
+    ];
+  }
+  const inner = policyShell(settings, title, kicker, paras, shellOpts);
+  const head = renderHead({
+    settings, title, description: description || `${settings.site_name} ${title}`, canonicalPath,
+    og: { type: 'website' }, ...(jsonLd.length ? { jsonLd } : {}),
+  });
+  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: kind === 'about' ? 'page-policy page-about' : 'page-policy' });
+}
+
+/* ---------------------------------- 404 ---------------------------------- */
+
+export function renderNotFoundPage({ settings, categories, banners, tickerItems, lastEdited, message = '' }) {
+  const inner = `<main id="main" class="notfound-page">
+    <div class="container">
+      <div class="notfound-box">
+        <span class="nf-code">404</span>
+        <h1>${esc(message || '요청하신 페이지를 찾을 수 없습니다.')}</h1>
+        <p>주소가 정확한지 확인하시거나, 아래 버튼으로 메인으로 이동해 주세요.</p>
+        <div class="nf-actions"><a class="btn btn-brand" href="/">메인으로</a><a class="btn btn-outline" href="/search">기사 검색</a></div>
+      </div>
+    </div>
+  </main>`;
+  const head = renderHead({ settings, title: '페이지를 찾을 수 없습니다', canonicalPath: '/', og: { type: 'website' }, noindex: true });
+  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: 'page-404' });
+}
+
+/* ---------------------------------- error ---------------------------------- */
+
+export function renderErrorPage(title, message) {
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title>
+<style>body{margin:0;font-family:'Noto Sans KR','Noto Sans CJK KR',sans-serif;background:#0f172a;color:#e2e8f0;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px}main{max-width:560px;text-align:center}h1{font-size:24px;margin:0 0 12px}p{color:#94a3b8;line-height:1.7;margin:0}code{background:#1e293b;padding:2px 8px;border-radius:6px;color:#93c5fd}</style></head>
+<body><main><h1>${esc(title)}</h1><p>${message}</p></main></body></html>`;
+}

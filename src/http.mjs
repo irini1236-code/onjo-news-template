@@ -1,0 +1,192 @@
+// Minimal HTTP helpers on top of node:http (cookies, body parsing, responses).
+
+export function parseCookies(req) {
+  const header = req.headers.cookie || '';
+  const out = {};
+  for (const part of header.split(';')) {
+    const i = part.indexOf('=');
+    if (i === -1) continue;
+    const k = part.slice(0, i).trim();
+    const v = part.slice(i + 1).trim();
+    if (!k) continue;
+    try { out[k] = decodeURIComponent(v); } catch { out[k] = v; }
+  }
+  return out;
+}
+
+export function serializeCookie(name, value, opts = {}) {
+  let out = `${name}=${encodeURIComponent(value)}`;
+  if (opts.maxAge != null) out += `; Max-Age=${Math.floor(opts.maxAge)}`;
+  out += `; Path=${opts.path || '/'}`;
+  if (opts.httpOnly !== false) out += '; HttpOnly';
+  out += `; SameSite=${opts.sameSite || 'Lax'}`;
+  if (opts.secure) out += '; Secure';
+  return out;
+}
+
+export function isSecureRequest(req) {
+  if (req.socket && req.socket.encrypted) return true;
+  return String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+}
+
+export function send(res, status, body = '', headers = {}) {
+  if (res.writableEnded) return;
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body ?? ''), 'utf8');
+  res.writeHead(status, { 'X-Content-Type-Options': 'nosniff', ...headers, 'Content-Length': buf.length });
+  res.end(buf);
+}
+
+export function sendHtml(res, status, html, headers = {}) {
+  send(res, status, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...headers });
+}
+
+export function sendJson(res, status, obj, headers = {}) {
+  send(res, status, JSON.stringify(obj), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+}
+
+export function sendText(res, status, text, contentType = 'text/plain; charset=utf-8', headers = {}) {
+  send(res, status, text, { 'Content-Type': contentType, ...headers });
+}
+
+export function redirect(res, location, status = 302, headers = {}) {
+  send(res, status, '', { Location: location, ...headers });
+}
+
+export function withQuery(pathname, params) {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params || {})) {
+    if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
+  }
+  const qs = sp.toString();
+  return qs ? `${pathname}?${qs}` : pathname;
+}
+
+export class BodyTooLargeError extends Error {
+  constructor() { super('body too large'); this.status = 413; }
+}
+
+export function readBody(req, maxBytes = 20 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let done = false;
+    req.on('data', (chunk) => {
+      if (done) return;
+      size += chunk.length;
+      if (size > maxBytes) {
+        done = true;
+        reject(new BodyTooLargeError());
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => { if (!done) { done = true; resolve(Buffer.concat(chunks)); } });
+    req.on('error', (err) => { if (!done) { done = true; reject(err); } });
+  });
+}
+
+export function parseMultipart(buf, boundary) {
+  const fields = {};
+  const files = {};
+  const delim = Buffer.from(`--${boundary}`);
+  const CRLFCRLF = Buffer.from('\r\n\r\n');
+  let pos = buf.indexOf(delim);
+  while (pos !== -1) {
+    let start = pos + delim.length;
+    if (buf[start] === 0x2d && buf[start + 1] === 0x2d) break; // closing --
+    if (buf[start] === 0x0d && buf[start + 1] === 0x0a) start += 2;
+    const headerEnd = buf.indexOf(CRLFCRLF, start);
+    if (headerEnd === -1) break;
+    const headerText = buf.subarray(start, headerEnd).toString('utf8');
+    const dataStart = headerEnd + 4;
+    const next = buf.indexOf(delim, dataStart);
+    if (next === -1) break;
+    let dataEnd = next;
+    if (buf[dataEnd - 2] === 0x0d && buf[dataEnd - 1] === 0x0a) dataEnd -= 2;
+    const data = buf.subarray(dataStart, dataEnd);
+    const disp = /content-disposition:\s*form-data;?\s*([^\r\n]+)/i.exec(headerText);
+    if (disp) {
+      const nameM = /\bname="([^"]*)"/i.exec(disp[1]);
+      const fileM = /\bfilename="([^"]*)"/i.exec(disp[1]);
+      const ctM = /content-type:\s*([^\r\n;]+)/i.exec(headerText);
+      const name = nameM ? nameM[1] : '';
+      if (name) {
+        if (fileM) {
+          // An empty file input submits filename="" with no data: ignore it.
+          if (fileM[1] !== '' || data.length > 0) {
+            files[name] = {
+              filename: fileM[1],
+              contentType: ctM ? ctM[1].trim().toLowerCase() : 'application/octet-stream',
+              data: Buffer.from(data),
+              size: data.length,
+            };
+          }
+        } else {
+          fields[name] = data.toString('utf8');
+        }
+      }
+    }
+    pos = next;
+  }
+  return { fields, files };
+}
+
+/**
+ * Parse a request body according to its Content-Type.
+ * Returns { fields, files, json, raw, contentType }.
+ */
+export async function parseRequest(req, maxBytes = 20 * 1024 * 1024) {
+  const rawContentType = String(req.headers['content-type'] || '');
+  const contentType = rawContentType.toLowerCase();
+  const raw = await readBody(req, maxBytes);
+  const result = { fields: {}, files: {}, json: null, raw, contentType };
+  if (raw.length === 0) return result;
+  if (contentType.includes('application/json')) {
+    try { result.json = JSON.parse(raw.toString('utf8')); } catch { result.json = null; }
+    if (result.json && typeof result.json === 'object' && !Array.isArray(result.json)) {
+      for (const [k, v] of Object.entries(result.json)) {
+        if (v == null) result.fields[k] = '';
+        else if (typeof v === 'object') result.fields[k] = JSON.stringify(v);
+        else result.fields[k] = String(v);
+      }
+    }
+    return result;
+  }
+  if (contentType.includes('application/x-www-form-urlencoded')) {
+    const sp = new URLSearchParams(raw.toString('utf8'));
+    for (const [k, v] of sp.entries()) result.fields[k] = v;
+    return result;
+  }
+  if (contentType.includes('multipart/form-data')) {
+    // Boundary tokens are case-sensitive: read them from the original header.
+    const m = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(rawContentType);
+    const boundary = m ? (m[1] || m[2]).trim() : '';
+    if (boundary) {
+      const parsed = parseMultipart(raw, boundary);
+      result.fields = parsed.fields;
+      result.files = parsed.files;
+    }
+    return result;
+  }
+  return result;
+}
+
+/** Basic same-origin check for cookie-authenticated admin POSTs. */
+export function isSameOrigin(req) {
+  const host = String(req.headers.host || '').toLowerCase();
+  const origin = req.headers.origin;
+  if (origin) {
+    try { return new URL(origin).host.toLowerCase() === host; } catch { return false; }
+  }
+  const referer = req.headers.referer;
+  if (referer) {
+    try { return new URL(referer).host.toLowerCase() === host; } catch { return false; }
+  }
+  return true;
+}
+
+export function clientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return xff || (req.socket && req.socket.remoteAddress) || '';
+}

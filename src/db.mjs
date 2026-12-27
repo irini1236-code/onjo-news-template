@@ -1,0 +1,227 @@
+// Per-tenant SQLite schema, settings, plans and shared queries.
+
+export const PLANS = {
+  '20GB': 20 * 1024 ** 3,
+  '30GB': 30 * 1024 ** 3,
+  '50GB': 50 * 1024 ** 3,
+};
+
+export function planLimitBytes(plan) {
+  const key = String(plan || '').trim().toUpperCase();
+  if (PLANS[key]) return PLANS[key];
+  const m = /^(\d+(?:\.\d+)?)\s*(GB|TB|MB)$/i.exec(key);
+  if (m) {
+    const n = parseFloat(m[1]);
+    const unit = m[2].toUpperCase();
+    if (unit === 'TB') return n * 1024 ** 4;
+    if (unit === 'GB') return n * 1024 ** 3;
+    return n * 1024 ** 2;
+  }
+  return PLANS['30GB'];
+}
+
+export const SITE_TYPES = {
+  classic: { code: 'A', name: '정통 종합형', en: 'Classic', desc: '3단 헤드라인 + 서브뉴스 + 우측 속보/랭킹 + 2열 카테고리 섹션. 지역 종합 인터넷신문 표준.' },
+  magazine: { code: 'B', name: '모던 와이드형', en: 'Magazine Wide', desc: '1440px 와이드 컨테이너 + 풀폭 히어로 + 3~4열 카드 그리드 + 풀폭 포토·영상 갤러리. 문화·매거진·전문지.' },
+  briefing: { code: 'C', name: '속보 브리핑형', en: 'Briefing', desc: '최상단 실시간 속보 타임라인 + 촘촘한 텍스트 리스트 + 우측 오피니언·인기 기사. 정치·행정·경제·정책.' },
+};
+
+// 포토·영상 섹션 placement on the home page (types A·B·C all honour this).
+export const VIDEO_SECTION_POSITIONS = {
+  after_hero: { name: '헤드라인 바로 아래', desc: '톱기사·히어로 다음, 최신 뉴스·카테고리 위에 포토·영상 섹션을 배치' },
+  after_latest: { name: '최신 뉴스 아래 (기본)', desc: '최신 뉴스 다음, 카테고리 섹션 위에 배치 (브리핑형 C는 속보 타임라인 아래)' },
+  bottom: { name: '카테고리 아래 (맨 아래)', desc: '카테고리별 뉴스 섹션 다음, 메인 맨 아래에 배치' },
+};
+
+export const BANNER_POSITIONS = {
+  top: { name: '상단 리더보드', where: '모든 페이지 상단 (권장 728×90)' },
+  header: { name: '헤더 우측', where: '로고 옆/헤더 영역 (권장 234×60)' },
+  side: { name: '사이드바', where: '메인·기사 우측 사이드바 (기본 300×80 ~ 300×250, 다단 가능)' },
+  strip: { name: '섹션 사이 띠배너', where: '헤드라인·섹션 사이 (1개 전체 970×90·1200×90 / 2개 나란히 각 580×90·자동 맞춤)' },
+  article_mid: { name: '본문 중간', where: '기사 본문 2문단 뒤 삽입 (권장 728×90 / 300×250)' },
+  article_bottom: { name: '기사 하단', where: '기사 본문 아래·관련기사 위 (권장 728×90)' },
+  popup: { name: '메인 팝업', where: '메인 첫 화면 레이어 팝업 (권장 480×600 · 500×500, 오늘 하루 안 보기 지원)' },
+  wing_left: { name: '좌측 날개 배너', where: 'PC 넓은 화면 왼쪽 고정·스크롤 따라감 (권장 160×600)' },
+  wing_right: { name: '우측 날개 배너', where: 'PC 넓은 화면 오른쪽 고정·스크롤 따라감 (권장 160×600)' },
+};
+
+export const CATEGORY_SLUG_HINTS = {
+  '정치': 'politics', '경제': 'economy', '사회': 'society', '문화': 'culture', '오피니언': 'opinion', '지역': 'local',
+  '스포츠': 'sports', '교육': 'education', '연예': 'entertainment', '생활': 'life', '국제': 'world', '기획': 'feature',
+  '포토': 'photo', '포토뉴스': 'photo', '영상': 'video', '칼럼': 'column', '특집': 'special',
+};
+
+export const DEFAULT_SETTINGS = {
+  site_name: '',
+  site_name_en: '',
+  tagline: '',
+  domain: '',
+  site_url: '',
+  logo_url: '',
+  brand_color: '#1E3A8A',
+  site_type: 'classic',
+  reg_number: '',
+  reg_date: '',
+  publisher: '',
+  editor: '',
+  youth_protector: '',
+  ombudsman: '',
+  about_text: '',
+  address: '',
+  phone: '',
+  email: '',
+  business_number: '',
+  site_verification_naver: '',
+  site_verification_google: '',
+  og_image: '',
+  use_name_prefix: '1',
+  show_ai_summary: '0',
+  default_status: 'published',
+  video_section_position: 'after_latest',
+  donation_enabled: '0',
+  donation_bank: '',
+  donation_account: '',
+  donation_holder: '',
+  donation_note: '',
+  plan: '30GB',
+  api_key: '',
+};
+
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS articles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  external_id TEXT,
+  title TEXT NOT NULL,
+  subtitle TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  ai_summary TEXT NOT NULL DEFAULT '',
+  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+  reporter TEXT NOT NULL DEFAULT '',
+  reporter_email TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'published',
+  embargo_at TEXT,
+  published_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  image TEXT NOT NULL DEFAULT '',
+  image_caption TEXT NOT NULL DEFAULT '',
+  image_credit TEXT NOT NULL DEFAULT '',
+  is_top INTEGER NOT NULL DEFAULT 0,
+  is_breaking INTEGER NOT NULL DEFAULT 0,
+  body_prefix INTEGER NOT NULL DEFAULT 1,
+  article_type TEXT NOT NULL DEFAULT 'news',
+  video_url TEXT NOT NULL DEFAULT '',
+  video_orientation TEXT NOT NULL DEFAULT '',
+  views INTEGER NOT NULL DEFAULT 0,
+  source TEXT NOT NULL DEFAULT 'admin'
+);
+CREATE INDEX IF NOT EXISTS idx_articles_status ON articles(status, published_at);
+CREATE INDEX IF NOT EXISTS idx_articles_category ON articles(category_id);
+CREATE INDEX IF NOT EXISTS idx_articles_external ON articles(external_id);
+CREATE TABLE IF NOT EXISTS banners (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL DEFAULT '',
+  position TEXT NOT NULL DEFAULT 'top',
+  media_type TEXT NOT NULL DEFAULT 'image',
+  image TEXT NOT NULL DEFAULT '',
+  link_url TEXT NOT NULL DEFAULT '',
+  starts_at TEXT,
+  ends_at TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT 'admin',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL DEFAULT '',
+  contact TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'new',
+  created_at TEXT NOT NULL,
+  ip TEXT NOT NULL DEFAULT ''
+);
+`;
+
+// Columns added after the first release — applied to existing tenant DBs on open.
+const ARTICLE_MIGRATIONS = [
+  ['ai_summary', "TEXT NOT NULL DEFAULT ''"],
+];
+
+export function initSchema(db) {
+  db.exec(SCHEMA_SQL);
+  const have = new Set(db.prepare('PRAGMA table_info(articles)').all().map((c) => c.name));
+  for (const [col, def] of ARTICLE_MIGRATIONS) {
+    if (!have.has(col)) db.exec(`ALTER TABLE articles ADD COLUMN ${col} ${def}`);
+  }
+}
+
+export function getAllSettings(db) {
+  const out = { ...DEFAULT_SETTINGS };
+  const rows = db.prepare('SELECT key, value FROM settings').all();
+  for (const row of rows) {
+    if (row.value !== null && row.value !== undefined) out[row.key] = row.value;
+  }
+  return out;
+}
+
+export function setSetting(db, key, value) {
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run(key, value == null ? '' : String(value));
+}
+
+export function setSettings(db, obj) {
+  for (const [k, v] of Object.entries(obj)) setSetting(db, k, v);
+}
+
+/** Effective publish time (KST ISO) for ordering/display. */
+export const EFFECTIVE_TIME_SQL = "COALESCE(CASE WHEN a.status = 'embargo' THEN a.embargo_at ELSE a.published_at END, a.published_at, a.created_at)";
+
+/** Articles visible to readers right now: published, or embargo whose time has come. */
+export const VISIBLE_SQL = "(a.status = 'published' OR (a.status = 'embargo' AND a.embargo_at IS NOT NULL AND a.embargo_at <= ?))";
+
+export function listCategories(db) {
+  return db.prepare('SELECT * FROM categories ORDER BY sort ASC, id ASC').all();
+}
+
+export function articleStatusView(article, nowMs = Date.now()) {
+  if (article.status === 'published') return { key: 'published', label: '즉시출력', cls: 'ok' };
+  if (article.status === 'draft') return { key: 'draft', label: '등록대기', cls: 'muted' };
+  if (article.status === 'embargo') {
+    const due = article.embargo_at && Date.parse(article.embargo_at) <= nowMs;
+    return due
+      ? { key: 'embargo', label: '엠바고 해제', cls: 'ok' }
+      : { key: 'embargo', label: '엠바고 예약', cls: 'warn' };
+  }
+  return { key: article.status || 'unknown', label: article.status || '', cls: 'muted' };
+}
+
+export function effectiveTime(article) {
+  return (article.status === 'embargo' ? article.embargo_at : article.published_at) || article.published_at || article.created_at;
+}

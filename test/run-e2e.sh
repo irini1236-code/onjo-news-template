@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Starts the demo server on 127.0.0.1:3100, runs the full E2E suite (Playwright/Python), and stops the server.
+# Usage: bash test/run-e2e.sh
+set -u
+cd "$(dirname "$0")/.."
+
+NODE_BIN_DIR="${NODE_BIN_DIR:-/workspace/.local/node24/bin}"
+export PATH="$NODE_BIN_DIR:$PATH"
+export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-/workspace/scratch/onjo-web-deps/root/usr/lib/x86_64-linux-gnu}"
+PORT="${PORT:-3100}"
+
+TENANT=onjodaily PORT="$PORT" node --disable-warning=ExperimentalWarning server.mjs > .server-e2e.log 2>&1 &
+SPID=$!
+cleanup() { kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null; }
+trap cleanup EXIT
+
+for i in $(seq 1 40); do
+  if curl -s -m 1 "http://127.0.0.1:$PORT/api/health" > /dev/null 2>&1; then break; fi
+  sleep 0.25
+done
+
+python3 test/e2e.py
+RC=$?
+echo "--- server log tail ---"
+tail -n 12 .server-e2e.log
+cleanup
+trap - EXIT
+exit $RC

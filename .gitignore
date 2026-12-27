@@ -1,0 +1,13 @@
+node_modules/
+*.log
+.server*.log
+.server.pid
+.DS_Store
+
+# Runtime tenant data (SQLite DB, uploads, generated admin password & API key).
+# Re-created by `node provision.mjs` / `bash test/reset-demo.sh` (or automatically on first container boot).
+data/
+
+# Python test cache
+test/__pycache__/
+*.pyc

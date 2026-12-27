@@ -1,0 +1,16 @@
+{
+  "name": "onjo-news-template",
+  "version": "1.0.0",
+  "private": true,
+  "description": "White-label Korean internet newspaper website system + one-click provisioning engine (zero external dependencies, Node.js + built-in SQLite)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.mjs",
+    "provision": "node --disable-warning=ExperimentalWarning provision.mjs",
+    "demo:reset": "bash test/reset-demo.sh",
+    "test": "bash test/run-e2e.sh"
+  }
+}

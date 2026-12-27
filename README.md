@@ -1,0 +1,400 @@
+# 언론사 뉴스 홈페이지 템플릿 + 자동 개설 시스템 (News Template)
+
+가볍고 어디에나(로컬·Railway·Docker·VPS) 바로 배포되는 **화이트라벨 인터넷신문 홈페이지 시스템**과
+**원클릭 자동 개설(프로비저닝) 엔진**입니다. 외부 npm 패키지 없이 Node.js 내장 기능(`node:http` + `node:sqlite` +
+`node:crypto`)만으로 동작합니다. (Node.js 22.5 이상, 24 권장)
+
+- **완전 화이트라벨**: 특정 언론사명·브랜드가 독자 화면 코드에 하드코딩되어 있지 않습니다. 제호·로고·대표색·법적 정보·
+  카테고리·레이아웃 타입은 모두 개설 설정(`provision.mjs`)과 관리자 CMS(`/admin`)에서 결정됩니다.
+- **레이아웃 타입 3종** (관리자에서 클릭 한 번으로 전환):
+  | 타입 | 키 | 이름 | 특징 | 추천 매체 |
+  |---|---|---|---|---|
+  | A | `classic` | **정통 종합형** | **균형형 톱기사 사진(16:9, 폭 약 645px·높이 약 362px) + 서브 2 + 사이드 배너** → **주요 뉴스 가로 5건** → 최신 뉴스 → 포토·영상 → 카테고리별 2열 섹션 · 우측 랭킹 · 1200px 박스형 | 지역 종합 인터넷신문 |
+  | B | `magazine` | **모던 와이드형** | **1440px 와이드 컨테이너 · 풀폭(Full-width) 히어로(높이 400~440px · 제목 54px) · 4열 카드 그리드 · 풀폭 포토·영상(쇼츠) 갤러리 스트립** · 다크 랭킹 밴드 | 문화·지역매거진·전문지 |
+  | C | `briefing` | **속보 브리핑형** | **최상단 실시간 속보 타임라인** · 촘촘한 텍스트 리스트 헤드라인 · 우측 오피니언/칼럼·인기 기사 박스 · 콤팩트 2단 | 정치·행정·경제·정책 전문지 |
+- **온조 자동화 연동 REST API**(`/api/onjo/...`): 온조 데스크(기사 송고·정정·사진 교체), 온조 배너(배너 자동 등록),
+  온조 컷(쇼츠/영상 MP4 업로드)과 API Key 인증으로 연동합니다.
+- **실전 기능**: 실시간 속보 티커, 최종편집 시각, 포토뉴스/영상(쇼츠 9:16) 섹션, 오피니언·칼럼 박스, 많이 본 뉴스 1~10위,
+  SNS 공유(X·페이스북·네이버·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
+  선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+
+---
+
+## 1. 벤치마킹 (실제 한국 언론사·솔루션 사이트)
+
+제작 전에 실제 국내 인터넷신문과 언론사 솔루션 업체(엔디소프트·넷프로)의 화면을 직접 둘러보고 기능 요소를 반영했습니다.
+
+| 벤치마킹 대상 | 확인한 내용 | 반영한 요소 |
+|---|---|---|
+| **세종포스트** (`sjpost.co.kr`) | 상단 주요뉴스 한 줄 티커 + `UPDATED` 시각 + 로그인/회원가입, 중앙 제호, 카테고리 바, 대형 헤드라인 + 어두운 배경의 헤드라인 리스트 패널, 다단 배너 | 상단 유틸 바(발행일·최종편집), 실시간 속보 티커, 중앙/좌측 제호 마스트헤드, 톱기사 + 헤드라인 리스트 패널, 사이드 다단 배너 |
+| **디트뉴스24** (`dtnews24.com`) | 어두운 네비게이션, 톱기사 + 서브 4건 그리드, 인기 키워드, **디트TV(영상) 섹션**, **인기기사 1~10위 랭킹**, **칼럼 박스**, 카테고리별 2열 섹션 | 1~10위 랭킹, 오피니언/칼럼 박스, 영상(쇼츠) 카드 섹션, 서브 기사 그리드, 카테고리별 섹션 |
+| **중도일보** (`joongdo.co.kr`) | 최상단 **최종편집 시각**(최종편집 2026.12.27 02:24) + SNS 아이콘, **실시간 뉴스 티커 바(상대 시각·일시정지)**, 이미지+헤드라인+요약 히어로, 해시태그 칩, 우측 배너 | 최종편집 시각, 자동 순환하는 상대 시각(‘N분 전’) 속보 티커, 히어로의 제목+부제+기자·시각, 섹션 사이 띠배너 |
+| **넷프로 데모** (`text01.netpro.co.kr`, `news.netpro.co.kr` 홈페이지 유형) | 최종편집/로그인, 로고+검색, 파란 네비, 실시간 뉴스 한 줄, 헤드라인 그리드, 많이 본/최신 탭, 우측 배너, 박스형/매거진형/와이드형 등 **유형별 템플릿 분류** | 레이아웃 타입 3종(A 정통 종합형·B 모던 와이드형·C 속보 브리핑형) 분류와 유형별 홈 구성 |
+| **엔디소프트 디자인샘플** (`ndsoft.co.kr/sample`) | A/B/C/E 계열 모델 번호별 디자인 포트폴리오, 임대형(ASP) 서비스 구조, 반응형·모바일웹·포털 등록 지원 | 임대형 다중 인스턴스(테넌트) 구조, 개설 시 유형·색·용량(20/30/50GB) 선택 |
+| **더스쿠프** (`thescoop.co.kr`) | 중앙 로고+태그라인, 컬러 바, 오버레이 타이틀이 얹힌 와이드 히어로, 카드형 섹션 | 타입 B의 와이드 히어로 오버레이 카피·‘기사 보기’ 버튼·카드 그리드 |
+
+시각 디자인은 위 사이트의 기능 구성을 참고하되, 2010년대 빽빽한 테두리 위주 스타일을 흉내 내지 않고
+**Noto Sans KR(400·500·700) 중심의 단정한 신문사 타이포그래피 · 헤드라인 700·자간 -0.03em · 사진 모서리 6px · 넉넉한 여백 · 미세한 그림자 · 부드러운 호버 줌 ·
+9:16 세로 쇼츠 카드 · 모바일 앱 같은 가로 스크롤 카테고리 바**의 2026년형 프리미엄 미디어 UI로 구현했습니다.
+
+---
+
+## 2. 아키텍처
+
+```
+work/onjo-news-template/
+├── server.mjs                # HTTP 서버: Host 헤더 → 테넌트 라우팅, 정적/업로드/Range 서빙
+├── provision.mjs             # 원클릭 자동 개설 CLI (DB·업로드폴더·카테고리·관리자·API키·샘플기사·레지스트리)
+├── docker-entrypoint.sh      # 컨테이너 첫 부팅: 빈 데이터 볼륨 자동 개설(+데모 시드) 후 서버 기동
+├── src/
+│   ├── db.mjs                # 테넌트 SQLite 스키마, 기본 설정, 플랜/배너 위치/레이아웃 타입 정의
+│   ├── tenant.mjs            # data/tenants.json 레지스트리 + 테넌트 DB 핸들(멀티테넌트)
+│   ├── http.mjs              # 쿠키·본문 파서(JSON/urlencoded/multipart)·응답 헬퍼
+│   ├── auth.mjs              # scrypt 비밀번호 해시, 세션 쿠키(ns_sid), CSRF 토큰, API 키
+│   ├── uploads.mjs           # 업로드(매직바이트 검증, JPG/PNG/GIF/WebP/MP4), 저장 용량 집계
+│   ├── store.mjs             # 기사·배너·제보 조회 쿼리(노출 규칙·엠바고 자동 노출)
+│   ├── routes/
+│   │   ├── reader.mjs        # 독자 라우트(홈·카테고리·검색·기사·제보·정책·robots/sitemap/rss)
+│   │   ├── admin.mjs         # 관리자 CMS 라우트(로그인·기사·배너·카테고리·제보·설정)
+│   │   └── api.mjs           # 온조 연동 REST API
+│   ├── views/
+│   │   ├── layout.mjs        # <head> SEO/OG/JSON-LD, 타입별 헤더·티커·푸터, 공용 컴포넌트
+│   │   ├── home.mjs          # 메인 렌더러 3종(classic / magazine / briefing)
+│   │   ├── pages.mjs         # 카테고리·검색·기사 상세·제보·정책·404
+│   │   ├── seo.mjs           # robots.txt, sitemap.xml, rss.xml, favicon.svg
+│   │   └── admin.mjs         # 관리자 CMS 화면
+│   └── public/               # style.css(독자) · admin.css(관리자) · app.js · admin.js
+├── examples/
+│   ├── onjodaily.json      # 시연용 개설 설정(온조데일리 · #1E3A8A · 30GB · Type A)
+│   └── demo-assets/          # 시연용 이미지·영상·배너
+├── test/
+│   ├── reset-demo.sh         # 시연 테넌트 재개설 + API 송고 시드
+│   ├── seed-demo.mjs         # 보도자료 5건 + 포토/쇼츠/영상/칼럼/엠바고 + 배너 4건 (온조 API로 송고)
+│   ├── e2e.py                # Playwright(PC 1440×900 / 모바일 390×844) + API 종합 검증
+│   └── run-e2e.sh            # 서버 기동 → e2e.py → 서버 종료
+├── data/                     # 런타임 데이터 (git 제외 · 테넌트별 DB·업로드·레지스트리)
+│   ├── tenants.json          # 도메인 → 테넌트 레지스트리
+│   └── tenants/<slug>/       # site.db · uploads/ · tenant.json · instance.json · env
+├── Dockerfile · docker-compose.yml · .dockerignore
+└── README.md
+```
+
+### 테넌트(인스턴스) 격리
+- 언론사 1곳 = `data/tenants/<slug>/` 폴더 1개: `site.db`(SQLite) + `uploads/`(이미지·영상) + `tenant.json`(메타) +
+  `instance.json`/`env`(개설 직후 1회 발급된 관리자 계정·API 키, 0600).
+- 하나의 서버 프로세스가 여러 테넌트를 **Host 헤더(도메인)** 로 라우팅합니다(`data/tenants.json`의 `domain` 매칭,
+  일치하지 않으면 `TENANT` 환경변수 → 기본 테넌트). 레지스트리 변경은 재시작 없이 반영됩니다.
+- 도메인별 TLS·리버스 프록시는 Cloudflare/Nginx/Railway 도메인 설정에 맡기고, 앱은 `X-Forwarded-Proto`로 Secure 쿠키를 판단합니다.
+
+### 기사 상태와 노출 규칙
+| 상태 | 저장값 | 독자 노출 |
+|---|---|---|
+| 즉시출력 | `published` | 즉시 노출 (`published_at`) |
+| 엠바고 예약 | `embargo` + `embargo_at` | `embargo_at <= now` 가 되는 순간 자동 노출 (별도 크론 불필요, 조회 조건으로 처리) |
+| 등록대기 | `draft` | 비노출 (관리자만 확인) |
+
+정렬·표시 시각은 `COALESCE(CASE WHEN status='embargo' THEN embargo_at ELSE published_at END, published_at, created_at)` 기준입니다.
+
+---
+
+## 3. 빠른 시작 (로컬)
+
+요구사항: Node.js 22.5+ (권장 24). `npm install` 불필요(외부 의존성 0).
+
+```bash
+cd work/onjo-news-template
+
+# 1) 시연 언론사 개설 (온조데일리 · #1E3A8A · 30GB · Type A)
+node provision.mjs --config examples/onjodaily.json
+#    또는 한 줄로:
+node provision.mjs --name "온조데일리" --domain "onjodaily.kr" --type A --color "#1E3A8A" --plan "30GB" \
+  --tagline "세종의 오늘을 가장 먼저 기록하는 지역 언론" --admin-password "OnjoDaily!2026" --default
+
+# 2) 서버 기동 (기본 테넌트로 라우팅)
+PORT=3000 node server.mjs
+#    → http://localhost:3000/  ·  http://localhost:3000/admin  ·  http://localhost:3000/api/health
+```
+
+시연 데이터(보도자료 5건·포토 2건·쇼츠/영상 4건·칼럼 2건·엠바고 1건·배너 4건)를 온조 API로 다시 채우려면:
+
+```bash
+bash test/reset-demo.sh     # 재개설(--reset) + 시드 + 타임스탬프 정리
+bash test/run-e2e.sh        # 전체 검증(API·PC/모바일 Playwright·관리자 CMS·스크린샷)
+```
+
+> 참고: `node:sqlite`는 Node 24에서 실험 기능 경고를 출력하므로 `node --disable-warning=ExperimentalWarning server.mjs` 또는
+> `npm start` 스크립트를 사용하세요.
+
+---
+
+## 4. 자동 개설기 (`provision.mjs`)
+
+```bash
+node provision.mjs --name "제호" --domain "example.kr" [옵션...]
+node provision.mjs --config examples/onjodaily.json
+node provision.mjs --help
+```
+
+| 옵션 | 설명 |
+|---|---|
+| `--name`, `--domain` | **(필수)** 제호, 대표 도메인 |
+| `--type A\|B\|C` | 레이아웃 타입 — **A 정통 종합형(classic) · B 모던 와이드형(magazine) · C 속보 브리핑형(briefing)** (한글명·영문키도 허용) |
+| `--color #RRGGBB` | 대표 색상 (기본 `#1E3A8A`) — 네비·버튼·배지·헤더·배경 틴트를 자동 파생 |
+| `--plan 20GB\|30GB\|50GB` | 요금 플랜(저장 용량) (기본 `30GB`) |
+| `--tagline`, `--name-en`, `--logo`, `--site-url` | 한 줄 소개, 영문 제호, 로고 파일/URL, 사이트 URL(기본 `https://도메인`) |
+| `--categories "정치,경제,사회,문화,오피니언,지역"` | 초기 카테고리 (기본값 동일; 한글 이름은 `politics` 등 영문 슬러그로 자동 매핑) |
+| `--slug` | 내부 인스턴스 슬러그 (기본: 도메인 앞부분) |
+| `--admin-id`, `--admin-password`, `--admin-name` | 관리자 계정 (비밀번호 미지정 시 12자리 자동 생성·1회 출력) |
+| `--reg-number --reg-date --publisher --editor --youth-protector --address --phone --email --business-number` | 법적 푸터 표기 정보 |
+| `--ombudsman "<성명 (연락처)>"` · `--about-text "<소개문>"` | 고충처리인(JSON `legal.ombudsman`) · 신문사(매체) 소개문(JSON `legal.aboutText`, 비우면 자동 기본 문구) |
+| `--donation-bank --donation-account --donation-holder --donation-note` (`--no-donation`) | 독자 후원 카드 (계좌를 넣으면 자동 ON) |
+| `--sample-articles <n>` | 샘플 초기 기사 n건(0~4) 자동 생성 (선택) |
+| `--force` / `--reset` | 기존 인스턴스 설정 갱신 / 데이터 삭제 후 새로 개설 |
+| `--default` | 기본 테넌트로 지정 |
+| `--json` | 자동화용 JSON 출력 |
+
+개설 결과(사람용 요약 또는 `--json`):
+
+- 테넌트 폴더 `data/tenants/<slug>/` 생성: `site.db`, `uploads/`, `tenant.json`, `instance.json`(0600), `env`(0600)
+- `data/tenants.json` 레지스트리 등록
+- 출력 항목: 슬러그·도메인·타입·색·플랜·경로·관리자 계정·**API 키**·사이트/관리자/API URL·기동 명령(`TENANT=<slug> PORT=3000 node server.mjs`)
+
+---
+
+## 5. 관리자 CMS (`/admin`)
+
+- **로그인**: `POST /admin/login` → scrypt 해시 검증 → `HttpOnly · SameSite=Lax` 세션 쿠키(`ns_sid`, 7일).
+  모든 관리자 POST는 세션 토큰 기반 CSRF 토큰(`_csrf`)과 동일 출처(Origin/Referer) 검사를 거칩니다.
+- **대시보드** `/admin`: 전체/노출/등록대기/엠바고 예약/활성 배너/새 제보 통계, 최근 기사, 저장 용량(플랜 대비 사용량·업로드/DB 크기), 적용 타입, 온조 API 요약, 빠른 작업.
+- **기사 관리** `/admin/articles`: 상태 탭(전체·즉시출력·등록대기·엠바고 예약), 검색, 페이지네이션, 보기/수정/삭제.
+- **기사 작성/수정** `/admin/articles/new`, `/admin/articles/:id/edit`:
+  제목·부제·본문(빈 줄로 문단 구분)·카테고리·기자명/이메일·상태(즉시출력/엠바고 예약+시각/등록대기)·
+  대표 이미지 업로드 또는 URL·캡션/사진 출처(`설명 / 사진=기관명` 합성)·기사 유형(일반/포토뉴스/영상)·영상 URL/MP4 업로드·영상 비율(쇼츠 9:16/가로 16:9)·
+  톱기사 지정(단일)·속보 지정·`[제호]` 말머리 자동 표시.
+- **배너 관리** `/admin/banners`: 위치 9종(상단 리더보드 · 헤더 우측 · 사이드바 · 섹션 사이 띠배너 · 본문 중간 · 기사 하단 · 메인 팝업 · 좌·우 날개 배너),
+  이미지·GIF·MP4 업로드(또는 URL), 링크, 게재 시작/종료(한국시간), ON/OFF 토글, 정렬 순서. 여러 장이면 슬롯에 순서대로 노출됩니다.
+  배너 관리·등록/수정 화면에 **「배너 위치·권장 사이즈 안내」** 접이식 카드(미니 배치도 + 위치별 PC·모바일 권장 크기 + API 키)가 표시됩니다.
+  - 섹션 사이 띠배너(`strip`)는 1개면 가운데 1열, 2개 이상이면 PC 2열 나란히(모바일 1열) 자동 배치됩니다.
+  - 메인 팝업(`popup`)은 메인 첫 화면 레이어 팝업(최대 2개 나란히, `오늘 하루 보지 않기`·`닫기` 버튼, localStorage로 당일 숨김).
+  - 좌·우 날개 배너(`wing_left`·`wing_right`, 160×600)는 넓은 PC 화면(1580px 이상, 와이드형 1800px 이상)에서만 본문 양옆 고정 표시되고 좁은 화면·모바일에서는 자동 숨김됩니다.
+- **카테고리** `/admin/categories`: 추가·이름/슬러그/순서 수정·삭제(기사는 ‘미분류’로 유지).
+- **제보 관리** `/admin/reports`: `/report` 폼으로 접수된 제보 확인, 처리 완료/다시 열기/삭제, 새 제보 배지.
+- **언론사 설정** `/admin/settings`:
+  - **홈페이지 레이아웃 타입**: 타입 A 정통 종합형 · 타입 B 모던 와이드형 · 타입 C 속보 브리핑형 카드 — **클릭 한 번으로 즉시 전환**(데이터 유지).
+  - **홈 섹션 배치(포토·영상 섹션 위치)**: `video_section_position` — `after_hero`(헤드라인 바로 아래) · `after_latest`(최신 뉴스 아래, 기본) · `bottom`(카테고리 아래 맨 아래). 타입 A·B·C 메인 모두에 적용됩니다.
+  - **✨ AI 핵심 한 줄 요약 노출 (ON/OFF)**(`show_ai_summary`): ON이고 기사에 `ai_summary`가 있으면 기사 상세 **본문 맨 위**에 `✨ AI 핵심 한 줄 요약` 박스(45~60자 내외 한 줄)가 표시됩니다. 2~3줄을 넣으면 점 불릿 줄로 깔끔하게 표시됩니다.
+  - 언론사 기본 정보(제호·영문 제호·태그라인·도메인·사이트 URL·로고 업로드/URL·대표 색상 프리셋 8종+직접 입력)
+  - 법적 표기 정보(등록번호·등록일·사업자등록번호·발행인·편집인·청소년보호책임자·주소·전화·이메일·기본 공유 이미지·**고충처리인**·**신문사(매체) 소개**)
+  - 포털 검색 등록(네이버 서치어드바이저·구글 서치콘솔 소유확인 코드 → meta 태그 자동 출력, robots/sitemap/rss 링크)
+  - 기사 표시 옵션(`[제호]` 말머리), 독자 후원 카드(ON/OFF·은행·계좌·예금주·문구)
+  - 요금 플랜(20/30/50GB)과 저장 용량 사용률, 온조 API 키(복사·재발급), 관리자 비밀번호 변경
+
+---
+
+## 6. 온조 연동 REST API (`/api/onjo/...`)
+
+- **인증**: 헤더 `X-API-Key: <API 키>` 또는 `Authorization: Bearer <API 키>` (`/api/health`는 공개).
+- **요청 형식**: `application/json` 또는 `multipart/form-data`. 이미지·영상은 **base64**(`*_base64`, data URL 허용) 또는 **multipart 파일**(`image`, `video`) 또는 **URL**로 보낼 수 있습니다.
+- 모든 응답은 JSON이며 실패 시 `{ "ok": false, "error": "<코드>", "message": "설명" }` 형식입니다.
+
+### `GET /api/health` (공개)
+```json
+{ "ok": true, "status": "ok", "service": "news-template", "version": "1.0.0",
+  "tenant": { "slug": "onjodaily", "name": "온조데일리", "domain": "onjodaily.kr", "site_type": "classic" },
+  "time": "2026-12-26T17:07:17.201Z" }
+```
+
+### `POST /api/onjo/articles` — 기사 자동 송고
+| 필드 | 필수 | 설명 |
+|---|---|---|
+| `title` | ✔ | 제목 (`headline`/`subject` 별칭) |
+| `body` | ✔ | 본문 평문. **빈 줄로 문단 구분** (`content`/`text` 별칭) |
+| `subtitle` | | 부제·요약 |
+| `ai_summary` | | ✨ AI 핵심 한 줄 요약(45~60자 내외). 2~3줄 요약이면 줄바꿈 문자열 또는 배열(`["줄1","줄2"]`)·JSON 배열도 허용 — 줄별 불릿으로 표시. 기사 상세 본문 맨 위에 요약 박스로 표시(설정 `show_ai_summary=1`일 때) |
+| `category` | | 카테고리 슬러그(`politics`) 또는 이름(`정치`). 없으면 자동 생성(`category_create:false`로 끔) |
+| `reporter`, `reporter_email` | | 기자명·이메일 (`author`, `author_email` 별칭) |
+| `status` | | `published`(즉시출력, 기본) · `embargo`(엠바고 예약) · `draft`(등록대기). 한글(`즉시출력`/`엠바고`/`등록대기`)도 허용 |
+| `embargo_at` | embargo 시 ✔ | `"2026-12-28 09:00"`(한국시간) 또는 ISO 8601 |
+| `published_at` | | 과거 기사 백필용 발행 시각(한국시간) |
+| `image_base64` / `image_url` / multipart `image` | | 대표 이미지 (JPG·PNG·GIF·WebP, 매직바이트 검증, 20MB) |
+| `image_caption`, `image_credit` | | 캡션·사진 출처. 캡션에 `설명 / 사진=기관명`을 통째로 보내도 자동 분리 |
+| `article_type` | | `news`(기본)·`photo`(포토뉴스)·`video`(영상) |
+| `video_base64` / `video_url` / multipart `video` | | MP4 영상(온조 컷 결과물, 28MB). `video_url`은 YouTube/Shorts URL도 가능 |
+| `video_orientation` | | `shorts`(9:16) · `wide`(16:9). 생략 시 URL에 shorts 포함이면 자동 |
+| `is_top`, `is_breaking` | | 톱기사(단일 유지)·속보(티커/타임라인 우선) |
+| `body_prefix` | | 본문 첫 문단에 `[제호]` 말머리 자동 표시 여부(기본: 언론사 설정값) |
+| `external_id` | | **멱등 키** — 같은 값으로 다시 송고하면 중복 생성하지 않고 기존 기사를 `200`으로 반환 |
+
+응답 `201`: `{ "ok": true, "id": 15, "status": "published", "url": "https://onjodaily.kr/article/15", "article": { ... } }`
+(중복 송고 시 `200` + `"duplicated": true`)
+
+```bash
+curl -X POST https://onjodaily.kr/api/onjo/articles \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"external_id":"mail-20261227-001","title":"세종시, 겨울철 제설 대책 가동","subtitle":"제설 차량 42대 투입",
+       "body":"첫 문단입니다.\n\n둘째 문단입니다.","category":"society","reporter":"김도윤 기자",
+       "status":"published","is_breaking":true,
+       "image_base64":"data:image/jpeg;base64,...","image_caption":"제설 작업 구간","image_credit":"세종시"}'
+```
+
+### `PATCH /api/onjo/articles/:id` — 후착 사진·정정·상태 변경
+보낸 필드만 갱신합니다. 새 이미지(`image_base64`/multipart)를 보내면 기존 업로드 파일을 교체·삭제하고,
+`status`를 바꾸면 `published_at`/`embargo_at`을 규칙대로 재계산합니다. `remove_image: true`로 대표 이미지를 지울 수 있습니다.
+```bash
+curl -X PATCH https://onjodaily.kr/api/onjo/articles/15 -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"title":"세종시, 겨울철 제설 대책 가동(정정)","image_base64":"data:image/jpeg;base64,...","image_caption":"정정된 설명","image_credit":"세종시"}'
+```
+
+### `POST /api/onjo/banners` — 온조 배너 자동 등록
+| 필드 | 설명 |
+|---|---|
+| `position` | `top`(상단) · `header`(헤더 우측) · `side`(사이드바) · `strip`(섹션 띠) · `article_mid`(본문 중간) · `article_bottom`(기사 하단) · `popup`(메인 팝업) · `wing_left`(좌측 날개) · `wing_right`(우측 날개) — 한글 별칭 허용 |
+| `title` | 관리용 이름·대체 텍스트 |
+| `image_base64` / `image_url` / multipart `image` | PNG·JPG·GIF·WebP·**MP4**(20MB). 확장/시그니처로 `image`/`gif`/`video` 자동 판별 |
+| `link_url` | 클릭 이동 URL (`https://...` 또는 `/경로`) |
+| `starts_at`, `ends_at` | 게재 기간(한국시간, 선택) |
+| `active`, `sort` | 게재 ON/OFF, 정렬 순서 |
+
+```bash
+curl -X POST https://onjodaily.kr/api/onjo/banners \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"position":"top","title":"겨울빛 축제","link_url":"https://example.com","image_base64":"data:image/gif;base64,..."}'
+```
+
+### 보조 엔드포인트
+- `GET /api/onjo/articles?status=embargo&limit=20&page=1` — 기사 목록(관리·진단용)
+- `GET /api/onjo/articles/:id` — 단건 조회
+- `GET /api/onjo/banners` — 배너 목록
+
+오류 코드: `401 unauthorized` · `400 missing_title/missing_body/missing_embargo_at/invalid_status/invalid_image/invalid_video/invalid_position/...` · `404 not_found` · `413`(본문 초과).
+
+---
+
+## 7. 독자 화면 구성
+
+### 공통
+- **상단 유틸 바**: 오늘 날짜(발행일), **최종편집 시각**(노출 기사의 최신 수정 시각), 검색·제보·로그인
+- **마스트헤드**: 로고 이미지 또는 제호 텍스트(첫 글자 엠블럼), 태그라인, 검색창, 헤더 배너 슬롯
+- **카테고리 네비게이션**: 전체 + 설정 카테고리 (모바일 390px에서는 **가로 스크롤 카테고리 바**)
+- **실시간 속보 티커**: 최신/속보 기사를 4.5초마다 자동 순환(‘N분 전’ 상대 시각, JS 비활성 시에도 첫 기사 표시)
+- **모바일 앱형 UX**: 터치 타깃 38~44px, 카드형 가로 리스트(클래식·브리핑), 가로 스와이프 미디어 스트립
+
+### 타입별 메인
+- **A 정통 종합형**(1200px): **헤드라인** [균형형 톱기사 사진(16:9 ≈ 645×362px) + 카테고리·제목·리드문·입력 시각 | 우측 서브 2건 + 사이드 배너] → **주요 뉴스 가로 5건**(번호 리스트) → 띠배너 → [최신 뉴스 카드 그리드 / 포토·영상 스트립 / 카테고리별 2열 섹션] (포토·영상 위치는 설정에 따라 순서 변경) + 우측 [많이 본 뉴스 1~10 · 오피니언·칼럼 · 제보 CTA]. 기본 순서는 **헤드라인 → 주요 뉴스 → 최신 뉴스 → 포토·영상 → 섹션별 기사 박스**. 1440×900 첫 화면에 톱사진·카테고리·제목·리드문·메타가 모두 보입니다.
+- **B 모던 와이드형**(1440px): 풀폭 히어로(높이 400~440px · 제목 54px · 오버레이 카피·기사 보기) → 상단 배너 → 최신 뉴스 **4열 카드 그리드** → **풀폭 포토·영상 갤러리 스트립**(쇼츠 9:16 가로 스크롤) → 띠배너 → 카테고리 블록(2칸 리드 + 카드) → 다크 밴드 [많이 본 뉴스 2열 1~10 · 사이드 배너/오피니언/제보]. 섹션 순서는 `video_section_position`으로 변경. 1440×900 첫 화면에 히어로·띠배너·최신 뉴스 시작이 함께 보입니다.
+- **C 속보 브리핑형**(1200px): **최상단 실시간 속보 바** → 유틸바·마스트헤드·네비 → [헤드라인(톱+텍스트 리스트 5) · **속보 타임라인**(시각·점·상대시각) · 띠배너 · 카테고리 컴팩트 2열 · 포토·영상] + 우측 [사이드 배너 · **오피니언·칼럼** · **인기 기사 TOP 10** · 제보 CTA]. 포토·영상 위치는 설정에서 `after_hero`(헤드라인 아래) / `after_latest`(속보 타임라인 아래, 기본) / `bottom`(카테고리 아래).
+
+### 기사 상세 `/article/:id`
+카테고리 칩·유형 배지(포토/영상/쇼츠) · 제목(H1) · 부제 · 기자명·**입력 시각**(수정 시각은 DB·관리자 내부에만 보관·표시) ·
+**본문 위 툴바** [SNS 공유 4종(X·페이스북·네이버·링크 복사) · 글자 크기(가−/가+) · **인쇄** 버튼(프린터 아이콘+라벨, `window.print()` → `@media print`로 제목·기자명·입력 시각·대표 사진·본문·저작권만 출력)] ·
+영상 임베드(YouTube 자동 변환 / MP4, 쇼츠 9:16) · 대표 이미지 + 캡션(`설명 / 사진=기관명`) · **✨ AI 핵심 한 줄 요약 박스**(설정 `show_ai_summary` ON + 기사 `ai_summary` 있을 때 본문 맨 위·1줄 슬림 바, 여러 줄이면 불릿 줄) · 본문 문단(첫 문단 `[제호]` 말머리) ·
+**본문 중간 광고**(2문단 뒤) · 기자 카드(이메일) · **독자 응원(후원) 카드**(설정 ON일 때만) · 저작권 문구 · **기사 하단 광고** · 관련 기사 3건 ·
+우측 [사이드 배너 · 많이 본 뉴스 · 제보 CTA]
+
+### 그 밖의 페이지
+`/category/:slug`(목록·페이지네이션) · `/search?q=`(제목·부제·본문·기자명 검색) · `/report`(기자 제보 폼 → 접수번호 발급, 개인정보 동의, 허니팟 스팸 차단) ·
+`/privacy` 이용약관/개인정보처리방침/청소년보호정책(`/terms`, `/youth`) · `/about` 매체소개(등록 정보 포함) · `/ombudsman` 고충처리인 안내 · `/ethics` 언론윤리강령·편집규약 · `/copyright` 저작권보호정책 · `/email-policy` 이메일무단수집거부 · 404 · 법적 푸터(제호·등록번호·등록일·사업자등록번호·발행인·편집인·청소년보호책임자·고충처리인·주소·전화·이메일·저작권, 표준 링크 9종: 매체소개·이용약관·개인정보처리방침·청소년보호정책·고충처리인·윤리강령·저작권보호정책·이메일무단수집거부·기사제보).
+
+### SEO · 포털 자동 지원
+- `/robots.txt` (관리자·API 차단, Googlebot-News 허용, Sitemap), `/sitemap.xml`(홈·카테고리·기사·이미지), `/rss.xml`(최신 30건, enclosure), `/favicon.svg`(브랜드 색·제호 첫 글자)
+- 모든 페이지: title·description·canonical·OG(`og:site_name/type/title/description/url/image`)·Twitter Card·RSS 링크·theme-color
+- 기사: `article:published_time` · `article:modified_time` · `article:section` · `article:author` + **JSON-LD NewsArticle**(Google News 친화)
+- 홈: JSON-LD WebSite + NewsMediaOrganization, 소유확인 meta(`naver-site-verification`·`google-site-verification`)는 관리자 입력 시 자동 출력
+
+---
+
+## 8. 배포 (Docker · Railway · VPS)
+
+```bash
+# 이미지 빌드 & 실행
+docker build -t onjo-news-template .
+docker run -d --name news -p 3000:3000 -v news_data:/app/data onjo-news-template
+
+# 실행 중인 컨테이너/볼륨 안에 새 언론사 개설 (데이터 볼륨 공유)
+docker run --rm -v news_data:/app/data onjo-news-template \
+  node --disable-warning=ExperimentalWarning provision.mjs \
+  --name "○○일보" --domain "example.kr" --type B --color "#0F6B3F" --plan "50GB" --default
+```
+
+- `docker-compose.yml`: `docker compose up -d --build` → 3000 포트, `news_data` 볼륨, 자동 재시작.
+- **Railway**: GitHub 저장소 연결(Root Directory를 이 폴더로) 또는 `railway up` → Dockerfile 자동 감지, 볼륨을 `/app/data`에 마운트,
+  환경변수 `PORT`(자동)·`DATA_DIR=/app/data`·`TENANT=onjodaily`(선택). 개설은 Railway 셸 또는 로컬에서
+  `DATA_DIR`를 공유 볼륨 경로로 지정해 실행합니다.
+  - **볼륨이 없으면 컨테이너 재배포 시 데이터가 사라지므로 반드시 `/app/data`에 영구 볼륨을 붙이세요.**
+  - 볼륨이 비어 있는 첫 부팅에는 `docker-entrypoint.sh`가 `examples/onjodaily.json`으로 **온조데일리**를 자동 개설하고,
+    `test/seed-demo.mjs`로 데모 기사·배너를 시드한 뒤 서버를 띄웁니다 → GitHub 연결만으로 바로 데모 사이트가 열립니다.
+    (시드: 보도자료 5건 + 포토 2건 + 쇼츠 3건 + 와이드 영상 1건 + 칼럼 2건 + 엠바고 1건 = 기사 14건, 배너 4건)
+    개설 직후 관리자 비밀번호·API 키는 `data/tenants/onjodaily/instance.json`에 저장되며, 관리자 설정(`/admin/settings`)에서도
+    API 키 확인·재발급이 가능합니다. `ONJO_API_KEY` 환경변수를 주면 그 키로 개설됩니다.
+
+### 컨테이너 첫 부팅 자동 개설 · 데모 시드 (`docker-entrypoint.sh`)
+`Dockerfile`의 기본 `CMD`는 `sh ./docker-entrypoint.sh`이며 아래 순서로 동작합니다.
+1. `DATA_DIR/tenants.json`이 없고 `AUTO_PROVISION=1`(기본)이면 `provision.mjs --config examples/onjodaily.json --default` 실행
+   (`SITE_URL` 또는 Railway가 주는 `RAILWAY_PUBLIC_DOMAIN`이 있으면 `--site-url`로 반영)
+2. 테넌트 기사가 0건이고 `AUTO_SEED_DEMO=1`(기본)이면 서버를 잠깐 127.0.0.1에 띄워 `test/seed-demo.mjs`로 데모 송고 후
+   타임스탬프 정리·`show_ai_summary=1` 적용
+3. `exec node server.mjs`로 본 서버 기동 (컨테이너 중지 신호가 Node로 바로 전달)
+
+```bash
+# 빈 볼륨으로 첫 기동되는 컨테이너 (Railway와 같은 동작)
+docker run -d -p 3000:3000 -e TENANT=onjodaily -e SITE_URL=https://demo.example.kr \
+  -v news_data:/app/data onjo-news-template
+# → /  (온조데일리 데모)   /admin (관리자 CMS)   /api/health
+
+# 자동 개설·시드를 끄고 직접 개설하고 싶을 때
+docker run -d -p 3000:3000 -e AUTO_PROVISION=0 -e AUTO_SEED_DEMO=0 -v news_data:/app/data onjo-news-template
+```
+- **VPS**: Node 24 설치 후 `PORT=3000 node server.mjs`를 systemd/pm2로 상시 실행, Nginx 리버스 프록시(`X-Forwarded-Proto https`) + 도메인별 프록시.
+- **백업**: `data/tenants/<slug>/site.db*`(WAL 포함)와 `uploads/`를 함께 복사. `sqlite3 site.db ".backup backup.db"` 권장.
+- 헬스체크: `GET /api/health` (Docker HEALTHCHECK 내장).
+
+### 환경변수
+| 변수 | 기본 | 설명 |
+|---|---|---|
+| `PORT` / `HOST` | `3000` / `0.0.0.0` | 서버 포트·바인딩 (Railway는 `PORT`를 자동 주입) |
+| `DATA_DIR` | `<repo>/data` (이미지에서는 `/app/data`) | 테넌트 데이터 루트 |
+| `TENANT` | 레지스트리 기본 | Host가 어떤 테넌트와도 일치하지 않을 때 사용할 슬러그 (Railway 도메인처럼 등록 도메인과 다르면 `onjodaily`) |
+| `AUTO_PROVISION` | `1` | `1`이면 `DATA_DIR`이 비었을 때(`tenants.json` 없음) 데모 테넌트를 자동 개설 · `0`이면 자동 개설 안 함 |
+| `AUTO_SEED_DEMO` | `1` | `1`이면 기사가 0건인 테넌트에 데모 기사·배너를 자동 시드 · `0`이면 시드 안 함 |
+| `SITE_URL` | `https://$RAILWAY_PUBLIC_DOMAIN` 또는 설정값 | 자동 개설 시 사이트 URL(OG·sitemap·RSS 절대주소) |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `OnjoDaily!2026` | 자동 개설 시 관리자 계정 덮어쓰기 |
+| `ONJO_API_KEY` | 자동 생성 | 자동 개설 시 온조 API 키 고정(`X-API-Key`) |
+
+
+---
+
+## 9. 보안 메모
+
+- 비밀번호: `scrypt`(랜덤 salt 16B, 64B 해시), 타이밍 세이프 비교. 초기 비밀번호는 개설 시 1회 출력·`instance.json`(0600)에만 저장.
+- 세션: 랜덤 32B 토큰 → DB 세션(7일), `HttpOnly·SameSite=Lax·Secure(https)`. 로그아웃 시 세션 삭제.
+- CSRF: 관리자 폼마다 세션 토큰을 `_csrf`로 포함해 검증 + Origin/Referer 동일 출처 검사.
+- API: `X-API-Key`/Bearer 타이밍 세이프 비교. 키 재발급 시 기존 키 즉시 무효.
+- 업로드: 매직바이트로 JPG/PNG/GIF/WebP/MP4만 허용(SVG 등 스크립트성 파일 거부), 랜덤 파일명, 경로 순회 차단, 크기 제한(이미지 20MB·영상 28MB).
+- 출력 이스케이프: 모든 사용자·DB 값 `esc()` 처리, 본문은 평문→문단 변환(HTML 주입 불가), 관리자 JSON-LD는 `<` 이스케이프.
+- 보안 헤더: `X-Content-Type-Options: nosniff`, 업로드 `Cache-Control`, 관리자 페이지 `noindex`.
+- 제한: 로그인 시도 횟수 제한·2단계 인증·비밀번호 재설정 메일은 포함하지 않았습니다(운영 환경에서는 리버스 프록시 레이트리밋 권장).
+
+---
+
+## 10. 검증
+
+`bash test/run-e2e.sh` — 서버를 3100 포트에 띄우고 `test/e2e.py`를 실행한 뒤 종료합니다. (Playwright Chromium + Python 필요)
+
+- **API**: health·Host 라우팅·401·필수값 검증·external_id 멱등성·기사 생성/수정(사진 교체·정정)·엠바고 예약(404 → 시각 도래 자동 200 → 등록대기 404)·배너 등록(6개 위치)
+- **SEO**: robots.txt · sitemap.xml(예약 기사 미포함) · rss.xml(KST pubDate·enclosure) · favicon
+- **리더 PC 1440×900**: 메인(타입 A) 구조 요소 전수(헤드라인 → 주요 뉴스 → 최신 뉴스 → 포토·영상 → 섹션별 흐름, 균형 사진 크기·첫 화면 노출, Noto Sans KR·700 굵기·사진 모서리 6px, 헤더 배너 광고 뱃지 비겹침), 기사 상세(말머리·캡션·공유 4종+인쇄·글자 크기 가±·인쇄 미리보기·입력 시각만 표시(수정 시각 미노출)·후원 카드·중간/하단 배너·관련기사·메타/JSON-LD), 쇼츠/와이드 영상, 검색(결과/없음), 카테고리, 제보 폼(접수·유효성), 이미지 로드·오버플로·JS 오류 검사
+- **리더 모바일 390×844**: 오버플로 0, 가로 스크롤 카테고리 바, 이미지 로드, 기사 상세
+- **관리자 CMS**: 로그인(실패/성공), 대시보드, 기사 목록/탭/검색, **기사 작성(이미지 업로드)→즉시출력→수정→삭제**, 배너 ON/OFF·등록·삭제, 카테고리 추가·수정·삭제, 제보 확인·처리 완료, 설정 저장(소유확인 meta·후원 카드 ON/OFF·플랜 30↔50GB), **타입 A→B→C→A 클릭 전환과 타입별 구조 검증**, 비밀번호 변경/원복, API 키 재발급(구 키 401/새 키 200)
+- 스크린샷: `downloads/onjo_news_demo_*.png` (타입 A/B/C PC, 기사, 관리자 대시보드/편집기/설정/배너/제보, 모바일 메인/기사, B·C 모바일 등) + **첫 화면 1440×900** `downloads/onjo_news_top_A.png` · `onjo_news_top_B.png` · `onjo_news_top_C.png` + `onjo_news_ai_summary.png`
+
+시연 결과 요약은 이 저장소의 작업 보고(핸드오프 보고)에 남겼습니다.
+
+---
+
+## 11. 알려진 제한 · 다음 단계
+
+- 기사 본문은 평문(문단)만 지원합니다. HTML 에디터·이미지 다중 삽입은 범위 외입니다(대표 이미지 1장 + 캡션 구조).
+- 이미지 리사이징(WebP 변환)은 서버에서 하지 않습니다 — 온조 데스크가 800×1000 이내 JPEG로 보내는 규격을 전제로 합니다.
+- 로그인 레이트리밋, 관리자 2명 이상 권한 분리(에디터/관리자), 댓글, 구독/결제 연동은 미포함입니다.
+- 메일 알림(새 제보·새 기사)은 미포함 — 필요하면 SMTP/웹훅을 `reports` INSERT 지점에 붙이면 됩니다.
+- `node:sqlite`는 실험 기능이므로 Node 24 LTS 고정 사용을 권장합니다.

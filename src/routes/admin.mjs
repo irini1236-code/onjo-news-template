@@ -1,0 +1,516 @@
+// Admin CMS route handlers (session cookie auth + CSRF token).
+
+import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary } from '../util.mjs';
+import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS } from '../db.mjs';
+import * as store from '../store.mjs';
+import {
+  sendHtml, redirect, parseRequest, isSameOrigin, withQuery, clientIp,
+} from '../http.mjs';
+import {
+  hashPassword, verifyPassword, createSession, setSessionCookie, clearSessionCookie, destroySession,
+  checkCsrf, generateApiKey,
+} from '../auth.mjs';
+import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
+import { loginPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, settingsPage } from '../views/admin.mjs';
+
+function str(v, max = 500) {
+  return String(v ?? '').trim().slice(0, max);
+}
+
+function back(res, path, msg, isErr = false) {
+  return redirect(res, withQuery(path, { msg, ...(isErr ? { err: '1' } : {}) }));
+}
+
+function safeLocal(v) {
+  const s = String(v || '');
+  return s.startsWith('/') && !s.startsWith('//') ? s : null;
+}
+
+function validMediaUrl(v) {
+  const s = String(v || '').trim();
+  if (/^https?:\/\/[^\s]+$/i.test(s)) return s.slice(0, 600);
+  if (/^\/uploads\/[A-Za-z0-9_\-./]+$/.test(s)) return s;
+  return '';
+}
+
+async function readForm(ctx, maxBytes = 25 * 1024 * 1024) {
+  try { return await parseRequest(ctx.req, maxBytes); } catch (e) { return { error: e, fields: {}, files: {} }; }
+}
+
+/* ---------------------------------- auth ---------------------------------- */
+
+export function loginGet(ctx) {
+  if (ctx.user) return redirect(ctx.res, '/admin');
+  sendHtml(ctx.res, 200, loginPage({ settings: ctx.settings }));
+}
+
+export async function loginPost(ctx) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  const username = str(f.username, 60);
+  const password = String(f.password || '');
+  const row = ctx.db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  if (!row || !verifyPassword(password, row.password_hash)) {
+    return sendHtml(ctx.res, 401, loginPage({ settings: ctx.settings, error: '아이디 또는 비밀번호가 올바르지 않습니다.', username }));
+  }
+  const token = createSession(ctx.db, row.id);
+  setSessionCookie(ctx.req, ctx.res, token);
+  return redirect(ctx.res, '/admin');
+}
+
+export function logoutPost(ctx) {
+  if (ctx.user) destroySession(ctx.db, ctx.user.token);
+  clearSessionCookie(ctx.req, ctx.res);
+  return redirect(ctx.res, '/admin/login');
+}
+
+/* ---------------------------------- dashboard ---------------------------------- */
+
+export function dashboard(ctx) {
+  const settings = getAllSettings(ctx.db);
+  const stats = store.adminStats(ctx.db, ctx.now);
+  const storage = tenantStorage(ctx.tenant);
+  const recent = store.adminArticleList(ctx.db, { limit: 6 }).rows;
+  const html = dashboardPage({ settings, user: ctx.user, csrf: ctx.user.token, stats, storage, recent, query: ctx.query });
+  sendHtml(ctx.res, 200, html);
+}
+
+/* ---------------------------------- articles ---------------------------------- */
+
+export function articlesGet(ctx) {
+  const settings = getAllSettings(ctx.db);
+  const status = ['published', 'draft', 'embargo'].includes(ctx.query.get('status')) ? ctx.query.get('status') : '';
+  const q = str(ctx.query.get('q'), 80);
+  const page = Math.max(1, parseInt(ctx.query.get('page') || '1', 10) || 1);
+  const limit = 15;
+  const { rows, total } = store.adminArticleList(ctx.db, { status, q, limit, offset: (page - 1) * limit });
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const counts = store.adminStats(ctx.db, ctx.now);
+  const html = articlesPage({
+    settings, user: ctx.user, csrf: ctx.user.token, rows, total, page, totalPages, status, q,
+    categories: ctx.categories, query: ctx.query, counts,
+  });
+  sendHtml(ctx.res, 200, html);
+}
+
+export function editorNew(ctx) {
+  const settings = getAllSettings(ctx.db);
+  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article: null, categories: ctx.categories, isNew: true, query: ctx.query });
+  sendHtml(ctx.res, 200, html);
+}
+
+export function editorEdit(ctx, id) {
+  const article = store.getArticle(ctx.db, id);
+  if (!article) return back(ctx.res, '/admin/articles', '기사를 찾을 수 없습니다.', true);
+  const settings = getAllSettings(ctx.db);
+  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article, categories: ctx.categories, isNew: false, query: ctx.query });
+  sendHtml(ctx.res, 200, html);
+}
+
+export async function articleSave(ctx) {
+  const { req, res, tenant, db, user } = ctx;
+  if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
+  const body = await readForm(ctx, 25 * 1024 * 1024);
+  if (body.error) return back(res, '/admin/articles', body.error.status === 413 ? '파일 용량이 너무 큽니다. (최대 20MB)' : '요청을 처리할 수 없습니다.', true);
+  const f = body.fields || {};
+  if (!checkCsrf(user, f)) return back(res, '/admin/articles', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+
+  const id = Number(f.id || 0) || 0;
+  const existing = id ? store.getArticle(db, id) : null;
+  if (id && !existing) return back(res, '/admin/articles', '수정할 기사를 찾을 수 없습니다.', true);
+  const backPath = id ? `/admin/articles/${id}/edit` : '/admin/articles/new';
+
+  const title = str(f.title, 200);
+  const bodyText = String(f.body || '').trim();
+  if (!title) return back(res, backPath, '제목을 입력해 주세요.', true);
+  if (!bodyText) return back(res, backPath, '본문을 입력해 주세요.', true);
+
+  let status = ['published', 'draft', 'embargo'].includes(f.status) ? f.status : 'published';
+  let embargoAt = existing ? (existing.embargo_at || null) : null;
+  if (status === 'embargo') {
+    embargoAt = parseKstInput(f.embargo_at);
+    if (!embargoAt) return back(res, backPath, '엠바고 예약 시각을 입력해 주세요.', true);
+  } else {
+    embargoAt = null;
+  }
+
+  let categoryId = f.category_id ? Number(f.category_id) : null;
+  if (categoryId && !db.prepare('SELECT id FROM categories WHERE id = ?').get(categoryId)) categoryId = null;
+
+  const articleType = ['news', 'photo', 'video'].includes(f.article_type) ? f.article_type : 'news';
+  const videoOrientation = ['shorts', 'wide'].includes(f.video_orientation) ? f.video_orientation : '';
+
+  // Image handling
+  let image = existing ? existing.image : '';
+  if (f.remove_image === '1' && image) {
+    if (image.startsWith('/uploads/')) deleteUploadByUrl(tenant, image);
+    image = '';
+  }
+  const imageUrl = validMediaUrl(f.image_url);
+  if (imageUrl && imageUrl !== image) image = imageUrl;
+  const file = body.files && body.files.image;
+  if (file && file.data && file.data.length) {
+    try {
+      const saved = saveMedia(tenant, file.data, { allowed: IMAGE_EXTS });
+      if (image && image.startsWith('/uploads/')) deleteUploadByUrl(tenant, image);
+      image = saved.url;
+    } catch (e) {
+      return back(res, backPath, `이미지 업로드 실패: ${e.message}`, true);
+    }
+  }
+
+  const now = nowIso();
+  let publishedAt = existing ? existing.published_at : null;
+  if (status === 'published') {
+    if (!publishedAt || (existing && existing.status !== 'published')) publishedAt = now;
+  } else if (status === 'embargo') {
+    publishedAt = embargoAt;
+  } else if (!existing) {
+    publishedAt = null;
+  }
+
+  const reporter = str(f.reporter, 40);
+  const reporterEmail = str(f.reporter_email, 80);
+  const aiSummary = normalizeAiSummary(f.ai_summary, 1000);
+  const imageCaption = str(f.image_caption, 200);
+  const imageCredit = str(f.image_credit, 80);
+  let videoUrl = str(f.video_url, 500);
+  if (videoUrl && !/^(https?:\/\/|\/uploads\/)/i.test(videoUrl)) videoUrl = existing ? (existing.video_url || '') : '';
+  const videoFile = body.files && body.files.video;
+  if (videoFile && videoFile.data && videoFile.data.length) {
+    try {
+      const saved = saveMedia(tenant, videoFile.data, { allowed: ['mp4'] });
+      if (existing && existing.video_url && existing.video_url.startsWith('/uploads/')) deleteUploadByUrl(tenant, existing.video_url);
+      videoUrl = saved.url;
+    } catch (e) {
+      return back(res, backPath, `영상 업로드 실패: ${e.message}`, true);
+    }
+  }
+  const isTop = f.is_top === '1' ? 1 : 0;
+  const isBreaking = f.is_breaking === '1' ? 1 : 0;
+  const bodyPrefix = f.body_prefix === '1' ? 1 : 0;
+
+  let articleId;
+  if (existing) {
+    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, is_top=?, is_breaking=?, body_prefix=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation, id);
+    articleId = id;
+  } else {
+    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, body_prefix, article_type, video_url, video_orientation, views, source)
+      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation);
+    articleId = Number(info.lastInsertRowid);
+  }
+  if (isTop) db.prepare('UPDATE articles SET is_top = CASE WHEN id = ? THEN 1 ELSE 0 END').run(articleId);
+
+  const msg = existing ? '기사가 수정 저장되었습니다.' : (status === 'embargo' ? '엠바고 예약 기사가 저장되었습니다. 지정한 시각에 자동 공개됩니다.' : status === 'draft' ? '기사가 등록대기로 저장되었습니다.' : '기사가 즉시출력되었습니다.');
+  return back(res, existing ? `/admin/articles/${articleId}/edit` : '/admin/articles', msg);
+}
+
+export async function articleDelete(ctx, id) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  if (!checkCsrf(ctx.user, body.fields)) return back(ctx.res, '/admin/articles', '보안 토큰이 확인되지 않았습니다.', true);
+  const a = store.getArticle(ctx.db, id);
+  if (!a) return back(ctx.res, '/admin/articles', '기사를 찾을 수 없습니다.', true);
+  ctx.db.prepare('DELETE FROM articles WHERE id = ?').run(id);
+  if (a.image && a.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, a.image);
+  if (a.video_url && a.video_url.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, a.video_url);
+  return back(ctx.res, '/admin/articles', `기사 #${id}을(를) 삭제했습니다.`);
+}
+
+/* ---------------------------------- banners ---------------------------------- */
+
+export function bannersGet(ctx) {
+  const settings = getAllSettings(ctx.db);
+  const html = bannersPage({ settings, user: ctx.user, csrf: ctx.user.token, banners: store.allBanners(ctx.db), query: ctx.query });
+  sendHtml(ctx.res, 200, html);
+}
+
+export function bannerNew(ctx) {
+  const settings = getAllSettings(ctx.db);
+  const html = bannerFormPage({ settings, user: ctx.user, csrf: ctx.user.token, banner: null, isNew: true, query: ctx.query });
+  sendHtml(ctx.res, 200, html);
+}
+
+export function bannerEdit(ctx, id) {
+  const b = store.bannerById(ctx.db, id);
+  if (!b) return back(ctx.res, '/admin/banners', '배너를 찾을 수 없습니다.', true);
+  const settings = getAllSettings(ctx.db);
+  const html = bannerFormPage({ settings, user: ctx.user, csrf: ctx.user.token, banner: b, isNew: false, query: ctx.query });
+  sendHtml(ctx.res, 200, html);
+}
+
+export async function bannerSave(ctx) {
+  const { req, res, tenant, db, user } = ctx;
+  if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
+  const body = await readForm(ctx, 25 * 1024 * 1024);
+  if (body.error) return back(res, '/admin/banners', body.error.status === 413 ? '파일 용량이 너무 큽니다. (최대 20MB)' : '요청을 처리할 수 없습니다.', true);
+  const f = body.fields || {};
+  if (!checkCsrf(user, f)) return back(res, '/admin/banners', '보안 토큰이 확인되지 않았습니다.', true);
+
+  const id = Number(f.id || 0) || 0;
+  const existing = id ? store.bannerById(db, id) : null;
+  if (id && !existing) return back(res, '/admin/banners', '수정할 배너를 찾을 수 없습니다.', true);
+  const backPath = id ? `/admin/banners/${id}/edit` : '/admin/banners/new';
+
+  const title = str(f.title, 120);
+  if (!title) return back(res, backPath, '배너 제목을 입력해 주세요.', true);
+  const position = BANNER_POSITIONS[f.position] ? f.position : 'top';
+  let linkUrl = str(f.link_url, 600);
+  if (linkUrl && !/^https?:\/\//i.test(linkUrl) && !linkUrl.startsWith('/')) return back(res, backPath, '링크 URL은 http:// 또는 https://로 시작해야 합니다.', true);
+  const startsAt = parseKstInput(f.starts_at);
+  const endsAt = parseKstInput(f.ends_at);
+  if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) return back(res, backPath, '게재 종료 시각은 시작 시각 이후여야 합니다.', true);
+
+  let image = existing ? existing.image : '';
+  let mediaType = existing ? existing.media_type : 'image';
+  const imageUrl = validMediaUrl(f.image_url);
+  if (imageUrl && imageUrl !== image) {
+    image = imageUrl;
+    mediaType = /\.mp4(\?|$)/i.test(imageUrl) ? 'video' : (/\.gif(\?|$)/i.test(imageUrl) ? 'gif' : 'image');
+  }
+  const file = body.files && body.files.image;
+  if (file && file.data && file.data.length) {
+    try {
+      const saved = saveMedia(tenant, file.data, { allowed: MEDIA_EXTS });
+      if (image && image.startsWith('/uploads/')) deleteUploadByUrl(tenant, image);
+      image = saved.url;
+      mediaType = saved.mediaType;
+    } catch (e) {
+      return back(res, backPath, `배너 파일 업로드 실패: ${e.message}`, true);
+    }
+  }
+  if (!image) return back(res, backPath, '배너 이미지(또는 영상)를 업로드하거나 URL을 입력해 주세요.', true);
+
+  const active = f.active === '1' ? 1 : 0;
+  const sort = Math.max(0, Math.min(999, parseInt(f.sort || '0', 10) || 0));
+
+  if (existing) {
+    db.prepare('UPDATE banners SET title=?, position=?, media_type=?, image=?, link_url=?, starts_at=?, ends_at=?, active=?, sort=? WHERE id=?')
+      .run(title, position, mediaType, image, linkUrl, startsAt, endsAt, active, sort, id);
+    return back(res, '/admin/banners', '배너가 수정되었습니다.');
+  }
+  db.prepare('INSERT INTO banners (title, position, media_type, image, link_url, starts_at, ends_at, active, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(title, position, mediaType, image, linkUrl, startsAt, endsAt, active, sort, nowIso());
+  return back(res, '/admin/banners', '배너가 등록되었습니다.');
+}
+
+export async function bannerDelete(ctx, id) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  if (!checkCsrf(ctx.user, body.fields)) return back(ctx.res, '/admin/banners', '보안 토큰이 확인되지 않았습니다.', true);
+  const b = store.bannerById(ctx.db, id);
+  if (!b) return back(ctx.res, '/admin/banners', '배너를 찾을 수 없습니다.', true);
+  ctx.db.prepare('DELETE FROM banners WHERE id = ?').run(id);
+  if (b.image && b.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, b.image);
+  return back(ctx.res, '/admin/banners', `배너 #${id}을(를) 삭제했습니다.`);
+}
+
+export async function bannerToggle(ctx, id) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  if (!checkCsrf(ctx.user, body.fields)) return back(ctx.res, '/admin/banners', '보안 토큰이 확인되지 않았습니다.', true);
+  const b = store.bannerById(ctx.db, id);
+  if (!b) return back(ctx.res, '/admin/banners', '배너를 찾을 수 없습니다.', true);
+  const next = b.active ? 0 : 1;
+  ctx.db.prepare('UPDATE banners SET active = ? WHERE id = ?').run(next, id);
+  return back(ctx.res, '/admin/banners', `배너 #${id} ${next ? '게재 ON' : '게재 OFF'} 처리했습니다.`);
+}
+
+/* ---------------------------------- categories ---------------------------------- */
+
+export function categoriesGet(ctx) {
+  const settings = getAllSettings(ctx.db);
+  const cats = store.categoriesWithCounts(ctx.db, ctx.now);
+  const html = categoriesPage({ settings, user: ctx.user, csrf: ctx.user.token, cats, query: ctx.query });
+  sendHtml(ctx.res, 200, html);
+}
+
+export async function categorySave(ctx) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 128 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/categories', '보안 토큰이 확인되지 않았습니다.', true);
+  const id = Number(f.id || 0) || 0;
+  const name = str(f.name, 20);
+  if (!name) return back(ctx.res, '/admin/categories', '카테고리 이름을 입력해 주세요.', true);
+  let slug = str(f.slug, 40) || CATEGORY_SLUG_HINTS[name] || slugify(name) || `cat-${Date.now().toString(36)}`;
+  slug = slugify(slug) || `cat-${Date.now().toString(36)}`;
+  const sort = Math.max(0, Math.min(999, parseInt(f.sort || '0', 10) || 0));
+  const clash = ctx.db.prepare('SELECT id FROM categories WHERE slug = ? AND id != ?').get(slug, id);
+  if (clash) slug = `${slug}-${Math.floor(Date.now() / 1000) % 10000}`;
+  if (id) {
+    const exists = ctx.db.prepare('SELECT id FROM categories WHERE id = ?').get(id);
+    if (!exists) return back(ctx.res, '/admin/categories', '카테고리를 찾을 수 없습니다.', true);
+    ctx.db.prepare('UPDATE categories SET name = ?, slug = ?, sort = ? WHERE id = ?').run(name, slug, sort, id);
+    return back(ctx.res, '/admin/categories', `‘${name}’ 카테고리를 저장했습니다.`);
+  }
+  ctx.db.prepare('INSERT INTO categories (slug, name, sort, created_at) VALUES (?, ?, ?, ?)').run(slug, name, sort, nowIso());
+  return back(ctx.res, '/admin/categories', `‘${name}’ 카테고리를 추가했습니다.`);
+}
+
+export async function categoryDelete(ctx, id) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  if (!checkCsrf(ctx.user, body.fields)) return back(ctx.res, '/admin/categories', '보안 토큰이 확인되지 않았습니다.', true);
+  const cat = ctx.db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+  if (!cat) return back(ctx.res, '/admin/categories', '카테고리를 찾을 수 없습니다.', true);
+  ctx.db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+  return back(ctx.res, '/admin/categories', `‘${cat.name}’ 카테고리를 삭제했습니다. 소속 기사는 미분류로 남습니다.`);
+}
+
+/* ---------------------------------- reports ---------------------------------- */
+
+export function reportsGet(ctx) {
+  const settings = getAllSettings(ctx.db);
+  const reports = store.listReports(ctx.db, { limit: 200 });
+  const html = reportsPage({ settings, user: ctx.user, csrf: ctx.user.token, reports, query: ctx.query });
+  sendHtml(ctx.res, 200, html);
+}
+
+export async function reportStatus(ctx, id) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/reports', '보안 토큰이 확인되지 않았습니다.', true);
+  const st = f.status === 'new' ? 'new' : 'done';
+  ctx.db.prepare('UPDATE reports SET status = ? WHERE id = ?').run(st, id);
+  return back(ctx.res, '/admin/reports', `제보 #${id} ${st === 'done' ? '처리 완료' : '확인 대기'}로 변경했습니다.`);
+}
+
+export async function reportDelete(ctx, id) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  if (!checkCsrf(ctx.user, body.fields)) return back(ctx.res, '/admin/reports', '보안 토큰이 확인되지 않았습니다.', true);
+  ctx.db.prepare('DELETE FROM reports WHERE id = ?').run(id);
+  return back(ctx.res, '/admin/reports', `제보 #${id}을(를) 삭제했습니다.`);
+}
+
+/* ---------------------------------- settings ---------------------------------- */
+
+export function settingsGet(ctx) {
+  const settings = getAllSettings(ctx.db);
+  const storage = tenantStorage(ctx.tenant);
+  const html = settingsPage({ settings, user: ctx.user, csrf: ctx.user.token, storage, query: ctx.query });
+  sendHtml(ctx.res, 200, html);
+}
+
+export async function settingsPost(ctx) {
+  const { req, res, tenant, db, user } = ctx;
+  if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
+  const body = await readForm(ctx, 25 * 1024 * 1024);
+  if (body.error) return back(res, '/admin/settings', body.error.status === 413 ? '파일 용량이 너무 큽니다. (최대 20MB)' : '요청을 처리할 수 없습니다.', true);
+  const f = body.fields || {};
+  if (!checkCsrf(user, f)) return back(res, '/admin/settings', '보안 토큰이 확인되지 않았습니다.', true);
+
+  const cur = getAllSettings(db);
+  const siteName = str(f.site_name, 30);
+  if (!siteName) return back(res, '/admin/settings', '제호를 입력해 주세요.', true);
+
+  let domain = str(f.domain, 100).replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+  let siteUrl = str(f.site_url, 200).replace(/\/+$/, '');
+  if (siteUrl && !/^https?:\/\//i.test(siteUrl)) siteUrl = `https://${siteUrl}`;
+  if (!siteUrl && domain) siteUrl = `https://${domain}`;
+
+  let logoUrl = cur.logo_url || '';
+  if (f.remove_logo === '1') {
+    if (logoUrl.startsWith('/uploads/')) deleteUploadByUrl(tenant, logoUrl);
+    logoUrl = '';
+  }
+  const logoInput = validMediaUrl(f.logo_url);
+  if (logoInput && logoInput !== logoUrl) logoUrl = logoInput;
+  const logoFile = body.files && body.files.logo;
+  if (logoFile && logoFile.data && logoFile.data.length) {
+    try {
+      const saved = saveMedia(tenant, logoFile.data, { allowed: IMAGE_EXTS });
+      if (logoUrl && logoUrl.startsWith('/uploads/')) deleteUploadByUrl(tenant, logoUrl);
+      logoUrl = saved.url;
+    } catch (e) {
+      return back(res, '/admin/settings', `로고 업로드 실패: ${e.message}`, true);
+    }
+  }
+
+  const ogInput = validMediaUrl(f.og_image);
+  const update = {
+    site_name: siteName,
+    site_name_en: str(f.site_name_en, 60),
+    tagline: str(f.tagline, 100),
+    domain,
+    site_url: siteUrl,
+    logo_url: logoUrl,
+    brand_color: normalizeHex(f.brand_color, cur.brand_color || '#1E3A8A'),
+    reg_number: str(f.reg_number, 60),
+    reg_date: str(f.reg_date, 30),
+    business_number: str(f.business_number, 40),
+    publisher: str(f.publisher, 40),
+    editor: str(f.editor, 40),
+    youth_protector: str(f.youth_protector, 40),
+    ombudsman: str(f.ombudsman, 160),
+    about_text: str(f.about_text, 3000),
+    address: str(f.address, 200),
+    phone: str(f.phone, 40),
+    email: str(f.email, 80),
+    og_image: ogInput,
+    site_verification_naver: str(f.site_verification_naver, 120),
+    site_verification_google: str(f.site_verification_google, 120),
+    use_name_prefix: f.use_name_prefix === '1' ? '1' : '0',
+    show_ai_summary: f.show_ai_summary === '1' ? '1' : '0',
+    video_section_position: Object.hasOwn(VIDEO_SECTION_POSITIONS, String(f.video_section_position || ''))
+      ? String(f.video_section_position)
+      : (Object.hasOwn(VIDEO_SECTION_POSITIONS, String(cur.video_section_position || '')) ? cur.video_section_position : 'after_latest'),
+    donation_enabled: f.donation_enabled === '1' ? '1' : '0',
+    donation_bank: str(f.donation_bank, 40),
+    donation_account: str(f.donation_account, 60),
+    donation_holder: str(f.donation_holder, 40),
+    donation_note: str(f.donation_note, 140),
+  };
+  setSettings(db, update);
+  return back(res, '/admin/settings', '언론사 설정이 저장되었습니다.');
+}
+
+export async function typePost(ctx) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/settings', '보안 토큰이 확인되지 않았습니다.', true);
+  const t = str(f.site_type, 20);
+  if (!SITE_TYPES[t]) return back(ctx.res, '/admin/settings', '알 수 없는 레이아웃 타입입니다.', true);
+  setSetting(ctx.db, 'site_type', t);
+  return back(ctx.res, '/admin/settings', `홈페이지 레이아웃이 ‘${SITE_TYPES[t].name} (타입 ${SITE_TYPES[t].code})’으로 전환되었습니다.`);
+}
+
+export async function planPost(ctx) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/settings', '보안 토큰이 확인되지 않았습니다.', true);
+  const plan = str(f.plan, 10).toUpperCase();
+  if (!['20GB', '30GB', '50GB'].includes(plan)) return back(ctx.res, '/admin/settings', '지원하지 않는 플랜입니다.', true);
+  setSetting(ctx.db, 'plan', plan);
+  return back(ctx.res, '/admin/settings', `요금 플랜이 ${plan}으로 변경되었습니다.`);
+}
+
+export async function apiKeyRegenerate(ctx) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/settings', '보안 토큰이 확인되지 않았습니다.', true);
+  setSetting(ctx.db, 'api_key', generateApiKey());
+  return back(ctx.res, '/admin/settings', 'API 키가 재발급되었습니다. 온조 데스크·온조 배너 설정에 새 키를 반영해 주세요.');
+}
+
+export async function passwordPost(ctx) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/settings', '보안 토큰이 확인되지 않았습니다.', true);
+  const row = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(ctx.user.id);
+  if (!row || !verifyPassword(String(f.current || ''), row.password_hash)) return back(ctx.res, '/admin/settings', '현재 비밀번호가 올바르지 않습니다.', true);
+  const next = String(f.next || '');
+  if (next.length < 6) return back(ctx.res, '/admin/settings', '새 비밀번호는 6자 이상이어야 합니다.', true);
+  if (next !== String(f.confirm || '')) return back(ctx.res, '/admin/settings', '새 비밀번호 확인이 일치하지 않습니다.', true);
+  ctx.db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(next), row.id);
+  return back(ctx.res, '/admin/settings', '관리자 비밀번호가 변경되었습니다.');
+}
