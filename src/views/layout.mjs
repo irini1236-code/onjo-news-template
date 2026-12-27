@@ -316,7 +316,7 @@ export function renderSiteFooter({ settings, categories }) {
       <p class="fl-links"><a href="/about">매체소개</a><a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a><a href="/youth">청소년보호정책</a><a href="/ombudsman">고충처리인</a><a href="/ethics">윤리강령</a><a href="/copyright">저작권보호정책</a><a href="/email-policy">이메일무단수집거부</a><a href="/report">기사제보</a></p>
       <div class="footer-bottom-row">
         <p class="copyright">COPYRIGHT © ${year} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
-        <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 — AI 미디어 토탈 솔루션" aria-label="POWERED BY ONJO — 온조 AI 미디어 토탈 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="22" height="22"><span class="pb-name">ONJO</span></a>
+        <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO — 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="22" height="22"><span class="pb-name">ONJO</span></a>
       </div>
     </div>
   </footer>`;
