@@ -23,7 +23,8 @@ export const ICON = {
   chevron: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>',
   // SNS 공유용 브랜드 글리프(v5 — 컬러 원형 아이콘 버튼)
   kakao: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 3.4C6.9 3.4 2.8 6.6 2.8 10.6c0 2.6 1.6 4.8 4.1 6.3l-1 3.5c-.1.4.3.7.7.5l4.2-2.8c.4.1.8.1 1.2.1 5.1 0 9.2-3.2 9.2-7.2S17.1 3.4 12 3.4z"/></svg>',
-  band: '<span class="sh-glyph" aria-hidden="true">B</span>',
+  // v11: 시사픽처럼 BAND 테두리 로고 글자(짙은 회색 원 위 흰 테두리 pill) — B 한 글자로는 밴드인지 블로그인지 헷갈림
+  band: '<span class="sh-band-mark" aria-hidden="true">BAND</span>',
 };
 
 export function siteUrlOf(settings) {
@@ -93,7 +94,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=13">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=14">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -531,12 +532,16 @@ export function shareButtons({ url, title, cls = '', includePrint = true }) {
   const eu = encodeURIComponent(url);
   const et = encodeURIComponent(title);
   const eb = encodeURIComponent(`${title} ${url}`);
+  // v11: 밴드 공유 route 파라미터는 기사 전체 URL이 아니라 서비스 도메인(host)이어야 한다(공식 문서)
+  let bandHost = '';
+  try { bandHost = new URL(url).host; } catch (e) { bandHost = ''; }
+  const bandRoute = bandHost ? `&route=${encodeURIComponent(bandHost)}` : '';
   return `<div class="share ${cls}">
     <a class="sh-btn sh-fb" href="https://www.facebook.com/sharer/sharer.php?u=${eu}" target="_blank" rel="noopener" aria-label="페이스북 공유" title="페이스북에 공유">${ICON.facebook}</a>
     <a class="sh-btn sh-x" href="https://twitter.com/intent/tweet?text=${et}&url=${eu}" target="_blank" rel="noopener" aria-label="X 공유" title="X에 공유">${ICON.x}</a>
     <button class="sh-btn sh-kakao" type="button" data-share-kakao data-share-url="${esc(url)}" data-share-title="${esc(title)}" aria-label="카카오톡 공유" title="카카오톡에 공유">${ICON.kakao}</button>
-    <a class="sh-btn sh-nv" href="https://share.naver.com/webhare?title=${et}&url=${eu}" target="_blank" rel="noopener" aria-label="네이버 공유" title="네이버에 공유">${ICON.naver}</a>
-    <a class="sh-btn sh-band" href="https://band.us/plugin/share?body=${eb}&route=${eu}" target="_blank" rel="noopener" aria-label="밴드 공유" title="밴드에 공유">${ICON.band}</a>
+    <a class="sh-btn sh-nv" href="https://share.naver.com/web/shareView?url=${eu}&title=${et}" target="_blank" rel="noopener" aria-label="네이버 공유" title="네이버에 공유">${ICON.naver}</a>
+    <a class="sh-btn sh-band" href="https://band.us/plugin/share?body=${eb}${bandRoute}" target="_blank" rel="noopener" aria-label="밴드 공유" title="밴드에 공유">${ICON.band}</a>
     <button class="sh-btn sh-copy" type="button" data-copy-url="${esc(url)}" aria-label="링크 복사" title="링크 복사">${ICON.link}<span class="sh-label">링크 복사</span></button>
     ${includePrint ? `<span class="share-break" aria-hidden="true"></span><button class="sh-btn sh-print" type="button" data-print aria-label="인쇄" title="인쇄">${ICON.print}<span>인쇄</span></button>` : ''}
   </div>`;
