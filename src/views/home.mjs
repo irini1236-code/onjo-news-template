@@ -4,7 +4,7 @@
 import { esc, truncate } from '../util.mjs';
 import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
 import {
-  ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf,
+  ICON, bannerSlot, typeBadge, thumbHtml, summaryOf,
   cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide,
 } from './layout.mjs';
 
@@ -133,15 +133,13 @@ function regionSections(blocks) {
   }).join('');
 }
 
-/** v5 타입 C 기사형 목록 — [왼쪽 큼직한 사진(약 200px · 16:10) + 오른쪽 굵은 제목·3~4줄 요약] (v7: 날짜 없음 · v8: 기자명 없음) */
+/** v5 타입 C 기사형 목록 — [왼쪽 큼직한 사진(약 200px · 16:9) + 오른쪽 굵은 제목(2줄)·한 줄 요약(최대 2줄)]
+ *  v7: 날짜 없음 · v8: 기자명 없음 · v9: 카테고리 칩 제거, 시사픽 ‘주요뉴스’처럼 제목+요약만 */
 function briefFeedItem(a) {
-  const sub = String(a.subtitle || '').trim();
-  const body = String(a.body || '').replace(/\s+/g, ' ').trim();
-  const sum = truncate(sub && body ? `${sub} — ${body}` : (sub || body), 210);
+  const sum = summaryOf(a, 120);
   return `<article class="bf-item">
       <a class="bf-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
       <div class="bf-body">
-        ${categoryChip(a)}
         <h3 class="bf-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
         ${sum ? `<p class="bf-sum">${esc(sum)}</p>` : ''}
       </div>
@@ -234,9 +232,7 @@ export function classicHome(d) {
             </div>
             <div class="hc-bodies">
               ${carousel.map((a, i) => `<div class="hc-copy${i === 0 ? ' is-active' : ''}" data-hc-copy data-index="${i}"${i === 0 ? '' : ' hidden'}>
-                ${categoryChip(a, { cls: 'chip-invert' })}
                 <h2 class="hero-main-title"><a href="/article/${a.id}">${esc(a.title)}</a></h2>
-                <p class="hero-main-sum">${esc(summaryOf(a, 120))}</p>
               </div>`).join('\n              ')}
             </div>
           </div>
@@ -254,7 +250,7 @@ export function classicHome(d) {
           <header class="rail-head"><h3>${esc(railLabel)}</h3>${railCat ? `<a class="sec-more" href="/category/${encodeURIComponent(railCat.slug)}">더보기 ${ICON.chevron}</a>` : ''}</header>
           ${heroSection.articles.length ? `<ol class="rail-list major-list">${heroSection.articles.map((a) => `<li class="rail-item">
             <a class="rail-link" href="/article/${a.id}">
-              <span class="rail-body"><span class="rail-title">${esc(a.title)}</span>${a.category_name ? `<span class="rail-meta"><em>${esc(a.category_name)}</em></span>` : ''}</span>
+              <span class="rail-body"><span class="rail-title">${esc(a.title)}</span></span>
               <span class="rail-thumb">${thumbHtml(a)}</span>
             </a>
           </li>`).join('')}</ol>` : '<p class="empty-note">이 섹션에 표시할 기사가 없습니다.</p>'}
@@ -306,13 +302,11 @@ function magazineRoll(roll) {
         ${thumbHtml(a, { eager: i === 0 })}
         <span class="roll-shade" aria-hidden="true"></span>
         <span class="roll-copy">
-          <span class="roll-tags">${a.category_name ? `<span class="chip chip-invert">${esc(a.category_name)}</span>` : ''}${typeBadge(a)}<span class="roll-kicker">TOP STORY</span></span>
           <span class="roll-title">${esc(a.title)}</span>
-          <span class="roll-sum">${esc(summaryOf(a, 120))}</span>
         </span>
       </a>`).join('');
   const tabs = items.map((a, i) => `<a class="roll-tab${i === 0 ? ' is-active' : ''}" href="/article/${a.id}" data-roll-tab data-index="${i}" role="tab" aria-selected="${i === 0 ? 'true' : 'false'}">
-        <span class="roll-tab-body"><span class="roll-cat">${esc(a.category_name || '뉴스')}</span><span class="roll-tab-title">${esc(a.title)}</span></span>
+        <span class="roll-tab-body"><span class="roll-tab-title">${esc(a.title)}</span></span>
       </a>`).join('');
   return `<section class="mag-roll" data-hero-roll data-roll-interval="5000" aria-label="헤드라인 롤링">
     <div class="container wide mag-roll-in">
@@ -454,16 +448,14 @@ export function briefingHome(d) {
           <section class="brief-top">
             <header class="brief-sec-head"><div class="sec-title"><span class="sec-kicker">HEADLINES</span><h2>헤드라인</h2></div><span class="bsh-desc">오늘의 핵심 이슈</span></header>
             <article class="brief-lead">
-              <div class="brief-lead-body">
-                ${categoryChip(top)}
-                <h2 class="brief-lead-title"><a href="/article/${top.id}">${esc(top.title)}</a></h2>
-                ${top.subtitle ? `<p class="brief-lead-sub">${esc(top.subtitle)}</p>` : `<p class="brief-lead-sub">${esc(summaryOf(top, 140))}</p>`}
-              </div>
-              ${top.image ? `<a class="brief-lead-thumb" href="/article/${top.id}">${thumbHtml(top, { eager: true })}</a>` : ''}
+              <a class="brief-lead-thumb" href="/article/${top.id}" draggable="false">
+                ${thumbHtml(top, { eager: true })}${typeBadge(top)}
+                <span class="brief-lead-shade" aria-hidden="true"></span>
+                <h2 class="brief-lead-title">${esc(top.title)}</h2>
+              </a>
             </article>
             ${headlines.length ? `<ul class="brief-headlines">${headlines.map((a) => `
               <li><a href="/article/${a.id}">
-                <span class="bh-cat">${esc(a.category_name || '뉴스')}</span>
                 <span class="bh-title">${esc(a.title)}</span>
               </a></li>`).join('')}</ul>` : ''}
           </section>

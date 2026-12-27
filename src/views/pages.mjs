@@ -25,7 +25,6 @@ function listCards(articles) {
     <li class="list-card">
       <a class="lc-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
       <div class="lc-body">
-        ${categoryChip(a)}
         <h3 class="lc-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
         <p class="lc-sum">${esc(summaryOf(a, 110))}</p>
         ${metaLine(a)}

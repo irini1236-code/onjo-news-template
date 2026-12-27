@@ -93,7 +93,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=11">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=12">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -464,13 +464,13 @@ export function metaLine(article, { showReporter = true } = {}) {
   return reporter ? `<div class="meta">${reporter}</div>` : '';
 }
 
-export function cardGrid(articles, { cols = 4, cls = '', showSummary = true, showChip = true } = {}) {
+// v9: 카드 위 둥근 카테고리 칩을 뺀다 — 굵은 제목(2줄) + 한 줄 요약(1~2줄)만 깔끔하게(시사픽 ‘주요뉴스’식 피드)
+export function cardGrid(articles, { cols = 4, cls = '', showSummary = true } = {}) {
   if (!articles.length) return '';
   return `<div class="card-grid cols-${cols} ${cls}">${articles.map((a) => `
     <article class="card${a.article_type !== 'news' ? ' card-media' : ''}${!a.image ? ' card-noimg' : ''}">
       <a class="card-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
       <div class="card-body">
-        ${showChip ? categoryChip(a) : ''}
         <h3 class="card-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
         ${showSummary ? `<p class="card-sum">${esc(summaryOf(a, 78))}</p>` : ''}
       </div>
