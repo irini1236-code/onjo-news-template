@@ -21,7 +21,7 @@ for i in $(seq 1 40); do
   sleep 0.25
 done
 
-$NODE test/seed-demo.mjs --instance data/tenants/onjodaily/instance.json --assets examples/demo-assets --base "http://127.0.0.1:$PORT" | grep -E "^\[|press|extra|embargo|banner" || true
+$NODE test/seed-demo.mjs --instance data/tenants/onjodaily/instance.json --assets examples/demo-assets --base "http://127.0.0.1:$PORT" | grep -E "^\[|press|extra|embargo|banner|pol|local" || true
 stop
 trap - EXIT
 

@@ -278,7 +278,7 @@ export async function createArticle(ctx, res) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
     .run(externalId, title, subtitle, bodyText, aiSummary, catId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation);
   const id = Number(info.lastInsertRowid);
-  if (isTop) ctx.db.prepare('UPDATE articles SET is_top = CASE WHEN id = ? THEN 1 ELSE 0 END').run(id);
+  // 헤드라인 톱기사는 여러 기사를 동시에 지정할 수 있다(최신순 1→2→3→4위 자동 배치).
 
   const created = store.getArticle(ctx.db, id);
   return sendJson(res, 201, { ok: true, id, status, url: articleFullUrl(ctx.settings, id), article: articlePublic(ctx.settings, created) });
@@ -405,9 +405,6 @@ export async function patchArticle(ctx, res, id) {
   setVal('updated_at', now, 'updated_at');
   params.push(id);
   ctx.db.prepare(`UPDATE articles SET ${sets.join(', ')} WHERE id = ?`).run(...params);
-  if (hasField(f, ['is_top', 'isTop', 'featured', 'top']) && parseBool(pick(f, ['is_top', 'isTop', 'featured', 'top'], 10), false)) {
-    ctx.db.prepare('UPDATE articles SET is_top = CASE WHEN id = ? THEN 1 ELSE 0 END').run(id);
-  }
   const fresh = store.getArticle(ctx.db, id);
   return sendJson(res, 200, { ok: true, id, updated, url: articleFullUrl(ctx.settings, id), article: articlePublic(ctx.settings, fresh) });
 }

@@ -348,11 +348,19 @@ ul { list-style: none; margin: 0; padding: 0; }
 .bg-notes code { padding: 1px 5px; border-radius: 5px; background: #fff; border: 1px solid var(--line-2); color: var(--brand-dark); font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 11.5px; }
 
 /* ---------------------------------- categories ---------------------------------- */
+.cats-table { min-width: 780px; }
 .cats-table td { padding: 8px 6px; }
-.cat-row-form { display: grid; grid-template-columns: 70px minmax(120px, 1fr) minmax(120px, 1fr) 70px; gap: 8px; align-items: center; }
+.cat-row-form { display: grid; grid-template-columns: 64px minmax(110px, 1.2fr) minmax(100px, 1fr) minmax(120px, .95fr) 54px; gap: 8px; align-items: center; }
 .cat-in { width: 100%; height: 36px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 9px; font-size: 13.5px; background: #fff; }
 .cat-in:focus { outline: none; border-color: var(--brand); }
+.cat-in-parent { padding: 0 6px; }
 .cat-count { font-size: 12.5px; color: var(--ink-3); text-align: right; }
+.cat-row.has-children > td { background: #f8fafd; }
+.cat-row.is-child > td:first-child { padding-left: 16px; }
+.cat-row.is-child .cat-in-name { font-weight: 600; }
+.cat-child-wrap { display: flex; align-items: center; gap: 6px; }
+.cat-child-wrap .cat-row-form { flex: 1; min-width: 0; }
+.cat-branch { flex: none; color: #94a3b8; font-size: 15px; line-height: 1; }
 
 /* ---------------------------------- reports ---------------------------------- */
 .report-cards { display: flex; flex-direction: column; gap: 14px; }
@@ -405,7 +413,7 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
   .adm-content { padding: 14px 16px 40px; }
   .type-switch { grid-template-columns: minmax(0, 1fr); }
   .adm-row-2, .adm-row-3, .img-edit, .logo-edit { grid-template-columns: minmax(0, 1fr); }
-  .cat-row-form { grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr); }
+  .cat-row-form { grid-template-columns: 52px minmax(90px, 1fr) minmax(90px, 1fr) minmax(96px, .9fr); }
   .cat-row-form .cat-count { display: none; }
   .bg-guide > summary.bg-guide-head { padding: 14px 16px; }
   .bg-guide-body { padding: 14px 16px 16px; }

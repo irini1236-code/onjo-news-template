@@ -84,13 +84,23 @@ function catBlockClassic(section) {
 /* ---------------------------------- Type A: classic ---------------------------------- */
 
 export function classicHome(d) {
-  const { settings, top, rest, rankingList, banners, sections, photos, videos, opinions } = d;
-  const withImg = rest.filter((a) => a.image);
-  const subs = (withImg.length >= 4 ? withImg : rest).slice(0, 4);
-  const used = new Set([top.id, ...subs.map((a) => a.id)]);
-  const remaining = rest.filter((a) => !used.has(a.id));
-  const heroList = remaining.slice(0, 5);
-  const grid = remaining.slice(5, 14);
+  const { settings, top, all, rest, hero, rankingList, banners, sections, photos, videos, opinions } = d;
+  const heroSection = d.heroSection || { cat: null, articles: [] };
+  // 굿뉴스365식 3단 헤드라인 — ①왼쪽 1~3위 톱기사 슬라이드 캐러셀 ②가운데 밀려난 4~6위 카드 3장
+  // ③맨 오른쪽 관리자가 지정한 섹션(기본 정치)의 최신 기사 5~6건. `헤드라인 톱기사`(is_top)가 여러 개면 최신순 1~6위로 자동 배치된다.
+  const poolAll = all && all.length ? all : [top, ...rest];
+  const orderedHero = [];
+  const seenHero = new Set();
+  for (const a of [...((hero && hero.length) ? hero : [top, ...rest]), ...poolAll]) {
+    if (!a || orderedHero.length >= 6) break;
+    if (!seenHero.has(a.id)) { orderedHero.push(a); seenHero.add(a.id); }
+  }
+  const carousel = orderedHero.slice(0, 3);
+  const heroSubs = orderedHero.slice(3, 6);
+  const heroUsed = new Set(orderedHero.map((a) => a.id));
+  const remaining = poolAll.filter((a) => !heroUsed.has(a.id));
+  const grid = remaining.slice(0, 9);
+  // 헤드라인 위 광고 없음 — `top` 배너는 헤드라인(히어로) 아래 본문 상단으로 내려간다.
   const topBanner = bannerSlot('top', banners, 'ad-top');
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
@@ -106,7 +116,7 @@ export function classicHome(d) {
         </section>` : '';
   const mediaBlock = `${videoBlock}${photoBlock}`;
   const latestBlock = grid.length ? `<section class="section latest-section">
-          <header class="sec-head"><h2>최신 뉴스</h2><a class="sec-more" href="/search">전체보기 ${ICON.chevron}</a></header>
+          <header class="sec-head"><h2>최신 뉴스</h2><a class="sec-more" href="/articles">전체보기 ${ICON.chevron}</a></header>
           ${cardGrid(grid, { cols: 3, cls: 'latest-grid' })}
         </section>` : '';
   const catsBlock = sections.length ? `<section class="section cats-section">
@@ -115,37 +125,59 @@ export function classicHome(d) {
         </section>` : '';
   const mainOrder = pos === 'after_hero' ? ['latest', 'cats'] : (pos === 'bottom' ? ['latest', 'cats', 'media'] : ['latest', 'media', 'cats']);
   const mainBlocks = { media: mediaBlock, latest: latestBlock, cats: catsBlock };
-  const majorBlock = heroList.length ? `<section class="section major-section" aria-label="주요 뉴스">
-        <header class="sec-head"><h2>주요 뉴스</h2><a class="sec-more" href="/search">전체보기 ${ICON.chevron}</a></header>
-        ${shortNewsList(heroList, { numbered: true, cls: 'major-list' })}
-      </section>` : '';
 
-  const body = `<main id="main" class="home home-classic">
-    <div class="container">
-      ${topBanner || `<div class="ad-spacer"></div>`}
-      <section class="hero3" aria-label="헤드라인">
-        <article class="hero-main">
-          <a class="hero-main-thumb" href="/article/${top.id}">${thumbHtml(top, { eager: true })}${typeBadge(top)}</a>
-          <div class="hero-main-body">
-            ${categoryChip(top)}
-            <h2 class="hero-main-title"><a href="/article/${top.id}">${esc(top.title)}</a></h2>
-            <p class="hero-main-sum">${esc(summaryOf(top, 120))}</p>
-            ${metaLine(top)}
+  const heroCarousel = carousel.length ? `<div class="hero-main hero-carousel" data-hero-carousel data-carousel-interval="5500">
+          <div class="hc-viewport">
+            <div class="hc-track" data-hc-track>
+              ${carousel.map((a, i) => `<a class="hc-slide${i === 0 ? ' is-active' : ''}" href="/article/${a.id}" data-hc-slide data-index="${i}"${i === 0 ? '' : ' tabindex="-1" aria-hidden="true"'} aria-label="${esc(truncate(a.title, 60))}" draggable="false">${thumbHtml(a, { eager: i === 0 })}${typeBadge(a)}</a>`).join('\n              ')}
+            </div>
+            <button type="button" class="hc-arrow hc-prev" data-hc-prev aria-label="이전 헤드라인">${ICON.chevron}</button>
+            <button type="button" class="hc-arrow hc-next" data-hc-next aria-label="다음 헤드라인">${ICON.chevron}</button>
+            <div class="hc-dots" role="tablist" aria-label="헤드라인 순위">
+              ${carousel.map((a, i) => `<button type="button" class="hc-dot${i === 0 ? ' is-active' : ''}" data-hc-dot data-index="${i}" role="tab" aria-selected="${i === 0 ? 'true' : 'false'}" aria-label="${i + 1}위 헤드라인 보기"></button>`).join('')}
+            </div>
           </div>
-        </article>
-        <div class="hero-subs">
-          ${subs.map((a) => `<article class="hero-sub">
+          <div class="hc-bodies">
+            ${carousel.map((a, i) => `<div class="hc-copy${i === 0 ? ' is-active' : ''}" data-hc-copy data-index="${i}"${i === 0 ? '' : ' hidden'}>
+              ${categoryChip(a)}
+              <h2 class="hero-main-title"><a href="/article/${a.id}">${esc(a.title)}</a></h2>
+              <p class="hero-main-sum">${esc(summaryOf(a, 120))}</p>
+              ${metaLine(a)}
+            </div>`).join('\n            ')}
+          </div>
+        </div>` : '';
+  const heroSubsBlock = `<div class="hero-subs" aria-label="헤드라인 4~6위">
+          ${heroSubs.map((a, i) => `<article class="hero-sub" data-hero-rank="${i + 4}">
             <a class="hero-sub-thumb" href="/article/${a.id}">${thumbHtml(a)}</a>
             <div class="hero-sub-body">
+              <span class="hero-rank">${i + 4}</span>
               ${categoryChip(a)}
               <h3><a href="/article/${a.id}">${esc(a.title)}</a></h3>
               ${metaLine(a, { showReporter: false })}
             </div>
           </article>`).join('')}
-        </div>
+        </div>`;
+  const railCat = heroSection.cat;
+  const railLabel = railCat ? railCat.name : '주요 뉴스';
+  const heroRailBlock = `<aside class="hero-rail hero-section-rail" aria-label="${esc(railLabel)} 최신 기사" data-hero-section="${esc(railCat ? railCat.slug : '')}">
+          <header class="rail-head"><h3>${esc(railLabel)}</h3>${railCat ? `<a class="sec-more" href="/category/${encodeURIComponent(railCat.slug)}">더보기 ${ICON.chevron}</a>` : ''}</header>
+          ${heroSection.articles.length ? `<ol class="rail-list major-list">${heroSection.articles.map((a) => `<li class="rail-item">
+            <a class="rail-link" href="/article/${a.id}">
+              <span class="rail-body"><span class="rail-title">${esc(a.title)}</span><span class="rail-meta">${a.category_name ? `<em>${esc(a.category_name)}</em>` : ''}<time datetime="${esc(a.effective_at || '')}">${esc(fmtShort(a.effective_at))}</time></span></span>
+              <span class="rail-thumb">${thumbHtml(a)}</span>
+            </a>
+          </li>`).join('')}</ol>` : '<p class="empty-note">이 섹션에 표시할 기사가 없습니다.</p>'}
+        </aside>`;
+
+  const body = `<main id="main" class="home home-classic">
+    <div class="container">
+      <section class="hero3" aria-label="헤드라인">
+        ${heroCarousel}
+        ${heroSubsBlock}
+        ${heroRailBlock}
       </section>
+      ${topBanner ? `<div class="hero-ad">${topBanner}</div>` : ''}
       ${pos === 'after_hero' ? mediaBlock : ''}
-      ${majorBlock}
     </div>
     ${strip ? `<div class="container strip-wrap">${strip}</div>` : ''}
     <div class="container home-shell">
@@ -168,13 +200,41 @@ export function classicHome(d) {
 
 /* ---------------------------------- Type B: magazine (wide) ---------------------------------- */
 
+// OTN뉴스식 와이드 롤링 헤드라인 — 왼쪽 큰 사진 1장(하단 제목 오버레이) + 오른쪽 5개 탭 목록.
+// app.js가 6초 간격으로 자동 롤링하고, 탭 클릭·호버 시 즉시 해당 기사로 전환한다.
+function magazineRoll(roll) {
+  const items = (roll || []).slice(0, 5);
+  if (!items.length) return '';
+  const slides = items.map((a, i) => `<a class="roll-slide${i === 0 ? ' is-active' : ''}" href="/article/${a.id}" data-roll-slide data-index="${i}" aria-hidden="${i === 0 ? 'false' : 'true'}"${i === 0 ? '' : ' tabindex="-1"'}>
+        ${thumbHtml(a, { eager: i === 0 })}
+        <span class="roll-shade" aria-hidden="true"></span>
+        <span class="roll-copy">
+          <span class="roll-tags">${a.category_name ? `<span class="chip chip-invert">${esc(a.category_name)}</span>` : ''}${typeBadge(a)}<span class="roll-kicker">TOP STORY</span></span>
+          <span class="roll-title">${esc(a.title)}</span>
+          <span class="roll-sum">${esc(summaryOf(a, 120))}</span>
+          <span class="roll-meta">${a.reporter ? esc(a.reporter) + ' · ' : ''}${esc(timestamps(a))}</span>
+        </span>
+      </a>`).join('');
+  const tabs = items.map((a, i) => `<a class="roll-tab${i === 0 ? ' is-active' : ''}" href="/article/${a.id}" data-roll-tab data-index="${i}" role="tab" aria-selected="${i === 0 ? 'true' : 'false'}">
+        <span class="roll-num">${String(i + 1).padStart(2, '0')}</span>
+        <span class="roll-tab-body"><span class="roll-cat">${esc(a.category_name || '뉴스')}</span><span class="roll-tab-title">${esc(a.title)}</span></span>
+      </a>`).join('');
+  return `<section class="mag-roll" data-hero-roll data-roll-interval="6000" aria-label="헤드라인 롤링">
+    <div class="container wide mag-roll-in">
+      <div class="roll-stage">${slides}</div>
+      <div class="roll-tabs" role="tablist" aria-label="헤드라인 목록">${tabs}</div>
+    </div>
+  </section>`;
+}
+
 export function magazineHome(d) {
-  const { settings, top, rest, rankingList, banners, sections, photos, videos, opinions } = d;
-  const latest = rest.slice(0, 8);
+  const { settings, top, rest, hero, rankingList, banners, sections, photos, videos, opinions } = d;
+  const roll = (hero && hero.length ? hero : [top, ...rest]).slice(0, 5);
+  const rollIds = new Set(roll.map((a) => a.id));
+  const latest = rest.filter((a) => !rollIds.has(a.id)).slice(0, 8);
   const topBanner = bannerSlot('top', banners, 'ad-wide');
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
-  const heroHasImg = !!top.image;
   const pos = videoSectionPosition(settings);
 
   const catBlocks = sections.slice(0, 6).map((s) => {
@@ -212,7 +272,7 @@ export function magazineHome(d) {
       ${latest.length ? `<section class="mag-section latest-section">
         <header class="mag-head">
           <div><span class="mag-kicker">LATEST</span><h2>최신 뉴스</h2></div>
-          <a class="mag-more" href="/search">전체 기사 ${ICON.arrow}</a>
+          <a class="mag-more" href="/articles">전체 기사 ${ICON.arrow}</a>
         </header>
         ${cardGrid(latest, { cols: 4, cls: 'mag-cards' })}
       </section>` : ''}
@@ -244,21 +304,7 @@ export function magazineHome(d) {
     : (pos === 'bottom' ? [latestWrap, stripBlock, catsWrap, galleryBlock] : [latestWrap, galleryBlock, stripBlock, catsWrap]);
 
   const body = `<main id="main" class="home home-magazine">
-    <section class="mag-hero${heroHasImg ? '' : ' no-img'}">
-      ${heroHasImg ? `<div class="mag-hero-media">${thumbHtml(top, { eager: true })}</div>` : ''}
-      <div class="mag-hero-shade" aria-hidden="true"></div>
-      <div class="container wide mag-hero-in">
-        <div class="mag-hero-copy">
-          <div class="mag-hero-tags">${categoryChip(top, { cls: 'chip-invert' })}${typeBadge(top)}<span class="mag-hero-kicker">TOP STORY</span></div>
-          <h1 class="mag-hero-title"><a href="/article/${top.id}">${esc(top.title)}</a></h1>
-          <p class="mag-hero-sum">${esc(summaryOf(top, 150))}</p>
-          <div class="mag-hero-foot">
-            <span class="mag-hero-meta">${top.reporter ? esc(top.reporter) + ' · ' : ''}${esc(timestamps(top))}</span>
-            <a class="btn btn-white" href="/article/${top.id}">기사 보기 ${ICON.arrow}</a>
-          </div>
-        </div>
-      </div>
-    </section>
+    ${magazineRoll(roll)}
     ${midSections.filter(Boolean).join('\n    ')}
     <section class="mag-band">
       <div class="container wide mag-band-grid">
@@ -301,7 +347,6 @@ export function briefingHome(d) {
 
   const body = `<main id="main" class="home home-briefing">
     <div class="container">
-      ${topBanner}
       <div class="brief-layout">
         <div class="brief-main">
           <section class="brief-top">
@@ -322,6 +367,8 @@ export function briefingHome(d) {
                 <time class="bh-time">${esc(fmtShort(a.effective_at))}</time>
               </a></li>`).join('')}</ul>` : ''}
           </section>
+
+          ${topBanner ? `<div class="brief-ad">${topBanner}</div>` : ''}
 
           ${pos === 'after_hero' ? mediaBlock : ''}
 
@@ -411,12 +458,12 @@ export function renderHomePage({ settings, categories, activeSlug, tickerItems, 
   if (empty) {
     body = `<main id="main" class="home home-empty">
       <div class="container">
-        ${bannerSlot('top', banners, 'ad-top')}
         <section class="empty-home">
           <span class="empty-mark">${esc(Array.from(settings.site_name || 'N')[0])}</span>
           <h1>${esc(settings.site_name || '뉴스')}의 첫 기사를 기다립니다</h1>
           <p>아직 등록된 기사가 없습니다. 관리자 CMS(<a href="/admin">/admin</a>) 또는 기사 자동화 API로 기사를 송고하면 바로 이 화면에 노출됩니다.</p>
         </section>
+        ${bannerSlot('top', banners, 'ad-top')}
       </div>
     </main>`;
   } else if (type === 'magazine') {

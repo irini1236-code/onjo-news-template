@@ -1,11 +1,11 @@
 // Reader-facing route handlers.
 
 import { nowIso, fmtDateTime, fmtLongDate } from '../util.mjs';
-import { getAllSettings, listCategories } from '../db.mjs';
+import { getAllSettings, listCategories, topCategories, childCategories, categoryScopeIds } from '../db.mjs';
 import * as store from '../store.mjs';
 import { renderHomePage } from '../views/home.mjs';
 import {
-  renderCategoryPage, renderSearchPage, renderMediaListPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
+  renderCategoryPage, renderAllArticlesPage, renderSearchPage, renderMediaListPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
 } from '../views/pages.mjs';
 import { robotsTxt, sitemapXml, rssXml, faviconSvg } from '../views/seo.mjs';
 import { sendHtml, sendText, redirect, parseRequest, clientIp } from '../http.mjs';
@@ -17,7 +17,7 @@ export function baseCtx(tenant) {
   const categories = listCategories(db);
   const banners = store.activeBanners(db, now);
   const lastEd = store.lastEdited(db, now);
-  const ticker = store.breakingItems(db, now, 6);
+  const ticker = store.breakingItems(db, now, 8);
   return { tenant, db, settings, now, categories, banners, lastEd, ticker };
 }
 
@@ -35,17 +35,43 @@ export function notFound(ctx, res, message = '') {
 
 export function home(ctx, res) {
   const { db, now } = ctx;
-  const all = store.visibleArticles(db, now, { limit: 80 });
-  const top = all.find((a) => a.is_top) || all[0] || null;
+  const all = store.visibleArticles(db, now, { limit: 120 });
+  // 헤드라인 톱기사 묶음(최신순) — 타입 A: 1~3위 슬라이드 캐러셀 + 4~6위 가운데 카드 3장. 타입 B: 1~5위 롤링.
+  const hero = store.headlineStories(db, now, 6);
+  const top = hero[0] || all[0] || null;
   const rest = all.filter((a) => !top || a.id !== top.id);
+  // 타입 A 히어로 3단 맨 오른쪽 칼럼 — 관리자가 지정한 섹션(기본 politics)의 최신 기사 5~6건.
+  const wantedSection = String(ctx.settings.hero_right_category_slug || 'politics');
+  const heroSectionCat = ctx.categories.find((c) => c.slug === wantedSection && c.parent_id == null)
+    || ctx.categories.find((c) => c.slug === wantedSection)
+    || ctx.categories.find((c) => c.slug === 'politics') || null;
+  let heroSectionArticles = [];
+  if (heroSectionCat) {
+    const scope = new Set(categoryScopeIds(ctx.categories, heroSectionCat));
+    const secAll = all.filter((a) => scope.has(Number(a.category_id)));
+    const heroIds = new Set(hero.map((a) => a.id));
+    const merged = secAll.filter((a) => !heroIds.has(a.id));
+    if (merged.length < 5) {
+      for (const a of secAll) {
+        if (merged.length >= 6) break;
+        if (!merged.some((x) => x.id === a.id)) merged.push(a);
+      }
+    }
+    heroSectionArticles = merged.slice(0, 6);
+  }
+  // 1차 카테고리별 섹션 — 상위 카테고리 섹션에는 2차 하위 카테고리 기사까지 모아 보여준다.
   const opinionCat = ctx.categories.find((c) => c.slug === 'opinion' || c.name.includes('오피니언') || c.name.includes('칼럼'));
-  const sections = ctx.categories
+  const sections = topCategories(ctx.categories)
     .filter((c) => !(opinionCat && c.id === opinionCat.id))
-    .map((c) => ({ cat: c, articles: all.filter((a) => a.category_id === c.id) }))
+    .map((c) => {
+      const ids = new Set(categoryScopeIds(ctx.categories, c));
+      return { cat: c, children: childCategories(ctx.categories, c.id), articles: all.filter((a) => ids.has(Number(a.category_id))) };
+    })
     .filter((s) => s.articles.length);
   const data = {
     settings: ctx.settings,
-    all, top, rest,
+    all, top, rest, hero,
+    heroSection: { cat: heroSectionCat, articles: heroSectionArticles },
     rankingList: store.ranking(db, now, 7),
     breaking: ctx.ticker,
     sections,
@@ -62,11 +88,30 @@ export function category(ctx, res, slug, query) {
   if (!cat) return notFound(ctx, res, '요청하신 카테고리를 찾을 수 없습니다.');
   const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
   const pageSize = 12;
-  const total = store.countVisible(ctx.db, ctx.now, { categoryId: cat.id });
+  const children = childCategories(ctx.categories, cat.id);
+  const parent = cat.parent_id != null ? (ctx.categories.find((c) => Number(c.id) === Number(cat.parent_id)) || null) : null;
+  const siblings = parent ? childCategories(ctx.categories, parent.id) : [];
+  // 상위 카테고리(/category/local)는 하위 카테고리 기사까지 모두 모아 보여준다.
+  const scopeIds = categoryScopeIds(ctx.categories, cat);
+  const total = store.countVisible(ctx.db, ctx.now, { categoryIds: scopeIds });
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const articles = store.visibleArticles(ctx.db, ctx.now, { categoryId: cat.id, limit: pageSize, offset: (page - 1) * pageSize });
+  const articles = store.visibleArticles(ctx.db, ctx.now, { categoryIds: scopeIds, limit: pageSize, offset: (page - 1) * pageSize });
   const html = renderCategoryPage({
-    ...docProps(ctx), activeSlug: cat.slug, category: cat, articles, total, page, totalPages,
+    ...docProps(ctx), activeSlug: cat.slug, category: cat, children, parent, siblings, articles, total, page, totalPages,
+    rankingList: store.ranking(ctx.db, ctx.now, 7),
+  });
+  sendHtml(res, 200, html);
+}
+
+// 전체기사 목록(/articles) — 상단 메뉴 ‘전체’. 최신 발행순 + 페이지네이션 + 사이드바.
+export function allArticles(ctx, res, query) {
+  const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
+  const pageSize = 15;
+  const total = store.countVisible(ctx.db, ctx.now);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const articles = store.visibleArticles(ctx.db, ctx.now, { limit: pageSize, offset: (page - 1) * pageSize });
+  const html = renderAllArticlesPage({
+    ...docProps(ctx), activeSlug: 'articles', articles, total, page, totalPages,
     rankingList: store.ranking(ctx.db, ctx.now, 7),
   });
   sendHtml(res, 200, html);

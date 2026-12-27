@@ -137,7 +137,7 @@ async function handle(req, res) {
     tenant, db, settings, categories, now,
     banners: store.activeBanners(db, now),
     lastEd: store.lastEdited(db, now),
-    ticker: store.breakingItems(db, now, 6),
+    ticker: store.breakingItems(db, now, 8),
     user: null,
   };
 
@@ -224,6 +224,7 @@ async function handle(req, res) {
   /* ---------------------------------- Reader ---------------------------------- */
   if (method === 'GET' || method === 'HEAD') {
     if (decoded === '/') return reader.home(ctx, res);
+    if (decoded === '/articles') return reader.allArticles(ctx, res, query);
     if (decoded === '/search') return reader.search(ctx, res, query);
     if (decoded === '/videos') return reader.mediaList(ctx, res, 'video', query);
     if (decoded === '/photos') return reader.mediaList(ctx, res, 'photo', query);

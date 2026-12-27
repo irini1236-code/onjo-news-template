@@ -76,6 +76,7 @@ const PRESS = [
     title: '행복청, 신도시 6-3생활권 공공주택 3천 호 공급 본격화',
     subtitle: '2027년 첫 착공 목표…신혼부부·청년 특별공급 비중 확대',
     category: 'politics', reporter: '이서연 기자', reporter_email: 'seoyeon@onjodaily.kr',
+    is_top: true,
     is_breaking: true,
     ai_summary: '행복청이 신도시 6-3생활권에 신혼부부·청년 중심 공공주택 3천 호를 본격 공급한다.',
     image: 'a2_housing.jpg', image_caption: '행복청이 공공주택 공급을 본격화한다', image_credit: '행복청',
@@ -91,6 +92,7 @@ const PRESS = [
     title: '세종시 소상공인 특례보증 678억 원 지원…최대 5천만 원',
     subtitle: '고금리·경기 침체 이중고 겪는 소상공인에 금융 숨통…상반기 접수 시작',
     category: 'economy', reporter: '박지훈 기자', reporter_email: 'jihoon@onjodaily.kr',
+    is_top: true,
     ai_summary: '세종시가 소상공인 특례보증을 678억 원으로 확대해 업체당 최대 5천만 원을 지원한다.',
     image: 'a3_market.jpg', image_caption: '지역 상권 거리', image_credit: '세종시',
     body: [
@@ -105,6 +107,7 @@ const PRESS = [
     title: '세종시, 겨울철 도로 제설 대책 가동…제설 차량 42대 투입',
     subtitle: '취약 구간 24시간 모니터링…강설 시 단계별 대응 체계 운영',
     category: 'society', reporter: '김도윤 기자', reporter_email: 'doyun@onjodaily.kr',
+    is_top: true,
     image: 'a4_snow.jpg', image_caption: '제설 작업이 이뤄지는 도로 구간', image_credit: '세종시',
     body: [
       '세종시는 26일 겨울철 안전한 도로 환경 조성을 위해 제설 대책을 본격 가동한다고 밝혔다.',
@@ -200,6 +203,63 @@ const EMBARGO = {
   ].join('\n\n'),
 };
 
+// 타입 A 3단 헤드라인 오른쪽 ‘정치’ 섹션 최신 목록용 기사 5건 (발행 시각 118~270분 전).
+const POLITICS = [
+  {
+    ext: 'demo-pol-01', title: '세종시의회, 상임위별 내년도 주요 업무계획 보고 청취', subtitle: '예산안 심사 앞두고 부서별 현안 점검…정책 대안 제시',
+    reporter: '김도윤 기자', reporter_email: 'doyun@onjodaily.kr',
+    image: 'pol1_session.jpg', image_caption: '세종시의회 본회의장 내부', image_credit: '세종시의회',
+    body: ['세종시의회는 26일 상임위원회별로 내년도 주요 업무계획 보고를 받았다.', '각 상임위는 예산안 심사를 앞두고 부서별 핵심 사업의 추진 상황과 문제점을 점검하고 정책 대안을 주문했다.', '시의회는 다음 달 예산결산특별위원회 심사를 거쳐 내년도 사업 계획을 최종 확정할 예정이다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-pol-02', title: '행복청, 국회에 세종 행정수도 완성 로드맵 보고', subtitle: '5개 중앙행정기관 이전 협의 진전…내년 상반기 구체화',
+    reporter: '이서연 기자', reporter_email: 'seoyeon@onjodaily.kr',
+    image: 'pol2_roadmap.jpg', image_caption: '행정수도 세종의 도심 전경', image_credit: '행복청',
+    body: ['행정중심복합도시건설청은 26일 국회 관련 상임위원회에 세종 행정수도 완성 로드맵을 보고했다.', '보고안에는 국회 세종의사당과 5개 중앙행정기관의 단계적 이전 방안, 정주 여건 보완 대책이 담겼다.', '행복청은 내년 상반기까지 관계 기관 협의를 마무리하고 세부 실행 계획을 마련할 계획이다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-pol-03', title: '충남도의회, 내년도 예산안 심의 본격 착수', subtitle: '3조 원 규모 예산안…복지·교통·재난안전 분야 집중',
+    reporter: '박지훈 기자', reporter_email: 'jihoon@onjodaily.kr',
+    image: 'pol3_budget.jpg', image_caption: '충남도의회 청사 전경', image_credit: '충남도의회',
+    body: ['충남도의회는 26일 내년도 충남도 예산안에 대한 예산결산위원회 심사에 들어갔다.', '도의회는 복지와 대중교통, 재난안전 분야의 사업 타당성과 집행률을 집중적으로 따져 묻겠다는 방침이다.', '예산안은 다음 달 본회의 의결을 거쳐 확정된다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-pol-04', title: '세종시장, 시민과의 대화서 청년 주거·돌봄 대책 약속', subtitle: '상반기 청년 주거지원 대책 발표 예고…현장 의견 수렴',
+    reporter: '김도윤 기자', reporter_email: 'doyun@onjodaily.kr',
+    image: 'pol4_talk.jpg', image_caption: '시민과의 대화가 열린 거리 풍경', image_credit: '세종시',
+    body: ['세종시장은 26일 시청 대강당에서 열린 시민과의 대화에서 청년 주거와 돌봄 대책을 약속했다.', '시는 내년 상반기 청년 1인 가구를 위한 주거지원 대책을 발표하고, 돌봄 공백 해소를 위한 거점 시설도 확대하기로 했다.', '시는 이날 나온 시민 의견을 정책에 반영해 구체적인 실행 계획을 내놓겠다고 밝혔다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-pol-05', title: '국회 세종의사당 건립, 내년 설계 공모 본격화', subtitle: '국회사무처, 2027년 착공 목표…지역 상생 방안도 병행',
+    reporter: '이서연 기자', reporter_email: 'seoyeon@onjodaily.kr',
+    image: 'pol5_assembly.jpg', image_caption: '국회 세종의사당 건립 예정지 주변 전경', image_credit: '국회사무처',
+    body: ['국회 세종의사당 건립 사업이 내년 설계 공모를 시작으로 본격화된다.', '국회사무처는 2027년 착공을 목표로 설계 공모 일정을 확정하고, 건립 과정에서 지역 업체와 인재가 참여할 수 있는 방안도 함께 마련하기로 했다.', '전문가들은 세종의사당이 완공되면 행정수도의 기능이 한층 강화될 것으로 내다봤다.'].join('\n\n'),
+  },
+];
+
+// `지역` 2차 하위 메뉴(세종·천안·아산·충남) 기사 4건.
+const LOCAL_SUB = [
+  {
+    ext: 'demo-local-sejong', category: 'sejong', title: '세종시, 한글문화도시 조성사업 내년 본격 추진', subtitle: '한글 특화 거리·문화공간 조성…시민 참여 프로그램 확대',
+    image: 'a5_park.jpg', image_caption: '세종호수공원 주변 시민 산책로', image_credit: '세종시',
+    body: ['세종시는 내년부터 한글문화도시 조성사업을 본격 추진한다고 밝혔다.', '시는 한글을 주제로 한 특화 거리와 문화공간을 조성하고 시민이 참여하는 글쓰기·전시 프로그램을 확대할 계획이다.', '시 관계자는 “한글이 세종의 대표 문화 자산으로 자리 잡도록 하겠다”고 말했다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-cheonan', category: 'cheonan', title: '천안시, 독립기념관 겨울 문화예술 프로그램 운영', subtitle: '겨울방학 가족 대상 전시·체험 프로그램 풍성',
+    image: 'p2_skyline.jpg', image_caption: '저녁노을이 내려앉은 천안 도심 전경', image_credit: '온조데일리',
+    body: ['천안시는 독립기념관과 함께 겨울방학 기간 가족 대상 문화예술 프로그램을 운영한다.', '전시 해설과 역사 체험, 작은 음악회 등을 준비해 아이와 부모가 함께 즐길 수 있는 행사로 구성했다.', '프로그램 참여는 홈페이지에서 사전 신청하면 된다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-asan', category: 'asan', title: '아산시, 외암민속마을 겨울 전통체험 한마당 개최', subtitle: '연날리기·전통놀이·장 담그기 체험…주말마다 운영',
+    image: 'a3_market.jpg', image_caption: '전통시장 한복판의 활기찬 풍경', image_credit: '온조데일리',
+    body: ['아산시는 외암민속마을에서 겨울 전통체험 한마당을 개최한다.', '연날리기와 전통놀이, 장 담그기 체험 등 가족 단위 방문객이 참여할 수 있는 프로그램이 주말마다 운영된다.', '시는 방문객 편의를 위해 셔틀버스와 임시 주차장도 운영한다.'].join('\n\n'),
+  },
+  {
+    ext: 'demo-local-chungnam', category: 'chungnam', title: '충남도, 내년 농촌마을 가꾸기 공모사업 추진', subtitle: '마을 단위 경관·공동체 사업 지원…다음 달 신청 접수',
+    image: 'a4_snow.jpg', image_caption: '눈 내린 농촌마을 풍경', image_credit: '충남도',
+    body: ['충남도는 내년 농촌마을 가꾸기 공모사업을 추진한다고 밝혔다.', '마을 단위로 경관 개선과 공동체 활성화 사업을 제안하면 심사를 거쳐 사업비를 지원한다.', '신청은 다음 달부터 도 홈페이지에서 받는다.'].join('\n\n'),
+  },
+];
 const BANNERS = [
   { position: 'top', title: '세종시 소상공인 특별금융 지원사업 신청 안내', image: 'banner_top.png', link_url: '/category/economy', sort: 0 },
   { position: 'side', title: '세종호수공원 겨울빛 축제 2027.1.9~2.1', image: 'banner_side.png', link_url: '/category/culture', sort: 0 },
@@ -252,6 +312,35 @@ async function main() {
   });
   created.embargo = { id: er.id, title: EMBARGO.title, embargo_at: EMBARGO.embargo_at, url: er.url };
   console.log(`embargo #${er.id} ${EMBARGO.title} (공개 예약 ${EMBARGO.embargo_at} KST)`);
+
+  // 타입 A 3단 헤드라인 — 오른쪽 ‘정치’ 섹션 최신 목록용 기사 5건 (embargo 다음 id 유지)
+  const POL_MIN_AGO = [118, 142, 188, 232, 270];
+  for (let i = 0; i < POLITICS.length; i++) {
+    const a = POLITICS[i];
+    const r = await api('POST', '/api/onjo/articles', {
+      external_id: a.ext, title: a.title, subtitle: a.subtitle, body: a.body, category: 'politics',
+      reporter: a.reporter, reporter_email: a.reporter_email, status: 'published', is_top: false, is_breaking: false,
+      published_at: kstFromNow(POL_MIN_AGO[i]),
+      image_base64: dataUrl(a.image), image_caption: a.image_caption, image_credit: a.image_credit,
+    });
+    created.extra.push({ id: r.id, title: a.title, type: 'news', url: r.url });
+    console.log(`pol    #${r.id} ${a.title.slice(0, 34)}… (politics)`);
+  }
+
+  // 2차 하위 메뉴(지역 ▸ 세종·천안·아산·충남) 기사 4건
+  const LOCAL_MIN_AGO = [455, 470, 490, 515];
+  for (let i = 0; i < LOCAL_SUB.length; i++) {
+    const a = LOCAL_SUB[i];
+    const payload = {
+      external_id: a.ext, title: a.title, subtitle: a.subtitle, body: a.body, category: a.category,
+      reporter: '김도윤 기자', reporter_email: 'doyun@onjodaily.kr', status: 'published', is_top: false, is_breaking: false,
+      published_at: kstFromNow(LOCAL_MIN_AGO[i]),
+      image_base64: dataUrl(a.image), image_caption: a.image_caption, image_credit: a.image_credit,
+    };
+    const r = await api('POST', '/api/onjo/articles', payload);
+    created.extra.push({ id: r.id, title: a.title, type: 'news', url: r.url, category: a.category });
+    console.log(`local  #${r.id} ${a.title.slice(0, 34)}… (${a.category})`);
+  }
 
   for (const b of BANNERS) {
     const r = await api('POST', '/api/onjo/banners', {

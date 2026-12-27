@@ -34,7 +34,7 @@ export const VIDEO_SECTION_POSITIONS = {
 };
 
 export const BANNER_POSITIONS = {
-  top: { name: '상단 리더보드', where: '모든 페이지 상단 (권장 728×90)' },
+  top: { name: '헤드라인 아래 · 본문 상단', where: '메인은 헤드라인(히어로) 아래 · 기사·목록은 본문 맨 위 (권장 728×90)' },
   header: { name: '헤더 우측', where: '로고 옆/헤더 영역 (권장 234×60)' },
   side: { name: '사이드바', where: '사이드바 상단 · 많이 본 뉴스 바로 위 (메인·기사·목록 우측, 기본 300×80 ~ 300×250, 다단 가능)' },
   strip: { name: '섹션 사이 띠배너', where: '헤드라인·섹션 사이 (1개 전체 970×90·1200×90 / 2개 나란히 각 580×90·자동 맞춤)' },
@@ -49,6 +49,13 @@ export const CATEGORY_SLUG_HINTS = {
   '정치': 'politics', '경제': 'economy', '사회': 'society', '문화': 'culture', '오피니언': 'opinion', '지역': 'local',
   '스포츠': 'sports', '교육': 'education', '연예': 'entertainment', '생활': 'life', '국제': 'world', '기획': 'feature',
   '포토': 'photo', '포토뉴스': 'photo', '영상': 'video', '칼럼': 'column', '특집': 'special',
+  '세종': 'sejong', '천안': 'cheonan', '아산': 'asan', '충남': 'chungnam',
+};
+
+// 상위 카테고리(2차 메뉴가 있는 카테고리) 아래 하위 메뉴가 펼쳐지는 방식.
+export const SUBMENU_STYLES = {
+  horizontal: { name: '가로 한 줄 펼침', desc: '상단 메뉴 아래 가로 한 줄 띠로 하위 메뉴를 나란히 펼칩니다 (예: 지역 ▸ 세종 · 천안 · 아산 · 충남)' },
+  dropdown: { name: '세로 드롭다운', desc: '상단 메뉴 바로 아래에 세로 목록 드롭다운으로 펼칩니다' },
 };
 
 export const DEFAULT_SETTINGS = {
@@ -78,6 +85,9 @@ export const DEFAULT_SETTINGS = {
   show_ai_summary: '0',
   default_status: 'published',
   video_section_position: 'after_latest',
+  submenu_style: 'horizontal',
+  enable_translate: '1',
+  hero_right_category_slug: 'politics',
   donation_enabled: '0',
   donation_bank: '',
   donation_account: '',
@@ -97,6 +107,7 @@ CREATE TABLE IF NOT EXISTS categories (
   slug TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   sort INTEGER NOT NULL DEFAULT 0,
+  parent_id INTEGER DEFAULT NULL,
   created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS articles (
@@ -173,6 +184,9 @@ CREATE TABLE IF NOT EXISTS reports (
 const ARTICLE_MIGRATIONS = [
   ['ai_summary', "TEXT NOT NULL DEFAULT ''"],
 ];
+const CATEGORY_MIGRATIONS = [
+  ['parent_id', 'INTEGER DEFAULT NULL'],
+];
 
 export function initSchema(db) {
   db.exec(SCHEMA_SQL);
@@ -180,6 +194,12 @@ export function initSchema(db) {
   for (const [col, def] of ARTICLE_MIGRATIONS) {
     if (!have.has(col)) db.exec(`ALTER TABLE articles ADD COLUMN ${col} ${def}`);
   }
+  // 기존 DB 호환: categories.parent_id 컬럼이 없으면 안전하게 추가한다.
+  const catCols = new Set(db.prepare('PRAGMA table_info(categories)').all().map((c) => c.name));
+  for (const [col, def] of CATEGORY_MIGRATIONS) {
+    if (!catCols.has(col)) db.exec(`ALTER TABLE categories ADD COLUMN ${col} ${def}`);
+  }
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id)'); } catch { /* ignore */ }
 }
 
 export function getAllSettings(db) {
@@ -208,6 +228,32 @@ export const VISIBLE_SQL = "(a.status = 'published' OR (a.status = 'embargo' AND
 
 export function listCategories(db) {
   return db.prepare('SELECT * FROM categories ORDER BY sort ASC, id ASC').all();
+}
+
+/** 1차(최상위) 카테고리만 — parent_id가 비어 있는 카테고리. */
+export function topCategories(categories) {
+  return (categories || []).filter((c) => c.parent_id == null);
+}
+
+/** 특정 상위 카테고리의 2차 하위 카테고리(정렬순). */
+export function childCategories(categories, parentId) {
+  return (categories || []).filter((c) => c.parent_id != null && Number(c.parent_id) === Number(parentId));
+}
+
+/** 1차 카테고리 + children[] 트리. */
+export function categoryTree(categories) {
+  return topCategories(categories).map((c) => ({ ...c, children: childCategories(categories, c.id) }));
+}
+
+/** 카테고리 자신 + (상위 카테고리라면) 하위 카테고리 id 목록 — 목록·기사 묶음 조회 범위. */
+export function categoryScopeIds(categories, cat) {
+  const ids = [Number(cat.id)];
+  if (cat.parent_id == null) {
+    for (const c of (categories || [])) {
+      if (c.parent_id != null && Number(c.parent_id) === Number(cat.id)) ids.push(Number(c.id));
+    }
+  }
+  return ids;
 }
 
 export function articleStatusView(article, nowMs = Date.now()) {

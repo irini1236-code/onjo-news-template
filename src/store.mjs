@@ -2,8 +2,9 @@
 
 import { EFFECTIVE_TIME_SQL, VISIBLE_SQL, listCategories } from './db.mjs';
 
-const BASE_SELECT = `SELECT a.*, c.name AS category_name, c.slug AS category_slug, ${EFFECTIVE_TIME_SQL} AS effective_at
-  FROM articles a LEFT JOIN categories c ON c.id = a.category_id`;
+const BASE_SELECT = `SELECT a.*, c.name AS category_name, c.slug AS category_slug, c.parent_id AS category_parent_id,
+  cp.name AS parent_category_name, cp.slug AS parent_category_slug, ${EFFECTIVE_TIME_SQL} AS effective_at
+  FROM articles a LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id`;
 
 function articleOrder(prefix = 'a') {
   return `COALESCE(CASE WHEN ${prefix}.status = 'embargo' THEN ${prefix}.embargo_at ELSE ${prefix}.published_at END, ${prefix}.published_at, ${prefix}.created_at) DESC, ${prefix}.id DESC`;
@@ -13,21 +14,29 @@ function likePattern(q) {
   return `%${String(q).replace(/[\\%_]/g, '\\$&')}%`;
 }
 
-export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = null, articleType = null, excludeId = null } = {}) {
+export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = null, categoryIds = null, articleType = null, excludeId = null } = {}) {
   const where = [VISIBLE_SQL];
   const params = [now];
   if (categoryId != null) { where.push('a.category_id = ?'); params.push(categoryId); }
+  if (Array.isArray(categoryIds) && categoryIds.length) {
+    where.push(`a.category_id IN (${categoryIds.map(() => '?').join(',')})`);
+    params.push(...categoryIds);
+  }
   if (articleType) { where.push('a.article_type = ?'); params.push(articleType); }
   if (excludeId != null) { where.push('a.id != ?'); params.push(excludeId); }
   params.push(limit, offset);
   return db.prepare(`${BASE_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(...params);
 }
 
-export function countVisible(db, now, { categoryId = null, articleType = null } = {}) {
+export function countVisible(db, now, { categoryId = null, categoryIds = null, articleType = null } = {}) {
   const where = [VISIBLE_SQL];
   const params = [now];
-  if (categoryId != null) { where.push('category_id = ?'); params.push(categoryId); }
-  if (articleType) { where.push('article_type = ?'); params.push(articleType); }
+  if (categoryId != null) { where.push('a.category_id = ?'); params.push(categoryId); }
+  if (Array.isArray(categoryIds) && categoryIds.length) {
+    where.push(`a.category_id IN (${categoryIds.map(() => '?').join(',')})`);
+    params.push(...categoryIds);
+  }
+  if (articleType) { where.push('a.article_type = ?'); params.push(articleType); }
   const row = db.prepare(`SELECT COUNT(*) AS n FROM articles a WHERE ${where.join(' AND ')}`).get(...params);
   return row ? Number(row.n) : 0;
 }
@@ -51,6 +60,22 @@ export function ranking(db, now, limit = 7) {
 
 export function breakingItems(db, now, limit = 6) {
   return db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY a.is_breaking DESC, ${articleOrder()} LIMIT ?`).all(now, limit);
+}
+
+/**
+ * 헤드라인 톱기사 묶음 — `헤드라인 톱기사`(is_top)가 여러 개면 최신 발행순으로 1위·2위·3위…로 배치된다.
+ * (새 톱기사를 체크하면 기존 톱기사가 최신순으로 뒤로 밀려 내려온다.) 부족하면 최신 기사로 채운다.
+ */
+export function headlineStories(db, now, limit = 4) {
+  const out = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.is_top = 1 ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit);
+  if (out.length >= limit) return out;
+  const seen = new Set(out.map((a) => a.id));
+  const fill = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit + out.length);
+  for (const a of fill) {
+    if (out.length >= limit) break;
+    if (!seen.has(a.id)) { out.push(a); seen.add(a.id); }
+  }
+  return out;
 }
 
 export function lastEdited(db, now) {

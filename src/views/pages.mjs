@@ -42,15 +42,23 @@ function listingFrame({ settings, categories, banners, rankingList, tickerItems,
 /* ---------------------------------- category ---------------------------------- */
 
 export function renderCategoryPage(p) {
-  const { settings, categories, category, articles, total, page, totalPages, rankingList, banners, tickerItems, lastEdited } = p;
+  const { settings, categories, category, children = [], parent = null, siblings = [], articles, total, page, totalPages, rankingList, banners, tickerItems, lastEdited } = p;
   const canonicalPath = `/category/${encodeURIComponent(category.slug)}${page > 1 ? `?page=${page}` : ''}`;
+  // 2차 하위 메뉴가 있는 상위 카테고리는 하위 카테고리 칩을, 하위 카테고리는 같은 상위 메뉴의 칩을 보여준다.
+  let subChips = '';
+  if (children.length) {
+    subChips = `<nav class="cat-chips" aria-label="하위 카테고리"><a class="cat-chip is-active" href="/category/${encodeURIComponent(category.slug)}">${esc(category.name)} 전체</a>${children.map((k) => `<a class="cat-chip" href="/category/${encodeURIComponent(k.slug)}">${esc(k.name)}</a>`).join('')}</nav>`;
+  } else if (parent) {
+    subChips = `<nav class="cat-chips" aria-label="${esc(parent.name)} 하위 메뉴"><a class="cat-chip" href="/category/${encodeURIComponent(parent.slug)}">${esc(parent.name)} 전체</a>${siblings.map((k) => `<a class="cat-chip${k.slug === category.slug ? ' is-active' : ''}" href="/category/${encodeURIComponent(k.slug)}">${esc(k.name)}</a>`).join('')}</nav>`;
+  }
   const inner = `<main id="main" class="listing-page">
     <div class="container">
       ${bannerSlot('top', banners, 'ad-top')}
       <header class="page-head">
-        <span class="page-kicker">SECTION</span>
+        <span class="page-kicker">${parent ? `${esc(parent.name)} · SUB` : 'SECTION'}</span>
         <h1>${esc(category.name)}</h1>
-        <p class="page-desc">총 <strong>${total}</strong>건의 기사</p>
+        <p class="page-desc">총 <strong>${total}</strong>건의 기사${children.length ? ` <span class="page-desc-sub">— ${esc(category.name)} 전체 (${children.map((k) => esc(k.name)).join(' · ')} 기사 포함)</span>` : ''}</p>
+        ${subChips}
       </header>
       <div class="listing-layout">
         <div class="listing-main">
@@ -65,6 +73,34 @@ export function renderCategoryPage(p) {
     settings, categories, banners, rankingList, tickerItems, lastEdited, activeSlug: p.activeSlug || category.slug,
     head: { title: `${category.name} 뉴스`, description: `${settings.site_name} ${category.name} 섹션 최신 기사`, canonicalPath, og: { type: 'website' } },
     bodyClass: 'page-category',
+    inner,
+  });
+}
+
+/* ---------------------------------- all articles (/articles) ---------------------------------- */
+export function renderAllArticlesPage(p) {
+  const { settings, categories, articles, total, page, totalPages, rankingList, banners, tickerItems, lastEdited } = p;
+  const canonicalPath = `/articles${page > 1 ? `?page=${page}` : ''}`;
+  const inner = `<main id="main" class="listing-page all-articles-page">
+    <div class="container">
+      <header class="page-head">
+        <span class="page-kicker">ALL NEWS</span>
+        <h1>전체 기사</h1>
+        <p class="page-desc">최신 발행순 · 총 <strong>${total}</strong>건의 기사</p>
+      </header>
+      <div class="listing-layout">
+        <div class="listing-main">
+          ${articles.length ? listCards(articles) : `<div class="empty-box"><h3>아직 등록된 기사가 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`}
+          ${pagination({ basePath: '/articles', query: {}, page, totalPages })}
+        </div>
+        ${sideRail(settings, banners, rankingList)}
+      </div>
+    </div>
+  </main>`;
+  return listingFrame({
+    settings, categories, banners, rankingList, tickerItems, lastEdited, activeSlug: 'articles',
+    head: { title: '전체 기사', description: `${settings.site_name} 전체 기사 목록 — 최신 발행순`, canonicalPath, og: { type: 'website' } },
+    bodyClass: 'page-articles',
     inner,
   });
 }
@@ -225,7 +261,7 @@ export function renderArticlePage(p) {
       <div class="article-layout">
         <article class="article" itemscope itemtype="https://schema.org/NewsArticle">
           <nav class="breadcrumb" aria-label="위치">
-            <a href="/">홈</a>${a.category_name ? `<span>${ICON.chevron}</span><a href="/category/${encodeURIComponent(a.category_slug)}">${esc(a.category_name)}</a>` : ''}
+            <a href="/">홈</a>${a.parent_category_slug ? `<span>${ICON.chevron}</span><a href="/category/${encodeURIComponent(a.parent_category_slug)}">${esc(a.parent_category_name)}</a>` : ''}${a.category_name ? `<span>${ICON.chevron}</span><a href="/category/${encodeURIComponent(a.category_slug)}">${esc(a.category_name)}</a>` : ''}
           </nav>
           <header class="art-head">
             <div class="art-tags">${categoryChip(a, { cls: 'chip-lg' })}${typeBadge(a)}</div>

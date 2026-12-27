@@ -1,7 +1,7 @@
 // Admin CMS (기자·관리자) server-rendered views.
 
 import { esc, fmtDateTime, fmtShort, fmtDate, toKstInput, formatBytes, palette, truncate, composeCaption, parseKstInput } from '../util.mjs';
-import { SITE_TYPES, VIDEO_SECTION_POSITIONS, BANNER_POSITIONS, planLimitBytes, articleStatusView } from '../db.mjs';
+import { SITE_TYPES, VIDEO_SECTION_POSITIONS, BANNER_POSITIONS, SUBMENU_STYLES, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
 
 export const BRAND_PRESETS = [
   { name: '딥네이비', hex: '#1E3A8A' },
@@ -52,7 +52,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=5">
+<link rel="stylesheet" href="/assets/admin.css?v=6">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -82,7 +82,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=3" defer></script>
+<script src="/assets/admin.js?v=4" defer></script>
 </body>
 </html>`;
 }
@@ -102,7 +102,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=5">
+<link rel="stylesheet" href="/assets/admin.css?v=6">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -280,7 +280,13 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const sv = articleStatusView(a);
   // 저장된 엠바고 시각이 있으면 그대로, 없으면(새 기사 포함) 오늘 날짜·다음 정각 기본값
   const embargoValue = toKstInput(a.embargo_at) || nextFullHourKstInput();
-  const catOptions = categories.map((c) => `<option value="${c.id}" ${Number(a.category_id) === Number(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  // 카테고리 선택지 — 1차 메뉴 아래에 2차 하위 메뉴를 들여써서 보여준다.
+  const catOptRows = [];
+  for (const c of topCategories(categories)) {
+    catOptRows.push({ c, depth: 0 });
+    for (const k of categories.filter((x) => x.parent_id != null && Number(x.parent_id) === Number(c.id))) catOptRows.push({ c: k, depth: 1 });
+  }
+  const catOptions = catOptRows.map(({ c, depth }) => `<option value="${c.id}" ${Number(a.category_id) === Number(c.id) ? 'selected' : ''}>${depth ? '└ ' : ''}${esc(c.name)}</option>`).join('');
   const body = `
   <form method="post" action="/admin/articles/save" enctype="multipart/form-data" class="editor-form" id="editorForm">
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
@@ -345,7 +351,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
         </section>
         <section class="adm-card">
           <header class="adm-card-head"><h2>노출 옵션</h2></header>
-          <label class="adm-check"><input type="checkbox" name="is_top" value="1" ${a.is_top ? 'checked' : ''}><span>헤드라인 톱기사로 지정 (메인 대형 헤드라인)</span></label>
+          <label class="adm-check"><input type="checkbox" name="is_top" value="1" ${a.is_top ? 'checked' : ''}><span><strong>헤드라인 톱기사로 지정</strong> <small>체크된 기사들이 최신 발행순으로 메인 1~6위(1~3위 슬라이드 · 4~6위 가운데 카드)에 자동 배치됩니다. 새 톱기사를 체크하면 기존 톱기사는 순위가 밀려 내려옵니다.</small></span></label>
           <label class="adm-check"><input type="checkbox" name="is_breaking" value="1" ${a.is_breaking ? 'checked' : ''}><span>속보 — 상단 속보 티커·타임라인 우선 노출</span></label>
           <label class="adm-check"><input type="checkbox" name="body_prefix" value="1" ${a.body_prefix ? 'checked' : ''}><span>본문 첫 문단에 [${esc(settings.site_name || '제호')}] 말머리 자동 표시</span></label>
         </section>
@@ -378,7 +384,7 @@ function bannerMedia(b, cls = '') {
 // 크기는 온조 임대 홈페이지(와이드 1200px+ 레이아웃) 기준이며, 모바일에서는 이미지가 화면 폭에 맞춰
 // 비율 그대로 자동 축소된다. key 값은 온조 배너 API의 position 값과 동일하다.
 const BANNER_GUIDE_ROWS = [
-  { key: 'top', no: 1, zone: '모든 페이지 상단 · 헤더 아래 본문 맨 위', size: '728×90', sub: ['가로 와이드 970×90도 가능'], mobile: '자동 축소 · 320×80 권장' },
+  { key: 'top', no: 1, zone: '헤드라인 아래 · 본문 상단 (메인은 헤드라인 바로 아래, 기사·목록은 본문 맨 위)', size: '728×90', badge: '헤드라인 위 광고 없음', sub: ['첫 화면 맨 위는 헤드라인부터 시원하게', '가로 와이드 970×90도 가능'], mobile: '자동 축소 · 320×80 권장' },
   { key: 'header', no: 2, zone: '제호(로고) 옆 · 헤더 우측', size: '234×60', sub: ['로고·검색창과 한 줄'], mobile: '모바일에서는 표시 안 됨', mobileOff: true },
   { key: 'side', no: 3, zone: '사이드바 상단 · 많이 본 뉴스 바로 위 (메인·기사·목록 우측)', size: '300×80', badge: '기본', sub: ['최대 300×250 · 다단 가능', '헤드라인 옆이 아닌 사이드바 상단'], mobile: '자동 축소 · 320×100 권장' },
   { key: 'strip', no: 4, zone: '헤드라인·섹션 사이 (가로 전체 폭)', size: '970×90', badge: '1개 전체', sub: ['1200×90도 가능', '2개 나란히 — 각 580×90 · 자동 맞춤', 'PC 2열 / 모바일 1열'], mobile: '자동 축소 · 320×80 권장', highlight: true },
@@ -396,13 +402,13 @@ function bannerWireMain() {
       <div class="bg-slot bg-wing"><b>8</b><span class="bg-wing-label">wing_left</span><small>160×600</small></div>
       <div class="bg-page">
         <div class="bg-hdr"><span class="bg-logo">제호</span><span class="bg-nav"><i></i><i></i><i></i><i></i></span><span class="bg-slot bg-slot-hdr"><b>2</b>header</span></div>
-        <div class="bg-bar bg-slot-top"><b>1</b>top<small>728×90</small></div>
         <div class="bg-hero">
           <div class="bg-photo"><span>헤드라인 사진</span></div>
           <div class="bg-hero-col">
-            <div class="bg-subnews"><i></i><i></i><i></i><i></i><span>서브 기사 4</span></div>
+            <div class="bg-subnews"><i></i><i></i><i></i><i></i><span>헤드라인 3단</span></div>
           </div>
         </div>
+        <div class="bg-bar bg-slot-top"><b>1</b>top<small>728×90</small></div>
         <div class="bg-lines"><i></i><i></i><i></i><i></i><i></i></div>
         <div class="bg-bar bg-slot-strip"><b>4</b>strip<small>1개 전체 · 2개 나란히</small></div>
         <div class="bg-cols">
@@ -473,6 +479,7 @@ export function bannerGuideHtml() {
         </table>
       </div>
       <ul class="bg-notes">
+        <li><b>헤드라인 아래(top)</b> — 메인 첫 화면에는 헤드라인 위에 광고를 두지 않습니다. <code>top</code> 배너는 메인에서 3단 헤드라인 바로 아래 본문 상단에, 기사·목록 페이지에서는 본문 맨 위에 나옵니다.</li>
         <li><b>모바일 자동 반응형</b> — 스마트폰(390px)에서는 모든 배너가 화면 폭에 맞춰 <b>비율 그대로 자동 축소</b>됩니다. 글씨가 작아 보이면 <code>320×80</code>·<code>320×100</code> 등 모바일용 크기로 따로 만들어 올리면 또렷합니다. <b>헤더 우측(234×60)</b>은 모바일에서 표시되지 않습니다.</li>
         <li><b>사이드바</b>는 <code>300×80</code>이 기본입니다(최대 <code>300×250</code>, 여러 장이면 세로로 이어서 노출). <b>섹션 사이 띠배너</b>는 1개면 가운데 1열(<code>970×90</code>·<code>1200×90</code>), 2개 이상이면 PC에서 <b>2열 나란히</b>(각 <code>580×90</code> 자동 맞춤) 배치되고 모바일에서는 1열로 쌓입니다.</li>
         <li><b>메인 팝업</b>(<code>popup</code>)은 메인 첫 화면 위에 뜨는 레이어 팝업(<code>480×600</code>·<code>500×500</code>)입니다. 여러 개면 PC에서 2개까지 나란히, 모바일은 1열 중앙 정렬이며 방문자가 <b>오늘 하루 보지 않기</b>를 누르면 그 팝업의 하루 숨김 기록이 브라우저에 저장됩니다. <b>좌·우 날개 배너</b>(<code>wing_left</code>·<code>wing_right</code>, <code>160×600</code>)는 넓은 PC 화면(1580px 이상, 와이드형 1800px 이상)에서만 본문 양옆에 고정·스크롤 따라감으로 표시되고 좁은 화면에서는 자동 숨김됩니다.</li>
@@ -565,37 +572,70 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
 
 /* ---------------------------------- categories ---------------------------------- */
 
-export function categoriesPage({ settings, user, csrf, cats, query }) {
-  const body = `
-  <section class="adm-card">
-    <header class="adm-card-head"><h2>새 카테고리 추가</h2></header>
-    <form method="post" action="/admin/categories/save" class="inline-form">
-      <input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="id" value="">
-      <label class="adm-field"><span>이름</span><input type="text" name="name" required maxlength="20" placeholder="예: 스포츠"></label>
-      <label class="adm-field"><span>슬러그 (URL) <small>비우면 자동 생성</small></span><input type="text" name="slug" maxlength="40" placeholder="예: sports"></label>
-      <label class="adm-field field-narrow"><span>순서</span><input type="number" name="sort" value="${cats.length ? Math.max(...cats.map((c) => Number(c.sort) + 1)) : 0}" min="0" max="999"></label>
-      <button type="submit" class="btn-adm btn-adm-primary">추가</button>
-    </form>
-    <p class="adm-hint">네비게이션 바와 홈 섹션, 카테고리 목록(/category/슬러그)에 이 순서대로 표시됩니다. ‘전체’ 메뉴는 자동으로 맨 앞에 붙습니다.</p>
-  </section>
-  <section class="adm-card">
-    <header class="adm-card-head"><h2>카테고리 목록</h2><span class="adm-muted">${cats.length}개</span></header>
-    ${cats.length ? `<div class="adm-table-wrap"><table class="adm-table cats-table">
-      <thead><tr><th>순서</th><th>이름</th><th>슬러그</th><th>기사 수</th><th>저장</th><th>관리</th></tr></thead>
-      <tbody>${cats.map((c) => `<tr>
-        <td colspan="4"><form method="post" action="/admin/categories/save" class="cat-row-form" id="catForm${c.id}">
+export function categoriesPage({ settings, user, csrf, cats = [], parents = [], query }) {
+  const preParent = Number(query && query.get ? query.get('parent') : 0) || 0;
+  const parentChoices = parents.length ? parents : topCategories(cats);
+  const parentSelect = (selected, { excludeId = 0, disable = false } = {}) => {
+    const opts = ['<option value="">최상위 카테고리 (1차 메뉴)</option>'];
+    for (const p of parentChoices) {
+      if (excludeId && Number(p.id) === Number(excludeId)) continue;
+      opts.push(`<option value="${p.id}" ${Number(selected) === Number(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`);
+    }
+    return `<select class="cat-in cat-in-parent" name="parent_id" aria-label="상위 메뉴"${disable ? ' disabled title="하위 메뉴가 있는 카테고리는 다른 카테고리 아래로 옮길 수 없습니다"' : ''}>${opts.join('')}</select>`;
+  };
+  const rowForm = (c, { childCount = 0, isChild = false } = {}) => `<form method="post" action="/admin/categories/save" class="cat-row-form" id="catForm${c.id}">
           <input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="id" value="${c.id}">
           <input class="cat-in cat-in-sort" type="number" name="sort" value="${c.sort}" min="0" max="999" aria-label="순서">
           <input class="cat-in cat-in-name" type="text" name="name" value="${esc(c.name)}" maxlength="20" required aria-label="이름">
           <input class="cat-in cat-in-slug" type="text" name="slug" value="${esc(c.slug)}" maxlength="40" aria-label="슬러그">
+          ${parentSelect(c.parent_id, { excludeId: c.id, disable: !isChild && childCount > 0 })}
           <span class="cat-count">${c.count}건</span>
-        </form></td>
+        </form>`;
+  const maxSort = cats.length ? Math.max(...cats.map((c) => Number(c.sort) + 1)) : 0;
+  const roots = topCategories(cats);
+  const rows = [];
+  for (const c of roots) {
+    const kids = cats.filter((k) => k.parent_id != null && Number(k.parent_id) === Number(c.id));
+    rows.push(`<tr class="cat-row${kids.length ? ' has-children' : ''}" data-cat-slug="${esc(c.slug)}" data-parent-id="" data-row="top">
+        <td colspan="5">${rowForm(c, { childCount: kids.length })}</td>
         <td><button type="submit" form="catForm${c.id}" class="btn-adm btn-adm-xs btn-adm-primary">저장</button></td>
         <td class="td-actions">
+          <a class="btn-adm btn-adm-xs btn-adm-ghost cat-add-child" href="/admin/categories?parent=${c.id}#addCat">＋ 하위 메뉴</a>
           <a class="btn-adm btn-adm-xs btn-adm-ghost" href="/category/${encodeURIComponent(c.slug)}" target="_blank" rel="noopener">보기</a>
-          <form method="post" action="/admin/categories/${c.id}/delete" data-confirm="${esc(c.name)} 카테고리를 삭제하시겠습니까? 소속 기사는 '미분류'로 남습니다."><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>
+          <form method="post" action="/admin/categories/${c.id}/delete" data-confirm="${esc(c.name)} 카테고리를 삭제하시겠습니까?${kids.length ? ` 하위 카테고리 ${kids.length}개는 1차 메뉴로 옮겨집니다.` : ''} 소속 기사는 '미분류'로 남습니다."><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>
         </td>
-      </tr>`).join('')}</tbody>
+      </tr>`);
+    for (const k of kids) {
+      rows.push(`<tr class="cat-row is-child" data-cat-slug="${esc(k.slug)}" data-parent-id="${c.id}" data-row="child">
+        <td colspan="5"><div class="cat-child-wrap"><span class="cat-branch" aria-hidden="true">↳</span>${rowForm(k, { isChild: true })}</div></td>
+        <td><button type="submit" form="catForm${k.id}" class="btn-adm btn-adm-xs btn-adm-primary">저장</button></td>
+        <td class="td-actions">
+          <a class="btn-adm btn-adm-xs btn-adm-ghost" href="/category/${encodeURIComponent(k.slug)}" target="_blank" rel="noopener">보기</a>
+          <form method="post" action="/admin/categories/${k.id}/delete" data-confirm="${esc(k.name)} 하위 카테고리를 삭제하시겠습니까? 소속 기사는 '미분류'로 남습니다."><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>
+        </td>
+      </tr>`);
+    }
+  }
+  const topCount = roots.length;
+  const childCount = cats.length - topCount;
+  const body = `
+  <section class="adm-card" id="addCat">
+    <header class="adm-card-head"><h2>새 카테고리 추가</h2></header>
+    <form method="post" action="/admin/categories/save" class="inline-form">
+      <input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="id" value="">
+      <label class="adm-field"><span>이름</span><input type="text" name="name" required maxlength="20" placeholder="예: 스포츠 · 세종"></label>
+      <label class="adm-field"><span>슬러그 (URL) <small>비우면 자동 생성</small></span><input type="text" name="slug" maxlength="40" placeholder="예: sports · sejong"></label>
+      <label class="adm-field"><span>상위 메뉴 <small>고르면 2차 하위 메뉴로 추가</small></span>${parentSelect(preParent)}</label>
+      <label class="adm-field field-narrow"><span>순서</span><input type="number" name="sort" value="${maxSort}" min="0" max="999"></label>
+      <button type="submit" class="btn-adm btn-adm-primary">추가</button>
+    </form>
+    <p class="adm-hint">상위 메뉴를 비우면 1차 메뉴(상단 내비)로, 고르면 그 아래 <strong>2차 하위 메뉴</strong>로 추가됩니다. 상단 메뉴에서 하위 메뉴가 있는 카테고리(예: 지역)에 마우스를 올리거나 클릭하면 <strong>언론사 설정의 ‘2차 메뉴 펼침 방식’</strong>(가로 한 줄 / 세로 드롭다운)대로 펼쳐집니다. ‘전체’ 메뉴는 자동으로 맨 앞에 붙고 전체기사 목록(/articles)으로 연결됩니다.</p>
+  </section>
+  <section class="adm-card">
+    <header class="adm-card-head"><h2>카테고리 목록</h2><span class="adm-muted">1차 ${topCount}개 · 2차 ${childCount}개</span></header>
+    ${cats.length ? `<div class="adm-table-wrap"><table class="adm-table cats-table">
+      <thead><tr><th>순서</th><th>이름</th><th>슬러그</th><th>상위 메뉴</th><th>기사 수</th><th>저장</th><th>관리</th></tr></thead>
+      <tbody>${rows.join('')}</tbody>
     </table></div>` : `<div class="adm-empty">카테고리가 없습니다.</div>`}
   </section>`;
   return adminShell({ settings, user, csrf, title: '카테고리 관리', active: 'categories', body, query });
@@ -632,8 +672,11 @@ export function reportsPage({ settings, user, csrf, reports, query }) {
 
 /* ---------------------------------- settings ---------------------------------- */
 
-export function settingsPage({ settings, user, csrf, storage, query }) {
+export function settingsPage({ settings, user, csrf, storage, categories = [], query }) {
   const s = settings;
+  const heroCats = topCategories(categories);
+  const heroSel = String(s.hero_right_category_slug || 'politics');
+  const heroCatOptions = heroCats.map((c) => `<option value="${esc(c.slug)}" ${heroSel === c.slug ? 'selected' : ''}>${esc(c.name)} (${esc(c.slug)})</option>`).join('') + (heroSel && !heroCats.some((c) => c.slug === heroSel) ? `<option value="${esc(heroSel)}" selected>${esc(heroSel)}</option>` : '');
   const currentType = SITE_TYPES[s.site_type] ? s.site_type : 'classic';
   const typeCards = Object.entries(SITE_TYPES).map(([key, t]) => `
     <button type="submit" name="site_type" value="${key}" class="type-card${currentType === key ? ' is-active' : ''}" aria-pressed="${currentType === key}">
@@ -741,6 +784,20 @@ export function settingsPage({ settings, user, csrf, storage, query }) {
         </select>
       </label>
       <p class="adm-hint">선택 후 아래 <strong>설정 저장</strong>을 누르면 홈페이지 메인에 바로 반영됩니다. 영상(쇼츠)과 포토 섹션은 ‘영상 → 포토’ 순서로 나란히 배치되며, 해당 기사가 없으면 섹션은 표시되지 않습니다.</p>
+      <label class="adm-field" id="hero-right-category"><span>타입 A 헤드라인 3단 — 맨 오른쪽 칼럼 섹션 <small>정통 종합형(타입 A) 3단 히어로의 맨 오른쪽에 그 섹션 최신 기사 5~6건을 보여줍니다</small></span>
+        <select name="hero_right_category_slug">${heroCatOptions}</select>
+      </label>
+    </section>
+
+    <section class="adm-card" id="menu-display">
+      <header class="adm-card-head"><h2>메뉴 · 다국어 표시</h2></header>
+      <label class="adm-field"><span>2차 메뉴 펼침 방식 <small>2차 하위 메뉴가 있는 상위 카테고리(예: 지역)에 마우스를 올리거나 클릭할 때 펼쳐지는 모양</small></span>
+        <select name="submenu_style">
+          ${Object.entries(SUBMENU_STYLES).map(([key, v]) => `<option value="${key}" ${(s.submenu_style || 'horizontal') === key ? 'selected' : ''}>${esc(v.name)} — ${esc(v.desc)}</option>`).join('')}
+        </select>
+      </label>
+      <label class="adm-check"><input type="checkbox" name="enable_translate" value="1" ${s.enable_translate !== '0' ? 'checked' : ''}><span><strong>다국어 번역 표시 (ON/OFF)</strong> — 상단 유틸 바에 한국(KO)·미국(EN)·일본(JA)·중국(ZH)·베트남(VI)·스페인(ES) 국기 버튼을 표시합니다. 클릭하면 무료 Google Translate 웹사이트 위젯(googtrans 쿠키 + element.js)으로 페이지가 번역됩니다 (AI 번역 원가 0원).</span></label>
+      <p class="adm-hint">언어 버튼을 누르면 <code>googtrans</code> 쿠키가 설정되고 Google 번역 위젯이 페이지를 번역합니다. 끄면 버튼과 번역 스크립트가 모두 표시되지 않습니다.</p>
     </section>
 
     <section class="adm-card">

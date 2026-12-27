@@ -22,6 +22,7 @@ const CAT_SLUGS = {
   정치: 'politics', 경제: 'economy', 사회: 'society', 문화: 'culture', 오피니언: 'opinion', 지역: 'local',
   스포츠: 'sports', 교육: 'education', 연예: 'entertainment', 생활: 'life', 국제: 'world', 기획: 'feature',
   포토: 'photo', 포토뉴스: 'photo', 영상: 'video', 칼럼: 'column', 특집: 'special',
+  세종: 'sejong', 천안: 'cheonan', 아산: 'asan', 충남: 'chungnam',
 };
 
 const HELP = `
@@ -44,6 +45,7 @@ news-template 자동 개설기 (provision.mjs)
   --logo <파일경로|URL>        로고 이미지
   --site-url <URL>             사이트 URL  [기본: https://도메인]
   --categories "정치,경제,..."  초기 카테고리  [기본: ${DEFAULT_CATEGORIES}]
+  (설정 파일의 "subcategories": { "지역": ["세종","천안","아산","충남"] } 로 2차 하위 메뉴 개설)
   --slug <슬러그>              내부 인스턴스 슬러그  [기본: 도메인에서 생성]
   --sample-articles <n>        샘플 초기 기사 n건 생성  [기본: 0]
 
@@ -137,6 +139,7 @@ function buildOptions(cli) {
   o.nameEn = String(pickBoth(['name-en', 'nameEn'], ['nameEn']) ?? '').trim();
   o.siteUrl = String(pickBoth(['site-url', 'siteUrl'], ['siteUrl']) ?? '').trim();
   o.categories = pickBoth(['categories'], ['categories']);
+  o.subcategories = pickBoth(['subcategories'], ['subcategories']) || null;
   o.slug = String(pickBoth(['slug'], ['slug']) ?? '').trim().toLowerCase();
   o.logo = pickBoth(['logo'], ['logo']) || '';
   o.sampleRaw = pickBoth(['sample-articles', 'sampleArticles'], ['sampleArticles']);
@@ -351,6 +354,7 @@ async function main() {
   if (isFreshOrReset) {
     db.exec('DELETE FROM categories');
     const insertCat = db.prepare('INSERT INTO categories (slug, name, sort, created_at) VALUES (?, ?, ?, ?)');
+    const insertChild = db.prepare('INSERT INTO categories (slug, name, sort, parent_id, created_at) VALUES (?, ?, ?, ?, ?)');
     const used = new Set();
     catList.forEach((catName, i) => {
       let cslug = CAT_SLUGS[catName] || slugify(catName) || `cat${i + 1}`;
@@ -359,8 +363,31 @@ async function main() {
       insertCat.run(cslug, catName, i, now);
       catRows.push({ slug: cslug, name: catName, sort: i });
     });
+    // 2차 하위 카테고리 예: { "지역": ["세종", "천안", "아산", "충남"] }
+    if (o.subcategories && typeof o.subcategories === 'object') {
+      const entries = Array.isArray(o.subcategories)
+        ? o.subcategories
+        : Object.entries(o.subcategories).map(([parent, children]) => ({ parent, children }));
+      for (const entry of entries) {
+        const parentKey = String(entry.parent || '').trim();
+        const parentRow = db.prepare('SELECT * FROM categories WHERE name = ? OR slug = ?').get(parentKey, parentKey);
+        if (!parentRow) continue;
+        const list = Array.isArray(entry.children) ? entry.children : [];
+        let si = 0;
+        for (const child of list) {
+          const nm = String((typeof child === 'string' ? child : (child && child.name)) || '').trim();
+          if (!nm) continue;
+          let cslug = slugify(String((child && child.slug) || CAT_SLUGS[nm] || nm)) || `sub${si + 1}`;
+          while (used.has(cslug)) cslug = `${cslug}-${si + 1}`;
+          used.add(cslug);
+          insertChild.run(cslug, nm, si, parentRow.id, now);
+          catRows.push({ slug: cslug, name: nm, sort: si, parent: parentRow.slug, parentName: parentRow.name });
+          si += 1;
+        }
+      }
+    }
   } else {
-    for (const c of db.prepare('SELECT slug, name, sort FROM categories ORDER BY sort ASC, id ASC').all()) catRows.push({ slug: c.slug, name: c.name, sort: Number(c.sort) });
+    for (const c of db.prepare('SELECT slug, name, sort, parent_id FROM categories ORDER BY sort ASC, id ASC').all()) catRows.push({ slug: c.slug, name: c.name, sort: Number(c.sort), parentId: c.parent_id });
   }
 
   // sample articles (only when fresh/reset and requested)

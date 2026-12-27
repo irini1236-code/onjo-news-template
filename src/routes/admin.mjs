@@ -1,7 +1,7 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
 import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary } from '../util.mjs';
-import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS } from '../db.mjs';
+import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, topCategories } from '../db.mjs';
 import * as store from '../store.mjs';
 import {
   sendHtml, redirect, parseRequest, isSameOrigin, withQuery, clientIp,
@@ -202,7 +202,8 @@ export async function articleSave(ctx) {
       .run(title, str(f.subtitle, 300), bodyText, aiSummary, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation);
     articleId = Number(info.lastInsertRowid);
   }
-  if (isTop) db.prepare('UPDATE articles SET is_top = CASE WHEN id = ? THEN 1 ELSE 0 END').run(articleId);
+  // `헤드라인 톱기사`는 여러 기사를 동시에 체크할 수 있다 — 체크된 기사들이 최신순으로 1→2→3→4위로 자동 배치된다.
+  // (새 톱기사를 체크하면 기존 톱기사가 최신순으로 가운데 카드로 밀려 내려온다.)
 
   const msg = existing ? '기사가 수정 저장되었습니다.' : (status === 'embargo' ? '엠바고 예약 기사가 저장되었습니다. 지정한 시각에 자동 공개됩니다.' : status === 'draft' ? '기사가 등록대기로 저장되었습니다.' : '기사가 즉시출력되었습니다.');
   return back(res, existing ? `/admin/articles/${articleId}/edit` : '/admin/articles', msg);
@@ -324,7 +325,8 @@ export async function bannerToggle(ctx, id) {
 export function categoriesGet(ctx) {
   const settings = getAllSettings(ctx.db);
   const cats = store.categoriesWithCounts(ctx.db, ctx.now);
-  const html = categoriesPage({ settings, user: ctx.user, csrf: ctx.user.token, cats, query: ctx.query });
+  const parents = topCategories(cats);
+  const html = categoriesPage({ settings, user: ctx.user, csrf: ctx.user.token, cats, parents, query: ctx.query });
   sendHtml(ctx.res, 200, html);
 }
 
@@ -341,14 +343,25 @@ export async function categorySave(ctx) {
   const sort = Math.max(0, Math.min(999, parseInt(f.sort || '0', 10) || 0));
   const clash = ctx.db.prepare('SELECT id FROM categories WHERE slug = ? AND id != ?').get(slug, id);
   if (clash) slug = `${slug}-${Math.floor(Date.now() / 1000) % 10000}`;
+  // 2차 하위 카테고리: parent_id가 있으면 1차(최상위) 카테고리 아래로 붙는다. (2단계까지만 허용)
+  let parentId = f.parent_id ? Number(f.parent_id) || null : null;
+  if (parentId) {
+    const parent = ctx.db.prepare('SELECT * FROM categories WHERE id = ?').get(parentId);
+    if (!parent || parent.parent_id != null) return back(ctx.res, '/admin/categories', '상위 카테고리를 찾을 수 없습니다. (2차 하위 메뉴까지만 지원합니다)', true);
+    if (id && parentId === id) return back(ctx.res, '/admin/categories', '자기 자신을 상위 카테고리로 지정할 수 없습니다.', true);
+    if (id) {
+      const kids = Number(ctx.db.prepare('SELECT COUNT(*) AS n FROM categories WHERE parent_id = ?').get(id).n || 0);
+      if (kids > 0) return back(ctx.res, '/admin/categories', '하위 메뉴가 있는 카테고리는 다른 카테고리 아래로 옮길 수 없습니다.', true);
+    }
+  }
   if (id) {
-    const exists = ctx.db.prepare('SELECT id FROM categories WHERE id = ?').get(id);
+    const exists = ctx.db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
     if (!exists) return back(ctx.res, '/admin/categories', '카테고리를 찾을 수 없습니다.', true);
-    ctx.db.prepare('UPDATE categories SET name = ?, slug = ?, sort = ? WHERE id = ?').run(name, slug, sort, id);
+    ctx.db.prepare('UPDATE categories SET name = ?, slug = ?, sort = ?, parent_id = ? WHERE id = ?').run(name, slug, sort, parentId, id);
     return back(ctx.res, '/admin/categories', `‘${name}’ 카테고리를 저장했습니다.`);
   }
-  ctx.db.prepare('INSERT INTO categories (slug, name, sort, created_at) VALUES (?, ?, ?, ?)').run(slug, name, sort, nowIso());
-  return back(ctx.res, '/admin/categories', `‘${name}’ 카테고리를 추가했습니다.`);
+  ctx.db.prepare('INSERT INTO categories (slug, name, sort, parent_id, created_at) VALUES (?, ?, ?, ?, ?)').run(slug, name, sort, parentId, nowIso());
+  return back(ctx.res, '/admin/categories', parentId ? `‘${name}’ 하위 카테고리를 추가했습니다.` : `‘${name}’ 카테고리를 추가했습니다.`);
 }
 
 export async function categoryDelete(ctx, id) {
@@ -357,8 +370,11 @@ export async function categoryDelete(ctx, id) {
   if (!checkCsrf(ctx.user, body.fields)) return back(ctx.res, '/admin/categories', '보안 토큰이 확인되지 않았습니다.', true);
   const cat = ctx.db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
   if (!cat) return back(ctx.res, '/admin/categories', '카테고리를 찾을 수 없습니다.', true);
+  const kids = Number(ctx.db.prepare('SELECT COUNT(*) AS n FROM categories WHERE parent_id = ?').get(id).n || 0);
+  // 하위 메뉴가 있으면 삭제 전에 1차 메뉴로 올려 데이터를 잃지 않게 한다.
+  if (kids > 0) ctx.db.prepare('UPDATE categories SET parent_id = NULL WHERE parent_id = ?').run(id);
   ctx.db.prepare('DELETE FROM categories WHERE id = ?').run(id);
-  return back(ctx.res, '/admin/categories', `‘${cat.name}’ 카테고리를 삭제했습니다. 소속 기사는 미분류로 남습니다.`);
+  return back(ctx.res, '/admin/categories', `‘${cat.name}’ 카테고리를 삭제했습니다.${kids ? ` 하위 카테고리 ${kids}개는 1차 메뉴로 옮겼습니다.` : ''} 소속 기사는 미분류로 남습니다.`);
 }
 
 /* ---------------------------------- reports ---------------------------------- */
@@ -393,7 +409,7 @@ export async function reportDelete(ctx, id) {
 export function settingsGet(ctx) {
   const settings = getAllSettings(ctx.db);
   const storage = tenantStorage(ctx.tenant);
-  const html = settingsPage({ settings, user: ctx.user, csrf: ctx.user.token, storage, query: ctx.query });
+  const html = settingsPage({ settings, user: ctx.user, csrf: ctx.user.token, storage, categories: ctx.categories, query: ctx.query });
   sendHtml(ctx.res, 200, html);
 }
 
@@ -460,6 +476,17 @@ export async function settingsPost(ctx) {
     video_section_position: Object.hasOwn(VIDEO_SECTION_POSITIONS, String(f.video_section_position || ''))
       ? String(f.video_section_position)
       : (Object.hasOwn(VIDEO_SECTION_POSITIONS, String(cur.video_section_position || '')) ? cur.video_section_position : 'after_latest'),
+    submenu_style: Object.hasOwn(SUBMENU_STYLES, String(f.submenu_style || ''))
+      ? String(f.submenu_style)
+      : (Object.hasOwn(SUBMENU_STYLES, String(cur.submenu_style || '')) ? cur.submenu_style : 'horizontal'),
+    enable_translate: f.enable_translate === '1' ? '1' : '0',
+    hero_right_category_slug: (() => {
+      const want = str(f.hero_right_category_slug, 40);
+      const okSlug = want && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(want);
+      if (okSlug) return want;
+      const curSlug = String(cur.hero_right_category_slug || '');
+      return curSlug && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(curSlug) ? curSlug : 'politics';
+    })(),
     donation_enabled: f.donation_enabled === '1' ? '1' : '0',
     donation_bank: str(f.donation_bank, 40),
     donation_account: str(f.donation_account, 60),

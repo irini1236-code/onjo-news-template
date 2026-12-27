@@ -90,7 +90,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@700&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=5">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=6">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -116,27 +116,88 @@ function searchForm(className = 'search-form', q = '') {
   </form>`;
 }
 
-function tickerHtml(items, { label = '최신 뉴스', variant = 'bar' } = {}) {
-  if (!items || !items.length) return '';
-  const lis = items.map((a, i) => (
-    `<a class="ticker-item${i === 0 ? ' is-on' : ''}" href="/article/${a.id}" data-ticker-item>
-      <span class="ticker-title">${esc(truncate(a.title, 70))}</span>
-    </a>`)
-  ).join('');
+/* ---------------------------------- language switcher (Google Translate, 무료) ---------------------------------- */
+
+// 국기 버튼 6종 — 인라인 SVG(외부 이미지 요청 없음, 모든 OS에서 동일하게 보임).
+const LANG_FLAGS = {
+  ko: '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#fff"/><circle cx="12" cy="8" r="3.6" fill="#cd2e3a"/><path d="M12 4.4a3.6 3.6 0 0 0 0 7.2 1.8 1.8 0 0 0 0-3.6 1.8 1.8 0 0 1 0-3.6z" fill="#0047a0"/><g stroke="#111" stroke-width="0.9" stroke-linecap="round"><path d="M4.2 3.6l2 1.2M3.4 5l2 1.2M16.4 9.2l2 1.2M15.6 10.6l2 1.2M4.2 12.4l2-1.2M3.4 11l2-1.2M16.4 6.8l2-1.2M15.6 5.4l2-1.2"/></g></svg>',
+  en: '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#fff"/><g fill="#b22234"><rect y="0" width="24" height="1.23"/><rect y="2.46" width="24" height="1.23"/><rect y="4.92" width="24" height="1.23"/><rect y="7.38" width="24" height="1.23"/><rect y="9.85" width="24" height="1.23"/><rect y="12.31" width="24" height="1.23"/><rect y="14.77" width="24" height="1.23"/></g><rect width="10" height="8.62" fill="#3c3b6e"/><g fill="#fff"><circle cx="2" cy="2" r="0.55"/><circle cx="5" cy="2" r="0.55"/><circle cx="8" cy="2" r="0.55"/><circle cx="3.5" cy="4.3" r="0.55"/><circle cx="6.5" cy="4.3" r="0.55"/><circle cx="2" cy="6.6" r="0.55"/><circle cx="5" cy="6.6" r="0.55"/><circle cx="8" cy="6.6" r="0.55"/></g></svg>',
+  ja: '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#fff"/><circle cx="12" cy="8" r="4.1" fill="#bc002d"/></svg>',
+  'zh-CN': '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#de2910"/><path d="M4.8 2.4l0.95 2.35 2.5 0.12-1.95 1.55 0.68 2.42-2.18-1.32-2.18 1.32 0.68-2.42-1.95-1.55 2.5-0.12z" fill="#ffde00"/><g fill="#ffde00"><circle cx="9.4" cy="2.4" r="0.55"/><circle cx="10.8" cy="4.4" r="0.55"/><circle cx="10.8" cy="6.8" r="0.55"/><circle cx="9.4" cy="8.8" r="0.55"/></g></svg>',
+  vi: '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#da251d"/><polygon points="12,3.8 12.56,6.29 14.47,4.6 13.46,6.94 15.99,6.7 13.8,8 15.99,9.3 13.46,9.06 14.47,11.4 12.56,9.71 12,12.2 11.44,9.71 9.53,11.4 10.54,9.06 8.01,9.3 10.2,8 8.01,6.7 10.54,6.94 9.53,4.6 11.44,6.29" fill="#ffde00"/></svg>',
+  es: '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#aa151b"/><rect y="4" width="24" height="8" fill="#f1bf00"/><rect x="4.5" y="6.2" width="2.6" height="3.6" rx="0.6" fill="#aa151b"/><rect x="5.2" y="5.4" width="1.2" height="1" fill="#f1bf00"/></svg>',
+};
+
+export const LANGS = [
+  { code: 'ko', short: 'KO', label: '한국어' },
+  { code: 'en', short: 'EN', label: 'English' },
+  { code: 'ja', short: 'JA', label: '日本語' },
+  { code: 'zh-CN', short: 'ZH', label: '中文' },
+  { code: 'vi', short: 'VI', label: 'Tiếng Việt' },
+  { code: 'es', short: 'ES', label: 'Español' },
+];
+
+/** 상단 유틸 바 국기 버튼 6종 — 관리자 설정 `enable_translate`가 ON(기본 1)일 때만 표시. */
+export function langSwitchHtml(settings) {
+  if (String(settings && settings.enable_translate != null ? settings.enable_translate : '1') === '0') return '';
+  const btns = LANGS.map((l) => `<button type="button" class="lang-btn" data-lang-btn data-lang="${esc(l.code)}" lang="${esc(l.code)}" title="${esc(l.label)}로 보기" aria-label="${esc(l.label)}로 보기" aria-pressed="false"><span class="lang-flag" aria-hidden="true">${LANG_FLAGS[l.code] || ''}</span><span class="lang-code">${esc(l.short)}</span></button>`).join('');
+  return `<div class="lang-switch" data-lang-switch role="group" aria-label="언어 선택(다국어 번역)">${btns}</div>`;
+}
+
+/* ---------------------------------- ticker (marquee) ---------------------------------- */
+
+// 최신 뉴스 라벨 오른쪽에서 기사 제목들이 왼쪽으로 끊김 없이 흘러간다.
+// 같은 목록을 두 번(원본 + 복제) 이어 붙이고 translateX(-50%)까지 선형 반복해 이음새 없는 마퀴를 만든다.
+function tickerHtml(items, { label = '최신 뉴스', variant = 'bar', limit = 8 } = {}) {
+  const list = (items || []).slice(0, limit);
+  if (!list.length) return '';
+  const item = (a, clone) => `<a class="ticker-item${clone ? ' is-clone' : ''}" href="/article/${a.id}" data-ticker-item${clone ? ' aria-hidden="true" tabindex="-1"' : ''}><span class="ticker-title">${esc(truncate(a.title, 70))}</span></a>`;
+  const once = list.map((a) => item(a, false)).join('');
+  const clone = list.map((a) => item(a, true)).join('');
+  const totalLen = list.reduce((n, a) => n + String(a.title || '').length + 12, 0);
+  const duration = Math.max(28, Math.min(80, Math.round(totalLen / 4)));
   return `<div class="ticker ticker-${variant}" aria-label="${esc(label)}">
     <div class="container ticker-in">
       <span class="ticker-label"><span class="live-dot" aria-hidden="true"></span>${esc(label)}</span>
-      <div class="ticker-track" data-ticker>${lis}</div>
+      <div class="ticker-viewport">
+        <div class="ticker-track" data-ticker-marquee style="--ticker-duration:${duration}s">${once}${clone}</div>
+      </div>
     </div>
   </div>`;
 }
 
-function navLinks(categories, activeSlug, extraClass = 'nav-list') {
-  const items = [`<a class="nav-item${activeSlug === '' ? ' is-active' : ''}" href="/">전체</a>`];
-  for (const c of categories) {
-    items.push(`<a class="nav-item${activeSlug === c.slug ? ' is-active' : ''}" href="/category/${encodeURIComponent(c.slug)}">${esc(c.name)}</a>`);
+/* ---------------------------------- category nav + 2차 submenu ---------------------------------- */
+
+/** 1차 카테고리 메뉴 + 2차 하위 메뉴 패널(가로 한 줄 펼침 / 세로 드롭다운). */
+function navBlock(categories, activeSlug, extraClass, settings) {
+  const allCats = categories || [];
+  const style = settings && settings.submenu_style === 'dropdown' ? 'dropdown' : 'horizontal';
+  const roots = allCats.filter((c) => c.parent_id == null);
+  const kidsOf = (id) => allCats.filter((c) => c.parent_id != null && Number(c.parent_id) === Number(id));
+  const activeCat = activeSlug && activeSlug !== 'articles' ? allCats.find((c) => c.slug === activeSlug) || null : null;
+  let activeRootSlug = '';
+  if (activeCat) {
+    activeRootSlug = activeCat.parent_id == null
+      ? activeCat.slug
+      : ((allCats.find((c) => Number(c.id) === Number(activeCat.parent_id)) || {}).slug || '');
   }
-  return `<nav class="${extraClass}" aria-label="카테고리">${items.join('')}</nav>`;
+  const items = [`<a class="nav-item${activeSlug === 'articles' ? ' is-active' : ''}" href="/articles">전체</a>`];
+  const panels = [];
+  for (const c of roots) {
+    const kids = kidsOf(c.id);
+    const active = activeRootSlug === c.slug;
+    if (!kids.length) {
+      items.push(`<a class="nav-item${active ? ' is-active' : ''}" href="/category/${encodeURIComponent(c.slug)}">${esc(c.name)}</a>`);
+      continue;
+    }
+    items.push(`<div class="nav-li has-sub${active ? ' is-active' : ''}" data-submenu-item="${esc(c.slug)}"><a class="nav-item has-sub-link${active ? ' is-active' : ''}" href="/category/${encodeURIComponent(c.slug)}" data-submenu-trigger="${esc(c.slug)}" aria-haspopup="true" aria-expanded="false" aria-controls="submenu-${esc(c.slug)}">${esc(c.name)}<span class="nav-sub-ind" aria-hidden="true">▾</span></a></div>`);
+    const links = kids.map((k) => `<a class="submenu-link${activeSlug === k.slug ? ' is-active' : ''}" href="/category/${encodeURIComponent(k.slug)}" data-submenu-link>${esc(k.name)}</a>`).join('');
+    panels.push(`<div class="submenu submenu-${style}" id="submenu-${esc(c.slug)}" data-submenu-panel="${esc(c.slug)}" data-submenu-parent="${esc(c.slug)}" hidden><div class="submenu-in">${links}</div></div>`);
+  }
+  return `<div class="nav-wrap" data-submenu-style="${style}">
+      <nav class="${extraClass}" aria-label="카테고리">${items.join('')}</nav>
+      ${panels.join('\n      ')}
+    </div>`;
 }
 
 /**
@@ -154,13 +215,13 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
         <div class="container topbar-in">
           <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
           <div class="topbar-right">
-            <a href="/search">검색</a><a href="/report" class="topbar-report">제보하기</a><a href="/admin/login">로그인</a>
+            ${langSwitchHtml(settings)}<a href="/search">검색</a><a href="/report" class="topbar-report">제보하기</a><a href="/admin/login">로그인</a>
           </div>
         </div>
       </div>
       <div class="mast-mag container">
         <a class="brand brand-mag" href="/">${logoHtml(settings)}</a>
-        ${navLinks(categories, activeSlug, 'nav-list nav-list-mag')}
+        ${navBlock(categories, activeSlug, 'nav-list nav-list-mag', settings)}
         <div class="mast-mag-right">${searchForm('search-form search-form-dark')}</div>
       </div>
       ${tickerHtml(tickerItems, { label: '최신 뉴스', variant: 'thin' })}
@@ -173,7 +234,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
       <div class="topbar">
         <div class="container topbar-in">
           <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
-          <div class="topbar-right"><a href="/search">검색</a><a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
+          <div class="topbar-right">${langSwitchHtml(settings)}<a href="/search">검색</a><a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
         </div>
       </div>
       <div class="mast-brief container">
@@ -182,7 +243,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
         ${headerBanner}
       </div>
       <div class="nav-brief">
-        <div class="container">${navLinks(categories, activeSlug, 'nav-list nav-list-brief')}</div>
+        <div class="container">${navBlock(categories, activeSlug, 'nav-list nav-list-brief', settings)}</div>
       </div>
     </header>`;
   }
@@ -192,7 +253,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
     <div class="topbar">
       <div class="container topbar-in">
         <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
-        <div class="topbar-right"><a href="/search">검색</a><a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
+        <div class="topbar-right">${langSwitchHtml(settings)}<a href="/search">검색</a><a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
       </div>
     </div>
     <div class="mast-classic container">
@@ -201,7 +262,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
       <div class="mast-right">${searchForm('search-form')}</div>
     </div>
     <div class="nav-classic">
-      <div class="container">${navLinks(categories, activeSlug)}</div>
+      <div class="container">${navBlock(categories, activeSlug, 'nav-list', settings)}</div>
     </div>
     ${tickerHtml(tickerItems, { label: '최신 뉴스', variant: 'bar' })}
   </header>`;
@@ -225,7 +286,7 @@ export function renderSiteFooter({ settings, categories }) {
   if (settings.address) items3.push(`<span class="fl-item"><b>주소</b> ${esc(settings.address)}</span>`);
   if (settings.phone) items3.push(`<span class="fl-item"><b>전화</b> <a href="tel:${esc(settings.phone.replace(/[^0-9+]/g, ''))}">${esc(settings.phone)}</a></span>`);
   if (settings.email) items3.push(`<span class="fl-item"><b>이메일</b> <a href="mailto:${esc(settings.email)}">${esc(settings.email)}</a></span>`);
-  const catLinks = categories.map((c) => `<a href="/category/${encodeURIComponent(c.slug)}">${esc(c.name)}</a>`).join('');
+  const catLinks = categories.filter((c) => c.parent_id == null).map((c) => `<a href="/category/${encodeURIComponent(c.slug)}">${esc(c.name)}</a>`).join('');
   return `<footer class="site-footer">
     <div class="container footer-top">
       <div class="footer-brand">
@@ -251,8 +312,9 @@ export function renderSiteFooter({ settings, categories }) {
 /** Full reader document. */
 export function renderDocument({ settings, categories, activeSlug = '', tickerItems = [], banners = {}, lastEdited = '', head, body, bodyClass = '', mainId = 'main' }) {
   const type = settings.site_type || 'classic';
+  const translateOn = String(settings.enable_translate != null ? settings.enable_translate : '1') !== '0';
   return `<!doctype html>
-<html lang="ko" style="${paletteStyle(settings)}">
+<html lang="ko" style="${paletteStyle(settings)}" data-translate="${translateOn ? 'on' : 'off'}">
 <head>
 ${head}
 </head>
@@ -262,8 +324,9 @@ ${renderSiteHeader({ settings, categories, activeSlug, tickerItems, banners, las
 ${body}
 ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
+${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=4" defer></script>
+<script src="/assets/app.js?v=5" defer></script>
 </body>
 </html>`;
 }
