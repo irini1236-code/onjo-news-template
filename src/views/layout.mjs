@@ -455,7 +455,9 @@ export function byline(article) {
   return article.reporter ? `${esc(article.reporter)}` : '';
 }
 
-// v7: 공개 카드·목록의 메타줄에는 날짜·시간을 표시하지 않는다(기자명만, 구분점 없음).
+// v7: 공개 카드·목록의 메타줄에는 날짜·시간을 표시하지 않는다(구분점 없음).
+// v8: 홈(타입 A·B·C)에서는 기자명도 표시하지 않는다(호출하지 않음).
+//     기자명 메타줄은 카테고리·전체기사·검색 같은 목록 페이지(listCards)에만 남겨 두고,
 //     공식 발행 일시는 기사 상세 상단 바이라인('입력 …')과 관리자 화면에만 그대로 둔다.
 export function metaLine(article, { showReporter = true } = {}) {
   const reporter = showReporter && article && article.reporter ? `<span>${esc(article.reporter)}</span>` : '';
@@ -471,7 +473,6 @@ export function cardGrid(articles, { cols = 4, cls = '', showSummary = true, sho
         ${showChip ? categoryChip(a) : ''}
         <h3 class="card-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
         ${showSummary ? `<p class="card-sum">${esc(summaryOf(a, 78))}</p>` : ''}
-        ${metaLine(a, { showReporter: false })}
       </div>
     </article>`).join('')}</div>`;
 }

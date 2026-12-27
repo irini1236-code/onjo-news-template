@@ -4,7 +4,7 @@
 import { esc, truncate } from '../util.mjs';
 import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
 import {
-  ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf, metaLine,
+  ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf,
   cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide,
 } from './layout.mjs';
 
@@ -21,8 +21,9 @@ export function videoSectionWidth(settings) {
   return Object.hasOwn(VIDEO_SECTION_WIDTHS, w) ? w : 'content';
 }
 
-// v7: 공개 홈의 모든 카드·목록은 날짜·시간을 표시하지 않는다(카테고리·기자명만).
-//     발행 일시는 기사 상세 상단 바이라인('입력 …')에만 남긴다.
+// v7: 공개 홈의 모든 카드·목록은 날짜·시간을 표시하지 않는다(카테고리만).
+// v8: 메인 화면(타입 A·B·C) 카드·목록에서는 기자명·포토팀·영상팀 표시도 모두 뺀다.
+//     기자명은 기사 상세 상단 바이라인·하단 '전체기사 보기'와 관리자 화면에만 남긴다.
 
 function shortNewsList(articles, { numbered = false, cls = '' } = {}) {
   if (!articles.length) return '';
@@ -75,7 +76,7 @@ function videoGallery({ videos = [], variant = 'classic', kind = 'video' } = {})
 
 /**
  * v5 포토 섹션 — 한 칸에 큰 사진 1장(width 100% · 16:9 · 높이 약 380~440px)이 꽉 차고
- * 사진 아래에 제목·카테고리·기자명이 깔끔히 뜨는 1장 쇼케이스. ‹ › 화살표와 4.5초 자동 롤링(호버·포커스·터치 시 정지).
+ * 사진 아래에 제목·카테고리가 깔끔히 뜨는 1장 쇼케이스(v8: 기자명·포토팀 없음). ‹ › 화살표와 4.5초 자동 롤링(호버·포커스·터치 시 정지).
  */
 function photoShowcase(photos) {
   const list = photos || [];
@@ -85,7 +86,7 @@ function photoShowcase(photos) {
       </div>`).join('');
   const copies = list.map((a, i) => `<div class="ps-copy${i === 0 ? ' is-active' : ''}" data-ps-copy data-index="${i}"${i === 0 ? '' : ' hidden'}>
         <h3 class="ps-title"><a href="/article/${a.id}"${i === 0 ? '' : ' tabindex="-1"'}>${esc(a.title)}</a></h3>
-        <p class="ps-meta">${a.category_name ? `<span class="ps-cat">${esc(a.category_name)}</span>` : ''}${a.reporter ? `<span class="ps-reporter">${esc(a.reporter)}</span>` : ''}</p>
+        ${a.category_name ? `<p class="ps-meta"><span class="ps-cat">${esc(a.category_name)}</span></p>` : ''}
       </div>`).join('');
   return `<div class="photo-showcase" data-photo-showcase data-autoroll="4500" data-index="0">
       <div class="ps-stage">
@@ -132,7 +133,7 @@ function regionSections(blocks) {
   }).join('');
 }
 
-/** v5 타입 C 기사형 목록 — [왼쪽 큼직한 사진(약 200px · 16:10) + 오른쪽 굵은 제목·3~4줄 요약·기자명] (v7: 날짜 없음) */
+/** v5 타입 C 기사형 목록 — [왼쪽 큼직한 사진(약 200px · 16:10) + 오른쪽 굵은 제목·3~4줄 요약] (v7: 날짜 없음 · v8: 기자명 없음) */
 function briefFeedItem(a) {
   const sub = String(a.subtitle || '').trim();
   const body = String(a.body || '').replace(/\s+/g, ' ').trim();
@@ -143,7 +144,6 @@ function briefFeedItem(a) {
         ${categoryChip(a)}
         <h3 class="bf-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
         ${sum ? `<p class="bf-sum">${esc(sum)}</p>` : ''}
-        ${metaLine(a)}
       </div>
     </article>`;
 }
@@ -162,7 +162,6 @@ function catBlockClassic(section) {
       <div class="cat-lead-body">
         <h3><a href="/article/${lead.id}">${esc(lead.title)}</a></h3>
         <p>${esc(summaryOf(lead, 84))}</p>
-        ${metaLine(lead)}
       </div>
     </article>
     ${rest.length ? `<ul class="cat-ul">${rest.map((a) => `<li><a href="/article/${a.id}"><span>${esc(a.title)}</span></a></li>`).join('')}</ul>` : ''}
@@ -238,7 +237,6 @@ export function classicHome(d) {
                 ${categoryChip(a, { cls: 'chip-invert' })}
                 <h2 class="hero-main-title"><a href="/article/${a.id}">${esc(a.title)}</a></h2>
                 <p class="hero-main-sum">${esc(summaryOf(a, 120))}</p>
-                ${metaLine(a)}
               </div>`).join('\n              ')}
             </div>
           </div>
@@ -311,7 +309,6 @@ function magazineRoll(roll) {
           <span class="roll-tags">${a.category_name ? `<span class="chip chip-invert">${esc(a.category_name)}</span>` : ''}${typeBadge(a)}<span class="roll-kicker">TOP STORY</span></span>
           <span class="roll-title">${esc(a.title)}</span>
           <span class="roll-sum">${esc(summaryOf(a, 120))}</span>
-          ${a.reporter ? `<span class="roll-meta">${esc(a.reporter)}</span>` : ''}
         </span>
       </a>`).join('');
   const tabs = items.map((a, i) => `<a class="roll-tab${i === 0 ? ' is-active' : ''}" href="/article/${a.id}" data-roll-tab data-index="${i}" role="tab" aria-selected="${i === 0 ? 'true' : 'false'}">
@@ -353,7 +350,6 @@ export function magazineHome(d) {
         <div class="cat-lead-body">
           <h3><a href="/article/${lead.id}">${esc(lead.title)}</a></h3>
           <p>${esc(summaryOf(lead, 84))}</p>
-          ${metaLine(lead)}
         </div>
       </article>
       ${more.length ? `<ul class="cat-ul">${more.map((a) => `<li><a href="/article/${a.id}"><span>${esc(a.title)}</span></a></li>`).join('')}</ul>` : ''}
@@ -428,7 +424,7 @@ export function magazineHome(d) {
 export function briefingHome(d) {
   const { settings, top, rest, rankingList, banners, sections, photos, videos, opinions } = d;
   const headlines = rest.slice(0, 5);
-  // v5: 속보 타임라인을 없애고 굿뉴스365식 기사형 목록(왼쪽 큰 사진 200px · 오른쪽 제목+3~4줄 요약+기자명)으로 교체(v7: 날짜·시간 미표시).
+  // v5: 속보 타임라인을 없애고 굿뉴스365식 기사형 목록(왼쪽 큰 사진 200px · 오른쪽 제목+3~4줄 요약)으로 교체(v7: 날짜·시간 미표시 · v8: 기자명 미표시).
   const feed = rest.slice(headlines.length, headlines.length + 10);
   const topBanner = bannerSlot('top', banners, 'ad-top');
   const strip = bannerSlot('strip', banners);
@@ -462,7 +458,6 @@ export function briefingHome(d) {
                 ${categoryChip(top)}
                 <h2 class="brief-lead-title"><a href="/article/${top.id}">${esc(top.title)}</a></h2>
                 ${top.subtitle ? `<p class="brief-lead-sub">${esc(top.subtitle)}</p>` : `<p class="brief-lead-sub">${esc(summaryOf(top, 140))}</p>`}
-                ${metaLine(top)}
               </div>
               ${top.image ? `<a class="brief-lead-thumb" href="/article/${top.id}">${thumbHtml(top, { eager: true })}</a>` : ''}
             </article>
