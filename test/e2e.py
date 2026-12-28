@@ -49,12 +49,12 @@ RESULTS = []
 def check(name, cond, detail=""):
     ok = bool(cond)
     RESULTS.append((name, ok, detail))
-    print(("PASS  " if ok else "FAIL  ") + name + (("  :: " + str(detail)[:200]) if (detail != "" and not ok) else ""))
+    print(("PASS  " if ok else "FAIL  ") + name + (("  :: " + str(detail)[:200]) if (detail != "" and not ok) else ""), flush=True)
     return ok
 
 
 def section(title):
-    print("\n=== " + title + " ===")
+    print("\n=== " + title + " ===", flush=True)
 
 
 # v7: 공개 카드·목록에서 날짜·시간(MM.DD HH:mm · YYYY.MM.DD)과 빈 구분점(·)을 찾아낸다.
@@ -87,14 +87,14 @@ def public_date_hits(pg):
 HOME_REPORTER_JS = r"""(() => {
   const root = document.querySelector('main#main');
   if (!root) return null;
-  const text = root.innerText.replace(/\s+/g, ' ');
+  const text = root.innerText.replace(/\\s+/g, ' ');
   const bad = ['김도윤 기자', '이서연 기자', '박지훈 기자', '온조데일리 포토팀', '온조데일리 영상팀', '포토팀', '영상팀'].filter(x => text.includes(x));
   return {
     meta: root.querySelectorAll('.meta').length,
     psReporter: root.querySelectorAll('.ps-reporter').length,
     rollMeta: root.querySelectorAll('.roll-meta').length,
     bad,
-    psMeta: Array.from(root.querySelectorAll('.ps-meta')).map(e => e.innerText.replace(/\s+/g, ' ').trim()).slice(0, 3),
+    psMeta: Array.from(root.querySelectorAll('.ps-meta')).map(e => e.innerText.replace(/\\s+/g, ' ').trim()).slice(0, 3),
     opAuthors: Array.from(root.querySelectorAll('.op-author')).map(e => e.innerText.trim()),
   };
 })()"""
@@ -278,21 +278,21 @@ def thumb_brand_probe(pg):
 
 def sticky_nav_probe(pg):
     """v6: 헤더·메뉴 바 높이 → 스크롤 900 → 메뉴 바 상단 고정 상태 → 맨 위로 돌아와 고정 해제."""
-    top = pg.evaluate("""(() => { const h = document.querySelector('.site-header').getBoundingClientRect(); const nav = document.querySelector('.nav-classic, .nav-mag, .nav-brief'); const nr = nav.getBoundingClientRect(); const tb = document.querySelector('.topbar-in'); return { hdrH: Math.round(h.height), navH: Math.round(nr.height), navTop: Math.round(nr.top), navInHeader: !!nav.closest('.site-header'), hdrBottom: Math.round(h.bottom), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, topbarH: Math.round(tb.getBoundingClientRect().height) }; })()""")
+    top = pg.evaluate("""(() => { const h = document.querySelector('.site-header').getBoundingClientRect(); const nav = document.querySelector('.nav-classic, .nav-mag, .nav-brief, .nav-feed'); const nr = nav.getBoundingClientRect(); const tb = document.querySelector('.topbar-in'); return { hdrH: Math.round(h.height), navH: Math.round(nr.height), navTop: Math.round(nr.top), navInHeader: !!nav.closest('.site-header'), hdrBottom: Math.round(h.bottom), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, topbarH: tb ? Math.round(tb.getBoundingClientRect().height) : 0 }; })()""")
     pg.evaluate("window.scrollTo(0, 900)")
     pg.wait_for_timeout(400)
-    pin = pg.evaluate("""(() => { const header = document.querySelector('.site-header'); const nav = document.querySelector('.nav-classic, .nav-mag, .nav-brief'); const r = nav.getBoundingClientRect(); const cs = getComputedStyle(nav); const el = document.elementFromPoint(Math.round(innerWidth / 2), 24); return { pinned: header.classList.contains('is-nav-pinned'), pos: cs.position, top: Math.round(r.top), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), vw: window.innerWidth, z: parseInt(cs.zIndex, 10) || 0, onTop: !!(el && el.closest('.nav-classic, .nav-mag, .nav-brief') !== null), spacer: document.querySelectorAll('.nav-pin-spacer').length, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
+    pin = pg.evaluate("""(() => { const header = document.querySelector('.site-header'); const nav = document.querySelector('.nav-classic, .nav-mag, .nav-brief, .nav-feed'); const r = nav.getBoundingClientRect(); const cs = getComputedStyle(nav); const el = document.elementFromPoint(Math.round(innerWidth / 2), 24); return { pinned: header.classList.contains('is-nav-pinned'), pos: cs.position, top: Math.round(r.top), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), vw: window.innerWidth, z: parseInt(cs.zIndex, 10) || 0, onTop: !!(el && el.closest('.nav-classic, .nav-mag, .nav-brief, .nav-feed') !== null), spacer: document.querySelectorAll('.nav-pin-spacer').length, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
     pg.evaluate("window.scrollTo(0, 0)")
     pg.wait_for_timeout(400)
-    back = pg.evaluate("""(() => { const header = document.querySelector('.site-header'); const nav = document.querySelector('.nav-classic, .nav-mag, .nav-brief'); const r = nav.getBoundingClientRect(); const cs = getComputedStyle(nav); return { pinned: header.classList.contains('is-nav-pinned'), pos: cs.position, top: Math.round(r.top), spacer: document.querySelectorAll('.nav-pin-spacer').length }; })()""")
+    back = pg.evaluate("""(() => { const header = document.querySelector('.site-header'); const nav = document.querySelector('.nav-classic, .nav-mag, .nav-brief, .nav-feed'); const r = nav.getBoundingClientRect(); const cs = getComputedStyle(nav); return { pinned: header.classList.contains('is-nav-pinned'), pos: cs.position, top: Math.round(r.top), spacer: document.querySelectorAll('.nav-pin-spacer').length }; })()""")
     return {"top": top, "pin": pin, "back": back}
 
 
-def sticky_ok(st):
+def sticky_ok(st, allow_top_zero=False):
     """v6 sticky 메뉴 바: 스크롤 시 상단 고정(fixed · top 0 · 높이 56~60px · 화면 가득 · z≥80 · 자리표시 1) + 맨 위에서 제자리."""
     p = st["pin"]
     b = st["back"]
-    return bool(p["pinned"] and p["pos"] == "fixed" and p["top"] == 0 and 56 <= p["h"] <= 60 and p["left"] == 0 and abs(p["right"] - p["vw"]) <= 1 and p["w"] == p["vw"] and p["z"] >= 80 and p["onTop"] and p["spacer"] == 1 and p["overflow"] == 0 and (not b["pinned"]) and b["pos"] != "fixed" and b["spacer"] == 0 and b["top"] > 0)
+    return bool(p["pinned"] and p["pos"] == "fixed" and p["top"] == 0 and 56 <= p["h"] <= 60 and p["left"] == 0 and abs(p["right"] - p["vw"]) <= 1 and p["w"] == p["vw"] and p["z"] >= 80 and p["onTop"] and p["spacer"] == 1 and p["overflow"] == 0 and (not b["pinned"]) and b["pos"] != "fixed" and b["spacer"] == 0 and (b["top"] > 0 or (allow_top_zero and b["top"] >= 0)))
 
 
 def missing_images(pg):
@@ -887,6 +887,7 @@ def run_reader_tests(browser):
     pg.fill(".comments-section [data-captcha-answer]", captcha_code_from_svg(svg3))
     pg.click(".comments-section .cm-submit")
     pg.wait_for_function("() => document.querySelectorAll('.comment-item').length === 2", timeout=5000)
+    pg.wait_for_function("t => { const el = document.querySelector('.comments-section [data-captcha-token]'); return el && el.value && el.value !== t; }", arg=tok3, timeout=5000)
     ui2 = pg.evaluate("(() => ({ n: document.querySelectorAll('.comment-item').length, count: document.querySelector('[data-comment-count]').textContent.replace(' ', ''), firstAuthor: document.querySelector('.comment-item .cm-author') ? document.querySelector('.comment-item .cm-author').innerText.trim() : '', firstText: document.querySelector('.comment-item .cm-text') ? document.querySelector('.comment-item .cm-text').innerText.trim() : '', counter: document.querySelector('[data-comment-counter]').innerText.trim(), alertHidden: document.querySelector('[data-comment-alert]').hidden, tokenAfter: document.querySelector('[data-captcha-token]').value, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }))()")
     check("v5 댓글 UI 등록: 새 의견이 맨 위에 추가 · 총 N개 갱신 · 입력칸 초기화 · 캡차 갱신 · 오류 없음", ui2["n"] == 2 and ui2["count"] == "총2개" and ui2["firstAuthor"] == "천안시민" and c_text in ui2["firstText"] and ui2["counter"] == "0/300자" and ui2["alertHidden"] and ui2["tokenAfter"] != tok3 and ui2["overflow"] == 0, ui2)
     # 카카오톡 공유: navigator.share가 없는 PC 브라우저 → 링크 복사 안내 폴백
@@ -1641,10 +1642,10 @@ def run_admin_tests(browser, reader):
 
 
 def run_admin_settings_tests(browser, reader, admin, api_info):
-    section("Admin — settings, one-click layout type switch (A → B → C → A)")
+    section("Admin — settings, one-click layout type switch (A → B → C → D → A)")
     pg = admin["apg"]
     pg.goto(BASE + "/admin/settings", wait_until="networkidle")
-    check("설정 화면: 레이아웃 타입 카드 3종", pg.locator(".type-card").count() == 3 and all(k in pg.inner_text(".type-switch") for k in ["정통 종합형", "모던 와이드형", "속보 브리핑형"]), pg.inner_text(".type-switch")[:120])
+    check("설정 화면: 레이아웃 타입 카드 4종 (A 정통 · B 모던 와이드 · C 속보 브리핑 · D 트렌디 피드)", pg.locator(".type-card").count() == 4 and all(k in pg.inner_text(".type-switch") for k in ["정통 종합형", "모던 와이드형", "속보 브리핑형", "트렌디 피드형"]) and pg.locator(".type-card .type-preview").count() == 4, pg.inner_text(".type-switch")[:160])
     check("설정 화면: 플랜 30GB + 저장 용량 바", "30GB" in pg.inner_text("#plan") and pg.locator("#plan .storage .bar i").count() == 1)
     api_key_field = pg.input_value("#apiKeyField")
     check("설정 화면: API 키 표시", api_key_field.startswith("onjo_live_") and api_key_field == KEY)
@@ -1829,6 +1830,274 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     mpg.wait_for_timeout(300)
     mpg.screenshot(path=os.path.join(SHOTS, "type_C_mobile.png"), full_page=True)
 
+    # --- v14.1: switch to feed (D — 해외 매거진형 에디토리얼 커버)
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    check("v14 설정 화면: 타입 D 카드 + 미니 배치도(트렌디 피드형)", pg.locator('.type-card[value="feed"]').count() == 1 and pg.locator('.type-card[value="feed"] .preview-feed').count() == 1 and "트렌디 피드형" in pg.inner_text('.type-card[value="feed"]') and "타입 D" in pg.inner_text('.type-card[value="feed"]'))
+    pg.click('button.type-card[value="feed"]')
+    pg.wait_for_load_state("networkidle")
+    check("v14 타입 D 클릭 한 번 → 트렌디 피드형 전환 플래시", "트렌디 피드형" in flash_text(pg) and "타입 D" in flash_text(pg), flash_text(pg))
+    check("v14 설정 표시가 타입 D로 갱신(현재 적용 중)", "트렌디 피드형" in pg.inner_text(".plan-badge") and pg.locator('.type-card[value="feed"].is-active').count() == 1 and pg.locator('.type-card.is-active').count() == 1, pg.inner_text(".plan-badge"))
+    pg.goto(BASE + "/", wait_until="networkidle")
+    d_hdr = pg.evaluate("""(() => {
+      const hdr = document.querySelector('.hdr-feed'); if (!hdr) return null;
+      const bar = hdr.querySelector('.feed-bar');
+      const brand = hdr.querySelector('.brand-feed'); const txt = brand ? brand.querySelector('.logo-text') : null;
+      const sym = brand ? brand.querySelector('.logo-symbol img') : null;
+      const navWrap = hdr.querySelector('.nav-wrap');
+      const nav = hdr.querySelector('.nav-list-feed');
+      const items = Array.from(hdr.querySelectorAll('.nav-list-feed .nav-item'));
+      const util = hdr.querySelector('.feed-util');
+      const br = brand ? brand.getBoundingClientRect() : null;
+      const nr = nav ? nav.getBoundingClientRect() : null;
+      const ur = util ? util.getBoundingClientRect() : null;
+      const hr = hdr.getBoundingClientRect();
+      const cy = (r) => Math.round((r.top + r.bottom) / 2);
+      const cs = items[0] ? getComputedStyle(items[0]) : null;
+      const title = document.querySelector('main.home-feed .fh-title');
+      return {
+        type: document.body.getAttribute('data-type'), hdr: !!hdr, bar: !!bar,
+        hdrH: Math.round(hr.height), hdrRight: Math.round(hr.right),
+        topbar: hdr.querySelectorAll('.topbar, .topbar-in').length, ticker: hdr.querySelectorAll('.ticker, .ticker-thin').length,
+        brandInBar: !!(brand && bar && brand.closest('.feed-bar')), navInBar: !!(navWrap && bar && navWrap.closest('.feed-bar')), utilInBar: !!(util && bar && util.closest('.feed-bar')),
+        sameRow: !!(br && nr && ur) && Math.abs(cy(br) - cy(nr)) <= 3 && Math.abs(cy(nr) - cy(ur)) <= 3,
+        brandBeforeNav: !!(br && nr) && br.right <= nr.left + 1, navBeforeUtil: !!(nr && ur) && nr.right <= ur.left + 1,
+        symOk: !!(sym && sym.complete && sym.naturalWidth > 0), symSrc: sym ? sym.getAttribute('src') : '',
+        text: txt ? txt.innerText.trim() : '', fs: txt ? parseFloat(getComputedStyle(txt).fontSize) : 0, fw: txt ? getComputedStyle(txt).fontWeight : '',
+        brandLeft: br ? Math.round(br.left) : -1,
+        navItems: items.length, itemRadius: cs ? parseFloat(cs.borderTopLeftRadius) : 0, navJustify: nav ? getComputedStyle(nav).justifyContent : '',
+        langN: hdr.querySelectorAll('.feed-util [data-lang-btn]').length,
+        hasSearch: !!hdr.querySelector('.feed-util a[href="/search"]'), hasReport: !!hdr.querySelector('.feed-util a[href="/report"]'), hasLogin: !!hdr.querySelector('.feed-util a[href="/admin/login"]'),
+        utilAtRight: !!(ur && hr) && ur.right <= hr.right - 24 && ur.right >= hr.right - 200,
+        titleGap: title ? Math.round(title.getBoundingClientRect().top - hr.bottom) : -1,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    })()""")
+    check("v14.1 D 헤더: 유틸바·티커 없이 로고·메뉴·유틸(국기 6·검색·제보·로그인)을 한 줄로 합친 슬림 매거진 헤더(68~80px · 공식 펜촉 심벌 · 26px+ 800 제호 · 우측 유틸)",
+          bool(d_hdr) and d_hdr["type"] == "feed" and d_hdr["hdr"] and d_hdr["bar"] and 68 <= d_hdr["hdrH"] <= 80
+          and d_hdr["topbar"] == 0 and d_hdr["ticker"] == 0
+          and d_hdr["brandInBar"] and d_hdr["navInBar"] and d_hdr["utilInBar"] and d_hdr["sameRow"] and d_hdr["brandBeforeNav"] and d_hdr["navBeforeUtil"]
+          and d_hdr["symSrc"] == "/assets/onjo-logo.svg" and d_hdr["symOk"] and d_hdr["text"] == "온조데일리" and d_hdr["fs"] >= 26 and int(d_hdr["fw"] or 0) >= 800
+          and d_hdr["navItems"] == 7 and d_hdr["itemRadius"] >= 100 and d_hdr["navJustify"] in ("flex-start", "flow-start", "start") and d_hdr["brandLeft"] <= 160
+          and d_hdr["langN"] == 6 and d_hdr["hasSearch"] and d_hdr["hasReport"] and d_hdr["hasLogin"] and d_hdr["utilAtRight"]
+          and d_hdr["titleGap"] >= 60 and d_hdr["overflow"] == 0, d_hdr)
+    d_hero = pg.evaluate("""(() => {
+      const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
+      const main = q('main.home-feed'); if (!main) return null;
+      const hero = q('.feed-hero'); const copy = q('.fh-copy'); const photo = q('.fh-photo'); const title = q('.fh-title'); const titleA = q('.fh-title a');
+      const sum = q('.fh-sum'); const cat = q('.fh-cat'); const kicker = q('.fh-kicker'); const cta = q('.fh-cta');
+      const hr = hero ? hero.getBoundingClientRect() : null, cr = copy ? copy.getBoundingClientRect() : null, pr = photo ? photo.getBoundingClientRect() : null, cr2 = cta ? cta.getBoundingClientRect() : null;
+      const tcs = title ? getComputedStyle(title) : null, cacs = cat ? getComputedStyle(cat) : null, ctaCs = cta ? getComputedStyle(cta) : null, pcs = photo ? getComputedStyle(photo) : null, sumcs = sum ? getComputedStyle(sum) : null, hcs = hero ? getComputedStyle(hero) : null;
+      const img = photo ? photo.querySelector('img') : null;
+      const heroHrefs = new Set(hero ? Array.from(hero.querySelectorAll('a[href^="/article/"]')).map(a => a.getAttribute('href')) : []);
+      const briefs = q('.feed-briefs'); const br = briefs ? briefs.getBoundingClientRect() : null;
+      const firstChild = main.querySelector('.container') ? main.querySelector('.container').firstElementChild : null;
+      const topAd = q('.feed-top-ad'); const adr = topAd ? topAd.getBoundingClientRect() : null;
+      const latest = q('.feed-latest'); const lhr = latest ? latest.getBoundingClientRect() : null;
+      const items = qa('.fb-item'); const stories = qa('.fb-story');
+      const stThumb = q('.fb-story-thumb'); const stR = stThumb ? stThumb.getBoundingClientRect() : null;
+      const stTitle = q('.fb-story-title'); const stSum = q('.fb-story-sum');
+      const briefHrefs = briefs ? Array.from(briefs.querySelectorAll('a[href^="/article/"]')).map(a => a.getAttribute('href')) : [];
+      const allIds = Array.from(new Set([...heroHrefs, ...briefHrefs]));
+      const bcs = briefs ? getComputedStyle(briefs) : null;
+      const scs = stories[0] ? getComputedStyle(stories[0]) : null;
+      const grid = q('.feed-grid'); const cards = qa('.feed-grid .feed-card');
+      const feature = q('.feed-grid .feed-card.is-feature'); const normal = qa('.feed-grid .feed-card:not(.is-feature)')[0];
+      const fr = feature ? feature.getBoundingClientRect() : null; const nrr = normal ? normal.getBoundingClientRect() : null;
+      const gridHrefs = qa('.feed-grid .feed-card-title a').map(a => a.getAttribute('href'));
+      return {
+        main: !!main, sidebar: qa('[data-home-side]').length + qa('.home-feed .home-side, .home-feed .home-main').length,
+        heroN: qa('.feed-hero').length, heroCols: hcs ? hcs.gridTemplateColumns.split(' ').length : 0,
+        sideBySide: !!(cr && pr && pr.left >= cr.right - 1 && Math.abs(cr.top - pr.top) <= 8),
+        copyW: cr ? Math.round(cr.width) : 0, photoW: pr ? Math.round(pr.width) : 0, photoH: pr ? Math.round(pr.height) : 0,
+        photoRatio: pr && pr.height ? +(pr.width / pr.height).toFixed(2) : 0, photoRadius: pcs ? parseFloat(pcs.borderTopLeftRadius) : 0,
+        photoText: photo ? photo.innerText.trim() : '', photoHeadings: photo ? photo.querySelectorAll('h1,h2,h3,h4,p').length : -1,
+        photoImgOk: !!(img && img.complete && img.naturalWidth > 0), photoShade: photo ? photo.querySelectorAll('.feed-cover-shade, [class*="shade"]').length : -1,
+        titleColor: tcs ? tcs.color : '', titleFs: tcs ? parseFloat(tcs.fontSize) : 0, titleFw: tcs ? tcs.fontWeight : '', titleClamp: titleA ? getComputedStyle(titleA).webkitLineClamp : '',
+        titleWrap: tcs ? (tcs.textWrap || tcs.textWrapStyle) : '', titleInCopy: !!(title && copy && copy.contains(title)),
+        catText: cat ? cat.innerText.trim() : '', catHref: cat ? cat.getAttribute('href') : '', catBg: cacs ? cacs.backgroundColor : '', catRadius: cacs ? parseFloat(cacs.borderTopLeftRadius) : 0,
+        kicker: kicker ? kicker.innerText.trim().toUpperCase() : '',
+        sumClamp: sumcs ? sumcs.webkitLineClamp : '', sumLen: sum ? sum.innerText.trim().length : 0,
+        ctaText: cta ? cta.innerText.replace(/\\s+/g, ' ').trim() : '', ctaHref: cta ? cta.getAttribute('href') : '', ctaRadius: ctaCs ? parseFloat(ctaCs.borderTopLeftRadius) : 0,
+        ctaBg: ctaCs ? ctaCs.backgroundColor : '', ctaColor: ctaCs ? ctaCs.color : '', ctaH: cr2 ? Math.round(cr2.height) : 0,
+        ctaBottomAligned: !!(cr2 && pr && Math.abs(cr2.bottom - pr.bottom) <= 2), ctaLeftAligned: !!(cr2 && cr && Math.abs(cr2.left - cr.left) <= 2),
+        heroPad: hcs ? parseFloat(hcs.paddingTop) : 0,
+        firstIsHero: !!(firstChild && firstChild.classList.contains('feed-hero')),
+        briefsAfterHero: !!(hr && br && br.top >= hr.bottom + 30),
+        briefsCols: bcs ? bcs.gridTemplateColumns.split(' ').length : 0, briefsBorderTop: bcs ? bcs.borderTopWidth : '', briefsBg: bcs ? bcs.backgroundColor : '', briefsBorderSides: bcs ? (bcs.borderLeftWidth + '/' + bcs.borderRightWidth + '/' + bcs.borderBottomWidth) : '',
+        briefItems: items.length, briefNums: items.map(i => (i.querySelector('.fb-num') || {}).innerText || ''), briefTitles: items.map(i => ((i.querySelector('.fb-title') || {}).innerText || '').trim()),
+        briefCats: items.filter(i => ((i.querySelector('.fb-cat') || {}).innerText || '').trim().length > 0).length,
+        storyN: stories.length, storyBorderLeft: scs ? scs.borderLeftWidth : '', storyBg: scs ? scs.backgroundColor : '',
+        storyRadius: stThumb ? parseFloat(getComputedStyle(stThumb).borderTopLeftRadius) : 0, storyRatio: stR && stR.height ? +(stR.width / stR.height).toFixed(2) : 0,
+        storyTitleClamp: stTitle ? getComputedStyle(stTitle).webkitLineClamp : '', storySumClamp: stSum ? getComputedStyle(stSum).webkitLineClamp : '',
+        heroIdCount: heroHrefs.size, briefIdCount: new Set(briefHrefs).size, allIdCount: allIds.length, idsOverlap: heroHrefs.size + new Set(briefHrefs).size - allIds.length,
+        adAfterBriefs: !!(adr && br && adr.top >= br.bottom + 40), adBeforeLatest: !!(adr && lhr && adr.bottom <= lhr.top + 1), adImg: topAd ? topAd.querySelectorAll('.ad-top .ad-item img').length : 0,
+        latestN: cards.length, latestCols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0,
+        featureSpan: feature ? getComputedStyle(feature).gridColumn : '', featureW: fr ? Math.round(fr.width) : 0, normalW: nrr ? Math.round(nrr.width) : 0,
+        cardRadius: feature && feature.querySelector('.feed-card-thumb') ? parseFloat(getComputedStyle(feature.querySelector('.feed-card-thumb')).borderTopLeftRadius) : 0,
+        hasSum: !!q('.feed-grid .feed-card-sum'), cardTitleClamp: q('.feed-grid .feed-card-title') ? getComputedStyle(q('.feed-grid .feed-card-title')).webkitLineClamp : '',
+        dupInLatest: gridHrefs.filter(h => heroHrefs.has(h)).length, dupGrid: gridHrefs.length - new Set(gridHrefs).size,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    })()""")
+    check("v14.1 D 에디토리얼 커버(PC): 사진 위 글씨 없이 왼쪽 대형 타이포(카테고리 배지 · COVER STORY · 44px+ 800 제목 3줄 · 2줄 요약 · 기사 읽기 알약 버튼) + 오른쪽 둥근 단독 사진(540px+ · 24px+ 라운드) · 헤더 아래 36px+ 여백",
+          bool(d_hero) and d_hero["main"] and d_hero["sidebar"] == 0 and d_hero["heroN"] == 1 and d_hero["heroCols"] == 2 and d_hero["sideBySide"]
+          and d_hero["copyW"] >= 450 and d_hero["photoW"] >= 540 and d_hero["photoH"] >= 390 and 1.25 <= d_hero["photoRatio"] <= 1.45 and d_hero["photoRadius"] >= 24
+          and d_hero["photoText"] == "" and d_hero["photoHeadings"] == 0 and d_hero["photoShade"] == 0 and d_hero["photoImgOk"]
+          and d_hero["titleColor"] == "rgb(17, 24, 39)" and d_hero["titleFs"] >= 44 and int(d_hero["titleFw"] or 0) >= 800 and d_hero["titleClamp"] == "3" and d_hero["titleWrap"] == "balance" and d_hero["titleInCopy"]
+          and d_hero["catText"] == "정치" and d_hero["catHref"] == "/category/politics" and d_hero["catBg"] == "rgb(30, 58, 138)" and d_hero["catRadius"] >= 100
+          and d_hero["kicker"] == "COVER STORY" and d_hero["sumClamp"] == "2" and d_hero["sumLen"] >= 12
+          and d_hero["ctaText"].startswith("기사 읽기") and d_hero["ctaHref"].startswith("/article/") and d_hero["ctaRadius"] >= 100 and d_hero["ctaBg"] == "rgb(30, 58, 138)" and d_hero["ctaColor"] == "rgb(255, 255, 255)" and d_hero["ctaH"] >= 42
+          and d_hero["ctaBottomAligned"] and d_hero["ctaLeftAligned"] and d_hero["heroPad"] >= 36 and d_hero["firstIsHero"], d_hero)
+    check("v14.1 D 3단 비대칭 브리핑: 번호 브리프 3건(01·02·03 · 굵은 제목·카테고리) + 서브 스토리 2건(둥근 16:10 사진·2줄 제목·2줄 요약) · 상자 없이 헤어라인만(상단 1px · 세로 1px) · 커버와 중복 0",
+          bool(d_hero) and d_hero["briefsAfterHero"] and d_hero["briefsCols"] == 3 and d_hero["briefsBorderTop"] == "1px" and d_hero["briefsBg"] == "rgba(0, 0, 0, 0)"
+          and d_hero["briefsBorderSides"] == "0px/0px/0px" and d_hero["briefItems"] == 3 and d_hero["briefNums"] == ["01", "02", "03"]
+          and all(len(t) > 5 for t in d_hero["briefTitles"]) and d_hero["briefCats"] == 3
+          and d_hero["storyN"] == 2 and d_hero["storyBorderLeft"] == "1px" and d_hero["storyBg"] == "rgba(0, 0, 0, 0)"
+          and d_hero["storyRadius"] >= 16 and abs(d_hero["storyRatio"] - 1.6) <= 0.05 and d_hero["storyTitleClamp"] == "2" and d_hero["storySumClamp"] == "2"
+          and d_hero["heroIdCount"] == 1 and d_hero["briefIdCount"] == 5 and d_hero["allIdCount"] == 6 and d_hero["idsOverlap"] == 0 and d_hero["overflow"] == 0, d_hero)
+    check("v14.1 D top 배너: 브리핑 아래 넉넉한 여백(40px+) 뒤 · 최신 피드 위에 배치 + 배너 이미지 로드",
+          bool(d_hero) and d_hero["adAfterBriefs"] and d_hero["adBeforeLatest"] and d_hero["adImg"] >= 1, d_hero)
+    check("v14 D 최신 피드: 2~3열 혼합(3열 · 첫 카드 2열 큰 카드) 8장 + 에디토리얼 6건과 중복 0 + 둥근 20px+ 사진 카드·2줄 제목·2줄 요약",
+          bool(d_hero) and d_hero["latestN"] == 8 and d_hero["latestCols"] == 3 and "span 2" in d_hero["featureSpan"] and d_hero["featureW"] >= int(d_hero["normalW"] * 1.75)
+          and d_hero["dupInLatest"] == 0 and d_hero["dupGrid"] == 0 and d_hero["cardRadius"] >= 16 and d_hero["hasSum"] and d_hero["cardTitleClamp"] == "2" and d_hero["overflow"] == 0, d_hero)
+    d_body = pg.evaluate("""(() => {
+      const qa = (s) => Array.from(document.querySelectorAll(s)); const q = (s) => document.querySelector(s);
+      const coverHrefs = new Set(qa('.feed-hero a[href^="/article/"], .feed-briefs a[href^="/article/"]').map(a => a.getAttribute('href')));
+      const cats = qa('.feed-cat').map(c => ({ slug: c.getAttribute('data-cat'), n: c.querySelectorAll('.feed-card').length, cols: getComputedStyle(c.querySelector('.feed-cat-grid')).gridTemplateColumns.split(' ').length, lead: c.querySelectorAll('.feed-card.is-lead').length, leadSpan: c.querySelector('.feed-card.is-lead') ? getComputedStyle(c.querySelector('.feed-card.is-lead')).gridColumn : '', fresh: Array.from(c.querySelectorAll('.feed-card-title a')).filter(a => !coverHrefs.has(a.getAttribute('href'))).length, firstFresh: !coverHrefs.has(c.querySelector('.feed-card-title a').getAttribute('href')) }));
+      const pol = q('.feed-cat[data-cat="politics"]');
+      const localCols = qa('.feed-local-col').length; const localLeads = qa('.feed-local-lead').length; const localList = qa('.feed-local-list li').length;
+      const localEl = q('.feed-local-col'); const localCs = localEl ? getComputedStyle(localEl) : null;
+      const vid = q('.feed-media.video-section'); const photo = q('.feed-photo');
+      const track = vid ? vid.querySelector('[data-media-track]') : null;
+      const nextBtn = vid ? vid.querySelector('[data-media-next]') : null;
+      const bottom = q('.feed-bottom-grid');
+      const rank = q('.feed-bottom .rank-box'); const opi = q('.feed-bottom .opinion-box'); const cta = q('.feed-bottom .report-cta');
+      const vh2 = vid ? vid.querySelector('.feed-head h2') : null;
+      return {
+        cats, polLead: pol ? pol.querySelectorAll('.feed-card.is-lead').length : 0, polN: pol ? pol.querySelectorAll('.feed-card').length : 0, polSpan: pol && pol.querySelector('.feed-card.is-lead') ? getComputedStyle(pol.querySelector('.feed-card.is-lead')).gridColumn : '',
+        localCols, localLeads, localList, localRadius: localCs ? parseFloat(localCs.borderTopLeftRadius) : 0, localBg: localCs ? localCs.backgroundColor : '', localGridCols: q('.feed-local-grid') ? getComputedStyle(q('.feed-local-grid')).gridTemplateColumns.split(' ').length : 0,
+        video: vid ? 1 : 0, videoH2: vh2 ? vh2.innerText.trim() : '', shorts: vid ? vid.querySelectorAll('.shorts-card').length : 0, wide: vid ? vid.querySelectorAll('.video-card.is-wide').length : 0,
+        trackScrollable: !!(track && track.scrollWidth > track.clientWidth + 4), trackClient: track ? Math.round(track.clientWidth) : 0, trackScroll: track ? Math.round(track.scrollWidth) : 0, nextEnabled: !!(nextBtn && !nextBtn.disabled),
+        videoRadius: vid ? parseFloat(getComputedStyle(vid).borderTopLeftRadius) : 0, videoBg: vid ? getComputedStyle(vid).backgroundColor : '',
+        photo: photo ? 1 : 0, photoSlides: photo ? photo.querySelectorAll('[data-ps-slide]').length : 0, photoRadius: photo && photo.querySelector('.ps-stage') ? parseFloat(getComputedStyle(photo.querySelector('.ps-stage')).borderTopLeftRadius) : 0,
+        bottomKids: bottom ? bottom.children.length : 0, bottomCols: bottom ? getComputedStyle(bottom).gridTemplateColumns.split(' ').length : 0,
+        bottomRounded: rank ? parseFloat(getComputedStyle(rank).borderTopLeftRadius) : 0, rankN: rank ? rank.querySelectorAll('.rank-item').length : 0, opinionN: opi ? opi.querySelectorAll('.opinion-list li').length : 0, ctaN: cta ? 1 : 0,
+        sideAds: qa('.feed-side-ads .ad-item').length, stripAds: qa('.feed-strip .ad-strip .ad-item').length,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    })()""")
+    check("v14 D 카테고리 피드: 4개 이상 3열 그리드 · 정치 5장(대표 카드 2열) · 에디토리얼에 나온 기사 없이 새 기사 우선",
+          bool(d_body) and len(d_body["cats"]) >= 4 and all(c["cols"] == 3 and c["n"] >= 3 and c["firstFresh"] for c in d_body["cats"])
+          and d_body["polN"] == 5 and d_body["polLead"] == 1 and "span 2" in d_body["polSpan"], d_body)
+    check("v14 D 지역 4칸 둥근 카드(4칸 · 대표 4 · 목록 12) + 영상·쇼츠 가로 스와이프 스트립(쇼츠 3 + 가로영상 1 · 넘침 스크롤 · 30px 라운드) + 포토 6장",
+          bool(d_body) and d_body["localCols"] == 4 and d_body["localLeads"] == 4 and d_body["localList"] == 12 and d_body["localRadius"] >= 18 and d_body["localGridCols"] == 4
+          and d_body["video"] == 1 and d_body["videoH2"] == "영상 · 쇼츠" and d_body["shorts"] == 3 and d_body["wide"] == 1 and d_body["trackScrollable"] and d_body["nextEnabled"] and d_body["videoRadius"] >= 24 and d_body["videoBg"] == "rgb(18, 24, 38)"
+          and d_body["photo"] == 1 and d_body["photoSlides"] == 6 and d_body["photoRadius"] >= 20, d_body)
+    check("v14 D 하단 3칸 밴드: 많이 본 뉴스 7 · 오피니언 · 제보하기(3열 라운드 카드) + 사이드 배너 3 · 띠배너 1 · 가로 넘침 0",
+          bool(d_body) and d_body["bottomKids"] == 3 and d_body["bottomCols"] == 3 and d_body["bottomRounded"] >= 18 and d_body["rankN"] == 7 and d_body["opinionN"] >= 1 and d_body["ctaN"] == 1
+          and d_body["sideAds"] == 3 and d_body["stripAds"] == 1 and d_body["overflow"] == 0, d_body)
+    d_html = pg.content()
+    check("v14 D 홈: 화이트라벨·보안 — API 키·내부 서버·개발 스택 문자열 노출 0", KEY not in d_html and "onjo_live_" not in d_html and not re.search(r"node:sqlite|Node\.js|Express|sqlite3|127\.0\.0\.1|localhost", d_html))
+    d_dt = public_date_hits(pg)
+    check("v7/v14 공개 홈(D): 커버·브리핑·피드·카테고리·지역·포토·영상 어디에도 날짜·시간 없음", d_dt["hits"] == [] and d_dt["dead"] == 0, d_dt)
+    hr_d = home_reporter_scan(pg)
+    check("v8/v14 공개 홈(D·PC): 기자명·포토팀·영상팀 표시 없음", bool(hr_d) and hr_d["meta"] == 0 and hr_d["psReporter"] == 0 and hr_d["rollMeta"] == 0 and hr_d["bad"] == [], hr_d)
+    st_d = sticky_nav_probe(pg)
+    check("v14.1 D 한 줄 헤더 sticky: 스크롤 시 상단 고정(fixed · 56~60px · 화면 가득) · 맨 위에서 제자리", sticky_ok(st_d, allow_top_zero=True), st_d)
+    autoscroll(pg, step=900, pause=60)
+    pg.wait_for_timeout(400)
+    mi_d = missing_images(pg)
+    check("v14 D 홈: 이미지 모두 로드", len(mi_d) == 0, mi_d[:3])
+    pg.evaluate("window.scrollTo(0,0)")
+    pg.wait_for_timeout(300)
+    pg.screenshot(path=os.path.join(DL, "onjo_news_top_D.png"))
+    print("   shot -> downloads/onjo_news_top_D.png (1440x900 first screen)")
+    pg.screenshot(path=os.path.join(SHOTS, "type_D.png"), full_page=True)
+    print("   shot -> type_D.png (height %s)" % pg.evaluate("document.documentElement.scrollHeight"))
+    shutil.copyfile(os.path.join(SHOTS, "type_D.png"), os.path.join(DL, "onjo_daily_typeD_pc.png"))
+    print("   shot -> downloads/onjo_daily_typeD_pc.png (full page 1440)")
+    # D 타입에서 기사 상세·카테고리·검색·영상·포토·제보 페이지 동작
+    d_pages = {}
+    pg.goto(BASE + "/article/1", wait_until="domcontentloaded")
+    d_pages["article"] = pg.evaluate("(() => ({ hdr: !!document.querySelector('.hdr-feed'), title: (document.querySelector('.art-title') || {}).innerText || '', body: document.querySelectorAll('.art-body p').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }))() ")
+    pg.goto(BASE + "/article/8", wait_until="domcontentloaded")
+    d_pages["shorts"] = pg.evaluate("(() => ({ hdr: !!document.querySelector('.hdr-feed'), title: (document.querySelector('.art-title') || {}).innerText || '', video: document.querySelectorAll('.video-embed, iframe, video').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }))() ")
+    pg.goto(BASE + "/category/politics", wait_until="domcontentloaded")
+    d_pages["category"] = pg.evaluate("(() => ({ hdr: !!document.querySelector('.hdr-feed'), cards: document.querySelectorAll('.list-card').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }))() ")
+    pg.goto(BASE + "/search?q=" + urllib.parse.quote("세종"), wait_until="domcontentloaded")
+    d_pages["search"] = pg.evaluate("(() => ({ hdr: !!document.querySelector('.hdr-feed'), cards: document.querySelectorAll('.list-card').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }))() ")
+    pg.goto(BASE + "/videos", wait_until="domcontentloaded")
+    d_pages["videos"] = pg.evaluate("(() => ({ hdr: !!document.querySelector('.hdr-feed'), cards: document.querySelectorAll('.list-card').length, media: document.querySelectorAll('.page-media').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }))() ")
+    pg.goto(BASE + "/photos", wait_until="domcontentloaded")
+    d_pages["photos"] = pg.evaluate("(() => ({ hdr: !!document.querySelector('.hdr-feed'), cards: document.querySelectorAll('.list-card').length, media: document.querySelectorAll('.page-media').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }))() ")
+    pg.goto(BASE + "/report", wait_until="domcontentloaded")
+    d_pages["report"] = pg.evaluate("(() => ({ hdr: !!document.querySelector('.hdr-feed'), form: document.querySelectorAll('form.report-form, form[action=\"/report\"]').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }))() ")
+    check("v14 D 기사 상세·쇼츠·카테고리·검색·영상·포토·제보 모두 정상(D 헤더 유지 · 가로 넘침 0)",
+          bool(d_pages["article"]["hdr"]) and "세종시의회" in d_pages["article"]["title"] and d_pages["article"]["body"] >= 2 and d_pages["article"]["over"] == 0
+          and bool(d_pages["shorts"]["hdr"]) and d_pages["shorts"]["video"] >= 1 and d_pages["shorts"]["over"] == 0
+          and bool(d_pages["category"]["hdr"]) and d_pages["category"]["cards"] >= 5 and d_pages["category"]["over"] == 0
+          and bool(d_pages["search"]["hdr"]) and d_pages["search"]["cards"] >= 1 and d_pages["search"]["over"] == 0
+          and bool(d_pages["videos"]["hdr"]) and d_pages["videos"]["media"] == 1 and d_pages["videos"]["over"] == 0
+          and bool(d_pages["photos"]["hdr"]) and d_pages["photos"]["media"] == 1 and d_pages["photos"]["over"] == 0
+          and bool(d_pages["report"]["hdr"]) and d_pages["report"]["form"] >= 1 and d_pages["report"]["over"] == 0, d_pages)
+    # D 타입 모바일 390
+    mpg.goto(BASE + "/", wait_until="domcontentloaded")
+    mpg.wait_for_timeout(400)
+    check("v14 D 홈 모바일(390): 가로 넘침 0", overflow_x(mpg) == 0, overflow_x(mpg))
+    d_mob = mpg.evaluate("""(() => {
+      const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
+      const hdr = q('.hdr-feed'); const hero = q('.feed-hero'); const tags = q('.fh-tags'); const title = q('.fh-title'); const sum = q('.fh-sum'); const photo = q('.fh-photo'); const cta = q('.fh-cta'); const cat = q('.fh-cat');
+      const r = (e) => e ? e.getBoundingClientRect() : null;
+      const hr = r(hdr), tr = r(tags), tir = r(title), sr = r(sum), pr = r(photo), cr = r(cta);
+      const tcs = title ? getComputedStyle(title) : null, pcs = photo ? getComputedStyle(photo) : null, ctaCs = cta ? getComputedStyle(cta) : null, cacs = cat ? getComputedStyle(cat) : null;
+      const brandTxt = q('.brand-feed .logo-text'); const brand = q('.brand-feed'); const br = r(brand);
+      const grid = q('.feed-grid'); const card = q('.feed-grid .feed-card-thumb'); const cardR = r(card);
+      const hcs = hero ? getComputedStyle(hero) : null;
+      return {
+        hdr: !!hdr, hdrH: hr ? Math.round(hr.height) : 0, topbar: hdr ? hdr.querySelectorAll('.topbar, .ticker').length : -1,
+        brandFs: brandTxt ? parseFloat(getComputedStyle(brandTxt).fontSize) : 0, brandLeft: br ? Math.round(br.left) : -1,
+        langHidden: (() => { const l = q('.feed-util .lang-switch'); return !l || getComputedStyle(l).display === 'none'; })(),
+        heroDisplay: hcs ? hcs.display : '',
+        orderTagsBeforeTitle: !!(tr && tir && tr.bottom <= tir.top + 1), orderTitleBeforeSum: !!(tir && sr && tir.bottom <= sr.top + 1),
+        orderSumBeforePhoto: !!(sr && pr && sr.bottom <= pr.top + 1), orderPhotoBeforeCta: !!(pr && cr && pr.bottom <= cr.top + 1),
+        photoW: pr ? Math.round(pr.width) : 0, photoH: pr ? Math.round(pr.height) : 0, photoRatio: pr && pr.height ? +(pr.width / pr.height).toFixed(2) : 0,
+        photoRadius: pcs ? parseFloat(pcs.borderTopLeftRadius) : 0, photoText: photo ? photo.innerText.trim() : '', photoHeadings: photo ? photo.querySelectorAll('h1,h2,h3,h4,p').length : -1,
+        titleFs: tcs ? parseFloat(tcs.fontSize) : 0, titleFw: tcs ? tcs.fontWeight : '', titleColor: tcs ? tcs.color : '', titleClamp: q('.fh-title a') ? getComputedStyle(q('.fh-title a')).webkitLineClamp : '',
+        sumClamp: sum ? getComputedStyle(sum).webkitLineClamp : '', sumLines: (sum && sr) ? Math.round(sr.height / parseFloat(getComputedStyle(sum).lineHeight)) : 0,
+        catH: cat ? Math.round(cat.getBoundingClientRect().height) : 0, catFs: cacs ? parseFloat(cacs.fontSize) : 0, catBg: cacs ? cacs.backgroundColor : '', catRadius: cacs ? parseFloat(cacs.borderTopLeftRadius) : 0,
+        ctaText: cta ? cta.innerText.replace(/\\s+/g, ' ').trim() : '', ctaH: cr ? Math.round(cr.height) : 0, ctaRadius: ctaCs ? parseFloat(ctaCs.borderTopLeftRadius) : 0, ctaLeft: cr ? Math.round(cr.left) : -1,
+        gridCols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0, cardW: cardR ? Math.round(cardR.width) : 0, cardRadius: card ? parseFloat(getComputedStyle(card).borderTopLeftRadius) : 0,
+        localCols: q('.feed-local-grid') ? getComputedStyle(q('.feed-local-grid')).gridTemplateColumns.split(' ').length : 0,
+        bottomCols: q('.feed-bottom-grid') ? getComputedStyle(q('.feed-bottom-grid')).gridTemplateColumns.split(' ').length : 0,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    })()""")
+    check("v14.1 D 홈 모바일: 슬림 헤더(80~110px · 유틸바·티커 없음 · 왼쪽 굵은 제호) + 사진 위 글씨 없이 카테고리 배지 → 28px+ 제목 → 2줄 요약 → 둥근 4:3 사진 → 기사 읽기 버튼 순 + 1열 피드·지역·하단",
+          bool(d_mob) and d_mob["hdr"] and 80 <= d_mob["hdrH"] <= 110 and d_mob["topbar"] == 0
+          and d_mob["brandFs"] >= 22 and d_mob["brandLeft"] <= 24 and d_mob["langHidden"]
+          and d_mob["heroDisplay"] == "flex" and d_mob["orderTagsBeforeTitle"] and d_mob["orderTitleBeforeSum"] and d_mob["orderSumBeforePhoto"] and d_mob["orderPhotoBeforeCta"]
+          and d_mob["photoW"] >= 340 and d_mob["photoH"] >= 240 and abs(d_mob["photoRatio"] - 1.333) <= 0.06 and d_mob["photoRadius"] >= 20 and d_mob["photoText"] == "" and d_mob["photoHeadings"] == 0
+          and d_mob["titleFs"] >= 28 and int(d_mob["titleFw"] or 0) >= 800 and d_mob["titleColor"] == "rgb(17, 24, 39)" and d_mob["titleClamp"] == "3"
+          and d_mob["sumClamp"] == "2" and 1 <= d_mob["sumLines"] <= 2
+          and d_mob["catH"] >= 28 and d_mob["catFs"] >= 13 and d_mob["catBg"] == "rgb(30, 58, 138)" and d_mob["catRadius"] >= 100
+          and d_mob["ctaText"].startswith("기사 읽기") and d_mob["ctaH"] >= 42 and d_mob["ctaRadius"] >= 100 and d_mob["ctaLeft"] <= 20
+          and d_mob["gridCols"] == 1 and d_mob["cardW"] >= 340 and d_mob["cardRadius"] >= 16 and d_mob["localCols"] == 1 and d_mob["bottomCols"] == 1 and d_mob["overflow"] == 0, d_mob)
+    st_dm = sticky_nav_probe(mpg)
+    check("v14.1 D 모바일 헤더 sticky: 스크롤 시 56~60px 메뉴 한 줄만 상단 고정 · 맨 위에서 제자리", sticky_ok(st_dm, allow_top_zero=True), st_dm)
+    d_mdt = public_date_hits(mpg)
+    hr_dm = home_reporter_scan(mpg)
+    check("v7/v8 모바일 D 홈: 날짜·시간·기자명·포토팀·영상팀 없음", d_mdt["hits"] == [] and d_mdt["dead"] == 0 and bool(hr_dm) and hr_dm["meta"] == 0 and hr_dm["psReporter"] == 0 and hr_dm["rollMeta"] == 0 and hr_dm["bad"] == [], (d_mdt["hits"][:2], hr_dm["bad"] if hr_dm else None))
+    autoscroll(mpg, step=900, pause=55)
+    mpg.wait_for_timeout(400)
+    mi_dm = missing_images(mpg)
+    check("v14 D 홈 모바일: 이미지 모두 로드", len(mi_dm) == 0, mi_dm[:3])
+    mpg.evaluate("window.scrollTo(0,0)")
+    mpg.wait_for_timeout(300)
+    mpg.screenshot(path=os.path.join(SHOTS, "type_D_mobile.png"), full_page=True)
+    print("   shot -> type_D_mobile.png (height %s)" % mpg.evaluate("document.documentElement.scrollHeight"))
+    shutil.copyfile(os.path.join(SHOTS, "type_D_mobile.png"), os.path.join(DL, "onjo_daily_typeD_mobile.png"))
+    print("   shot -> downloads/onjo_daily_typeD_mobile.png (full page 390)")
+
     # --- back to classic (A) = final demo state
     pg.goto(BASE + "/admin/settings", wait_until="networkidle")
     pg.click('button.type-card[value="classic"]')
@@ -1855,6 +2124,10 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     mpg.wait_for_timeout(300)
     mpg.screenshot(path=os.path.join(SHOTS, "mobile_main_final.png"), full_page=True)
 
+
+
+def run_settings_tail_tests(pg, mpg):
+    """run_admin_settings_tests의 후반부 — 타입 A 복귀 뒤 설정 꼬리 검증(섹션 배치·폭·2차 메뉴·번역·AdSense·후원·비번·API 키)."""
     # --- photo·video section position setting (after_hero / after_latest / bottom) on Type A
     section("Admin — 홈 섹션 배치(영상·포토 섹션 위치)")
     pos_ok = {}
@@ -2436,6 +2709,36 @@ def run_v13_instance_tests():
         _shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+def run_v14_provision_tests():
+    section("v14 D타입 트렌디 피드형 — provision --type D|feed")
+    import subprocess
+    import tempfile
+    import shutil as _shutil
+    node_bin = _shutil.which("node") or "/workspace/.local/node24/bin/node"
+    tmp_dir = tempfile.mkdtemp(prefix="onjo-v14-")
+    try:
+        env = dict(os.environ)
+        env["DATA_DIR"] = tmp_dir
+        for raw, slug in [("D", "feed-d"), ("feed", "feed-word"), ("트렌디 피드형", "feed-ko")]:
+            r = subprocess.run([node_bin, "--disable-warning=ExperimentalWarning", "provision.mjs",
+                                "--name", "피드테스트", "--domain", slug + ".kr", "--slug", slug,
+                                "--type", raw, "--json"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
+            inst_p = os.path.join(tmp_dir, "tenants", slug, "instance.json")
+            inst = json.load(open(inst_p, encoding="utf-8")) if os.path.exists(inst_p) else {}
+            t = inst.get("type") or {}
+            check("v14 provision --type %s → feed(D 트렌디 피드형) 테넌트 생성" % raw,
+                  r.returncode == 0 and t.get("key") == "feed" and t.get("code") == "D" and t.get("name") == "트렌디 피드형" and t.get("en") == "Trendy Feed",
+                  (r.returncode, t, r.stderr[-160:]))
+        bad = subprocess.run([node_bin, "--disable-warning=ExperimentalWarning", "provision.mjs",
+                              "--name", "피드테스트", "--domain", "feed-bad.kr", "--slug", "feed-bad",
+                              "--type", "Z", "--json"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
+        check("v14 provision 알 수 없는 --type(Z)는 거부(A/B/C/D 안내)", bad.returncode != 0 and "트렌디 피드형" in (bad.stderr + bad.stdout), (bad.returncode, bad.stderr[-160:]))
+        help_r = subprocess.run([node_bin, "--disable-warning=ExperimentalWarning", "provision.mjs", "--help"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
+        check("v14 provision --help에 D(feed·트렌디 피드형) 안내", "트렌디 피드형" in help_r.stdout and "feed" in help_r.stdout and "<A|B|C|D>" in help_r.stdout)
+    finally:
+        _shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 def run_translate_tests(browser):
     section("상단 국기 다국어 번역 (Google Translate 위젯 · 차단 환경 방어)")
     # 1) 번역 스크립트가 빈 응답(차단/미동작)이어도 오류 없이 동작하고, 쿠키·언어 상태가 반영된다
@@ -2501,14 +2804,20 @@ def run_translate_tests(browser):
 
 
 def main():
-    section("Demo asset pre-check")
-    for f in ["a1_council.jpg", "banner_top.png", "banner_header.png", "short_festival.mp4"]:
-        check("asset " + f, os.path.exists(os.path.join(ASSETS, f)))
+    # E2E_PART=1: 앞부분(API·SEO·v13·provision·독자·관리자·타입 전환 A→B→C→D→A) / E2E_PART=2: 뒷부분(설정 꼬리·번역·산출물) / 미지정: 전체 한 번에
+    part = os.environ.get("E2E_PART", "").strip()
+    if part != "2":
+        section("Demo asset pre-check")
+        for f in ["a1_council.jpg", "banner_top.png", "banner_header.png", "short_festival.mp4"]:
+            check("asset " + f, os.path.exists(os.path.join(ASSETS, f)))
 
-    api_info = run_api_tests()
-    run_seo_tests()
-    run_v13_tests()
-    run_v13_instance_tests()
+        api_info = run_api_tests()
+        run_seo_tests()
+        run_v13_tests()
+        run_v13_instance_tests()
+        run_v14_provision_tests()
+    else:
+        api_info = None
 
     with sync_playwright() as p:
         browser = p.chromium.launch(args=[
@@ -2516,12 +2825,40 @@ def main():
             "--host-resolver-rules=MAP onjodaily.kr 127.0.0.1, MAP www.onjodaily.kr 127.0.0.1",
             "--force-device-scale-factor=1",
         ])
-        reader = run_reader_tests(browser)
-        admin = run_admin_tests(browser, reader)
-        run_admin_settings_tests(browser, reader, admin, api_info)
-        check("관리자 페이지 JS 오류 없음", len(admin["errors"]) == 0, admin["errors"][:3])
-        run_translate_tests(browser)
+        if part != "2":
+            reader = run_reader_tests(browser)
+            admin = run_admin_tests(browser, reader)
+            run_admin_settings_tests(browser, reader, admin, api_info)
+        else:
+            # 2부 단독 실행: 관리자 로그인 페이지 + 모바일 페이지 재구성
+            actx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR", device_scale_factor=1)
+            apg = actx.new_page()
+            errors = []
+            apg.on("pageerror", lambda e: errors.append(str(e)))
+            apg.on("dialog", lambda d: d.accept())
+            apg.goto(BASE + "/admin/login", wait_until="networkidle")
+            apg.fill("input[name=username]", ADMIN_ID)
+            apg.fill("input[name=password]", ADMIN_PW)
+            apg.click("form.adm-login-form button[type=submit]")
+            apg.wait_for_load_state("networkidle")
+            mctx = browser.new_context(viewport={"width": 390, "height": 844}, locale="ko-KR", is_mobile=True, has_touch=True, device_scale_factor=1)
+            mpg = mctx.new_page()
+            admin = {"actx": actx, "apg": apg, "errors": errors}
+            reader = {"mctx": mctx, "mpg": mpg}
+        if part != "1":
+            run_settings_tail_tests(admin["apg"], reader["mpg"])
+            check("관리자 페이지 JS 오류 없음", len(admin["errors"]) == 0, admin["errors"][:3])
+            run_translate_tests(browser)
         browser.close()
+
+    if part == "1":
+        passed = sum(1 for _, ok, _ in RESULTS if ok)
+        failed = [(n, d) for n, ok, d in RESULTS if not ok]
+        print("\n==================================================")
+        print("E2E PART 1 RESULT: %d passed, %d failed, %d total" % (passed, len(failed), len(RESULTS)))
+        for n, d in failed:
+            print("  FAILED:", n, "::", str(d)[:200])
+        sys.exit(1 if failed else 0)
 
     # deliverables
     section("Deliverables → /workspace/downloads")
@@ -2537,6 +2874,8 @@ def main():
         "mobile_article.png": ["onjo_news_demo_mobile_article.png"],
         "type_B_mobile.png": ["onjo_news_demo_type_B_mobile.png"],
         "type_C_mobile.png": ["onjo_news_demo_type_C_mobile.png"],
+        "type_D.png": ["onjo_news_demo_type_D.png"],
+        "type_D_mobile.png": ["onjo_news_demo_type_D_mobile.png"],
         "search.png": ["onjo_news_demo_search.png"],
         "category.png": ["onjo_news_demo_category.png"],
         "report_done.png": ["onjo_news_demo_report_done.png"],

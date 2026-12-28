@@ -1074,6 +1074,262 @@ a.chip:hover { background: var(--brand-soft); }
 .toast.is-show { opacity: 1; transform: translateX(-50%); }
 
 /* ==========================================================================
+   HOME — Type D: feed (트렌디 스크롤 피드형 · 사이드바 없는 시원한 피드)
+   ========================================================================== */
+.type-feed .home { padding-bottom: 76px; }
+.type-feed .site-footer { margin-top: 64px; }
+
+/* v14.1 타입 D(해외 매거진형) 헤더 — 유틸바·티커 없이 로고·메뉴·유틸을 한 줄로 합친 슬림 헤더(72px).
+   스크롤 시 이 한 줄(.nav-feed)이 56px로 상단에 고정된다. */
+.hdr-feed { background: #fff; color: var(--ink); }
+.nav-feed { background: #fff; border-bottom: 1px solid var(--line); }
+.feed-bar { display: flex; align-items: center; gap: 20px; height: 72px; }
+.brand-feed { flex: none; gap: 10px; }
+.brand-feed .logo-symbol { width: 40px; height: 40px; border-radius: 12px; }
+.brand-feed .logo-mark { width: 40px; height: 40px; border-radius: 12px; font-family: var(--font-sans); font-size: 22px; }
+.brand-feed .logo-img { height: 40px; max-width: 220px; }
+.brand-feed .logo-text { font-family: var(--font-sans); font-weight: 900; font-size: 29px; letter-spacing: -0.05em; line-height: 1; color: var(--ink); }
+.nav-feed .nav-wrap { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; display: flex; align-items: center; }
+.nav-list-feed { width: 100%; justify-content: flex-start; gap: 2px; }
+.nav-list-feed .nav-item { padding: 9px 13px; font-size: 15.5px; line-height: 1.5; font-weight: 600; color: var(--ink-2); opacity: 1; border-radius: 999px; }
+.nav-list-feed .nav-item:hover { background: var(--brand-tint); color: var(--brand); }
+.nav-list-feed .nav-item.is-active { background: var(--brand); color: var(--on-brand); font-weight: 700; }
+.nav-list-feed .nav-item.is-active::after { display: none; }
+.nav-feed .submenu { top: 100%; }
+.feed-util { flex: none; display: flex; align-items: center; gap: 10px; }
+.feed-util .lang-switch { gap: 1px; margin-right: 4px; padding-right: 12px; border-right: 1px solid var(--line); }
+.feed-util .lang-btn { height: 26px; padding: 0 4px; }
+.feed-util .lang-code { display: none; }
+.feed-util .lang-flag { width: 18px; height: 12px; }
+.feed-util-link { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.feed-util-link:hover { color: var(--brand); }
+.feed-util-link.feed-search { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); color: var(--ink); }
+.feed-util-link.feed-search:hover { border-color: var(--brand); color: var(--brand); }
+.feed-util-link.feed-search svg { width: 17px; height: 17px; }
+.feed-util-link.feed-report { color: var(--brand); font-weight: 700; }
+.site-header.is-nav-pinned .nav-feed { position: fixed; top: 0; left: 0; right: 0; z-index: 88; box-shadow: 0 10px 24px -16px rgba(15, 23, 42, .4); }
+.site-header.is-nav-pinned .feed-bar { height: 56px; gap: 16px; }
+.site-header.is-nav-pinned .brand-feed .logo-symbol { width: 30px; height: 30px; border-radius: 9px; }
+.site-header.is-nav-pinned .brand-feed .logo-text { font-size: 23px; }
+
+/* 첫 화면 에디토리얼 커버 — 사진 위 글씨 없이 왼쪽 대형 타이포그래피 + 오른쪽 둥근 단독 사진 1장 */
+.home-feed .feed-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); grid-template-rows: 1fr auto; grid-template-areas: "copy photo" "cta photo"; column-gap: 52px; padding: 46px 0 0; }
+.fh-copy { grid-area: copy; align-self: start; min-width: 0; }
+.fh-tags { display: flex; align-items: center; gap: 12px; }
+.fh-kicker { font-size: 11.5px; font-weight: 800; letter-spacing: .22em; text-transform: uppercase; color: var(--brand); line-height: 1; }
+.fh-cat { display: inline-flex; align-items: center; height: 29px; padding: 0 13px; border-radius: 999px; background: var(--brand); color: var(--on-brand); font-size: 13px; font-weight: 800; letter-spacing: .01em; line-height: 1; white-space: nowrap; }
+.fh-cat:hover { background: var(--brand-dark); }
+.fh-title { margin-top: 18px; font-size: clamp(34px, 3.6vw, 50px); font-weight: 900; line-height: 1.17; letter-spacing: -0.045em; color: var(--ink); text-wrap: balance; }
+.fh-title a { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.fh-title a:hover { color: var(--brand); }
+.fh-sum { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 16px; max-width: 94%; font-size: 17px; line-height: 1.62; color: var(--ink-3); }
+.fh-photo { grid-area: photo; position: relative; display: block; min-height: 420px; border-radius: 30px; overflow: hidden; background: var(--bg-soft); }
+.fh-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .9s var(--ease); }
+.fh-photo .thumb-ph { position: absolute; inset: 0; }
+.feed-hero:hover .fh-photo img { transform: scale(1.035); }
+.fh-photo .tb { position: absolute; left: 18px; top: 18px; z-index: 2; }
+.fh-cta { grid-area: cta; justify-self: start; align-self: end; display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 20px 0 24px; border-radius: 999px; background: var(--brand); color: var(--on-brand); font-size: 15px; font-weight: 800; letter-spacing: .01em; transition: background .15s, transform .15s var(--ease); }
+.fh-cta svg { width: 17px; height: 17px; transition: transform .2s var(--ease); }
+.fh-cta:hover { background: var(--brand-dark); transform: translateY(-1px); }
+.fh-cta:hover svg { transform: translateX(3px); }
+
+/* 3단 비대칭 브리핑 — 번호 브리프 3건 + 서브 스토리 2건 (흰 바탕 · 얇은 헤어라인으로만 구획, 상자 없음) */
+.home-feed .feed-briefs { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr) minmax(0, 1fr); margin-top: 46px; border-top: 1px solid var(--line); }
+.fb-briefs { min-width: 0; padding: 26px 34px 0 0; }
+.fb-head { display: flex; align-items: baseline; gap: 10px; }
+.fb-kicker { font-size: 11.5px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; color: var(--brand); line-height: 1; }
+.fb-head h2 { font-size: 21px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.2; }
+.fb-list { margin-top: 14px; }
+.fb-item { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 14px 0; border-top: 1px solid var(--line-2); }
+.fb-item:first-child { border-top: 0; padding-top: 4px; }
+.fb-num { font-family: var(--font-serif); font-size: 19px; font-weight: 900; line-height: 1.25; letter-spacing: -0.02em; color: var(--brand); }
+.fb-body { min-width: 0; }
+.fb-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 16.5px; font-weight: 700; line-height: 1.42; letter-spacing: -0.03em; color: var(--ink); }
+.fb-title:hover { color: var(--brand); }
+.fb-cat { display: block; margin-top: 5px; font-size: 12px; font-weight: 600; letter-spacing: .01em; color: var(--ink-3); }
+.fb-story { min-width: 0; padding: 26px 0 0 34px; border-left: 1px solid var(--line); }
+.fb-story-thumb { position: relative; display: block; aspect-ratio: 16/10; border-radius: 20px; overflow: hidden; background: var(--bg-soft); }
+.fb-story-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .75s var(--ease); }
+.fb-story:hover .fb-story-thumb img { transform: scale(1.05); }
+.fb-story-thumb .tb { position: absolute; left: 12px; top: 12px; }
+.fb-story-cat { display: inline-block; margin-top: 16px; font-size: 12px; font-weight: 800; letter-spacing: .06em; color: var(--brand); }
+.fb-story-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 7px; font-size: 20px; font-weight: 800; line-height: 1.32; letter-spacing: -0.035em; }
+.fb-story-title a:hover { color: var(--brand); }
+.fb-story-sum { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 8px; font-size: 14.5px; line-height: 1.6; color: var(--ink-3); }
+
+/* 피드 섹션 머리 */
+.feed-top-ad { margin-top: 56px; }
+.feed-top-ad .ad-top { padding: 0; }
+.feed-section { margin-top: 60px; }
+.feed-cats { display: flex; flex-direction: column; gap: 58px; margin-top: 60px; }
+.feed-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.feed-head.sm { margin-bottom: 18px; }
+.feed-kicker { display: block; margin-bottom: 5px; font-size: 12px; font-weight: 800; line-height: 1; letter-spacing: .18em; color: var(--brand); text-transform: uppercase; }
+.feed-head h2 { margin: 0; font-size: clamp(26px, 2.6vw, 36px); font-weight: 800; letter-spacing: -0.045em; line-height: 1.12; }
+.feed-head.sm h2 { font-size: clamp(22px, 2vw, 28px); }
+.feed-head h2 a:hover { color: var(--brand); }
+.feed-more { display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 9px 16px; border-radius: 999px; background: var(--bg-soft); font-size: 13.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; transition: background .15s, color .15s; }
+.feed-more:hover { background: var(--brand-tint); color: var(--brand); }
+.feed-more svg { width: 14px; height: 14px; }
+
+/* 피드 카드 — 3열 그리드 · 첫 카드(feature / lead)는 2열 큰 카드 */
+.feed-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 42px 28px; }
+.feed-card { display: flex; flex-direction: column; min-width: 0; }
+.feed-card-thumb { position: relative; display: block; aspect-ratio: 16/10; border-radius: 20px; overflow: hidden; background: var(--bg-soft); }
+.feed-card-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .75s var(--ease); }
+.feed-card:hover .feed-card-thumb img { transform: scale(1.055); }
+.feed-card-thumb .tb { position: absolute; left: 12px; top: 12px; }
+.feed-card-body { padding-top: 14px; }
+.feed-card-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0 0 8px; font-size: 19px; font-weight: 700; line-height: 1.36; letter-spacing: -0.03em; }
+.feed-card-title a:hover { color: var(--brand); }
+.feed-card-sum { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--ink-3); }
+.feed-card.is-feature { grid-column: span 2; }
+.feed-card.is-feature .feed-card-thumb { aspect-ratio: 16/9; border-radius: 26px; }
+.feed-card.is-feature .feed-card-title { font-size: clamp(24px, 2.5vw, 34px); line-height: 1.22; letter-spacing: -0.04em; }
+.feed-card.is-feature .feed-card-sum { max-width: 92%; font-size: 16px; }
+.feed-cat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px 26px; }
+.feed-cat-grid .feed-card.is-lead { grid-column: span 2; }
+.feed-cat-grid .feed-card.is-lead .feed-card-thumb { aspect-ratio: 16/9; border-radius: 24px; }
+.feed-cat-grid .feed-card.is-lead .feed-card-title { font-size: clamp(21px, 2vw, 28px); line-height: 1.24; }
+
+/* 지역 4칸 — 둥근 소프트 카드 */
+.feed-local-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 22px; align-items: start; }
+.feed-local-col { min-width: 0; padding: 18px 18px 14px; border-radius: 22px; background: var(--bg-soft); }
+.feed-local-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.feed-local-head h3 { font-size: 18px; font-weight: 800; letter-spacing: -0.03em; }
+.feed-local-head h3 a:hover { color: var(--brand); }
+.feed-local-more { display: inline-flex; align-items: center; gap: 1px; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+.feed-local-more:hover { color: var(--brand); }
+.feed-local-more svg { width: 12px; height: 12px; }
+.feed-local-lead .feed-card-thumb { aspect-ratio: 16/10; border-radius: 14px; }
+.feed-local-lead .feed-card-body { padding-top: 10px; }
+.feed-local-lead .feed-card-title { margin: 0; font-size: 15.5px; }
+.feed-local-list { margin-top: 12px; padding-top: 2px; border-top: 1px solid var(--line); }
+.feed-local-list li a { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; font-weight: 500; line-height: 1.44; }
+.feed-local-list li:last-child a { border-bottom: 0; }
+.feed-local-list li a:hover { color: var(--brand); }
+.feed-dot { flex: none; width: 4px; height: 4px; margin-top: 7px; border-radius: 50%; background: var(--brand-mid); }
+.feed-local-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; }
+
+/* 영상·쇼츠 가로 스와이프 스트립 — 짙은 둥근 틀 */
+.home-feed .feed-media.video-section { margin-top: 60px; padding: 30px 28px 26px; border-radius: 30px; background: #121826; color: #fff; }
+.home-feed .feed-media.video-section .feed-head { margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid rgba(255, 255, 255, .2); }
+.home-feed .feed-media.video-section .feed-kicker { color: var(--brand-mid); }
+.home-feed .feed-media.video-section .feed-head h2 { color: #fff; }
+.home-feed .feed-media.video-section .feed-more { background: rgba(255, 255, 255, .12); color: #fff; }
+.home-feed .feed-media.video-section .feed-more:hover { background: rgba(255, 255, 255, .22); }
+.home-feed .feed-media .media-track { --media-thumb-h: 350px; }
+.home-feed .feed-media .shorts-thumb { border-radius: 18px; }
+.home-feed .feed-media .shorts-card, .home-feed .feed-media .video-card { gap: 10px; }
+.home-feed .feed-media .shorts-title { font-size: 15.5px; }
+.home-feed .feed-photo .ps-stage { border-radius: 26px; }
+.home-feed .feed-photo .ps-title { font-size: 22px; }
+
+/* 하단 3칸 밴드 — 많이 본 뉴스 · 오피니언 · 제보하기 (사이드바 없이 시원하게) */
+.feed-bottom { margin-top: 64px; }
+.feed-side-ads { margin-bottom: 22px; }
+.home-feed .feed-side-ads .ad-side { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px 20px; }
+.home-feed .feed-side-ads .ad-item { display: inline-flex; width: auto; max-width: 100%; border-radius: 12px; }
+.home-feed .feed-side-ads .ad-link, .home-feed .feed-side-ads img, .home-feed .feed-side-ads video { width: auto; max-width: 100%; height: auto; }
+.feed-bottom-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; align-items: stretch; }
+.feed-bottom-grid > .side-box, .feed-bottom-grid > .report-cta { padding: 24px 24px 18px; border: 1px solid var(--line); border-radius: 24px; background: #fff; }
+.feed-bottom-grid .side-box-head { margin-bottom: 8px; padding-bottom: 12px; }
+.feed-bottom-grid .side-box-head h3 { font-size: 20px; }
+.feed-bottom-grid .side-box-head h3::before { width: 6px; height: 20px; }
+.feed-bottom-grid .rank-item { padding: 10px 0; }
+.feed-bottom-grid .rank-body a { font-size: 14.5px; line-height: 1.42; }
+.feed-bottom-grid .opinion-list li a { padding: 12px 0; }
+.feed-bottom-grid .op-title { font-size: 15px; }
+.feed-bottom-grid > .report-cta { display: flex; flex-direction: column; justify-content: center; border: 0; background: linear-gradient(135deg, var(--brand) 0%, var(--brand-dark) 100%); color: var(--on-brand); }
+.feed-bottom-grid .report-cta p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; }
+.feed-bottom-grid .report-cta .btn { padding: 11px 18px; font-size: 14px; }
+
+@media (max-width: 1120px) {
+  .feed-bar { gap: 14px; }
+  .nav-list-feed .nav-item { padding: 9px 10px; font-size: 15px; }
+  .home-feed .feed-hero { column-gap: 36px; }
+  .fh-title { font-size: clamp(32px, 3.9vw, 44px); }
+  .fh-photo { min-height: 390px; }
+  .fb-briefs { padding-right: 26px; }
+  .fb-story { padding-left: 26px; }
+  .feed-local-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .feed-bottom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .feed-bottom-grid > .report-cta { grid-column: 1 / -1; }
+}
+@media (max-width: 1024px) {
+  .feed-util .lang-switch { display: none; }
+}
+@media (max-width: 920px) {
+  .fh-title { font-size: clamp(30px, 4.4vw, 40px); }
+  .fh-photo { min-height: 340px; border-radius: 26px; }
+  .fh-sum { font-size: 16px; }
+  .feed-grid, .feed-cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 20px; }
+  .feed-card.is-feature, .feed-cat-grid .feed-card.is-lead { grid-column: span 2; }
+  .home-feed .feed-media .media-track { --media-thumb-h: 300px; }
+}
+@media (max-width: 820px) {
+  .home-feed .feed-briefs { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 22px; }
+  .fb-briefs { grid-column: 1 / -1; padding: 24px 0 0; }
+  .fb-story { padding: 24px 0 0; border-left: 0; }
+  .fb-story + .fb-story { border-left: 1px solid var(--line); padding-left: 22px; }
+}
+@media (max-width: 680px) {
+  .feed-bar { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "brand . util" "nav nav nav"; height: auto; gap: 0 10px; padding-top: 10px; padding-bottom: 0; }
+  .brand-feed { grid-area: brand; gap: 8px; }
+  .brand-feed .logo-symbol { width: 30px; height: 30px; border-radius: 9px; }
+  .brand-feed .logo-mark { width: 30px; height: 30px; border-radius: 9px; font-size: 18px; }
+  .brand-feed .logo-text { font-size: 24px; }
+  .nav-feed .nav-wrap { grid-area: nav; height: auto; width: 100%; margin-top: 4px; padding-top: 2px; border-top: 1px solid var(--line-2); }
+  .nav-feed .container { padding-left: 16px; padding-right: 16px; }
+  .nav-list-feed .nav-item { padding: 10px 12px; font-size: 14.5px; }
+  .feed-util { grid-area: util; gap: 6px; }
+  .feed-util .lang-switch { display: none; }
+  .feed-util-link.feed-search { width: 30px; height: 30px; }
+  /* 스크롤 시 상단 고정: 56px 메뉴 한 줄만 남기고 로고·유틸 줄은 접는다 */
+  .site-header.is-nav-pinned .feed-bar { display: block; height: 56px; padding: 0 12px; }
+  .site-header.is-nav-pinned .brand-feed, .site-header.is-nav-pinned .feed-util { display: none; }
+  .site-header.is-nav-pinned .nav-feed .nav-wrap { height: 56px; margin-top: 0; padding-top: 0; border-top: 0; }
+  .type-feed .container { padding-left: 16px; padding-right: 16px; }
+  /* 모바일 커버: 카테고리 배지 → 제목 → 2줄 요약 → 둥근 사진 → '기사 읽기 →' 세로 순서 (사진 위 글씨 없음) */
+  .home-feed .feed-hero { display: flex; flex-direction: column; padding-top: 22px; }
+  .fh-copy { display: contents; }
+  .fh-tags { order: 1; gap: 10px; }
+  .fh-cat { height: 31px; padding: 0 15px; font-size: 14px; }
+  .fh-title { order: 2; margin-top: 14px; font-size: 31px; line-height: 1.2; }
+  .fh-sum { order: 3; margin-top: 12px; max-width: none; font-size: 15.5px; line-height: 1.6; }
+  .fh-photo { order: 4; min-height: 0; aspect-ratio: 4/3; margin-top: 18px; border-radius: 24px; }
+  .fh-cta { order: 5; align-self: flex-start; margin-top: 16px; height: 44px; }
+  .home-feed .feed-briefs { grid-template-columns: minmax(0, 1fr); margin-top: 34px; }
+  .fb-briefs { padding-top: 20px; }
+  .fb-story { padding-top: 22px; }
+  .fb-story + .fb-story { border-left: 0; padding-left: 0; }
+  .feed-section { margin-top: 46px; }
+  .feed-cats { gap: 44px; margin-top: 46px; }
+  .feed-head { align-items: center; margin-bottom: 16px; }
+  .feed-head h2 { font-size: 25px; }
+  .feed-head.sm h2 { font-size: 22px; }
+  .feed-more { padding: 7px 12px; font-size: 12.5px; }
+  .feed-grid, .feed-cat-grid { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  .feed-card.is-feature, .feed-cat-grid .feed-card.is-lead { grid-column: auto; }
+  .feed-card-thumb, .feed-card.is-feature .feed-card-thumb, .feed-cat-grid .feed-card.is-lead .feed-card-thumb { aspect-ratio: 16/10; border-radius: 20px; }
+  .feed-card-title, .feed-cat-grid .feed-card.is-lead .feed-card-title { font-size: 20px; line-height: 1.32; }
+  .feed-card.is-feature .feed-card-title { font-size: 23px; }
+  .feed-card-body { padding-top: 12px; }
+  .feed-card-sum { font-size: 14px; }
+  .feed-local-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .feed-local-col { padding: 16px 16px 12px; border-radius: 20px; }
+  .home-feed .feed-media.video-section { margin-top: 46px; padding: 20px 16px 16px; border-radius: 24px; }
+  .home-feed .feed-media .media-track { --media-thumb-h: 260px; }
+  .home-feed .feed-photo .ps-stage { border-radius: 20px; }
+  .home-feed .feed-photo .ps-title { font-size: 17px; }
+  .feed-bottom { margin-top: 46px; }
+  .feed-bottom-grid { grid-template-columns: minmax(0, 1fr); }
+  .feed-bottom-grid > .side-box, .feed-bottom-grid > .report-cta { padding: 20px 18px 14px; border-radius: 20px; }
+  .feed-top-ad { margin-top: 40px; }
+  .home-feed .feed-top-ad .ad-top { padding-top: 0; }
+}
+
+/* ==========================================================================
    RESPONSIVE
    ========================================================================== */
 @media (max-width: 1120px) {

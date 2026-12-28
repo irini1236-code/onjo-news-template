@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts the demo server on 127.0.0.1:3100, runs the full E2E suite (Playwright/Python), and stops the server.
-# Usage: bash test/run-e2e.sh
+# Usage: bash test/run-e2e.sh  (E2E_PART=1 앞부분 / E2E_PART=2 뒷부분 / 미지정 전체)
 set -u
 cd "$(dirname "$0")/.."
 

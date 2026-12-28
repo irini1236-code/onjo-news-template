@@ -24,9 +24,10 @@ export const SITE_TYPES = {
   classic: { code: 'A', name: '정통 종합형', en: 'Classic', desc: '3단 헤드라인 + 서브뉴스 + 우측 랭킹 + 전체 폭 3열 카테고리·지역 4칸 멀티 칼럼. 지역 종합 인터넷신문 표준.' },
   magazine: { code: 'B', name: '모던 와이드형', en: 'Magazine Wide', desc: '1440px 와이드 컨테이너 + 밝은 헤더 + 풀폭 롤링 헤드라인 + 4열 카드 그리드 + 영상·포토 갤러리. 문화·매거진·전문지.' },
   briefing: { code: 'C', name: '속보 브리핑형', en: 'Briefing', desc: '최상단 최신 뉴스 바 + 기사형 목록(왼쪽 큰 사진·오른쪽 요약) + 우측 오피니언·인기 기사. 정치·행정·경제·정책.' },
+  feed: { code: 'D', name: '트렌디 피드형', en: 'Trendy Feed', desc: '해외 매거진형 에디토리얼 커버 — 로고·메뉴 1줄 슬림 헤더(티커·유틸바 없음) + 사진 위 글씨 없는 대형 타이포그래피 커버(카테고리 배지·제목·요약·기사 읽기) + 3단 비대칭 브리핑 + 2~3열 피드 + 영상·쇼츠 스트립 + 하단 3칸 밴드.' },
 };
 
-// 영상·포토 섹션 placement on the home page (types A·B·C all honour this).
+// 영상·포토 섹션 placement on the home page (types A·B·C·D all honour this).
 export const VIDEO_SECTION_POSITIONS = {
   after_hero: { name: '헤드라인 바로 아래', desc: '톱기사·히어로 다음, 최신 뉴스·카테고리 위에 영상·포토 섹션을 배치' },
   after_latest: { name: '최신 뉴스 아래 (기본)', desc: '최신 뉴스 다음, 카테고리 섹션 위에 배치 (브리핑형 C는 기사 목록 아래)' },

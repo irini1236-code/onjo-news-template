@@ -239,7 +239,7 @@
   (function initStickyNav() {
     var header = document.querySelector('.site-header');
     if (!header) return;
-    var nav = header.querySelector('.nav-classic, .nav-mag, .nav-brief');
+    var nav = header.querySelector('.nav-classic, .nav-mag, .nav-brief, .nav-feed');
     if (!nav) return;
     var spacer = null;
     var navDocTop = 0;

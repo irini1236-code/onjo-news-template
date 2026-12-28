@@ -1,5 +1,5 @@
-// Home page renderers for the three layout types:
-//  classic (A 정통 종합형) / magazine (B 모던 와이드형) / briefing (C 속보 브리핑형)
+// Home page renderers for the four layout types:
+//  classic (A 정통 종합형) / magazine (B 모던 와이드형) / briefing (C 속보 브리핑형) / feed (D 트렌디 피드형)
 
 import { esc, truncate } from '../util.mjs';
 import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
@@ -502,6 +502,176 @@ export function briefingHome(d) {
   return body;
 }
 
+/* ---------------------------------- Type D: feed (트렌디 스크롤 피드형) ---------------------------------- */
+
+// D타입 피드 카드 — 둥근 큰 사진 + 굵은 제목 + 한 줄 요약. feature(2열)·lead(카테고리 대표)는 더 크게.
+function feedCard(a, { feature = false, lead = false } = {}) {
+  const cls = `feed-card${feature ? ' is-feature' : ''}${lead ? ' is-lead' : ''}${a.article_type !== 'news' ? ' feed-card-media' : ''}`;
+  const sum = summaryOf(a, feature || lead ? 116 : 82);
+  return `<article class="${cls}">
+      <a class="feed-card-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
+      <div class="feed-card-body">
+        <h3 class="feed-card-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
+        ${sum ? `<p class="feed-card-sum">${esc(sum)}</p>` : ''}
+      </div>
+    </article>`;
+}
+
+// v14.1 D타입 에디토리얼 커버(해외 매거진형) — 사진 위에 흰 글씨를 덮지 않는다.
+// 왼쪽: 카테고리 배지 · COVER STORY 키커 · 큰 제목 · 2줄 요약 / 아래: '기사 읽기 →' 알약 버튼 / 오른쪽: 둥글고 큰 단독 사진 1장.
+// 모바일에서는 카테고리 배지 → 제목 → 2줄 요약 → 둥근 사진 → '기사 읽기 →' 순으로 세로로 숨통이 트이게 쌓인다.
+function feedHero(lead) {
+  if (!lead) return '';
+  const sum = summaryOf(lead, 132);
+  const cat = (lead.category_name && lead.category_slug)
+    ? `<a class="fh-cat" href="/category/${encodeURIComponent(lead.category_slug)}">${esc(lead.category_name)}</a>` : '';
+  return `<section class="feed-hero" data-section="feed-hero" aria-label="커버 스토리">
+      <div class="fh-copy">
+        <div class="fh-tags"><span class="fh-kicker">Cover Story</span>${cat}</div>
+        <h1 class="fh-title"><a href="/article/${lead.id}">${esc(lead.title)}</a></h1>
+        ${sum ? `<p class="fh-sum">${esc(sum)}</p>` : ''}
+      </div>
+      <a class="fh-photo" href="/article/${lead.id}" aria-label="${esc(truncate(lead.title, 60))}" draggable="false">${thumbHtml(lead, { eager: true })}${typeBadge(lead)}</a>
+      <a class="fh-cta" href="/article/${lead.id}"><span>기사 읽기</span>${ICON.arrow}</a>
+    </section>`;
+}
+
+// v14.1 D타입 3단 비대칭 브리핑 — 왼쪽 번호 브리프 3건 + 오른쪽 서브 스토리 2건(둥근 사진).
+// 꽉 막힌 테두리 박스 없이 흰 바탕 위 얇은 헤어라인으로만 구획한다.
+function feedBriefs(stories = [], briefs = []) {
+  if (!stories.length && !briefs.length) return '';
+  const briefHtml = briefs.length ? `<div class="fb-briefs">
+        <header class="fb-head"><span class="fb-kicker">The Brief</span><h2>주요 뉴스</h2></header>
+        <ol class="fb-list">${briefs.map((a, i) => `<li class="fb-item">
+            <span class="fb-num">${String(i + 1).padStart(2, '0')}</span>
+            <div class="fb-body">
+              <a class="fb-title" href="/article/${a.id}">${esc(a.title)}</a>
+              ${a.category_name ? `<span class="fb-cat">${esc(a.category_name)}</span>` : ''}
+            </div>
+          </li>`).join('')}</ol>
+      </div>` : '';
+  const storyHtml = stories.map((a) => {
+    const sum = summaryOf(a, 76);
+    return `<article class="fb-story">
+        <a class="fb-story-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
+        ${a.category_name ? `<span class="fb-story-cat">${esc(a.category_name)}</span>` : ''}
+        <h3 class="fb-story-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
+        ${sum ? `<p class="fb-story-sum">${esc(sum)}</p>` : ''}
+      </article>`;
+  }).join('');
+  return `<section class="feed-briefs" data-section="feed-briefs" aria-label="주요 기사">${briefHtml}${storyHtml}</section>`;
+}
+
+// D타입 카테고리 피드 — 3열 그리드에 대표 카드 1장(2열) + 일반 카드 4장.
+function feedCatSection(section) {
+  const { cat, articles } = section;
+  if (!articles || !articles.length) return '';
+  const slug = encodeURIComponent(cat.slug);
+  const cards = articles.slice(0, 5).map((a, i) => feedCard(a, { lead: i === 0 && articles.length >= 4 })).join('');
+  return `<section class="feed-cat" data-section="feed-cat" data-cat="${esc(cat.slug)}">
+        <header class="feed-head sm">
+          <div><span class="feed-kicker">${esc(String(cat.slug || '').toUpperCase())}</span><h2><a href="/category/${slug}">${esc(cat.name)}</a></h2></div>
+          <a class="feed-more" href="/category/${slug}">더보기 ${ICON.chevron}</a>
+        </header>
+        <div class="feed-cat-grid">${cards}</div>
+      </section>`;
+}
+
+// D타입 지역 블록 — 하위 카테고리(세종·천안·아산·충남)를 4칸 둥근 카드 칼럼으로.
+function feedRegionBlock(blocks) {
+  if (!blocks || !blocks.length) return '';
+  return blocks.map((block) => {
+    const parent = block.cat || {};
+    const cols = (block.children || []).map((child) => {
+      const list = child.articles || [];
+      const lead = list[0];
+      const more = list.slice(1, 4);
+      const slug = encodeURIComponent(child.cat.slug);
+      return `<section class="feed-local-col" data-region="${esc(child.cat.slug)}">
+          <header class="feed-local-head">
+            <h3><a href="/category/${slug}">${esc(child.cat.name)}</a></h3>
+            <a class="feed-local-more" href="/category/${slug}" aria-label="${esc(child.cat.name)} 더보기">더보기 ${ICON.chevron}</a>
+          </header>
+          ${lead ? `<article class="feed-card feed-local-lead">
+            <a class="feed-card-thumb" href="/article/${lead.id}" aria-label="${esc(truncate(lead.title, 40))}">${thumbHtml(lead)}${typeBadge(lead)}</a>
+            <div class="feed-card-body"><h3 class="feed-card-title"><a href="/article/${lead.id}">${esc(lead.title)}</a></h3></div>
+          </article>` : ''}
+          ${more.length ? `<ul class="feed-local-list">${more.map((a) => `<li><a href="/article/${a.id}"><span class="feed-dot" aria-hidden="true"></span><span class="feed-local-title">${esc(a.title)}</span></a></li>`).join('')}</ul>` : ''}
+        </section>`;
+    }).join('');
+    const parentSlug = encodeURIComponent(parent.slug || '');
+    return `<section class="feed-section feed-local" data-section="feed-local" data-parent="${esc(parent.slug || '')}">
+      <header class="feed-head"><div><span class="feed-kicker">LOCAL</span><h2>${esc(parent.name || '지역')}</h2></div><a class="feed-more" href="/category/${parentSlug}">더보기 ${ICON.chevron}</a></header>
+      <div class="feed-local-grid">${cols}</div>
+    </section>`;
+  }).join('');
+}
+
+export function feedHome(d) {
+  const { settings, top, rest, hero, rankingList, banners, sections, photos, videos, opinions } = d;
+  const poolAll = d.all && d.all.length ? d.all : [top, ...rest].filter(Boolean);
+  // 첫 화면 에디토리얼 6건 — 커버(1) + 서브 스토리(2) + 번호 브리프(3). 헤드라인 톱기사(최신순)에서 중복 없이 뽑는다.
+  const ordered = [];
+  const seen = new Set();
+  for (const a of [...((hero && hero.length) ? hero : [top, ...rest]), ...poolAll]) {
+    if (!a || ordered.length >= 6) break;
+    if (!seen.has(a.id)) { ordered.push(a); seen.add(a.id); }
+  }
+  const [coverLead, subA, subB, briefA, briefB, briefC] = ordered;
+  const latest = ((d.latestPool && d.latestPool.length) ? d.latestPool : poolAll.filter((a) => !seen.has(a.id))).slice(0, 8);
+  const topBanner = bannerSlot('top', banners);
+  const strip = bannerSlot('strip', banners);
+  const sideBanner = bannerSlot('side', banners);
+  const pos = videoSectionPosition(settings);
+
+  const latestBlock = latest.length ? `<section class="feed-section feed-latest" data-section="feed-latest">
+      <header class="feed-head"><div><span class="feed-kicker">LATEST</span><h2>최신 뉴스</h2></div><a class="feed-more" href="/articles">전체 기사 ${ICON.arrow}</a></header>
+      <div class="feed-grid">${latest.map((a, i) => feedCard(a, { feature: i === 0 })).join('')}</div>
+    </section>` : '';
+  const catSections = (sections || []).filter((s) => !(s.children && s.children.length));
+  const catsBlock = catSections.length ? `<div class="feed-cats" data-section="feed-cats">${catSections.slice(0, 8).map(feedCatSection).join('')}</div>` : '';
+  const regionBlock = feedRegionBlock(d.regionSections || []);
+  const videoBlock = videos.length ? `<section class="feed-section feed-media video-section" data-media-section="video">
+      <header class="feed-head"><div><span class="feed-kicker">VIDEO</span><h2>영상 · 쇼츠</h2></div><a class="feed-more" href="/videos">전체보기 ${ICON.chevron}</a></header>
+      ${videoGallery({ videos, variant: 'feed', kind: 'video' })}
+    </section>` : '';
+  const photoBlock = photos.length ? `<section class="feed-section feed-media feed-photo photo-section" data-media-section="photo">
+      <header class="feed-head"><div><span class="feed-kicker">PHOTO</span><h2>포토</h2></div><a class="feed-more" href="/photos">전체보기 ${ICON.chevron}</a></header>
+      ${photoShowcase(photos)}
+    </section>` : '';
+  const mediaBlock = `${videoBlock}${photoBlock}`;
+  const bottomBand = `<section class="feed-section feed-bottom" data-section="feed-bottom">
+      ${sideBanner ? `<div class="feed-side-ads">${sideBanner}</div>` : ''}
+      <div class="feed-bottom-grid">
+        <section class="side-box rank-box feed-panel">
+          <header class="side-box-head"><div class="sb-title"><span class="sb-kicker">MOST READ</span><h3>많이 본 뉴스</h3></div></header>
+          ${rankList(rankingList, { limit: 7 })}
+        </section>
+        ${opinions.length ? opinionBox(opinions, { cls: 'feed-panel' }) : ''}
+        ${reportCtaBox(settings)}
+      </div>
+    </section>`;
+
+  const parts = [
+    feedHero(coverLead),
+    feedBriefs([subA, subB].filter(Boolean), [briefA, briefB, briefC].filter(Boolean)),
+    topBanner ? `<div class="feed-top-ad">${topBanner}</div>` : '',
+    pos === 'after_hero' ? mediaBlock : '',
+    latestBlock,
+    strip ? `<div class="strip-wrap feed-strip">${strip}</div>` : '',
+    pos === 'after_latest' ? mediaBlock : '',
+    catsBlock,
+    regionBlock,
+    pos === 'bottom' ? mediaBlock : '',
+    bottomBand,
+  ];
+  return `<main id="main" class="home home-feed">
+    <div class="container">
+      ${parts.filter(Boolean).join('\n      ')}
+    </div>
+  </main>`;
+}
+
 /* ---------------------------------- home layer popup ---------------------------------- */
 
 /**
@@ -544,7 +714,7 @@ export function renderHomePopup(banners) {
 /* ---------------------------------- page assembly ---------------------------------- */
 
 export function renderHomePage({ settings, categories, activeSlug, tickerItems, banners, lastEdited, data }) {
-  const type = ['classic', 'magazine', 'briefing'].includes(settings.site_type) ? settings.site_type : 'classic';
+  const type = ['classic', 'magazine', 'briefing', 'feed'].includes(settings.site_type) ? settings.site_type : 'classic';
   data = { ...data, banners: banners || {}, lastEdited: lastEdited || '', tickerItems: tickerItems || [] };
   const empty = !data.top;
   let body;
@@ -563,6 +733,8 @@ export function renderHomePage({ settings, categories, activeSlug, tickerItems, 
     body = magazineHome(data);
   } else if (type === 'briefing') {
     body = briefingHome(data);
+  } else if (type === 'feed') {
+    body = feedHome(data);
   } else {
     body = classicHome(data);
   }

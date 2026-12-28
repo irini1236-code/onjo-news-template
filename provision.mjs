@@ -37,7 +37,7 @@ news-template 자동 개설기 (provision.mjs)
   --domain <도메인>            대표 도메인 (예: onjodaily.kr)
 
 레이아웃 · 디자인:
-  --type <A|B|C>               레이아웃 타입 — A: 정통 종합형(classic) · B: 모던 와이드형(magazine) · C: 속보 브리핑형(briefing)  [기본: A]
+  --type <A|B|C|D>             레이아웃 타입 — A: 정통 종합형(classic) · B: 모던 와이드형(magazine) · C: 속보 브리핑형(briefing) · D: 트렌디 피드형(feed)  [기본: A]
   --color <#RRGGBB>            대표 색상  [기본: #1E3A8A]
   --plan <20GB|30GB|50GB>      요금 플랜(저장 용량)  [기본: 30GB]
   --tagline "<문구>"           한 줄 소개(태그라인)
@@ -103,6 +103,7 @@ function normType(v) {
   if (['a', 'classic', '정통', '정통 종합형', '정통종합형', '종합'].includes(s)) return 'classic';
   if (['b', 'magazine', 'wide', '와이드', '모던 와이드형', '모던와이드형', '매거진'].includes(s)) return 'magazine';
   if (['c', 'briefing', 'brief', '브리핑', '속보 브리핑형', '속보브리핑형'].includes(s)) return 'briefing';
+  if (['d', 'feed', 'trendy', '피드', '피드형', '트렌디', '트렌디 피드형', '트렌디피드형', '트렌디 스크롤 피드형'].includes(s)) return 'feed';
   return null;
 }
 
@@ -214,7 +215,7 @@ async function main() {
   if (!o.domain || !/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(o.domain)) die(`도메인(--domain)을 올바르게 입력하세요. 예: --domain "onjodaily.kr" (받은 값: "${o.domain || ''}")`);
   const typeRawGiven = o.typeRaw !== undefined && String(o.typeRaw).trim() !== '';
   const typeGiven = typeRawGiven ? normType(o.typeRaw) : undefined;
-  if (typeRawGiven && !typeGiven) die(`레이아웃 타입(--type)은 A(classic·정통 종합형) / B(magazine·모던 와이드형) / C(briefing·속보 브리핑형) 중 하나입니다.`);
+  if (typeRawGiven && !typeGiven) die(`레이아웃 타입(--type)은 A(classic·정통 종합형) / B(magazine·모던 와이드형) / C(briefing·속보 브리핑형) / D(feed·트렌디 피드형) 중 하나입니다.`);
   const colorRawGiven = o.color !== undefined && String(o.color).trim() !== '';
   const colorGiven = colorRawGiven ? normalizeHex(o.color) : undefined;
   if (colorRawGiven && !colorGiven) die(`대표 색상(--color)은 #RRGGBB 형식이어야 합니다. (받은 값: "${o.color}")`);

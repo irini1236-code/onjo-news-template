@@ -66,8 +66,8 @@ export function home(ctx, res) {
   }
   // 1차 카테고리별 섹션 — 상위 카테고리 섹션에는 2차 하위 카테고리 기사까지 모아 보여준다.
   const opinionCat = ctx.categories.find((c) => c.slug === 'opinion' || c.name.includes('오피니언') || c.name.includes('칼럼'));
-  const siteType = ['classic', 'magazine', 'briefing'].includes(ctx.settings.site_type) ? ctx.settings.site_type : 'classic';
-  // v6: 1면 상단 헤드라인(타입 A 3단 히어로 · 타입 B 롤링 · 타입 C 리드+헤드라인 목록)에 이미 노출된 기사 ID.
+  const siteType = ['classic', 'magazine', 'briefing', 'feed'].includes(ctx.settings.site_type) ? ctx.settings.site_type : 'classic';
+  // v6: 1면 상단 헤드라인(타입 A 3단 히어로 · 타입 B 롤링 · 타입 C 리드+헤드라인 목록 · 타입 D 커버스토리 2장)에 이미 노출된 기사 ID.
   //     바로 아래 최신 뉴스·카테고리별 뉴스에서는 빠지고, 기사가 모자라 빈 칸이 생길 때만 부족분을 되채운다.
   let leadIds;
   let backOrder;
@@ -78,6 +78,18 @@ export function home(ctx, res) {
     const leadList = [top, ...rest.slice(0, 5)].filter(Boolean);
     leadIds = new Set(leadList.map((a) => a.id));
     backOrder = leadList.slice().reverse();
+  } else if (siteType === 'feed') {
+    // v14.1 타입 D — 첫 화면 에디토리얼 6건(커버 1 + 서브 스토리 2 + 번호 브리프 3, 헤드라인 톱기사 최신순)에
+    // 노출된 기사는 아래 최신 피드·카테고리 섹션에서 뺀다(1면 중복 제외).
+    // feedHome()의 선정([hero…, all…] 중복 제외 6건)과 같은 순서로 뽑아야 겹치지 않는다.
+    const coverList = [];
+    const seenCover = new Set();
+    for (const a of [...((hero && hero.length) ? hero : [top, ...rest]), ...all]) {
+      if (!a || coverList.length >= 6) break;
+      if (!seenCover.has(a.id)) { coverList.push(a); seenCover.add(a.id); }
+    }
+    leadIds = new Set(coverList.map((a) => a.id));
+    backOrder = coverList.slice().reverse();
   } else {
     leadIds = new Set([...hero.map((a) => a.id), ...heroSectionArticles.map((a) => a.id)]);
     // 부족분을 되채울 때는 덜 눈에 띄는 지정 섹션(오른쪽 목록) → 가운데 카드 → 큰 사진 순으로 채운다.
@@ -118,7 +130,7 @@ export function home(ctx, res) {
     .filter((r) => r.children.some((ch) => ch.articles.length));
   // 최신 뉴스 목록 — 헤드라인에 이미 나온 기사를 빼고 채운다(부족분만 fallback). 오피니언·칼럼은 오른쪽 칼럼 상자에 따로 보여 준다.
   const latestSource = (siteType === 'classic' && opinionCat) ? all.filter((a) => a.category_id !== opinionCat.id) : all;
-  const latestPool = dedupe(latestSource, siteType === 'magazine' ? 8 : 9);
+  const latestPool = dedupe(latestSource, (siteType === 'magazine' || siteType === 'feed') ? 8 : 9);
   const data = {
     settings: ctx.settings,
     all, top, rest, hero,

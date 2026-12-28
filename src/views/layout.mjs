@@ -116,7 +116,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=15">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=17">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -282,6 +282,25 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
     </header>`;
   }
 
+  if (type === 'feed') {
+    // v14.1 타입 D(해외 매거진형): 상단 유틸바·티커를 쌓지 않고 로고·메뉴·유틸(다국어·검색·제보·로그인)을
+    // 한 줄로 합친 슬림 매거진 헤더(72px). 스크롤 시 이 한 줄(.nav-feed)이 56px로 상단에 고정된다.
+    return `<header class="site-header hdr-feed">
+      <div class="nav-feed">
+        <div class="container feed-bar">
+          <a class="brand brand-feed" href="/">${logoHtml(settings)}</a>
+          ${navBlock(categories, activeSlug, 'nav-list nav-list-feed', settings)}
+          <div class="feed-util">
+            ${langSwitchHtml(settings)}
+            <a class="feed-util-link feed-search" href="/search" aria-label="기사 검색" title="기사 검색">${ICON.search}</a>
+            <a class="feed-util-link feed-report" href="/report">제보</a>
+            <a class="feed-util-link feed-login" href="/admin/login">로그인</a>
+          </div>
+        </div>
+      </div>
+    </header>`;
+  }
+
   // classic (type A)
   return `<header class="site-header hdr-classic">
     <div class="topbar">
@@ -363,7 +382,7 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=9" defer></script>
+<script src="/assets/app.js?v=10" defer></script>
 </body>
 </html>`;
 }

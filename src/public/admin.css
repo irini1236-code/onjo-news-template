@@ -242,7 +242,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .settings-form .adm-card + .adm-card { margin-top: 18px; }
 
 /* ---------------------------------- type switcher cards ---------------------------------- */
-.type-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.type-switch { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
 .type-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 2px solid var(--line); border-radius: 16px; background: #fff; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
 .type-card:hover { border-color: var(--brand-mid); transform: translateY(-2px); box-shadow: 0 12px 26px -18px rgba(15, 23, 42, .35); }
 .type-card.is-active { border-color: var(--brand); background: var(--brand-tint); box-shadow: 0 0 0 4px var(--brand-tint); }
@@ -260,6 +260,10 @@ ul { list-style: none; margin: 0; padding: 0; }
 .preview-briefing .tp-bar { left: 0; right: 0; top: 0; height: 10px; background: var(--brand-night); border-radius: 0; }
 .preview-briefing .tp-main { left: 8px; top: 17px; width: 62%; height: 72px; background: var(--brand-tint); }
 .preview-briefing .tp-side { right: 8px; top: 17px; width: 28%; height: 72px; background: #eef1f6; }
+.preview-feed .tp-feed-copy { left: 8px; top: 9px; width: 40%; height: 40px; border-radius: 4px; background: linear-gradient(180deg, var(--brand) 0 7px, transparent 7px 11px, #dfe5ef 11px 17px, transparent 17px 21px, #dfe5ef 21px 27px, transparent 27px 31px, var(--brand-soft) 31px 40px); }
+.preview-feed .tp-feed-photo { right: 8px; top: 8px; width: 48%; height: 42px; border-radius: 11px; background: linear-gradient(135deg, var(--brand-deep), var(--brand)); }
+.preview-feed .tp-feed-1, .preview-feed .tp-feed-2, .preview-feed .tp-feed-3 { bottom: 8px; height: 34px; border-radius: 7px; background: var(--brand-soft); width: 28%; }
+.preview-feed .tp-feed-1 { left: 8px; } .preview-feed .tp-feed-2 { left: 36.5%; } .preview-feed .tp-feed-3 { left: 65%; }
 .type-card-body { display: flex; flex-direction: column; gap: 3px; }
 .type-code { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; color: var(--brand); }
 .type-card-body strong { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
@@ -392,7 +396,7 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 /* ---------------------------------- responsive ---------------------------------- */
 @media (max-width: 1100px) {
   .dash-grid, .editor-grid { grid-template-columns: minmax(0, 1fr); }
-  .type-switch { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .type-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* 861~1100px: 편집 화면이 1열로 바뀌어 사이드바가 전체 폭을 쓰므로 대표 이미지 카드는 원래 가로 배치로 되돌린다 */
 @media (min-width: 861px) and (max-width: 1100px) {

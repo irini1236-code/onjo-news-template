@@ -53,7 +53,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=6">
+<link rel="stylesheet" href="/assets/admin.css?v=7">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -103,7 +103,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=6">
+<link rel="stylesheet" href="/assets/admin.css?v=7">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -720,7 +720,8 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
       <span class="type-preview preview-${key}" aria-hidden="true">
         ${key === 'classic' ? '<i class="tp-bar"></i><i class="tp-hero"></i><i class="tp-hero-side"></i><i class="tp-rail"></i><i class="tp-g1"></i><i class="tp-g2"></i><i class="tp-g3"></i>'
           : key === 'magazine' ? '<i class="tp-hero-wide"></i><i class="tp-g1"></i><i class="tp-g2"></i><i class="tp-g3"></i><i class="tp-g4"></i>'
-          : '<i class="tp-bar"></i><i class="tp-main"></i><i class="tp-side"></i>'}
+          : key === 'briefing' ? '<i class="tp-bar"></i><i class="tp-main"></i><i class="tp-side"></i>'
+          : '<i class="tp-feed-copy"></i><i class="tp-feed-photo"></i><i class="tp-feed-1"></i><i class="tp-feed-2"></i><i class="tp-feed-3"></i>'}
       </span>
       <span class="type-card-body">
         <span class="type-code">타입 ${t.code} · ${esc(t.en)}</span>
