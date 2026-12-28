@@ -1983,6 +1983,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         bottomKids: bottom ? bottom.children.length : 0, bottomCols: bottom ? getComputedStyle(bottom).gridTemplateColumns.split(' ').length : 0,
         bottomRounded: rank ? parseFloat(getComputedStyle(rank).borderTopLeftRadius) : 0, rankN: rank ? rank.querySelectorAll('.rank-item').length : 0, opinionN: opi ? opi.querySelectorAll('.opinion-list li').length : 0, ctaN: cta ? 1 : 0,
         sideAds: qa('.feed-side-ads .ad-item').length, stripAds: qa('.feed-strip .ad-strip .ad-item').length,
+        footerGap: (() => { const fb = q('.feed-bottom'); const ft = q('.site-footer'); return fb && ft ? Math.round(ft.getBoundingClientRect().top - fb.getBoundingClientRect().bottom) : -1; })(),
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
@@ -1996,6 +1997,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     check("v14 D 하단 3칸 밴드: 많이 본 뉴스 7 · 오피니언 · 제보하기(3열 라운드 카드) + 사이드 배너 3 · 띠배너 1 · 가로 넘침 0",
           bool(d_body) and d_body["bottomKids"] == 3 and d_body["bottomCols"] == 3 and d_body["bottomRounded"] >= 18 and d_body["rankN"] == 7 and d_body["opinionN"] >= 1 and d_body["ctaN"] == 1
           and d_body["sideAds"] == 3 and d_body["stripAds"] == 1 and d_body["overflow"] == 0, d_body)
+    check("v14.2 D 하단 여백: '제보를 기다립니다' 카드와 신문사 소개 푸터 사이 간격 28~40px(PC)", bool(d_body) and 28 <= d_body["footerGap"] <= 40, d_body["footerGap"] if d_body else None)
     d_html = pg.content()
     check("v14 D 홈: 화이트라벨·보안 — API 키·내부 서버·개발 스택 문자열 노출 0", KEY not in d_html and "onjo_live_" not in d_html and not re.search(r"node:sqlite|Node\.js|Express|sqlite3|127\.0\.0\.1|localhost", d_html))
     d_dt = public_date_hits(pg)
@@ -2069,6 +2071,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         gridCols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0, cardW: cardR ? Math.round(cardR.width) : 0, cardRadius: card ? parseFloat(getComputedStyle(card).borderTopLeftRadius) : 0,
         localCols: q('.feed-local-grid') ? getComputedStyle(q('.feed-local-grid')).gridTemplateColumns.split(' ').length : 0,
         bottomCols: q('.feed-bottom-grid') ? getComputedStyle(q('.feed-bottom-grid')).gridTemplateColumns.split(' ').length : 0,
+        footerGap: (() => { const fb = q('.feed-bottom'); const ft = q('.site-footer'); return fb && ft ? Math.round(ft.getBoundingClientRect().top - fb.getBoundingClientRect().bottom) : -1; })(),
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
@@ -2082,6 +2085,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_mob["catH"] >= 28 and d_mob["catFs"] >= 13 and d_mob["catBg"] == "rgb(30, 58, 138)" and d_mob["catRadius"] >= 100
           and d_mob["ctaText"].startswith("기사 읽기") and d_mob["ctaH"] >= 42 and d_mob["ctaRadius"] >= 100 and d_mob["ctaLeft"] <= 20
           and d_mob["gridCols"] == 1 and d_mob["cardW"] >= 340 and d_mob["cardRadius"] >= 16 and d_mob["localCols"] == 1 and d_mob["bottomCols"] == 1 and d_mob["overflow"] == 0, d_mob)
+    check("v14.2 D 모바일 하단 여백: '제보를 기다립니다' 카드와 푸터 사이 간격 20~40px", bool(d_mob) and 20 <= d_mob["footerGap"] <= 40, d_mob["footerGap"] if d_mob else None)
     st_dm = sticky_nav_probe(mpg)
     check("v14.1 D 모바일 헤더 sticky: 스크롤 시 56~60px 메뉴 한 줄만 상단 고정 · 맨 위에서 제자리", sticky_ok(st_dm, allow_top_zero=True), st_dm)
     d_mdt = public_date_hits(mpg)

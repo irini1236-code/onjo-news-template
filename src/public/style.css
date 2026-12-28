@@ -1076,8 +1076,9 @@ a.chip:hover { background: var(--brand-soft); }
 /* ==========================================================================
    HOME — Type D: feed (트렌디 스크롤 피드형 · 사이드바 없는 시원한 피드)
    ========================================================================== */
-.type-feed .home { padding-bottom: 76px; }
-.type-feed .site-footer { margin-top: 64px; }
+/* v14.2: 하단 '제보를 기다립니다' 카드와 신문사 소개 푸터 사이 과도한 여백 축소(140px → 36px · 모바일 28px) */
+.type-feed .home { padding-bottom: 0; }
+.type-feed .site-footer { margin-top: 36px; }
 
 /* v14.1 타입 D(해외 매거진형) 헤더 — 유틸바·티커 없이 로고·메뉴·유틸을 한 줄로 합친 슬림 헤더(72px).
    스크롤 시 이 한 줄(.nav-feed)이 56px로 상단에 고정된다. */
@@ -1323,6 +1324,7 @@ a.chip:hover { background: var(--brand-soft); }
   .home-feed .feed-photo .ps-stage { border-radius: 20px; }
   .home-feed .feed-photo .ps-title { font-size: 17px; }
   .feed-bottom { margin-top: 46px; }
+  .type-feed .site-footer { margin-top: 28px; }
   .feed-bottom-grid { grid-template-columns: minmax(0, 1fr); }
   .feed-bottom-grid > .side-box, .feed-bottom-grid > .report-cta { padding: 20px 18px 14px; border-radius: 20px; }
   .feed-top-ad { margin-top: 40px; }
