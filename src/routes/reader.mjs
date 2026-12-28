@@ -105,11 +105,14 @@ export function home(ctx, res) {
     return fresh.concat(back).slice(0, min);
   };
   const sectionMin = siteType === 'magazine' ? 4 : 5;
+  // v14.7: 홈 카테고리 섹션은 전역 최신 120건 풀이 아니라 카테고리별 최신 기사에서 직접 뽑는다.
+  //        (오래된 코너 기사가 많은 아카이브형 언론사에서도 현장N이슈·기획특집·칼럼·기자수첩·굿뉴스TV 같은 코너 섹션이 빠지지 않고 노출된다.)
   const sections = topCategories(ctx.categories)
     .filter((c) => !(opinionCat && c.id === opinionCat.id))
     .map((c) => {
-      const ids = new Set(categoryScopeIds(ctx.categories, c));
-      return { cat: c, children: childCategories(ctx.categories, c.id), articles: dedupe(all.filter((a) => ids.has(Number(a.category_id))), sectionMin) };
+      const scope = categoryScopeIds(ctx.categories, c);
+      const pool = store.visibleArticles(db, now, { categoryIds: scope, limit: 40 });
+      return { cat: c, children: childCategories(ctx.categories, c.id), articles: dedupe(pool, sectionMin) };
     })
     .filter((s) => s.articles.length);
   // 하위 카테고리가 있는 상위 카테고리(예: 지역 ▸ 세종·천안·아산·충남) — 메인의 4칸 멀티 칼럼용.
@@ -136,9 +139,11 @@ export function home(ctx, res) {
     sections,
     regionSections,
     latestPool,
-    photos: all.filter((a) => a.article_type === 'photo').slice(0, 10),
-    videos: all.filter((a) => a.article_type === 'video').slice(0, 10),
-    opinions: opinionCat ? all.filter((a) => a.category_id === opinionCat.id).slice(0, 5) : [],
+    photos: store.visibleArticles(db, now, { articleType: 'photo', limit: 10 }),
+    videos: store.visibleArticles(db, now, { articleType: 'video', limit: 10 }),
+    opinions: opinionCat
+      ? store.visibleArticles(db, now, { categoryIds: categoryScopeIds(ctx.categories, opinionCat), limit: 5 })
+      : [],
   };
   const html = renderHomePage({ ...docProps(ctx), activeSlug: '', data });
   sendHtml(res, 200, html);
