@@ -20,7 +20,8 @@ export const LEGACY_SECTION_SLUGS = {
   '10': 'news', '20': 'local', '30': 'field', '40': 'special', '50': 'photo', '60': 'video', '70': 'opinion', '80': 'goodlife',
   // 2차 메뉴 (기사 wr_d_code 와 같은 코드)
   '1010': 'politics', '1020': 'economy', '1030': 'society', '1040': 'education', '1060': 'interview',
-  '7010': 'reader-column', '7020': 'reporter-note', '7030': 'column',
+  // v14.8: 7010(오피니언 · 독자기고)은 오피니언 카테고리로 보낸다(기존 'reader-column' 은 존재하지 않는 slug 라 302 /articles 로 빠졌다).
+  '7010': 'opinion', '7020': 'reporter-note', '7030': 'column',
   '2010': 'sejong', '2020': 'chungnam', '2030': 'cheonan', '2040': 'asan', '2050': 'seosan', '2060': 'dangjin',
   '2070': 'nonsan', '2080': 'boryeong', '2090': 'gongju', '20a0': 'gyeryong', '20b0': 'hongseong', '20c0': 'buyeo',
   '20d0': 'yesan', '20e0': 'seocheon', '20f0': 'taean', '20g0': 'cheongyang', '20h0': 'geumsan', '20j0': 'daejeon',

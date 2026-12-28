@@ -65,7 +65,13 @@ export function home(ctx, res) {
     heroSectionArticles = merged.slice(0, 6);
   }
   // 1차 카테고리별 섹션 — 상위 카테고리 섹션에는 2차 하위 카테고리 기사까지 모아 보여준다.
-  const opinionCat = ctx.categories.find((c) => c.slug === 'opinion' || c.name.includes('오피니언') || c.name.includes('칼럼'));
+  // v14.8: '오피니언' 카테고리를 먼저 slug 'opinion' 으로 찾는다. (하위 메뉴 '칼럼' 이 오피니언보다 앞 sort 가 되어
+  //        이름에 '칼럼'이 들어간 카테고리를 먼저 집어가면 하위 칼럼을 오피니언으로 잘못 잡으므로 단계적으로 찾는다.)
+  const opinionCat = ctx.categories.find((c) => c.slug === 'opinion')
+    || ctx.categories.find((c) => c.name === '오피니언' || (c.name.includes('오피니언') && c.parent_id == null))
+    || ctx.categories.find((c) => c.name.includes('오피니언'))
+    || ctx.categories.find((c) => c.name.includes('칼럼') && c.parent_id == null)
+    || ctx.categories.find((c) => c.name.includes('칼럼'));
   const siteType = ['classic', 'magazine', 'briefing', 'feed'].includes(ctx.settings.site_type) ? ctx.settings.site_type : 'classic';
   // v6: 1면 상단 헤드라인(타입 A 3단 히어로 · 타입 B 롤링 · 타입 C 리드+헤드라인 목록 · 타입 D 커버스토리 2장)에 이미 노출된 기사 ID.
   //     바로 아래 최신 뉴스·카테고리별 뉴스에서는 빠지고, 기사가 모자라 빈 칸이 생길 때만 부족분을 되채운다.
@@ -108,8 +114,12 @@ export function home(ctx, res) {
   // v14.7: 홈 카테고리 섹션은 전역 최신 120건 풀이 아니라 카테고리별 최신 기사에서 직접 뽑는다.
   //        (오래된 코너 기사가 많은 아카이브형 언론사에서도 현장N이슈·기획특집·칼럼·기자수첩·굿뉴스TV 같은 코너 섹션이 빠지지 않고 노출된다.)
   //        하위 카테고리가 있는 상위 카테고리(뉴스▸정치·사회…, 지역 보도자료▸시군)는 아래 멀티 칼럼 블록(regionSections)이 맡으므로 섹션 풀을 조회하지 않는다.
-  const sections = topCategories(ctx.categories)
-    .filter((c) => !(opinionCat && c.id === opinionCat.id))
+  // v14.8: 오피니언 카테고리에 하위 카테고리(기자수첩·칼럼 등)가 있어도 홈 코너 섹션으로 각각 이어지도록
+  //        오피니언 자리는 그 하위 카테고리들이 대신한다(오피니언 자체는 아래 하단 오피니언 박스가 맡고,
+  //        박스·오피니언 목록은 categoryScopeIds 로 하위 카테고리 기사까지 함께 보여 준다). 하위가 없으면 예전처럼 오피니언만 제외.
+  const sectionSources = topCategories(ctx.categories)
+    .flatMap((c) => (opinionCat && c.id === opinionCat.id ? childCategories(ctx.categories, c.id) : [c]));
+  const sections = sectionSources
     .map((c) => {
       const children = childCategories(ctx.categories, c.id);
       if (children.length) return { cat: c, children, articles: [] };

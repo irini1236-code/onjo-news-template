@@ -96,6 +96,7 @@ export const DEFAULT_SETTINGS = {
   video_section_width: 'content',
   submenu_style: 'horizontal',
   nav_hidden_slugs: '',
+  nav_all_label: '전체',
   enable_translate: '1',
   hero_right_category_slug: 'politics',
   donation_enabled: '0',

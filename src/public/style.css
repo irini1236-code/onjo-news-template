@@ -1087,15 +1087,15 @@ a.chip:hover { background: var(--brand-soft); }
    스크롤 시 이 한 줄(.nav-feed)이 56px로 상단에 고정된다. */
 .hdr-feed { background: #fff; color: var(--ink); }
 .nav-feed { background: #fff; border-bottom: 1px solid var(--line); }
-.feed-bar { display: flex; align-items: center; gap: 20px; height: 72px; }
-.brand-feed { flex: none; gap: 10px; }
-.brand-feed .logo-symbol { width: 40px; height: 40px; border-radius: 12px; }
-.brand-feed .logo-mark { width: 40px; height: 40px; border-radius: 12px; font-family: var(--font-sans); font-size: 22px; }
-.brand-feed .logo-img { height: 40px; max-width: 220px; }
-.brand-feed .logo-text { font-family: var(--font-sans); font-weight: 900; font-size: 29px; letter-spacing: -0.05em; line-height: 1; color: var(--ink); }
+.feed-bar { display: flex; align-items: center; gap: 12px; height: 72px; } /* v14.8: 1차 메뉴 9개(전체기사·뉴스·현장n이슈·기획·특집·포토뉴스·오피니언·굿라이프·굿뉴스TV·지역 보도자료)가 1440에 한 줄로 들어가도록 자간·여백 축소 */
+.brand-feed { flex: none; gap: 8px; }
+.brand-feed .logo-symbol { width: 36px; height: 36px; border-radius: 11px; }
+.brand-feed .logo-mark { width: 36px; height: 36px; border-radius: 11px; font-family: var(--font-sans); font-size: 21px; }
+.brand-feed .logo-img { height: 36px; max-width: 220px; }
+.brand-feed .logo-text { font-family: var(--font-sans); font-weight: 900; font-size: 27px; letter-spacing: -0.05em; line-height: 1; color: var(--ink); }
 .nav-feed .nav-wrap { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; display: flex; align-items: center; }
-.nav-list-feed { width: 100%; justify-content: flex-start; gap: 2px; }
-.nav-list-feed .nav-item { padding: 9px 10px; font-size: 15.5px; line-height: 1.5; font-weight: 600; color: var(--ink-2); opacity: 1; border-radius: 999px; }
+.nav-list-feed { width: 100%; justify-content: flex-start; gap: 0; }
+.nav-list-feed .nav-item { padding: 9px 7px; font-size: 14.5px; letter-spacing: -0.01em; line-height: 1.5; font-weight: 600; color: var(--ink-2); opacity: 1; border-radius: 999px; }
 .nav-list-feed .nav-item:hover { background: var(--brand-tint); color: var(--brand); }
 .nav-list-feed .nav-item.is-active { background: var(--brand); color: var(--on-brand); font-weight: 700; }
 .nav-list-feed .nav-item.is-active::after { display: none; }
@@ -1112,7 +1112,7 @@ a.chip:hover { background: var(--brand-soft); }
 .feed-util-link.feed-search svg { width: 17px; height: 17px; }
 .feed-util-link.feed-report { color: var(--brand); font-weight: 700; }
 .site-header.is-nav-pinned .nav-feed { position: fixed; top: 0; left: 0; right: 0; z-index: 88; box-shadow: 0 10px 24px -16px rgba(15, 23, 42, .4); }
-.site-header.is-nav-pinned .feed-bar { height: 56px; gap: 16px; }
+.site-header.is-nav-pinned .feed-bar { height: 56px; gap: 12px; }
 .site-header.is-nav-pinned .brand-feed .logo-symbol { width: 30px; height: 30px; border-radius: 9px; }
 .site-header.is-nav-pinned .brand-feed .logo-text { font-size: 23px; }
 
@@ -1290,8 +1290,8 @@ a.chip:hover { background: var(--brand-soft); }
 .feed-bottom-grid .report-cta .btn { padding: 11px 18px; font-size: 14px; }
 
 @media (max-width: 1120px) {
-  .feed-bar { gap: 14px; }
-  .nav-list-feed .nav-item { padding: 9px 10px; font-size: 15px; }
+  .feed-bar { gap: 12px; }
+  .nav-list-feed .nav-item { padding: 9px 7px; font-size: 14.5px; } /* v14.8: 9개 메뉴와 같은 밀도 유지(좁은 폭은 가로 스크롤) */
   .fb-briefs { padding-right: 26px; }
   .fb-story { padding-left: 26px; }
   .fh-item-link { gap: 8px; padding: 7px 8px 7px 11px; }
@@ -1333,7 +1333,7 @@ a.chip:hover { background: var(--brand-soft); }
   .brand-feed .logo-text { font-size: 24px; }
   .nav-feed .nav-wrap { grid-area: nav; height: auto; width: 100%; margin-top: 4px; padding-top: 2px; border-top: 1px solid var(--line-2); }
   .nav-feed .container { padding-left: 16px; padding-right: 16px; }
-  .nav-list-feed .nav-item { padding: 10px 12px; font-size: 14.5px; }
+  .nav-list-feed .nav-item { padding: 10px 10px; font-size: 14.5px; } /* v14.8: 390폭에서 5개 항목이 글자 잘김 없이 꼭 맞게 보이도록 좌우 여백 12→10 */
   .feed-util { grid-area: util; gap: 6px; }
   .feed-util .lang-switch { display: none; }
   .feed-util-link.feed-search { width: 30px; height: 30px; }
