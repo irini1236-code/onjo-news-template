@@ -1880,13 +1880,20 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_hdr["navItems"] == 7 and d_hdr["itemRadius"] >= 100 and d_hdr["navJustify"] in ("flex-start", "flow-start", "start") and d_hdr["brandLeft"] <= 160
           and d_hdr["langN"] == 6 and d_hdr["hasSearch"] and d_hdr["hasReport"] and d_hdr["hasLogin"] and d_hdr["utilAtRight"]
           and d_hdr["titleGap"] >= 60 and d_hdr["overflow"] == 0, d_hdr)
+    # v14.6: 측정 중 자동 롤링으로 내용이 바뀌지 않도록 커버 영역에 마우스를 올려 일시 정지한 뒤 잰다.
+    pg.hover(".feed-hero")
+    pg.wait_for_timeout(200)
     d_hero = pg.evaluate("""(() => {
       const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
       const main = q('main.home-feed'); if (!main) return null;
-      const hero = q('.feed-hero'); const box = q('.fh-box'); const copy = q('.fh-copy'); const photo = q('.fh-photo'); const shade = q('.fh-shade'); const title = q('.fh-title'); const titleA = q('.fh-title a');
-      const sum = q('.fh-sum'); const cat = q('.fh-cat'); const kicker = q('.fh-kicker'); const cta = q('.fh-cta');
-      const hr = hero ? hero.getBoundingClientRect() : null, bxr = box ? box.getBoundingClientRect() : null, cr = copy ? copy.getBoundingClientRect() : null, pr = photo ? photo.getBoundingClientRect() : null, cr2 = cta ? cta.getBoundingClientRect() : null, shr = shade ? shade.getBoundingClientRect() : null, tr = title ? title.getBoundingClientRect() : null;
-      const tcs = title ? getComputedStyle(title) : null, cacs = cat ? getComputedStyle(cat) : null, ctaCs = cta ? getComputedStyle(cta) : null, pcs = photo ? getComputedStyle(photo) : null, sumcs = sum ? getComputedStyle(sum) : null, hcs = hero ? getComputedStyle(hero) : null, bxcs = box ? getComputedStyle(box) : null, sdcs = shade ? getComputedStyle(shade) : null, qcs = copy ? getComputedStyle(copy) : null;
+      const hero = q('.feed-hero'); const fhMain = q('.fh-main'); const roll = q('.fh-roll'); const fhList = q('.fh-list'); const fhItems = qa('.fh-item');
+      const slides = qa('.fh-box'); const box = q('.fh-box.is-active');
+      const copy = box ? box.querySelector('.fh-copy') : null; const photo = box ? box.querySelector('.fh-photo') : null; const shade = box ? box.querySelector('.fh-shade') : null;
+      const title = box ? box.querySelector('.fh-title') : null; const titleA = title ? title.querySelector('a') : null;
+      const sum = box ? box.querySelector('.fh-sum') : null; const cta = box ? box.querySelector('.fh-cta') : null;
+      const hr = hero ? hero.getBoundingClientRect() : null, mr = fhMain ? fhMain.getBoundingClientRect() : null, rr = roll ? roll.getBoundingClientRect() : null, lr = fhList ? fhList.getBoundingClientRect() : null;
+      const bxr = box ? box.getBoundingClientRect() : null, cr = copy ? copy.getBoundingClientRect() : null, pr = photo ? photo.getBoundingClientRect() : null, cr2 = cta ? cta.getBoundingClientRect() : null, shr = shade ? shade.getBoundingClientRect() : null, tr = title ? title.getBoundingClientRect() : null;
+      const tcs = title ? getComputedStyle(title) : null, ctaCs = cta ? getComputedStyle(cta) : null, sumcs = sum ? getComputedStyle(sum) : null, hcs = hero ? getComputedStyle(hero) : null, bxcs = box ? getComputedStyle(box) : null, mcs = fhMain ? getComputedStyle(fhMain) : null, sdcs = shade ? getComputedStyle(shade) : null, qcs = copy ? getComputedStyle(copy) : null;
       const img = photo ? photo.querySelector('img') : null;
       const ratioTop = (r) => (bxr && r && bxr.height) ? +((r.top - bxr.top) / bxr.height).toFixed(3) : null;
       const heroHrefs = new Set(hero ? Array.from(hero.querySelectorAll('a[href^="/article/"]')).map(a => a.getAttribute('href')) : []);
@@ -1905,45 +1912,80 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
       const feature = q('.feed-grid .feed-card.is-feature'); const normal = qa('.feed-grid .feed-card:not(.is-feature)')[0];
       const fr = feature ? feature.getBoundingClientRect() : null; const nrr = normal ? normal.getBoundingClientRect() : null;
       const gridHrefs = qa('.feed-grid .feed-card-title a').map(a => a.getAttribute('href'));
+      const act = q('.fh-item.is-active'); const actLink = act ? act.querySelector('.fh-item-link') : null;
+      const inact = q('.fh-item:not(.is-active)'); const inLink = inact ? inact.querySelector('.fh-item-link') : null;
+      const actOn = act ? act.querySelector('.fh-item-on') : null; const inOn = inact ? inact.querySelector('.fh-item-on') : null;
+      const actBar = act ? act.querySelector('.fh-item-bar') : null;
+      const acs = actLink ? getComputedStyle(actLink) : null; const oncs = actOn ? getComputedStyle(actOn) : null; const inOncs = inOn ? getComputedStyle(inOn) : null;
+      const barcs = actBar ? getComputedStyle(actBar) : null;
+      const actBefore = actLink ? getComputedStyle(actLink, '::before') : null;
+      const itemRects = fhItems.map(i => i.getBoundingClientRect());
+      const itemThumbs = fhItems.map(i => { const t = i.querySelector('.fh-item-thumb'); const im = t ? t.querySelector('img') : null; return { w: t ? Math.round(t.getBoundingClientRect().width) : 0, h: t ? Math.round(t.getBoundingClientRect().height) : 0, img: im ? (im.complete && im.naturalWidth > 0) : true, src: im ? im.src : '' }; });
       return {
         main: !!main, sidebar: qa('[data-home-side]').length + qa('.home-feed .home-side, .home-feed .home-main').length,
-        heroN: qa('.feed-hero').length, heroChildN: hero ? hero.children.length : -1,
-        heroOnlyBox: !!(hero && hero.children.length === 1 && hero.firstElementChild.classList.contains('fh-box')),
-        boxInHero: !!(box && hero && hero.contains(box)),
-        heroW: hr ? Math.round(hr.width) : 0, heroH: hr ? Math.round(hr.height) : 0,
-        heroCentered: !!(hr && Math.abs((hr.left + hr.width / 2) - document.documentElement.clientWidth / 2) <= 2),
+        heroN: qa('.feed-hero').length, heroKids: hero ? Array.from(hero.children).map(c => c.className) : [],
+        heroGridCols: hcs ? hcs.gridTemplateColumns.split(' ').length : 0,
+        firstIsHero: !!(firstChild && firstChild.classList.contains('feed-hero')),
+        heroLeft: hr ? Math.round(hr.left) : -1, heroRight: hr ? Math.round(hr.right) : -1, heroW: hr ? Math.round(hr.width) : 0, heroH: hr ? Math.round(hr.height) : 0,
+        briefsLeft: br ? Math.round(br.left) : -1, briefsRight: br ? Math.round(br.right) : -1, briefsW: br ? Math.round(br.width) : 0,
+        heroPad: hcs ? parseFloat(hcs.paddingTop) : 0,
+        mainW: mr ? Math.round(mr.width) : 0, mainH: mr ? Math.round(mr.height) : 0, mainPos: mcs ? mcs.position : '',
+        rollW: rr ? Math.round(rr.width) : 0, rollH: rr ? Math.round(rr.height) : 0,
+        mainRollGap: (mr && rr) ? Math.round(rr.left - mr.right) : -1,
+        mainRatio: (hr && mr && hr.width) ? +(mr.width / hr.width).toFixed(3) : 0, rollRatio: (hr && rr && hr.width) ? +(rr.width / hr.width).toFixed(3) : 0,
+        slideN: slides.length, activeSlideN: qa('.fh-box.is-active').length,
+        activeSlideIdx: slides.findIndex(s => s.classList.contains('is-active')),
+        heroH1: hero ? hero.querySelectorAll('h1').length : -1, heroH2: hero ? hero.querySelectorAll('h2').length : -1,
+        heroHrefList: Array.from(heroHrefs),
+        itemN: fhItems.length, itemHeights: itemRects.map(r2 => Math.round(r2.height)),
+        listTop: lr ? Math.round(lr.top) : -1, listBottom: lr ? Math.round(lr.bottom) : -1, rollTop: rr ? Math.round(rr.top) : -1, rollBottom: rr ? Math.round(rr.bottom) : -1,
+        firstItemTop: itemRects[0] ? Math.round(itemRects[0].top) : -1, lastItemBottom: itemRects.length ? Math.round(itemRects[itemRects.length - 1].bottom) : -1,
+        itemThumbs, itemImgsOk: itemThumbs.every(t => t.img && t.w >= 60 && t.h >= 60),
+        itemTitles: fhItems.map(i => ((i.querySelector('.fh-item-title') || {}).innerText || '').trim()),
+        itemHrefs: fhItems.map(i => { const a = i.querySelector('a'); return a ? (a.getAttribute('href') || '') : ''; }),
+        itemTitleClamp: q('.fh-item-title') ? getComputedStyle(q('.fh-item-title')).webkitLineClamp : '',
+        actN: qa('.fh-item.is-active').length, actIdx: fhItems.findIndex(i => i.classList.contains('is-active')),
+        actHref: actLink ? actLink.getAttribute('href') : '', actTitle: act ? ((act.querySelector('.fh-item-title') || {}).innerText || '').trim() : '',
+        actBorderColor: acs ? acs.borderTopColor : '', actBorderW: acs ? acs.borderTopWidth : '', actBg: acs ? acs.backgroundColor : '', actShadow: acs ? acs.boxShadow : '',
+        actBeforeW: actBefore ? actBefore.width : '', actBeforeBg: actBefore ? actBefore.backgroundColor : '', actBeforeTransform: actBefore ? actBefore.transform : '',
+        actBadgeText: actOn ? actOn.innerText.trim() : '', actBadgeVis: oncs ? oncs.visibility : '', actBadgeOp: oncs ? oncs.opacity : '', actBadgeBg: oncs ? oncs.backgroundColor : '', actBadgeColor: oncs ? oncs.color : '',
+        actBarH: barcs ? barcs.height : '', actBarBg: barcs ? barcs.backgroundColor : '', actBarAnim: barcs ? barcs.animationName : '', actBarDur: barcs ? barcs.animationDuration : '',
+        inactBorderColor: inLink ? getComputedStyle(inLink).borderTopColor : '', inactBg: inLink ? getComputedStyle(inLink).backgroundColor : '',
+        inactBadgeVis: inOncs ? inOncs.visibility : '', inactBadgeOp: inOncs ? inOncs.opacity : '',
+        paused: hero ? hero.classList.contains('is-paused') : false, dataPaused: hero ? hero.getAttribute('data-paused') : '', dataIndex: hero ? hero.getAttribute('data-index') : '',
+        rolling: hero ? hero.getAttribute('data-rolling') : '',
         boxW: bxr ? Math.round(bxr.width) : 0, boxH: bxr ? Math.round(bxr.height) : 0,
         boxRadius: bxcs ? parseFloat(bxcs.borderTopLeftRadius) : 0, boxPos: bxcs ? bxcs.position : '', boxOverflow: bxcs ? bxcs.overflow : '',
-        boxCentered: !!(bxr && Math.abs((bxr.left + bxr.width / 2) - document.documentElement.clientWidth / 2) <= 2),
+        boxCoversMain: !!(bxr && mr && Math.abs(bxr.left - mr.left) < 1 && Math.abs(bxr.top - mr.top) < 1 && Math.abs(bxr.width - mr.width) < 1 && Math.abs(bxr.height - mr.height) < 1),
         photoCovers: !!(pr && bxr && Math.abs(pr.left - bxr.left) < 1 && Math.abs(pr.top - bxr.top) < 1 && Math.abs(pr.width - bxr.width) < 1 && Math.abs(pr.height - bxr.height) < 1),
         photoHref: photo ? (photo.getAttribute('href') || '') : '',
         photoImgOk: !!(img && img.complete && img.naturalWidth > 0), imgNW: img ? img.naturalWidth : 0, imgFit: img ? getComputedStyle(img).objectFit : '',
-        shadeN: hero ? hero.querySelectorAll('.fh-shade').length : -1, shadeBg: sdcs ? sdcs.backgroundImage : '', shadePE: sdcs ? sdcs.pointerEvents : '',
+        shadeN: box ? box.querySelectorAll('.fh-shade').length : -1, shadeBg: sdcs ? sdcs.backgroundImage : '', shadePE: sdcs ? sdcs.pointerEvents : '',
         shadeZ: sdcs ? parseInt(sdcs.zIndex || '0', 10) : 0, copyZ: qcs ? parseInt(qcs.zIndex || '0', 10) : 0,
         shadeTopRatio: ratioTop(shr), copyTopRatio: ratioTop(cr), copyBottomGap: (bxr && cr) ? Math.round(bxr.bottom - cr.bottom) : -1,
         copyInBox: !!(copy && box && box.contains(copy)), copyPE: qcs ? qcs.pointerEvents : '',
+        copyKids: copy ? Array.from(copy.children).map(c => c.tagName + '.' + c.className) : [],
+        slideTitle: title ? title.innerText.trim() : '',
         titleTopRatio: ratioTop(tr), titleColor: tcs ? tcs.color : '', titleFs: tcs ? parseFloat(tcs.fontSize) : 0, titleFw: tcs ? tcs.fontWeight : '',
         titleClamp: titleA ? getComputedStyle(titleA).webkitLineClamp : '', titleShadow: tcs ? tcs.textShadow : '',
         titleWrap: tcs ? (tcs.textWrap || tcs.textWrapStyle) : '', titleInCopy: !!(title && copy && copy.contains(title)),
         titleLines: tr ? Math.round(tr.height / parseFloat(tcs.lineHeight)) : 0,
-        catText: cat ? cat.innerText.trim() : '', catHref: cat ? cat.getAttribute('href') : '', catBg: cacs ? cacs.backgroundColor : '', catRadius: cacs ? parseFloat(cacs.borderTopLeftRadius) : 0,
-        catH: cat ? Math.round(cat.getBoundingClientRect().height) : 0, catInCopy: !!(cat && copy && copy.contains(cat)),
-        kicker: kicker ? kicker.innerText.trim().toUpperCase() : '',
+        titleHref: titleA ? titleA.getAttribute('href') : '',
+        heroKickerN: hero ? hero.querySelectorAll('.fh-kicker').length : -1, heroCatN: hero ? hero.querySelectorAll('.fh-cat').length : -1, heroTagsN: hero ? hero.querySelectorAll('.fh-tags').length : -1,
+        heroCssKickerRules: (() => { try { let n = 0; for (const ss of Array.from(document.styleSheets)) { try { for (const r2 of Array.from(ss.cssRules)) { if (r2.selectorText && (r2.selectorText.indexOf('.fh-kicker') >= 0 || r2.selectorText.indexOf('.fh-cat') >= 0)) n++; } } catch (e) {} } return n; } catch (e) { return -1; } })(),
         sumClamp: sumcs ? sumcs.webkitLineClamp : '', sumLen: sum ? sum.innerText.trim().length : 0,
         sumColor: sum ? sumcs.color : '', sumShown: sum ? sumcs.display !== 'none' : false, sumRightPad: sumcs ? parseFloat(sumcs.paddingRight) : 0,
         sumTextNoOverlapCta: !!(sum && cr2 && (() => { const rng = document.createRange(); rng.selectNodeContents(sum); const tr2 = rng.getBoundingClientRect(); return !tr2.width || tr2.right <= cr2.left + 1 || cr2.bottom <= tr2.top; })()),
-        ctaText: cta ? cta.innerText.replace(/\\s+/g, ' ').trim() : '', ctaHref: cta ? cta.getAttribute('href') : '', ctaRadius: ctaCs ? parseFloat(ctaCs.borderTopLeftRadius) : 0,
+        ctaText: cta ? cta.innerText.replace(/\\\\s+/g, ' ').trim() : '', ctaHref: cta ? cta.getAttribute('href') : '', ctaRadius: ctaCs ? parseFloat(ctaCs.borderTopLeftRadius) : 0,
         ctaBg: ctaCs ? ctaCs.backgroundColor : '', ctaColor: ctaCs ? ctaCs.color : '', ctaH: cr2 ? Math.round(cr2.height) : 0,
         ctaPos: ctaCs ? ctaCs.position : '', ctaRightGap: (bxr && cr2) ? Math.round(bxr.right - cr2.right) : -1, ctaBottomGap: (bxr && cr2) ? Math.round(bxr.bottom - cr2.bottom) : -1,
         ctaBelowTitle: !!(tr && cr2 && tr.bottom <= cr2.top + 1),
-        heroPad: hcs ? parseFloat(hcs.paddingTop) : 0,
-        firstIsHero: !!(firstChild && firstChild.classList.contains('feed-hero')),
         briefsAfterHero: !!(hr && br && br.top >= hr.bottom + 30),
         briefsCols: bcs ? bcs.gridTemplateColumns.split(' ').length : 0, briefsBorderTop: bcs ? bcs.borderTopWidth : '', briefsBg: bcs ? bcs.backgroundColor : '', briefsBorderSides: bcs ? (bcs.borderLeftWidth + '/' + bcs.borderRightWidth + '/' + bcs.borderBottomWidth) : '',
         briefItems: items.length, briefNums: items.map(i => (i.querySelector('.fb-num') || {}).innerText || ''), briefTitles: items.map(i => ((i.querySelector('.fb-title') || {}).innerText || '').trim()),
         briefCats: items.filter(i => ((i.querySelector('.fb-cat') || {}).innerText || '').trim().length > 0).length,
         briefCatEls: briefs ? briefs.querySelectorAll('.fb-cat').length : -1,
-        briefCssCatRules: (() => { try { let n = 0; for (const ss of Array.from(document.styleSheets)) { try { for (const r of Array.from(ss.cssRules)) { if (r.selectorText && r.selectorText.indexOf('.fb-cat') >= 0) n++; } } catch (e) {} } return n; } catch (e) { return -1; } })(),
+        briefCssCatRules: (() => { try { let n = 0; for (const ss of Array.from(document.styleSheets)) { try { for (const r2 of Array.from(ss.cssRules)) { if (r2.selectorText && r2.selectorText.indexOf('.fb-cat') >= 0) n++; } } catch (e) {} } return n; } catch (e) { return -1; } })(),
         briefGapHero: (hr && br) ? Math.round(br.top - hr.bottom) : -1,
         briefMarginTop: bcs ? parseFloat(bcs.marginTop) : -1,
         briefPadTop: (() => { const b = q('.fb-briefs'); return b ? parseFloat(getComputedStyle(b).paddingTop) : -1; })(),
@@ -1967,64 +2009,146 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
-    check("v14.4 D 포스터형 커버(PC): 800px 중앙 통자 박스(폭 760~800 · 높이 400~430 · 라운드 24px+ · overflow hidden) 안에 사진이 박스 전체를 채우고(표지·제목 링크 1개), 글씨는 사진 안 아래쪽 40% 안에만(하단 그라데이션 rgba(10,18,36,.88→.45→0) · 흰 900 제목 2줄 · 한 줄 요약 · 카테고리 배지 · text-shadow) + 우측 하단 '기사 읽기 →' 칩(제목·요약과 겹침 0) · 헤더 아래 36px+ 여백",
-          bool(d_hero) and d_hero["main"] and d_hero["sidebar"] == 0 and d_hero["heroN"] == 1
-          and d_hero["heroOnlyBox"] and d_hero["boxInHero"] and d_hero["firstIsHero"] and d_hero["heroPad"] >= 36
-          and 760 <= d_hero["heroW"] <= 800 and d_hero["heroCentered"] and d_hero["boxCentered"]
-          and d_hero["boxW"] == d_hero["heroW"] and d_hero["boxW"] <= 800
-          and 400 <= d_hero["boxH"] <= 430 and d_hero["boxRadius"] >= 24 and d_hero["boxPos"] == "relative" and d_hero["boxOverflow"] == "hidden"
+    check("v14.6 D 커버 3/4 포스터 + 1/4 롤링 목록(PC 1440): 아래 3단(.feed-briefs)과 좌우 끝선·폭 정확히 일치 · 2열 그리드(3:1 · 왼쪽 약 74% · 오른쪽 약 25% · 간격 14px) · 메인·패널·활성 포스터 높이 모두 같음(430px) · 포스터 4장 중 활성 1장만 보임 · 사진이 박스 전체를 채움",
+          bool(d_hero) and d_hero["main"] and d_hero["sidebar"] == 0 and d_hero["heroN"] == 1 and d_hero["firstIsHero"] and d_hero["heroPad"] >= 36
+          and d_hero["heroGridCols"] == 2 and d_hero["heroLeft"] == d_hero["briefsLeft"] and d_hero["heroRight"] == d_hero["briefsRight"]
+          and d_hero["heroW"] == d_hero["briefsW"] and d_hero["heroW"] >= 1000
+          and d_hero["heroKids"] == ["fh-main", "fh-roll"]
+          and d_hero["mainW"] == d_hero["boxW"] and d_hero["rollW"] > 0
+          and 0.72 <= d_hero["mainRatio"] <= 0.77 and 0.23 <= d_hero["rollRatio"] <= 0.26 and 10 <= d_hero["mainRollGap"] <= 20
+          and d_hero["mainH"] == d_hero["rollH"] == d_hero["boxH"] and 400 <= d_hero["mainH"] <= 440
+          and d_hero["mainPos"] == "relative" and d_hero["boxPos"] == "absolute" and d_hero["boxCoversMain"] and d_hero["boxOverflow"] == "hidden" and d_hero["boxRadius"] >= 24
+          and d_hero["slideN"] == 4 and d_hero["activeSlideN"] == 1 and d_hero["activeSlideIdx"] == 0 and d_hero["heroH1"] == 1 and d_hero["heroH2"] == 3
           and d_hero["photoCovers"] and d_hero["photoImgOk"] and d_hero["imgFit"] == "cover" and d_hero["photoHref"].startswith("/article/")
+          and d_hero["overflow"] == 0, d_hero)
+    check("v14.6 D 포스터 커버 하단(제목만): COVER STORY·카테고리 배지 없음(요소 0 · CSS 규칙 0 · 글씨 레이어는 제목+요약만) · 사진 안 하단 그라데이션 rgba(10,18,36,.88→.45→0) 위에 흰 900 제목 32px·2줄 clamp · 한 줄 요약 · 우측 하단 '기사 읽기 →' 칩(제목·요약과 겹침 0)",
+          bool(d_hero) and d_hero["heroKickerN"] == 0 and d_hero["heroCatN"] == 0 and d_hero["heroTagsN"] == 0 and d_hero["heroCssKickerRules"] == 0
+          and d_hero["copyKids"] == ["H1.fh-title", "P.fh-sum"]
           and d_hero["shadeN"] == 1 and "linear-gradient" in d_hero["shadeBg"] and "rgba(10, 18, 36, 0.88)" in d_hero["shadeBg"] and "rgba(10, 18, 36, 0.45)" in d_hero["shadeBg"]
           and d_hero["shadePE"] == "none" and d_hero["shadeZ"] < d_hero["copyZ"] and 0.36 <= d_hero["shadeTopRatio"] <= 0.44
-          and d_hero["copyInBox"] and d_hero["copyPE"] == "none" and 0.57 <= d_hero["copyTopRatio"] <= 0.68
-          and d_hero["titleInCopy"] and d_hero["titleTopRatio"] >= 0.66
+          and d_hero["copyInBox"] and d_hero["copyPE"] == "none" and 0.60 <= d_hero["copyTopRatio"] <= 0.82
+          and d_hero["titleInCopy"] and d_hero["titleTopRatio"] >= 0.68 and abs(d_hero["titleTopRatio"] - d_hero["copyTopRatio"]) <= 0.01
           and d_hero["titleColor"] == "rgb(255, 255, 255)" and d_hero["titleFs"] >= 28 and int(d_hero["titleFw"] or 0) >= 800
           and d_hero["titleClamp"] == "2" and d_hero["titleWrap"] == "balance" and d_hero["titleShadow"] != "none" and 1 <= d_hero["titleLines"] <= 2
-          and d_hero["catInCopy"] and d_hero["catText"] == "정치" and d_hero["catHref"] == "/category/politics" and d_hero["catBg"] == "rgb(30, 58, 138)" and d_hero["catRadius"] >= 100 and d_hero["catH"] >= 24
-          and d_hero["kicker"] == "COVER STORY"
           and d_hero["sumShown"] and d_hero["sumClamp"] == "1" and d_hero["sumLen"] >= 12 and d_hero["sumColor"] == "rgba(255, 255, 255, 0.9)" and d_hero["sumRightPad"] >= 120 and d_hero["sumTextNoOverlapCta"]
           and d_hero["ctaText"].startswith("기사 읽기") and d_hero["ctaHref"].startswith("/article/") and d_hero["ctaPos"] == "absolute"
           and d_hero["ctaRadius"] >= 100 and d_hero["ctaBg"] == "rgba(255, 255, 255, 0.95)" and d_hero["ctaColor"] == "rgb(30, 58, 138)" and 30 <= d_hero["ctaH"] <= 40
           and 16 <= d_hero["ctaRightGap"] <= 40 and 12 <= d_hero["ctaBottomGap"] <= 36 and d_hero["ctaBelowTitle"]
+          and d_hero["titleHref"] == d_hero["ctaHref"] == d_hero["photoHref"]
           and d_hero["overflow"] == 0, d_hero)
     d_hit = pg.evaluate("""(() => {
-      const q = (s) => document.querySelector(s);
-      const box = q('.fh-box'); if (!box) return null;
+      const box = document.querySelector('.fh-box.is-active'); if (!box) return null;
       const br = box.getBoundingClientRect();
       const at = (x, y) => { const el = document.elementFromPoint(x, y); const a = el ? el.closest('a') : null; return { tag: el ? el.tagName : '', href: a ? a.getAttribute('href') : '' }; };
-      const sum = q('.fh-sum'); const sr = sum ? sum.getBoundingClientRect() : null;
-      const title = q('.fh-title'); const tr = title ? title.getBoundingClientRect() : null;
-      const cat = q('.fh-cat'); const cr = cat ? cat.getBoundingClientRect() : null;
-      const cta = q('.fh-cta'); const ctar = cta ? cta.getBoundingClientRect() : null;
+      const sum = box.querySelector('.fh-sum'); const sr = sum ? sum.getBoundingClientRect() : null;
+      const title = box.querySelector('.fh-title'); const tr = title ? title.getBoundingClientRect() : null;
+      const cta = box.querySelector('.fh-cta'); const ctar = cta ? cta.getBoundingClientRect() : null;
       return {
         top: at(br.left + br.width / 2, br.top + br.height * 0.25),
         side: at(br.left + 30, br.top + br.height * 0.45),
         sum: sr ? at(sr.left + 20, sr.top + sr.height / 2) : null,
         title: tr ? at(tr.left + 20, tr.top + tr.height / 2) : null,
-        cat: cr ? at(cr.left + cr.width / 2, cr.top + cr.height / 2) : null,
         cta: ctar ? at(ctar.left + ctar.width / 2, ctar.top + ctar.height / 2) : null,
       };
     })()""")
-    check("v14.4 D 포스터형 커버 클릭: 사진 위·옆·요약(클릭 통과)·제목·'기사 읽기 →' 칩 어디를 눌러도 기사 링크, 카테고리 배지만 카테고리 링크",
+    check("v14.6 D 포스터 커버 클릭: 사진 위·옆·요약(클릭 통과)·제목·'기사 읽기 →' 칩 어디를 눌러도 지금 뜬 기사 링크 하나로 이어짐",
           bool(d_hit) and d_hit["top"]["href"].startswith("/article/") and d_hit["side"]["href"].startswith("/article/")
           and d_hit["sum"] and d_hit["sum"]["href"].startswith("/article/") and d_hit["sum"]["tag"] != "P"
           and d_hit["title"] and d_hit["title"]["href"].startswith("/article/") and d_hit["title"]["tag"] == "A"
-          and d_hit["cat"] and d_hit["cat"]["href"] == "/category/politics"
-          and d_hit["cta"] and d_hit["cta"]["href"].startswith("/article/"), d_hit)
-    check("v14.1/v14.5 D 3단 비대칭 브리핑: 번호 브리프 3건(01·02·03 · 굵은 제목만, 카테고리 라벨 없음) + 서브 스토리 2건(둥근 16:10 사진·2줄 제목·2줄 요약) · 상자 없이 헤어라인만(상단 1px · 세로 1px) · 커버와 중복 0",
+          and d_hit["cta"] and d_hit["cta"]["href"].startswith("/article/")
+          and d_hit["top"]["href"] == d_hit["cta"]["href"] == d_hit["title"]["href"], d_hit)
+    check("v14.6 D 1/4 롤링 목록: 사진+제목 카드 4장이 패널 높이(430px)를 4등분(각 100px)해 위에서 끝까지 빈틈없이 채움(첫 카드 top=목록 top · 마지막 카드 bottom=패널 bottom) · 카드마다 사진 로드(100×80)+제목 3줄 clamp · 4개 기사 모두 다름(헤드라인 4건과 같은 기사)",
+          bool(d_hero) and d_hero["itemN"] == 4 and len(set(d_hero["itemHrefs"])) == 4 and len(set(d_hero["itemTitles"])) == 4
+          and all(len(t) > 5 for t in d_hero["itemTitles"]) and d_hero["itemTitleClamp"] == "3"
+          and all(h == d_hero["itemHeights"][0] for h in d_hero["itemHeights"]) and 80 <= d_hero["itemHeights"][0] <= 110
+          and d_hero["firstItemTop"] == d_hero["listTop"] == d_hero["rollTop"] and d_hero["lastItemBottom"] == d_hero["listBottom"] == d_hero["rollBottom"]
+          and d_hero["itemImgsOk"] and all(t["w"] >= 64 for t in d_hero["itemThumbs"])
+          and set(d_hero["itemHrefs"]) == set(d_hero["heroHrefList"]), d_hero)
+    check("v14.6 D 활성 카드 표시: 지금 큰 화면에 뜬 기사(1번) 카드에만 브랜드색 2px 테두리(rgb(30,58,138)) · 왼쪽 6px 강조선 · 배경 하이라이트 · '▶ 노출중' 배지(브랜드 배경·흰 글씨) · 하단 3px 진행 바(4.8s linear) — 나머지 카드(회색 테두리·흰 배경·배지 숨김)와 확연히 구분",
+          bool(d_hero) and d_hero["actN"] == 1 and d_hero["actIdx"] == 0 and d_hero["actIdx"] == d_hero["activeSlideIdx"]
+          and d_hero["actBorderColor"] == "rgb(30, 58, 138)" and d_hero["actBorderW"] == "2px" and d_hero["actBg"] == "rgb(239, 241, 247)" and d_hero["actBg"] != d_hero["inactBg"]
+          and "rgb(30, 58, 138)" in d_hero["actShadow"]
+          and d_hero["actBeforeW"] == "6px" and d_hero["actBeforeBg"] == "rgb(30, 58, 138)" and d_hero["actBeforeTransform"] == "matrix(1, 0, 0, 1, 0, 0)"
+          and d_hero["actBadgeText"] == "▶ 노출중" and d_hero["actBadgeVis"] == "visible" and d_hero["actBadgeOp"] == "1" and d_hero["actBadgeBg"] == "rgb(30, 58, 138)" and d_hero["actBadgeColor"] == "rgb(255, 255, 255)"
+          and d_hero["actBarH"] == "3px" and d_hero["actBarBg"] == "rgb(30, 58, 138)" and d_hero["actBarAnim"] == "fh-bar" and d_hero["actBarDur"] == "4.8s"
+          and d_hero["inactBorderColor"] == "rgb(229, 231, 235)" and d_hero["inactBg"] == "rgb(255, 255, 255)" and d_hero["inactBadgeVis"] == "hidden" and d_hero["inactBadgeOp"] == "0"
+          and d_hero["actHref"] == d_hero["titleHref"] == d_hero["photoHref"] == d_hero["ctaHref"] and d_hero["actTitle"] == d_hero["slideTitle"]
+          and d_hero["paused"] and d_hero["dataPaused"] == "true" and d_hero["dataIndex"] == "0" and d_hero["rolling"] == "true", d_hero)
+    # --- v14.6 롤링 동작: 커버 hover 일시 정지 → 작은 카드 클릭 전환 → 자동 롤링 → hover 정지 → 재개
+    d_roll0 = pg.evaluate("""(() => {
+      const hero = document.querySelector('.feed-hero'); const items = Array.from(document.querySelectorAll('.fh-item'));
+      const act = document.querySelector('.fh-item.is-active'); const bar = act ? act.querySelector('.fh-item-bar') : null; const cs = bar ? getComputedStyle(bar) : null;
+      return { idx: hero.getAttribute('data-index'), paused: hero.classList.contains('is-paused'), dataPaused: hero.getAttribute('data-paused'),
+        actIdx: items.findIndex(i => i.classList.contains('is-active')), barState: cs ? cs.animationPlayState : '', barAnim: cs ? cs.animationName : '' };
+    })()""")
+    check("v14.6 D 롤링 일시 정지: 커버 영역에 마우스를 올리면 is-paused · 진행 바 paused · 1번 카드가 활성",
+          bool(d_roll0) and d_roll0["idx"] == "0" and d_roll0["paused"] and d_roll0["dataPaused"] == "true" and d_roll0["actIdx"] == 0
+          and d_roll0["barState"] == "paused" and d_roll0["barAnim"] == "fh-bar", d_roll0)
+    pg.click(".fh-item:nth-child(3) .fh-item-link")
+    pg.wait_for_timeout(200)
+    d_click = pg.evaluate("""(() => {
+      const hero = document.querySelector('.feed-hero'); const items = Array.from(document.querySelectorAll('.fh-item'));
+      const act = document.querySelector('.fh-item.is-active'); const box = document.querySelector('.fh-box.is-active');
+      const titleA = box.querySelector('.fh-title a'); const photo = box.querySelector('.fh-photo'); const cta = box.querySelector('.fh-cta');
+      return { url: location.pathname, idx: hero.getAttribute('data-index'), actIdx: items.findIndex(i => i.classList.contains('is-active')),
+        actHref: act ? act.querySelector('a').getAttribute('href') : '', actTitle: act ? act.querySelector('.fh-item-title').innerText.trim() : '',
+        boxN: document.querySelectorAll('.fh-box.is-active').length,
+        title: titleA.innerText.trim(), href: titleA.getAttribute('href'), photoHref: photo.getAttribute('href'), ctaHref: cta.getAttribute('href'),
+        photoSrc: (photo.querySelector('img') || {}).src || '', itemTitle: items[2] ? items[2].querySelector('.fh-item-title').innerText.trim() : '',
+        itemHref: items[2] ? items[2].querySelector('a').getAttribute('href') : '', itemImg: items[2] ? ((items[2].querySelector('img') || {}).src || '') : '',
+        badge: act ? act.querySelector('.fh-item-on').innerText.trim() : '', badgeVis: act ? getComputedStyle(act.querySelector('.fh-item-on')).visibility : '',
+        inBadgeVis: items[0] ? getComputedStyle(items[0].querySelector('.fh-item-on')).visibility : '',
+        inActiveN: document.querySelectorAll('.fh-item.is-active').length };
+    })()""")
+    check("v14.6 D 롤링 클릭 전환: 3번째 작은 카드를 누르면 즉시 그 기사로 큰 화면이 바뀜(제목·사진·링크 연동 일치 · 활성 표시 이동 · 페이지 이동 없음)",
+          bool(d_click) and d_click["url"] == "/" and d_click["idx"] == "2" and d_click["actIdx"] == 2 and d_click["boxN"] == 1 and d_click["inActiveN"] == 1
+          and d_click["href"] == d_click["itemHref"] == d_click["photoHref"] == d_click["ctaHref"] == d_click["actHref"] and d_click["href"].startswith("/article/")
+          and d_click["title"] == d_click["itemTitle"] == d_click["actTitle"] and d_click["photoSrc"] == d_click["itemImg"] and d_click["photoSrc"] != ""
+          and d_click["badge"] == "▶ 노출중" and d_click["badgeVis"] == "visible" and d_click["inBadgeVis"] == "hidden", d_click)
+    pg.mouse.move(5, 5)
+    pg.wait_for_timeout(150)
+    d_resume = pg.evaluate("""(() => { const hero = document.querySelector('.feed-hero'); const act = document.querySelector('.fh-item.is-active'); const bar = act ? act.querySelector('.fh-item-bar') : null; const cs = bar ? getComputedStyle(bar) : null; return { paused: hero.classList.contains('is-paused'), dataPaused: hero.getAttribute('data-paused'), barState: cs ? cs.animationPlayState : '', idx: hero.getAttribute('data-index') }; })()""")
+    check("v14.6 D 롤링 재개: 커버에서 마우스가 벗어나면 is-paused 해제 · 진행 바 running",
+          bool(d_resume) and not d_resume["paused"] and d_resume["dataPaused"] == "false" and d_resume["barState"] == "running" and d_resume["idx"] == "2", d_resume)
+    pg.wait_for_timeout(4900)
+    d_auto = pg.evaluate("""(() => {
+      const hero = document.querySelector('.feed-hero'); const items = Array.from(document.querySelectorAll('.fh-item')); const act = document.querySelector('.fh-item.is-active'); const box = document.querySelector('.fh-box.is-active');
+      const titleA = box.querySelector('.fh-title a');
+      return { idx: hero.getAttribute('data-index'), actIdx: items.findIndex(i => i.classList.contains('is-active')), actHref: act ? act.querySelector('a').getAttribute('href') : '',
+        href: titleA.getAttribute('href'), title: titleA.innerText.trim(), actTitle: act ? act.querySelector('.fh-item-title').innerText.trim() : '',
+        photoHref: box.querySelector('.fh-photo').getAttribute('href'), ctaHref: box.querySelector('.fh-cta').getAttribute('href'),
+        photoSrc: (box.querySelector('.fh-photo img') || {}).src || '', itemImg: act ? ((act.querySelector('img') || {}).src || '') : '', boxN: document.querySelectorAll('.fh-box.is-active').length };
+    })()""")
+    check("v14.6 D 자동 롤링: 4.8초 뒤 다음 기사(3번→4번)로 큰 화면·활성 카드·사진·제목·링크가 함께 넘어감",
+          bool(d_auto) and d_auto["idx"] == "3" and d_auto["actIdx"] == 3 and d_auto["boxN"] == 1
+          and d_auto["href"] == d_auto["photoHref"] == d_auto["ctaHref"] == d_auto["actHref"] == "/article/4"
+          and d_auto["title"] == d_auto["actTitle"] and d_auto["photoSrc"] == d_auto["itemImg"] and d_auto["photoSrc"] != "", d_auto)
+    pg.hover(".fh-roll")
+    pg.wait_for_timeout(150)
+    d_hover0 = pg.evaluate("document.querySelector('.feed-hero').getAttribute('data-index')")
+    pg.wait_for_timeout(4700)
+    d_hover1 = pg.evaluate("(() => { const hero = document.querySelector('.feed-hero'); return { idx: hero.getAttribute('data-index'), paused: hero.classList.contains('is-paused'), barState: getComputedStyle(document.querySelector('.fh-item.is-active .fh-item-bar')).animationPlayState }; })()")
+    check("v14.6 D hover 일시 정지: 롤링 목록 위에 머무는 동안(4.7초) 기사가 바뀌지 않고 진행 바도 멈춤",
+          d_hover0 == "3" and bool(d_hover1) and d_hover1["idx"] == "3" and d_hover1["paused"] and d_hover1["barState"] == "paused", d_hover1)
+    pg.mouse.move(5, 5)
+    pg.wait_for_timeout(4800)
+    d_after = pg.evaluate("(() => { const hero = document.querySelector('.feed-hero'); return { idx: hero.getAttribute('data-index'), paused: hero.classList.contains('is-paused') }; })()")
+    check("v14.6 D hover 해제 후 재개: 벗어나면 남은 시간 뒤 다음 기사(4번→1번)로 순환",
+          bool(d_after) and d_after["idx"] == "0" and not d_after["paused"], d_after)
+    check("v14.1/v14.5/v14.6 D 3단 비대칭 브리핑: 번호 브리프 3건(01·02·03 · 굵은 제목만, 카테고리 라벨 없음) + 서브 스토리 2건(둥근 16:10 사진·2줄 제목·2줄 요약) · 상자 없이 헤어라인만(상단 1px · 세로 1px) · 롤링 헤드라인 4건 + 브리핑 5건 = 에디토리얼 9건 서로 중복 0",
           bool(d_hero) and d_hero["briefsAfterHero"] and d_hero["briefsCols"] == 3 and d_hero["briefsBorderTop"] == "1px" and d_hero["briefsBg"] == "rgba(0, 0, 0, 0)"
           and d_hero["briefsBorderSides"] == "0px/0px/0px" and d_hero["briefItems"] == 3 and d_hero["briefNums"] == ["01", "02", "03"]
           and all(len(t) > 5 for t in d_hero["briefTitles"]) and d_hero["briefCats"] == 0 and d_hero["briefCatEls"] == 0 and d_hero["briefCssCatRules"] == 0
           and d_hero["storyN"] == 2 and d_hero["storyBorderLeft"] == "1px" and d_hero["storyBg"] == "rgba(0, 0, 0, 0)"
           and d_hero["storyRadius"] >= 16 and abs(d_hero["storyRatio"] - 1.6) <= 0.05 and d_hero["storyTitleClamp"] == "2" and d_hero["storySumClamp"] == "2"
-          and d_hero["heroIdCount"] == 1 and d_hero["briefIdCount"] == 5 and d_hero["allIdCount"] == 6 and d_hero["idsOverlap"] == 0 and d_hero["overflow"] == 0, d_hero)
-    check("v14.5 D 브리프 간격 축소(PC): 커버 아래 구분선 여백 32px · 헤어라인 아래 패딩 16px · 제목→목록 8px · 항목 위아래 11px(첫 항목 0) · 제목 사이 20~26px · 번호(01~03)와 제목 첫 줄 위상 1px 이내 맞춤 · 목록 높이 200px 이하",
+          and d_hero["heroIdCount"] == 4 and d_hero["briefIdCount"] == 5 and d_hero["allIdCount"] == 9 and d_hero["idsOverlap"] == 0 and d_hero["overflow"] == 0, d_hero)
+    check("v14.5 D 브리프 간격 축소(PC): 커버 아래 구분선 여백 32px · 헤어라인 아래 패딩 16px · 제목→목록 8px · 항목 위아래 11px(첫 항목 0) · 제목 사이 22~30px(한 줄 제목 기준) · 번호(01~03)와 제목 첫 줄 위상 1px 이내 맞춤 · 목록 높이 200px 이하",
           bool(d_hero) and d_hero["briefGapHero"] == 32 and d_hero["briefMarginTop"] == 32 and d_hero["briefPadTop"] == 16 and d_hero["briefListMt"] == 8 and d_hero["briefHeadToList"] == 8
-          and d_hero["briefItemPads"] == [[0, 11], [11, 11], [11, 11]] and 20 <= d_hero["briefTitleGap"] <= 26
+          and d_hero["briefItemPads"] == [[0, 11], [11, 11], [11, 11]] and 22 <= d_hero["briefTitleGap"] <= 30
           and all(a is not None and abs(a) <= 1 for a in d_hero["briefAlign"]) and 0 < d_hero["briefListH"] <= 200 and d_hero["briefsBorderTop"] == "1px" and d_hero["overflow"] == 0, d_hero)
     check("v14.1 D top 배너: 브리핑 아래 넉넉한 여백(40px+) 뒤 · 최신 피드 위에 배치 + 배너 이미지 로드",
           bool(d_hero) and d_hero["adAfterBriefs"] and d_hero["adBeforeLatest"] and d_hero["adImg"] >= 1, d_hero)
-    check("v14 D 최신 피드: 2~3열 혼합(3열 · 첫 카드 2열 큰 카드) 8장 + 에디토리얼 6건과 중복 0 + 둥근 20px+ 사진 카드·2줄 제목·2줄 요약",
+    check("v14 D 최신 피드: 2~3열 혼합(3열 · 첫 카드 2열 큰 카드) 8장 + 에디토리얼 9건과 중복 0 + 둥근 20px+ 사진 카드·2줄 제목·2줄 요약",
           bool(d_hero) and d_hero["latestN"] == 8 and d_hero["latestCols"] == 3 and "span 2" in d_hero["featureSpan"] and d_hero["featureW"] >= int(d_hero["normalW"] * 1.75)
           and d_hero["dupInLatest"] == 0 and d_hero["dupGrid"] == 0 and d_hero["cardRadius"] >= 16 and d_hero["hasSum"] and d_hero["cardTitleClamp"] == "2" and d_hero["overflow"] == 0, d_hero)
     d_body = pg.evaluate("""(() => {
@@ -2079,6 +2203,13 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     check("v14 D 홈: 이미지 모두 로드", len(mi_d) == 0, mi_d[:3])
     pg.evaluate("window.scrollTo(0,0)")
     pg.wait_for_timeout(300)
+    # v14.6: 스크린샷은 1번(첫 메인) 기사가 큰 화면에 뜬 상태로 — 다른 기사가 떠 있으면 첫 카드를 눌러 되돌리고,
+    # 이미 1번이면 첫 카드에 마우스를 올려 롤링을 멈춘 뒤 찍는다.
+    if pg.evaluate("document.querySelector('.feed-hero').getAttribute('data-index')") != "0":
+        pg.click(".fh-item:nth-child(1) .fh-item-link")
+    else:
+        pg.hover(".fh-item:nth-child(1) .fh-item-link")
+    pg.wait_for_timeout(400)
     pg.screenshot(path=os.path.join(DL, "onjo_news_top_D.png"))
     print("   shot -> downloads/onjo_news_top_D.png (1440x900 first screen)")
     pg.screenshot(path=os.path.join(SHOTS, "type_D.png"), full_page=True)
@@ -2115,11 +2246,12 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     check("v14 D 홈 모바일(390): 가로 넘침 0", overflow_x(mpg) == 0, overflow_x(mpg))
     d_mob = mpg.evaluate("""(() => {
       const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
-      const hdr = q('.hdr-feed'); const hero = q('.feed-hero'); const box = q('.fh-box'); const copy = q('.fh-copy'); const photo = q('.fh-photo'); const shade = q('.fh-shade');
-      const tags = q('.fh-tags'); const title = q('.fh-title'); const sum = q('.fh-sum'); const cta = q('.fh-cta'); const cat = q('.fh-cat'); const kicker = q('.fh-kicker');
+      const hdr = q('.hdr-feed'); const hero = q('.feed-hero'); const fhMain = q('.fh-main'); const roll = q('.fh-roll'); const slides = qa('.fh-box'); const box = q('.fh-box.is-active');
+      const copy = box ? box.querySelector('.fh-copy') : null; const photo = box ? box.querySelector('.fh-photo') : null; const shade = box ? box.querySelector('.fh-shade') : null;
+      const title = box ? box.querySelector('.fh-title') : null; const sum = box ? box.querySelector('.fh-sum') : null; const cta = box ? box.querySelector('.fh-cta') : null;
       const r = (e) => e ? e.getBoundingClientRect() : null;
-      const hr = r(hdr), bxr = r(box), pr = r(photo), cr = r(copy), tir = r(title), sr = r(sum), cr2 = r(cta), cr3 = r(cat), shr = r(shade);
-      const tcs = title ? getComputedStyle(title) : null, bxcs = box ? getComputedStyle(box) : null, pcs = photo ? getComputedStyle(photo) : null, ctaCs = cta ? getComputedStyle(cta) : null, cacs = cat ? getComputedStyle(cat) : null, sdcs = shade ? getComputedStyle(shade) : null, qcs = copy ? getComputedStyle(copy) : null, sumcs = sum ? getComputedStyle(sum) : null;
+      const hr = r(hdr), mr = r(fhMain), bxr = r(box), pr = r(photo), cr = r(copy), tir = r(title), sr = r(sum), cr2 = r(cta), shr = r(shade);
+      const tcs = title ? getComputedStyle(title) : null, bxcs = box ? getComputedStyle(box) : null, mcs = fhMain ? getComputedStyle(fhMain) : null, sdcs = shade ? getComputedStyle(shade) : null, qcs = copy ? getComputedStyle(copy) : null, sumcs = sum ? getComputedStyle(sum) : null, ctaCs = cta ? getComputedStyle(cta) : null;
       const brandTxt = q('.brand-feed .logo-text'); const brand = q('.brand-feed'); const br = r(brand);
       const grid = q('.feed-grid'); const card = q('.feed-grid .feed-card-thumb'); const cardR = r(card);
       const img = photo ? photo.querySelector('img') : null;
@@ -2128,20 +2260,24 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         hdr: !!hdr, hdrH: hr ? Math.round(hr.height) : 0, topbar: hdr ? hdr.querySelectorAll('.topbar, .ticker').length : -1,
         brandFs: brandTxt ? parseFloat(getComputedStyle(brandTxt).fontSize) : 0, brandLeft: br ? Math.round(br.left) : -1,
         langHidden: (() => { const l = q('.feed-util .lang-switch'); return !l || getComputedStyle(l).display === 'none'; })(),
-        heroN: qa('.feed-hero').length, heroOnlyBox: !!(hero && hero.children.length === 1 && hero.firstElementChild.classList.contains('fh-box')),
+        heroN: qa('.feed-hero').length, slideN: slides.length, activeSlideN: qa('.fh-box.is-active').length, rolling: hero ? hero.getAttribute('data-rolling') : '',
+        slideDisplays: slides.map(s => getComputedStyle(s).display), rollDisplay: roll ? getComputedStyle(roll).display : '',
+        mainW: mr ? Math.round(mr.width) : 0, mainH: mr ? Math.round(mr.height) : 0, mainRadius: mcs ? parseFloat(mcs.borderTopLeftRadius) : 0, mainPos: mcs ? mcs.position : '',
         boxW: bxr ? Math.round(bxr.width) : 0, boxH: bxr ? Math.round(bxr.height) : 0, boxRadius: bxcs ? parseFloat(bxcs.borderTopLeftRadius) : 0,
         boxPos: bxcs ? bxcs.position : '', boxOverflow: bxcs ? bxcs.overflow : '',
+        boxCoversMain: !!(bxr && mr && Math.abs(bxr.left - mr.left) < 1 && Math.abs(bxr.top - mr.top) < 1 && Math.abs(bxr.width - mr.width) < 1 && Math.abs(bxr.height - mr.height) < 1),
         photoCovers: !!(pr && bxr && Math.abs(pr.left - bxr.left) < 1 && Math.abs(pr.top - bxr.top) < 1 && Math.abs(pr.width - bxr.width) < 1 && Math.abs(pr.height - bxr.height) < 1),
         photoHref: photo ? (photo.getAttribute('href') || '') : '', photoImgOk: !!(img && img.complete && img.naturalWidth > 0), imgFit: img ? getComputedStyle(img).objectFit : '',
         shadeBg: sdcs ? sdcs.backgroundImage : '', shadePE: sdcs ? sdcs.pointerEvents : '', shadeTopRatio: ratioTop(shr),
         copyTopRatio: ratioTop(cr), copyInBox: !!(copy && box && box.contains(copy)), copyPE: qcs ? qcs.pointerEvents : '',
+        copyKids: copy ? Array.from(copy.children).map(c => c.tagName + '.' + c.className) : [],
         titleTopRatio: ratioTop(tir), titleFs: tcs ? parseFloat(tcs.fontSize) : 0, titleFw: tcs ? tcs.fontWeight : '', titleColor: tcs ? tcs.color : '',
         titleClamp: title ? getComputedStyle(title.querySelector('a')).webkitLineClamp : '', titleShadow: tcs ? tcs.textShadow : '', titleLines: tir ? Math.round(tir.height / parseFloat(tcs.lineHeight)) : 0,
-        catH: cr3 ? Math.round(cr3.height) : 0, catFs: cacs ? parseFloat(cacs.fontSize) : 0, catBg: cacs ? cacs.backgroundColor : '', catRadius: cacs ? parseFloat(cacs.borderTopLeftRadius) : 0, catText: cat ? cat.innerText.trim() : '', catInCopy: !!(cat && copy && copy.contains(cat)),
-        kicker: kicker ? kicker.innerText.trim().toUpperCase() : '',
+        heroKickerN: hero ? hero.querySelectorAll('.fh-kicker').length : -1, heroCatN: hero ? hero.querySelectorAll('.fh-cat').length : -1, heroTagsN: hero ? hero.querySelectorAll('.fh-tags').length : -1,
         sumShown: sum ? sumcs.display !== 'none' : false,
-        ctaShown: cta ? ctaCs.display !== 'none' : false, ctaText: cta ? cta.innerText.replace(/\\s+/g, ' ').trim() : '',
-        heroHrefs: Array.from(new Set((hero ? Array.from(hero.querySelectorAll('a[href^="/article/"]')) : []).map(a => a.getAttribute('href')))).length,
+        ctaShown: cta ? ctaCs.display !== 'none' : false,
+        heroHrefs: Array.from(new Set((box ? Array.from(box.querySelectorAll('a[href^="/article/"]')) : []).map(a => a.getAttribute('href')))).length,
+        allHeroHrefs: Array.from(new Set((hero ? Array.from(hero.querySelectorAll('a[href^="/article/"]')) : []).map(a => a.getAttribute('href')))).length,
         gridCols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0, cardW: cardR ? Math.round(cardR.width) : 0, cardRadius: card ? parseFloat(getComputedStyle(card).borderTopLeftRadius) : 0,
         localCols: q('.feed-local-grid') ? getComputedStyle(q('.feed-local-grid')).gridTemplateColumns.split(' ').length : 0,
         bottomCols: q('.feed-bottom-grid') ? getComputedStyle(q('.feed-bottom-grid')).gridTemplateColumns.split(' ').length : 0,
@@ -2149,22 +2285,27 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
-    check("v14.4 D 홈 모바일: 슬림 헤더(80~110px · 유틸바·티커 없음 · 왼쪽 굵은 제호) + 통자 포스터 박스(폭 340+ · 높이 260~300 · 라운드 18px+) 안에 사진이 가득 차고, 글씨(카테고리 배지·흰 제목 3줄 clamp)는 사진 안 아래쪽 40% 안에만(요약·칩은 사진 가림을 줄여 숨김 · 카드 전체가 기사 링크) + 1열 피드·지역·하단",
+    check("v14.6 D 홈 모바일(390): 슬림 헤더(80~110px · 유틸바·티커 없음 · 왼쪽 굵은 제호) + 1/4 롤링 패널은 숨김(display none) · 커버 포스터 한 장만 단독(4장 중 활성 1장만 block · 폭 340+ · 높이 300 · 라운드 20 · 사진이 박스 전체를 채움) · 사진 안 하단에는 제목만(COVER STORY·카테고리 배지 0 · 흰 900 22px 3줄 clamp · 요약·칩 숨김) + 1열 피드·지역·하단",
           bool(d_mob) and d_mob["hdr"] and 80 <= d_mob["hdrH"] <= 110 and d_mob["topbar"] == 0
           and d_mob["brandFs"] >= 22 and d_mob["brandLeft"] <= 24 and d_mob["langHidden"]
-          and d_mob["heroN"] == 1 and d_mob["heroOnlyBox"]
-          and d_mob["boxW"] >= 340 and 260 <= d_mob["boxH"] <= 300 and d_mob["boxRadius"] >= 18 and d_mob["boxPos"] == "relative" and d_mob["boxOverflow"] == "hidden"
+          and d_mob["heroN"] == 1 and d_mob["slideN"] == 4 and d_mob["activeSlideN"] == 1 and d_mob["rolling"] == "false" and d_mob["slideDisplays"] == ["block", "none", "none", "none"] and d_mob["rollDisplay"] == "none"
+          and d_mob["mainW"] >= 340 and 260 <= d_mob["mainH"] <= 300 and d_mob["mainRadius"] >= 18 and d_mob["mainPos"] == "relative"
+          and d_mob["boxCoversMain"] and d_mob["boxPos"] == "absolute" and d_mob["boxOverflow"] == "hidden" and d_mob["boxRadius"] >= 18
           and d_mob["photoCovers"] and d_mob["photoImgOk"] and d_mob["imgFit"] == "cover" and d_mob["photoHref"].startswith("/article/")
           and "linear-gradient" in d_mob["shadeBg"] and d_mob["shadePE"] == "none" and 0.36 <= d_mob["shadeTopRatio"] <= 0.44
-          and d_mob["copyInBox"] and d_mob["copyPE"] == "none" and 0.57 <= d_mob["copyTopRatio"] <= 0.70
-          and d_mob["titleTopRatio"] >= 0.66 and d_mob["titleFs"] >= 20 and int(d_mob["titleFw"] or 0) >= 800 and d_mob["titleColor"] == "rgb(255, 255, 255)" and d_mob["titleClamp"] == "3" and d_mob["titleShadow"] != "none" and 1 <= d_mob["titleLines"] <= 3
-          and d_mob["catH"] >= 22 and d_mob["catFs"] >= 11 and d_mob["catBg"] == "rgb(30, 58, 138)" and d_mob["catRadius"] >= 100 and d_mob["catText"] == "정치" and d_mob["catInCopy"] and d_mob["kicker"] == "COVER STORY"
-          and (not d_mob["sumShown"]) and (not d_mob["ctaShown"]) and d_mob["heroHrefs"] == 1
+          and d_mob["copyInBox"] and d_mob["copyPE"] == "none" and 0.60 <= d_mob["copyTopRatio"] <= 0.86
+          and d_mob["titleTopRatio"] >= 0.68 and d_mob["titleFs"] >= 20 and int(d_mob["titleFw"] or 0) >= 800 and d_mob["titleColor"] == "rgb(255, 255, 255)" and d_mob["titleClamp"] == "3" and d_mob["titleShadow"] != "none" and 1 <= d_mob["titleLines"] <= 3
+          and d_mob["heroKickerN"] == 0 and d_mob["heroCatN"] == 0 and d_mob["heroTagsN"] == 0 and d_mob["copyKids"] == ["H1.fh-title", "P.fh-sum"]
+          and (not d_mob["sumShown"]) and (not d_mob["ctaShown"]) and d_mob["heroHrefs"] == 1 and d_mob["allHeroHrefs"] == 4
           and d_mob["gridCols"] == 1 and d_mob["cardW"] >= 340 and d_mob["cardRadius"] >= 16 and d_mob["localCols"] == 1 and d_mob["bottomCols"] == 1 and d_mob["overflow"] == 0, d_mob)
+    # v14.6 모바일은 롤링하지 않는다 — 모바일 구간에서 data-rolling=false(자동 롤링 타이머 미가동) · 1번 기사 그대로
+    d_mob_static = mpg.evaluate("(() => { const hero = document.querySelector('.feed-hero'); const slides = Array.from(document.querySelectorAll('.fh-box')); return { idx: hero.getAttribute('data-index'), paused: hero.classList.contains('is-paused'), rolling: hero.getAttribute('data-rolling'), activeIdx: slides.findIndex(s => s.classList.contains('is-active')) }; })()")
+    check("v14.6 D 모바일 정지: 모바일 구간은 자동 롤링 없음(data-rolling=false · is-paused 없음 · 1번 기사 그대로)",
+          bool(d_mob_static) and d_mob_static["idx"] == "0" and d_mob_static["activeIdx"] == 0 and not d_mob_static["paused"] and d_mob_static["rolling"] == "false", d_mob_static)
     d_brief_m = mpg.evaluate("""(() => {
       const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
       const r = (e) => e ? e.getBoundingClientRect() : null;
-      const box = q('.fh-box'); const briefs = q('.feed-briefs'); const fb = q('.fb-briefs'); const head = q('.fb-head'); const list = q('.fb-list');
+      const box = q('.fh-box.is-active'); const briefs = q('.feed-briefs'); const fb = q('.fb-briefs'); const head = q('.fb-head'); const list = q('.fb-list');
       const items = qa('.fb-item'); const stories = qa('.fb-story');
       const bcs = briefs ? getComputedStyle(briefs) : null; const fcs = fb ? getComputedStyle(fb) : null;
       const st0 = stories[0] ? stories[0].querySelector('.fb-story-thumb') : null;
@@ -2185,9 +2326,9 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
-    check("v14.5 D 브리프 모바일(390): 카테고리 라벨 0 · 커버→구분선 24px · 헤어라인 아래 12px · 제목→목록 8px · 항목 위아래 10px(첫 항목 0) · 제목 사이 18~24px · 번호와 제목 위상 1px 이내 · 목록 높이 185px 이하 · 마지막 제목→서브 카드 사진 24~32px",
+    check("v14.5 D 브리프 모바일(390): 카테고리 라벨 0 · 커버→구분선 24px · 헤어라인 아래 12px · 제목→목록 8px · 항목 위아래 10px(첫 항목 0) · 제목 사이 20~28px(한 줄 제목 기준) · 번호와 제목 위상 1px 이내 · 목록 높이 185px 이하 · 마지막 제목→서브 카드 사진 24~32px",
           bool(d_brief_m) and d_brief_m["cats"] == 0 and d_brief_m["heroGap"] == 24 and d_brief_m["marginTop"] == 24 and d_brief_m["padTop"] == 12 and d_brief_m["listMt"] == 8 and d_brief_m["headToList"] == 8
-          and d_brief_m["pads"] == [[0, 10], [10, 10], [10, 10]] and 18 <= d_brief_m["titleGap"] <= 24
+          and d_brief_m["pads"] == [[0, 10], [10, 10], [10, 10]] and 20 <= d_brief_m["titleGap"] <= 28
           and all(a is not None and abs(a) <= 1 for a in d_brief_m["align"]) and 0 < d_brief_m["listH"] <= 185
           and 24 <= d_brief_m["gapLastTitleToStory"] <= 32 and d_brief_m["storyPadTop"] == 18 and d_brief_m["overflow"] == 0, d_brief_m)
     check("v14.2 D 모바일 하단 여백: '제보를 기다립니다' 카드와 푸터 사이 간격 20~40px", bool(d_mob) and 20 <= d_mob["footerGap"] <= 40, d_mob["footerGap"] if d_mob else None)

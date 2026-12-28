@@ -440,6 +440,136 @@
     restart();
   });
 
+  /* ---------------------------------- 타입 D: 3/4 메인 포스터 + 1/4 롤링 목록 (v14.6 · PC 전용 4.8초) ---------------------------------- */
+  // 큰 화면(>820px)에서만 자동 롤링한다. 오른쪽 1/4 작은 카드를 클릭하면 왼쪽 3/4 포스터가 즉시 그 기사로 바뀐다.
+  // hover·키보드 포커스 중에는 진행 바와 타이머를 함께 멈추고, 벗어나면 남은 시간만큼 이어서 돈다.
+  document.querySelectorAll('[data-feed-roll]').forEach(function (root) {
+    var slides = Array.prototype.slice.call(root.querySelectorAll('[data-fh-slide]'));
+    var tabs = Array.prototype.slice.call(root.querySelectorAll('[data-fh-tab]'));
+    if (slides.length < 2 || tabs.length < 2) return;
+    var mq = window.matchMedia ? window.matchMedia('(min-width: 821px)') : null;
+    var reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    var interval = parseInt(root.getAttribute('data-roll-interval') || '4800', 10) || 4800;
+    var idx = 0;
+    var active = false;
+    var hoverPaused = false;
+    var focusPaused = false;
+    var paused = false;
+    var timer = null;
+    var remain = interval;
+    var startedAt = 0;
+    var render = function () {
+      slides.forEach(function (s, i) {
+        s.classList.toggle('is-active', i === idx);
+        s.setAttribute('aria-hidden', i === idx ? 'false' : 'true');
+      });
+      tabs.forEach(function (t, i) {
+        t.classList.toggle('is-active', i === idx);
+        var a = t.querySelector('a');
+        if (a) { if (i === idx) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }
+      });
+      root.setAttribute('data-index', String(idx));
+    };
+    var clear = function () { if (timer) { clearTimeout(timer); timer = null; } };
+    var schedule = function () {
+      clear();
+      if (!active || paused || document.hidden) return;
+      startedAt = Date.now();
+      timer = setTimeout(function () {
+        timer = null;
+        if (!active || paused || document.hidden) return;
+        idx = (idx + 1) % slides.length;
+        render();
+        remain = interval;
+        schedule();
+      }, remain);
+    };
+    var syncPaused = function () {
+      var next = hoverPaused || focusPaused;
+      if (next === paused) return;
+      paused = next;
+      root.classList.toggle('is-paused', paused);
+      root.setAttribute('data-paused', paused ? 'true' : 'false');
+      if (paused) {
+        clear();
+        remain = Math.max(0, remain - (Date.now() - startedAt));
+      } else {
+        schedule();
+      }
+    };
+    var go = function (n) {
+      idx = (n + slides.length) % slides.length;
+      render();
+      remain = interval;
+      schedule();
+    };
+    var sync = function () {
+      var wide = mq ? mq.matches : window.innerWidth > 820;
+      var on = wide && !(reduce && reduce.matches);
+      if (on === active) return;
+      active = on;
+      root.setAttribute('data-rolling', active ? 'true' : 'false');
+      if (!on) {
+        clear();
+        if (idx !== 0) { idx = 0; render(); }
+        hoverPaused = false; focusPaused = false; paused = false;
+        root.classList.remove('is-paused');
+        root.setAttribute('data-paused', 'false');
+        remain = interval;
+      } else {
+        remain = interval;
+        schedule();
+      }
+    };
+    tabs.forEach(function (t, i) {
+      var a = t.querySelector('a');
+      if (!a) return;
+      // 지금 큰 화면에 뜬 카드(idx === i)를 누르면 기사로 이동하고, 다른 카드를 누르면 그 기사로 큰 화면을 바꾼다.
+      a.addEventListener('click', function (ev) {
+        if (idx !== i) { ev.preventDefault(); go(i); }
+      });
+      a.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && idx !== i) { ev.preventDefault(); go(i); }
+      });
+    });
+    root.addEventListener('mouseenter', function () { hoverPaused = true; syncPaused(); });
+    root.addEventListener('mouseleave', function () { hoverPaused = false; syncPaused(); });
+    root.addEventListener('focusin', function (ev) {
+      // 마우스 클릭으로 생긴 포커스는 멈추지 않는다(키보드 Tab·:focus-visible만 일시 정지).
+      var kb = false;
+      try { kb = !!(ev.target && ev.target.matches && ev.target.matches(':focus-visible')); } catch (e) { kb = false; }
+      if (kb) { focusPaused = true; syncPaused(); }
+    });
+    root.addEventListener('focusout', function (ev) {
+      if (ev.relatedTarget && root.contains(ev.relatedTarget)) return;
+      focusPaused = false;
+      syncPaused();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (!paused) {
+          clear();
+          remain = Math.max(0, remain - (Date.now() - startedAt));
+          paused = true;
+          root.classList.add('is-paused');
+          root.setAttribute('data-paused', 'true');
+        }
+      } else if (!hoverPaused && !focusPaused && paused) {
+        paused = false;
+        root.classList.remove('is-paused');
+        root.setAttribute('data-paused', 'false');
+        schedule();
+      }
+    });
+    if (mq && mq.addEventListener) mq.addEventListener('change', sync);
+    else if (mq && mq.addListener) mq.addListener(sync);
+    if (reduce && reduce.addEventListener) reduce.addEventListener('change', sync);
+    render();
+    root.setAttribute('data-paused', 'false');
+    root.setAttribute('data-rolling', 'false');
+    sync();
+  });
+
   /* ---------------------------------- 상단 국기 다국어 번역 (무료 Google Translate 위젯) ---------------------------------- */
   var langSwitch = document.querySelector('[data-lang-switch]');
   if (langSwitch) {

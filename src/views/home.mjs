@@ -517,26 +517,89 @@ function feedCard(a, { feature = false, lead = false } = {}) {
     </article>`;
 }
 
-// v14.4 D타입 포스터형 커버 — 800px 통자 박스(.fh-box) 안에 사진을 가득 채우고, 글씨는 사진 안 하단 그라데이션 위에만 올린다.
-// 카테고리 배지 · COVER STORY → 흰색 굵은 제목 → 짧은 요약이 박스 아래쪽 35~40% 안에 머물고, 우측 하단에 '기사 읽기 →' 칩.
-// 사진(.fh-photo)·제목·요약 어디를 눌러도 기사로 이동하고, 카테고리 배지만 카테고리로 간다.
-function feedHero(lead) {
-  if (!lead) return '';
-  const sum = summaryOf(lead, 132);
-  const cat = (lead.category_name && lead.category_slug)
-    ? `<a class="fh-cat" href="/category/${encodeURIComponent(lead.category_slug)}">${esc(lead.category_name)}</a>` : '';
-  return `<section class="feed-hero" data-section="feed-hero" aria-label="커버 스토리">
-      <div class="fh-box">
-        <a class="fh-photo" href="/article/${lead.id}" aria-label="${esc(truncate(lead.title, 60))}" draggable="false">${thumbHtml(lead, { eager: true })}${typeBadge(lead)}</a>
+// v14.6 D타입 첫 화면 커버 — 아래 3단(.feed-briefs)과 양옆 끝선을 맞춘 '3/4 메인 포스터 + 1/4 실시간 롤링 목록'.
+// 왼쪽 3/4(.fh-main)에는 헤드라인 후보 4건의 포스터(.fh-box)가 겹쳐 있고 활성 1장만 보인다(PC 4.8초 자동 롤링 · 작은 카드 클릭 시 즉시 전환).
+// 포스터 하단에는 제목만 — v14.6에서 COVER STORY·카테고리 배지를 빼고 PC는 흰 굵은 제목 + 한 줄 요약 + 우측 하단 '기사 읽기 →' 칩, 모바일은 제목만 사진 안 하단에 올린다.
+// 오른쪽 1/4(.fh-roll)에는 같은 4건이 사진 + 제목 카드로 세로로 꽉 차게 들어가고, 지금 큰 화면에 뜬 카드에만
+// 브랜드색 테두리 · 왼쪽 강조선 · 은은한 배경 · '▶ 노출중' 배지 · 하단 진행 바가 켜진다.
+function feedHero(leads) {
+  const list = (leads || []).filter(Boolean).slice(0, 4);
+  if (!list.length) return '';
+  const slides = list.map((lead, i) => {
+    const sum = summaryOf(lead, 132);
+    const tag = i === 0 ? 'h1' : 'h2';
+    return `<div class="fh-box${i === 0 ? ' is-active' : ''}" data-fh-slide="${i}" aria-hidden="${i === 0 ? 'false' : 'true'}">
+        <a class="fh-photo" href="/article/${lead.id}" aria-label="${esc(truncate(lead.title, 60))}" draggable="false">${thumbHtml(lead, { eager: i === 0 })}${typeBadge(lead)}</a>
         <span class="fh-shade" aria-hidden="true"></span>
         <div class="fh-copy">
-          <div class="fh-tags"><span class="fh-kicker">Cover Story</span>${cat}</div>
-          <h1 class="fh-title"><a href="/article/${lead.id}">${esc(lead.title)}</a></h1>
+          <${tag} class="fh-title"><a href="/article/${lead.id}">${esc(lead.title)}</a></${tag}>
           ${sum ? `<p class="fh-sum">${esc(sum)}</p>` : ''}
         </div>
         <a class="fh-cta" href="/article/${lead.id}"><span>기사 읽기</span>${ICON.arrow}</a>
-      </div>
+      </div>`;
+  }).join('');
+  const cards = list.map((a, i) => `<li class="fh-item${i === 0 ? ' is-active' : ''}" data-fh-tab="${i}">
+        <a class="fh-item-link" href="/article/${a.id}"${i === 0 ? ' aria-current="true"' : ''}>
+          <span class="fh-item-thumb">${thumbHtml(a)}</span>
+          <span class="fh-item-body">
+            <span class="fh-item-meta"><span class="fh-item-no">${String(i + 1).padStart(2, '0')}</span><span class="fh-item-on">▶ 노출중</span></span>
+            <span class="fh-item-title">${esc(a.title)}</span>
+          </span>
+          <span class="fh-item-bar" aria-hidden="true"></span>
+        </a>
+      </li>`).join('');
+  return `<section class="feed-hero${list.length < 2 ? ' is-single' : ''}" data-section="feed-hero" data-feed-roll data-roll-interval="4800" data-index="0" aria-label="커버 스토리">
+      <div class="fh-main">${slides}</div>
+      <aside class="fh-roll" aria-label="헤드라인 롤링 목록"><ol class="fh-list">${cards}</ol></aside>
     </section>`;
+}
+
+// v14.6 D타입 첫 화면 에디토리얼 선정 — 3/4 메인 포스터 + 1/4 롤링 목록(헤드라인 후보 4건)을 맨 앞에,
+// 그 아래 3단 브리핑(서브 스토리 2건 + 번호 브리프 3건)까지 모두 9건을 중복 없이 뽑는다.
+// 롤링 포스터·작은 카드 모두 사진이 꽉 차도록 사진 있는 헤드라인 기사를 우선하고,
+// 번호 브리프(주요 뉴스) 목록에는 일반 기사(news)를 우선해 사진·영상 기사 제목이 섞이지 않게 한다.
+// reader.mjs(1면 기사 제외 목록)도 같은 함수를 써서 최신 피드·카테고리와 겹치지 않게 한다.
+export function pickFeedEditorial(d) {
+  const { top, rest, hero } = d;
+  const poolAll = d.all && d.all.length ? d.all : [top, ...rest].filter(Boolean);
+  const ordered = [];
+  const seen = new Set();
+  for (const a of [...((hero && hero.length) ? hero : [top, ...rest]), ...poolAll]) {
+    if (!a) continue;
+    if (!seen.has(a.id)) { ordered.push(a); seen.add(a.id); }
+    if (ordered.length >= 18) break;
+  }
+  if (!ordered.length) return { heroSlides: [], subs: [], briefs: [] };
+  const isNews = (a) => (a.article_type || 'news') === 'news';
+  const heroSlides = [ordered[0]];
+  const heroTaken = new Set([ordered[0].id]);
+  const takeHero = (pred, need) => {
+    for (const a of ordered) {
+      if (heroSlides.length >= 4 || need <= 0) break;
+      if (heroTaken.has(a.id) || !pred(a)) continue;
+      heroSlides.push(a); heroTaken.add(a.id); need -= 1;
+    }
+  };
+  takeHero((a) => isNews(a) && !!a.image, 3);
+  takeHero((a) => !!a.image, 4 - heroSlides.length);
+  takeHero(() => true, 4 - heroSlides.length);
+  const restOrdered = ordered.filter((a) => !heroTaken.has(a.id));
+  const picked = new Set();
+  const takeNext = (pred, n) => {
+    const out = [];
+    for (const a of restOrdered) {
+      if (out.length >= n) break;
+      if (picked.has(a.id) || !pred(a)) continue;
+      out.push(a); picked.add(a.id);
+    }
+    return out;
+  };
+  const subs = [...takeNext((a) => isNews(a) && !!a.image, 2)];
+  if (subs.length < 2) subs.push(...takeNext((a) => !!a.image, 2 - subs.length));
+  if (subs.length < 2) subs.push(...takeNext(() => true, 2 - subs.length));
+  const briefs = [...takeNext((a) => isNews(a), 3)];
+  if (briefs.length < 3) briefs.push(...takeNext(() => true, 3 - briefs.length));
+  return { heroSlides, subs, briefs };
 }
 
 // v14.1 D타입 3단 비대칭 브리핑 — 왼쪽 번호 브리프 3건 + 오른쪽 서브 스토리 2건(둥근 사진).
@@ -613,14 +676,9 @@ function feedRegionBlock(blocks) {
 export function feedHome(d) {
   const { settings, top, rest, hero, rankingList, banners, sections, photos, videos, opinions } = d;
   const poolAll = d.all && d.all.length ? d.all : [top, ...rest].filter(Boolean);
-  // 첫 화면 에디토리얼 6건 — 커버(1) + 서브 스토리(2) + 번호 브리프(3). 헤드라인 톱기사(최신순)에서 중복 없이 뽑는다.
-  const ordered = [];
-  const seen = new Set();
-  for (const a of [...((hero && hero.length) ? hero : [top, ...rest]), ...poolAll]) {
-    if (!a || ordered.length >= 6) break;
-    if (!seen.has(a.id)) { ordered.push(a); seen.add(a.id); }
-  }
-  const [coverLead, subA, subB, briefA, briefB, briefC] = ordered;
+  // 첫 화면 에디토리얼 9건 — 롤링 헤드라인 4건(3/4 포스터 + 1/4 목록) + 서브 스토리 2건 + 번호 브리프 3건.
+  const editorial = pickFeedEditorial(d);
+  const seen = new Set([...editorial.heroSlides, ...editorial.subs, ...editorial.briefs].map((a) => a.id));
   const latest = ((d.latestPool && d.latestPool.length) ? d.latestPool : poolAll.filter((a) => !seen.has(a.id))).slice(0, 8);
   const topBanner = bannerSlot('top', banners);
   const strip = bannerSlot('strip', banners);
@@ -656,8 +714,8 @@ export function feedHome(d) {
     </section>`;
 
   const parts = [
-    feedHero(coverLead),
-    feedBriefs([subA, subB].filter(Boolean), [briefA, briefB, briefC].filter(Boolean)),
+    feedHero(editorial.heroSlides),
+    feedBriefs(editorial.subs, editorial.briefs),
     topBanner ? `<div class="feed-top-ad">${topBanner}</div>` : '',
     pos === 'after_hero' ? mediaBlock : '',
     latestBlock,

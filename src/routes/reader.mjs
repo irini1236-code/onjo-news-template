@@ -5,7 +5,7 @@ import { getAllSettings, listCategories, topCategories, childCategories, categor
 import * as store from '../store.mjs';
 import { issueCaptcha, svgFromToken } from '../captcha.mjs';
 import { getSessionUser } from '../auth.mjs';
-import { renderHomePage } from '../views/home.mjs';
+import { renderHomePage, pickFeedEditorial } from '../views/home.mjs';
 import {
   renderCategoryPage, renderAllArticlesPage, renderSearchPage, renderMediaListPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
   renderBannerNoticePage,
@@ -79,15 +79,11 @@ export function home(ctx, res) {
     leadIds = new Set(leadList.map((a) => a.id));
     backOrder = leadList.slice().reverse();
   } else if (siteType === 'feed') {
-    // v14.1 타입 D — 첫 화면 에디토리얼 6건(커버 1 + 서브 스토리 2 + 번호 브리프 3, 헤드라인 톱기사 최신순)에
+    // v14.6 타입 D — 첫 화면 에디토리얼 9건(롤링 헤드라인 4건 + 서브 스토리 2 + 번호 브리프 3)에
     // 노출된 기사는 아래 최신 피드·카테고리 섹션에서 뺀다(1면 중복 제외).
-    // feedHome()의 선정([hero…, all…] 중복 제외 6건)과 같은 순서로 뽑아야 겹치지 않는다.
-    const coverList = [];
-    const seenCover = new Set();
-    for (const a of [...((hero && hero.length) ? hero : [top, ...rest]), ...all]) {
-      if (!a || coverList.length >= 6) break;
-      if (!seenCover.has(a.id)) { coverList.push(a); seenCover.add(a.id); }
-    }
+    // feedHome()과 같은 pickFeedEditorial()로 뽑아야 순서·구성이 어긋나지 않는다.
+    const ed = pickFeedEditorial({ hero, top, rest, all });
+    const coverList = [...ed.heroSlides, ...ed.subs, ...ed.briefs];
     leadIds = new Set(coverList.map((a) => a.id));
     backOrder = coverList.slice().reverse();
   } else {
