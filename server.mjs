@@ -161,6 +161,7 @@ async function handle(req, res) {
   if (m) {
     if (method === 'GET') return api.getArticleApi(ctx, res, Number(m[1]));
     if (method === 'PATCH' || method === 'PUT') return api.patchArticle(ctx, res, Number(m[1]));
+    if (method === 'DELETE') return api.deleteOnjoArticle(ctx, res, Number(m[1]));
     return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
   }
   if (decoded === '/api/onjo/banners') {

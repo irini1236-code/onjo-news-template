@@ -455,11 +455,32 @@ export function listArticles(ctx, res) {
   sendJson(res, 200, { ok: true, total, page, limit, articles: rows.map((a) => articlePublic(ctx.settings, a)) });
 }
 
+function withdrawalToken(a) {
+  return crypto.createHash('sha256').update(JSON.stringify([a.id,a.external_id,a.title,a.subtitle,a.body,a.reporter,a.status,a.image,a.image_caption,a.image_credit,a.updated_at])).digest('hex');
+}
+export async function deleteOnjoArticle(ctx,res,id){
+  if(!authorized(ctx))return apiError(res,401,'unauthorized','API 키가 필요합니다.');
+  let request;try{request=await parseRequest(ctx.req,8192);}catch{return apiError(res,400,'bad_request','삭제 검증 정보를 읽을 수 없습니다.');}
+  const f=request.fields||{};
+  if(typeof f.external_id!=='string'||!/^onjo-[a-f0-9]{64}$/.test(f.external_id)||typeof f.title!=='string'||typeof f.reporter!=='string'||typeof f.withdrawal_token!=='string'||!/^\w{64}$/.test(f.withdrawal_token)||request.json?.confirm_withdrawal!==true)
+    return apiError(res,400,'withdrawal_proof_required','온조 원본 식별자와 삭제 확인 정보가 필요합니다.');
+  ctx.db.exec('BEGIN IMMEDIATE');
+  try {
+    const a=store.getArticle(ctx.db,id);
+    if(!a){ctx.db.exec('ROLLBACK');return apiError(res,404,'not_found','기사를 찾을 수 없습니다.');}
+    if(a.external_id!==f.external_id||a.title!==f.title||a.reporter!==f.reporter||a.status!=='draft'||withdrawalToken(a)!==f.withdrawal_token){ctx.db.exec('ROLLBACK');return apiError(res,409,'withdrawal_identity_mismatch','원 기사 또는 비공개 상태가 일치하지 않습니다.');}
+    ctx.db.prepare('DELETE FROM article_comments WHERE article_id = ?').run(id);
+    if(ctx.db.prepare("DELETE FROM articles WHERE id = ? AND external_id = ? AND status = 'draft'").run(id,a.external_id).changes!==1)throw Error('article changed');
+    if(store.getArticle(ctx.db,id))throw Error('article remained');
+    ctx.db.exec('COMMIT');
+    return sendJson(res,200,{ok:true,deleted:true,id,external_id:a.external_id});
+  }catch(e){try{ctx.db.exec('ROLLBACK');}catch{}return apiError(res,409,'withdrawal_not_verified','안전한 삭제를 확인할 수 없습니다.');}
+}
 export function getArticleApi(ctx, res, id) {
   if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
   const a = store.getArticle(ctx.db, id);
   if (!a) return apiError(res, 404, 'not_found', `기사 #${id}을(를) 찾을 수 없습니다.`);
-  sendJson(res, 200, { ok: true, article: articlePublic(ctx.settings, a) });
+  sendJson(res, 200, { ok: true, article: {...articlePublic(ctx.settings, a),withdrawal_token:withdrawalToken(a)} });
 }
 
 /* ---------------------------------- banners ---------------------------------- */
