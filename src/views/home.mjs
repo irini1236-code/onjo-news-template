@@ -541,6 +541,7 @@ function feedHero(lead) {
 
 // v14.1 D타입 3단 비대칭 브리핑 — 왼쪽 번호 브리프 3건 + 오른쪽 서브 스토리 2건(둥근 사진).
 // 꽉 막힌 테두리 박스 없이 흰 바탕 위 얇은 헤어라인으로만 구획한다.
+// v14.5: 번호 브리프 목록은 제목만(제목 아래 카테고리 라벨 '경제·사회·문화' 등 제거). 서브 스토리(.fb-story-cat)는 그대로.
 function feedBriefs(stories = [], briefs = []) {
   if (!stories.length && !briefs.length) return '';
   const briefHtml = briefs.length ? `<div class="fb-briefs">
@@ -549,7 +550,6 @@ function feedBriefs(stories = [], briefs = []) {
             <span class="fb-num">${String(i + 1).padStart(2, '0')}</span>
             <div class="fb-body">
               <a class="fb-title" href="/article/${a.id}">${esc(a.title)}</a>
-              ${a.category_name ? `<span class="fb-cat">${esc(a.category_name)}</span>` : ''}
             </div>
           </li>`).join('')}</ol>
       </div>` : '';

@@ -1942,6 +1942,18 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         briefsCols: bcs ? bcs.gridTemplateColumns.split(' ').length : 0, briefsBorderTop: bcs ? bcs.borderTopWidth : '', briefsBg: bcs ? bcs.backgroundColor : '', briefsBorderSides: bcs ? (bcs.borderLeftWidth + '/' + bcs.borderRightWidth + '/' + bcs.borderBottomWidth) : '',
         briefItems: items.length, briefNums: items.map(i => (i.querySelector('.fb-num') || {}).innerText || ''), briefTitles: items.map(i => ((i.querySelector('.fb-title') || {}).innerText || '').trim()),
         briefCats: items.filter(i => ((i.querySelector('.fb-cat') || {}).innerText || '').trim().length > 0).length,
+        briefCatEls: briefs ? briefs.querySelectorAll('.fb-cat').length : -1,
+        briefCssCatRules: (() => { try { let n = 0; for (const ss of Array.from(document.styleSheets)) { try { for (const r of Array.from(ss.cssRules)) { if (r.selectorText && r.selectorText.indexOf('.fb-cat') >= 0) n++; } } catch (e) {} } return n; } catch (e) { return -1; } })(),
+        briefGapHero: (hr && br) ? Math.round(br.top - hr.bottom) : -1,
+        briefMarginTop: bcs ? parseFloat(bcs.marginTop) : -1,
+        briefPadTop: (() => { const b = q('.fb-briefs'); return b ? parseFloat(getComputedStyle(b).paddingTop) : -1; })(),
+        briefListMt: (() => { const l = q('.fb-list'); return l ? parseFloat(getComputedStyle(l).marginTop) : -1; })(),
+        briefHeadToList: (() => { const h = q('.fb-head'); const l = q('.fb-list'); return h && l ? Math.round(l.getBoundingClientRect().top - h.getBoundingClientRect().bottom) : -1; })(),
+        briefItemPads: items.map(i => [parseFloat(getComputedStyle(i).paddingTop), parseFloat(getComputedStyle(i).paddingBottom)]),
+        briefTitleGap: (() => { if (items.length < 2) return -1; const a = items[0].querySelector('.fb-title'), b = items[1].querySelector('.fb-title'); return a && b ? Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom) : -1; })(),
+        briefAlign: items.map(i => { const n = i.querySelector('.fb-num'), t = i.querySelector('.fb-title'); return n && t ? Math.round(n.getBoundingClientRect().top - t.getBoundingClientRect().top) : null; }),
+        briefListH: (() => { const l = q('.fb-list'); return l ? Math.round(l.getBoundingClientRect().height) : 0; })(),
+        briefH: br ? Math.round(br.height) : 0,
         storyN: stories.length, storyBorderLeft: scs ? scs.borderLeftWidth : '', storyBg: scs ? scs.backgroundColor : '',
         storyRadius: stThumb ? parseFloat(getComputedStyle(stThumb).borderTopLeftRadius) : 0, storyRatio: stR && stR.height ? +(stR.width / stR.height).toFixed(2) : 0,
         storyTitleClamp: stTitle ? getComputedStyle(stTitle).webkitLineClamp : '', storySumClamp: stSum ? getComputedStyle(stSum).webkitLineClamp : '',
@@ -1999,13 +2011,17 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_hit["title"] and d_hit["title"]["href"].startswith("/article/") and d_hit["title"]["tag"] == "A"
           and d_hit["cat"] and d_hit["cat"]["href"] == "/category/politics"
           and d_hit["cta"] and d_hit["cta"]["href"].startswith("/article/"), d_hit)
-    check("v14.1 D 3단 비대칭 브리핑: 번호 브리프 3건(01·02·03 · 굵은 제목·카테고리) + 서브 스토리 2건(둥근 16:10 사진·2줄 제목·2줄 요약) · 상자 없이 헤어라인만(상단 1px · 세로 1px) · 커버와 중복 0",
+    check("v14.1/v14.5 D 3단 비대칭 브리핑: 번호 브리프 3건(01·02·03 · 굵은 제목만, 카테고리 라벨 없음) + 서브 스토리 2건(둥근 16:10 사진·2줄 제목·2줄 요약) · 상자 없이 헤어라인만(상단 1px · 세로 1px) · 커버와 중복 0",
           bool(d_hero) and d_hero["briefsAfterHero"] and d_hero["briefsCols"] == 3 and d_hero["briefsBorderTop"] == "1px" and d_hero["briefsBg"] == "rgba(0, 0, 0, 0)"
           and d_hero["briefsBorderSides"] == "0px/0px/0px" and d_hero["briefItems"] == 3 and d_hero["briefNums"] == ["01", "02", "03"]
-          and all(len(t) > 5 for t in d_hero["briefTitles"]) and d_hero["briefCats"] == 3
+          and all(len(t) > 5 for t in d_hero["briefTitles"]) and d_hero["briefCats"] == 0 and d_hero["briefCatEls"] == 0 and d_hero["briefCssCatRules"] == 0
           and d_hero["storyN"] == 2 and d_hero["storyBorderLeft"] == "1px" and d_hero["storyBg"] == "rgba(0, 0, 0, 0)"
           and d_hero["storyRadius"] >= 16 and abs(d_hero["storyRatio"] - 1.6) <= 0.05 and d_hero["storyTitleClamp"] == "2" and d_hero["storySumClamp"] == "2"
           and d_hero["heroIdCount"] == 1 and d_hero["briefIdCount"] == 5 and d_hero["allIdCount"] == 6 and d_hero["idsOverlap"] == 0 and d_hero["overflow"] == 0, d_hero)
+    check("v14.5 D 브리프 간격 축소(PC): 커버 아래 구분선 여백 32px · 헤어라인 아래 패딩 16px · 제목→목록 8px · 항목 위아래 11px(첫 항목 0) · 제목 사이 20~26px · 번호(01~03)와 제목 첫 줄 위상 1px 이내 맞춤 · 목록 높이 200px 이하",
+          bool(d_hero) and d_hero["briefGapHero"] == 32 and d_hero["briefMarginTop"] == 32 and d_hero["briefPadTop"] == 16 and d_hero["briefListMt"] == 8 and d_hero["briefHeadToList"] == 8
+          and d_hero["briefItemPads"] == [[0, 11], [11, 11], [11, 11]] and 20 <= d_hero["briefTitleGap"] <= 26
+          and all(a is not None and abs(a) <= 1 for a in d_hero["briefAlign"]) and 0 < d_hero["briefListH"] <= 200 and d_hero["briefsBorderTop"] == "1px" and d_hero["overflow"] == 0, d_hero)
     check("v14.1 D top 배너: 브리핑 아래 넉넉한 여백(40px+) 뒤 · 최신 피드 위에 배치 + 배너 이미지 로드",
           bool(d_hero) and d_hero["adAfterBriefs"] and d_hero["adBeforeLatest"] and d_hero["adImg"] >= 1, d_hero)
     check("v14 D 최신 피드: 2~3열 혼합(3열 · 첫 카드 2열 큰 카드) 8장 + 에디토리얼 6건과 중복 0 + 둥근 20px+ 사진 카드·2줄 제목·2줄 요약",
@@ -2145,6 +2161,35 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_mob["catH"] >= 22 and d_mob["catFs"] >= 11 and d_mob["catBg"] == "rgb(30, 58, 138)" and d_mob["catRadius"] >= 100 and d_mob["catText"] == "정치" and d_mob["catInCopy"] and d_mob["kicker"] == "COVER STORY"
           and (not d_mob["sumShown"]) and (not d_mob["ctaShown"]) and d_mob["heroHrefs"] == 1
           and d_mob["gridCols"] == 1 and d_mob["cardW"] >= 340 and d_mob["cardRadius"] >= 16 and d_mob["localCols"] == 1 and d_mob["bottomCols"] == 1 and d_mob["overflow"] == 0, d_mob)
+    d_brief_m = mpg.evaluate("""(() => {
+      const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
+      const r = (e) => e ? e.getBoundingClientRect() : null;
+      const box = q('.fh-box'); const briefs = q('.feed-briefs'); const fb = q('.fb-briefs'); const head = q('.fb-head'); const list = q('.fb-list');
+      const items = qa('.fb-item'); const stories = qa('.fb-story');
+      const bcs = briefs ? getComputedStyle(briefs) : null; const fcs = fb ? getComputedStyle(fb) : null;
+      const st0 = stories[0] ? stories[0].querySelector('.fb-story-thumb') : null;
+      const lastTitle = items.length ? items[items.length - 1].querySelector('.fb-title') : null;
+      return {
+        heroGap: box && briefs ? Math.round(r(briefs).top - r(box).bottom) : -1,
+        marginTop: bcs ? parseFloat(bcs.marginTop) : -1, padTop: fcs ? parseFloat(fcs.paddingTop) : -1,
+        listMt: list ? parseFloat(getComputedStyle(list).marginTop) : -1,
+        headToList: head && list ? Math.round(r(list).top - r(head).bottom) : -1,
+        pads: items.map(i => [parseFloat(getComputedStyle(i).paddingTop), parseFloat(getComputedStyle(i).paddingBottom)]),
+        cats: briefs ? briefs.querySelectorAll('.fb-cat').length : -1,
+        titleGap: items.length >= 2 ? Math.round(r(items[1].querySelector('.fb-title')).top - r(items[0].querySelector('.fb-title')).bottom) : -1,
+        align: items.map(i => { const n = i.querySelector('.fb-num'), t = i.querySelector('.fb-title'); return n && t ? Math.round(r(n).top - r(t).top) : null; }),
+        listH: list ? Math.round(r(list).height) : 0,
+        gapLastTitleToStory: (st0 && lastTitle) ? Math.round(r(st0).top - r(lastTitle).bottom) : -1,
+        storyPadTop: stories[0] ? parseFloat(getComputedStyle(stories[0]).paddingTop) : -1,
+        briefsH: briefs ? Math.round(r(briefs).height) : 0,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    })()""")
+    check("v14.5 D 브리프 모바일(390): 카테고리 라벨 0 · 커버→구분선 24px · 헤어라인 아래 12px · 제목→목록 8px · 항목 위아래 10px(첫 항목 0) · 제목 사이 18~24px · 번호와 제목 위상 1px 이내 · 목록 높이 185px 이하 · 마지막 제목→서브 카드 사진 24~32px",
+          bool(d_brief_m) and d_brief_m["cats"] == 0 and d_brief_m["heroGap"] == 24 and d_brief_m["marginTop"] == 24 and d_brief_m["padTop"] == 12 and d_brief_m["listMt"] == 8 and d_brief_m["headToList"] == 8
+          and d_brief_m["pads"] == [[0, 10], [10, 10], [10, 10]] and 18 <= d_brief_m["titleGap"] <= 24
+          and all(a is not None and abs(a) <= 1 for a in d_brief_m["align"]) and 0 < d_brief_m["listH"] <= 185
+          and 24 <= d_brief_m["gapLastTitleToStory"] <= 32 and d_brief_m["storyPadTop"] == 18 and d_brief_m["overflow"] == 0, d_brief_m)
     check("v14.2 D 모바일 하단 여백: '제보를 기다립니다' 카드와 푸터 사이 간격 20~40px", bool(d_mob) and 20 <= d_mob["footerGap"] <= 40, d_mob["footerGap"] if d_mob else None)
     st_dm = sticky_nav_probe(mpg)
     check("v14.1 D 모바일 헤더 sticky: 스크롤 시 56~60px 메뉴 한 줄만 상단 고정 · 맨 위에서 제자리", sticky_ok(st_dm, allow_top_zero=True), st_dm)
