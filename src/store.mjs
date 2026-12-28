@@ -29,16 +29,31 @@ export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = 
 }
 
 export function countVisible(db, now, { categoryId = null, categoryIds = null, articleType = null } = {}) {
-  const where = [VISIBLE_SQL];
-  const params = [now];
-  if (categoryId != null) { where.push('a.category_id = ?'); params.push(categoryId); }
+  // 아카이브(28만 건+)에서도 빠르게: OR 조건 대신 'published' 와 '공개된 embargo' 를 나눠 세면
+  // (status, category_id) 인덱스를 그대로 탄다(COVERING INDEX).
+  const where = [];
+  const params = [];
+  if (categoryId != null) { where.push('category_id = ?'); params.push(categoryId); }
   if (Array.isArray(categoryIds) && categoryIds.length) {
-    where.push(`a.category_id IN (${categoryIds.map(() => '?').join(',')})`);
+    where.push(`category_id IN (${categoryIds.map(() => '?').join(',')})`);
     params.push(...categoryIds);
   }
-  if (articleType) { where.push('a.article_type = ?'); params.push(articleType); }
-  const row = db.prepare(`SELECT COUNT(*) AS n FROM articles a WHERE ${where.join(' AND ')}`).get(...params);
-  return row ? Number(row.n) : 0;
+  if (articleType) { where.push('article_type = ?'); params.push(articleType); }
+  const extra = where.length ? ` AND ${where.join(' AND ')}` : '';
+  const pub = db.prepare(`SELECT COUNT(*) AS n FROM articles WHERE status = 'published'${extra}`).get(...params);
+  // 공개된 엠바고는 행이 드물다 — (status) 인덱스로 status='embargo' 행만 읽어 JS에서 시각·분류를 거른다.
+  let embCount = 0;
+  try {
+    const embRows = db.prepare("SELECT embargo_at, category_id, article_type FROM articles WHERE status = 'embargo'").all();
+    for (const r of embRows) {
+      if (!r.embargo_at || r.embargo_at > now) continue;
+      if (categoryId != null && Number(r.category_id) !== Number(categoryId)) continue;
+      if (Array.isArray(categoryIds) && categoryIds.length && !categoryIds.some((id) => Number(id) === Number(r.category_id))) continue;
+      if (articleType && r.article_type !== articleType) continue;
+      embCount += 1;
+    }
+  } catch { /* ignore */ }
+  return Number(pub ? pub.n : 0) + embCount;
 }
 
 export function getVisibleArticle(db, id, now) {
