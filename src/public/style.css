@@ -1095,7 +1095,7 @@ a.chip:hover { background: var(--brand-soft); }
 .brand-feed .logo-text { font-family: var(--font-sans); font-weight: 900; font-size: 29px; letter-spacing: -0.05em; line-height: 1; color: var(--ink); }
 .nav-feed .nav-wrap { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; display: flex; align-items: center; }
 .nav-list-feed { width: 100%; justify-content: flex-start; gap: 2px; }
-.nav-list-feed .nav-item { padding: 9px 13px; font-size: 15.5px; line-height: 1.5; font-weight: 600; color: var(--ink-2); opacity: 1; border-radius: 999px; }
+.nav-list-feed .nav-item { padding: 9px 10px; font-size: 15.5px; line-height: 1.5; font-weight: 600; color: var(--ink-2); opacity: 1; border-radius: 999px; }
 .nav-list-feed .nav-item:hover { background: var(--brand-tint); color: var(--brand); }
 .nav-list-feed .nav-item.is-active { background: var(--brand); color: var(--on-brand); font-weight: 700; }
 .nav-list-feed .nav-item.is-active::after { display: none; }

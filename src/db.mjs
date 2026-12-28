@@ -95,6 +95,7 @@ export const DEFAULT_SETTINGS = {
   video_section_position: 'after_latest',
   video_section_width: 'content',
   submenu_style: 'horizontal',
+  nav_hidden_slugs: '',
   enable_translate: '1',
   hero_right_category_slug: 'politics',
   donation_enabled: '0',

@@ -214,7 +214,10 @@ function navBlock(categories, activeSlug, extraClass, settings) {
   }
   const items = [`<a class="nav-item${activeSlug === 'articles' ? ' is-active' : ''}" href="/articles">전체</a>`];
   const panels = [];
+  // 상단 메뉴에서만 숨길 카테고리 slug (설정 nav_hidden_slugs, 쉼표 구분) — 카테고리·홈 섹션·푸터에는 그대로 노출된다.
+  const hiddenNav = new Set(String((settings && settings.nav_hidden_slugs) || '').split(/[\s,]+/).filter(Boolean));
   for (const c of roots) {
+    if (hiddenNav.has(c.slug)) continue;
     const kids = kidsOf(c.id);
     const active = activeRootSlug === c.slug;
     if (!kids.length) {

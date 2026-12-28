@@ -107,14 +107,16 @@ export function home(ctx, res) {
   const sectionMin = siteType === 'magazine' ? 4 : 5;
   // v14.7: 홈 카테고리 섹션은 전역 최신 120건 풀이 아니라 카테고리별 최신 기사에서 직접 뽑는다.
   //        (오래된 코너 기사가 많은 아카이브형 언론사에서도 현장N이슈·기획특집·칼럼·기자수첩·굿뉴스TV 같은 코너 섹션이 빠지지 않고 노출된다.)
+  //        하위 카테고리가 있는 상위 카테고리(뉴스▸정치·사회…, 지역 보도자료▸시군)는 아래 멀티 칼럼 블록(regionSections)이 맡으므로 섹션 풀을 조회하지 않는다.
   const sections = topCategories(ctx.categories)
     .filter((c) => !(opinionCat && c.id === opinionCat.id))
     .map((c) => {
-      const scope = categoryScopeIds(ctx.categories, c);
-      const pool = store.visibleArticles(db, now, { categoryIds: scope, limit: 40 });
-      return { cat: c, children: childCategories(ctx.categories, c.id), articles: dedupe(pool, sectionMin) };
+      const children = childCategories(ctx.categories, c.id);
+      if (children.length) return { cat: c, children, articles: [] };
+      const pool = store.visibleArticles(db, now, { categoryId: c.id, limit: 40 });
+      return { cat: c, children, articles: dedupe(pool, sectionMin) };
     })
-    .filter((s) => s.articles.length);
+    .filter((s) => s.articles.length || (s.children && s.children.length));
   // 하위 카테고리가 있는 상위 카테고리(예: 지역 ▸ 세종·천안·아산·충남) — 메인의 4칸 멀티 칼럼용.
   // 각 하위 지역별 최신 기사 5건(위 2건 사진+제목, 아래 3건 목록)을 뽑는다.
   const regionSections = sections
