@@ -1907,7 +1907,11 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
       return {
         main: !!main, sidebar: qa('[data-home-side]').length + qa('.home-feed .home-side, .home-feed .home-main').length,
         heroN: qa('.feed-hero').length, heroCols: hcs ? hcs.gridTemplateColumns.split(' ').length : 0,
+        heroDisplay: hcs ? hcs.display : '', heroDir: hcs ? hcs.flexDirection : '',
+        heroW: hr ? Math.round(hr.width) : 0,
+        heroCentered: !!(hr && Math.abs((hr.left + hr.width / 2) - document.documentElement.clientWidth / 2) <= 2),
         sideBySide: !!(cr && pr && pr.left >= cr.right - 1 && Math.abs(cr.top - pr.top) <= 8),
+        copyBeforePhoto: !!(cr && pr && cr.bottom <= pr.top + 1), photoBeforeCta: !!(pr && cr2 && pr.bottom <= cr2.top + 1),
         copyW: cr ? Math.round(cr.width) : 0, photoW: pr ? Math.round(pr.width) : 0, photoH: pr ? Math.round(pr.height) : 0,
         photoRatio: pr && pr.height ? +(pr.width / pr.height).toFixed(2) : 0, photoRadius: pcs ? parseFloat(pcs.borderTopLeftRadius) : 0,
         photoText: photo ? photo.innerText.trim() : '', photoHeadings: photo ? photo.querySelectorAll('h1,h2,h3,h4,p').length : -1,
@@ -1939,15 +1943,19 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
-    check("v14.1 D 에디토리얼 커버(PC): 사진 위 글씨 없이 왼쪽 대형 타이포(카테고리 배지 · COVER STORY · 44px+ 800 제목 3줄 · 2줄 요약 · 기사 읽기 알약 버튼) + 오른쪽 둥근 단독 사진(540px+ · 24px+ 라운드) · 헤더 아래 36px+ 여백",
-          bool(d_hero) and d_hero["main"] and d_hero["sidebar"] == 0 and d_hero["heroN"] == 1 and d_hero["heroCols"] == 2 and d_hero["sideBySide"]
-          and d_hero["copyW"] >= 450 and d_hero["photoW"] >= 540 and d_hero["photoH"] >= 390 and 1.25 <= d_hero["photoRatio"] <= 1.45 and d_hero["photoRadius"] >= 24
+    check("v14.3 D 에디토리얼 커버(PC) 통자: 좌우 분할 없이 1단 세로 흐름(카테고리 배지 · COVER STORY · 44px+ 800 제목 3줄 · 2줄 요약 → 슬림 와이드 16:7 둥근 단독 사진(800px 이내 중앙 통자 칼럼 · 사진 폭 760~800px · 높이 320~380px · 24px+ 라운드 · 사진 위 글씨 0) → 기사 읽기 알약 버튼) · 헤더 아래 36px+ 여백",
+          bool(d_hero) and d_hero["main"] and d_hero["sidebar"] == 0 and d_hero["heroN"] == 1 and d_hero["heroCols"] == 1
+          and d_hero["heroDisplay"] == "flex" and d_hero["heroDir"] == "column" and not d_hero["sideBySide"]
+          and d_hero["copyBeforePhoto"] and d_hero["photoBeforeCta"]
+          and 760 <= d_hero["heroW"] <= 800 and d_hero["heroCentered"]
+          and d_hero["copyW"] == d_hero["heroW"] and d_hero["photoW"] == d_hero["heroW"] and d_hero["photoW"] <= 800
+          and 320 <= d_hero["photoH"] <= 380 and 2.15 <= d_hero["photoRatio"] <= 2.4 and d_hero["photoRadius"] >= 24
           and d_hero["photoText"] == "" and d_hero["photoHeadings"] == 0 and d_hero["photoShade"] == 0 and d_hero["photoImgOk"]
           and d_hero["titleColor"] == "rgb(17, 24, 39)" and d_hero["titleFs"] >= 44 and int(d_hero["titleFw"] or 0) >= 800 and d_hero["titleClamp"] == "3" and d_hero["titleWrap"] == "balance" and d_hero["titleInCopy"]
           and d_hero["catText"] == "정치" and d_hero["catHref"] == "/category/politics" and d_hero["catBg"] == "rgb(30, 58, 138)" and d_hero["catRadius"] >= 100
           and d_hero["kicker"] == "COVER STORY" and d_hero["sumClamp"] == "2" and d_hero["sumLen"] >= 12
           and d_hero["ctaText"].startswith("기사 읽기") and d_hero["ctaHref"].startswith("/article/") and d_hero["ctaRadius"] >= 100 and d_hero["ctaBg"] == "rgb(30, 58, 138)" and d_hero["ctaColor"] == "rgb(255, 255, 255)" and d_hero["ctaH"] >= 42
-          and d_hero["ctaBottomAligned"] and d_hero["ctaLeftAligned"] and d_hero["heroPad"] >= 36 and d_hero["firstIsHero"], d_hero)
+          and d_hero["ctaLeftAligned"] and d_hero["heroPad"] >= 36 and d_hero["firstIsHero"], d_hero)
     check("v14.1 D 3단 비대칭 브리핑: 번호 브리프 3건(01·02·03 · 굵은 제목·카테고리) + 서브 스토리 2건(둥근 16:10 사진·2줄 제목·2줄 요약) · 상자 없이 헤어라인만(상단 1px · 세로 1px) · 커버와 중복 0",
           bool(d_hero) and d_hero["briefsAfterHero"] and d_hero["briefsCols"] == 3 and d_hero["briefsBorderTop"] == "1px" and d_hero["briefsBg"] == "rgba(0, 0, 0, 0)"
           and d_hero["briefsBorderSides"] == "0px/0px/0px" and d_hero["briefItems"] == 3 and d_hero["briefNums"] == ["01", "02", "03"]
@@ -2075,11 +2083,11 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
-    check("v14.1 D 홈 모바일: 슬림 헤더(80~110px · 유틸바·티커 없음 · 왼쪽 굵은 제호) + 사진 위 글씨 없이 카테고리 배지 → 28px+ 제목 → 2줄 요약 → 둥근 4:3 사진 → 기사 읽기 버튼 순 + 1열 피드·지역·하단",
+    check("v14.3 D 홈 모바일: 슬림 헤더(80~110px · 유틸바·티커 없음 · 왼쪽 굵은 제호) + 사진 위 글씨 없이 카테고리 배지 → 28px+ 제목 → 2줄 요약 → 슬림 16:9 둥근 사진(높이 180~215px) → 기사 읽기 버튼 순 + 1열 피드·지역·하단",
           bool(d_mob) and d_mob["hdr"] and 80 <= d_mob["hdrH"] <= 110 and d_mob["topbar"] == 0
           and d_mob["brandFs"] >= 22 and d_mob["brandLeft"] <= 24 and d_mob["langHidden"]
           and d_mob["heroDisplay"] == "flex" and d_mob["orderTagsBeforeTitle"] and d_mob["orderTitleBeforeSum"] and d_mob["orderSumBeforePhoto"] and d_mob["orderPhotoBeforeCta"]
-          and d_mob["photoW"] >= 340 and d_mob["photoH"] >= 240 and abs(d_mob["photoRatio"] - 1.333) <= 0.06 and d_mob["photoRadius"] >= 20 and d_mob["photoText"] == "" and d_mob["photoHeadings"] == 0
+          and d_mob["photoW"] >= 340 and 180 <= d_mob["photoH"] <= 215 and abs(d_mob["photoRatio"] - 1.778) <= 0.06 and d_mob["photoRadius"] >= 20 and d_mob["photoText"] == "" and d_mob["photoHeadings"] == 0
           and d_mob["titleFs"] >= 28 and int(d_mob["titleFw"] or 0) >= 800 and d_mob["titleColor"] == "rgb(17, 24, 39)" and d_mob["titleClamp"] == "3"
           and d_mob["sumClamp"] == "2" and 1 <= d_mob["sumLines"] <= 2
           and d_mob["catH"] >= 28 and d_mob["catFs"] >= 13 and d_mob["catBg"] == "rgb(30, 58, 138)" and d_mob["catRadius"] >= 100
