@@ -1883,11 +1883,12 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     d_hero = pg.evaluate("""(() => {
       const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
       const main = q('main.home-feed'); if (!main) return null;
-      const hero = q('.feed-hero'); const copy = q('.fh-copy'); const photo = q('.fh-photo'); const title = q('.fh-title'); const titleA = q('.fh-title a');
+      const hero = q('.feed-hero'); const box = q('.fh-box'); const copy = q('.fh-copy'); const photo = q('.fh-photo'); const shade = q('.fh-shade'); const title = q('.fh-title'); const titleA = q('.fh-title a');
       const sum = q('.fh-sum'); const cat = q('.fh-cat'); const kicker = q('.fh-kicker'); const cta = q('.fh-cta');
-      const hr = hero ? hero.getBoundingClientRect() : null, cr = copy ? copy.getBoundingClientRect() : null, pr = photo ? photo.getBoundingClientRect() : null, cr2 = cta ? cta.getBoundingClientRect() : null;
-      const tcs = title ? getComputedStyle(title) : null, cacs = cat ? getComputedStyle(cat) : null, ctaCs = cta ? getComputedStyle(cta) : null, pcs = photo ? getComputedStyle(photo) : null, sumcs = sum ? getComputedStyle(sum) : null, hcs = hero ? getComputedStyle(hero) : null;
+      const hr = hero ? hero.getBoundingClientRect() : null, bxr = box ? box.getBoundingClientRect() : null, cr = copy ? copy.getBoundingClientRect() : null, pr = photo ? photo.getBoundingClientRect() : null, cr2 = cta ? cta.getBoundingClientRect() : null, shr = shade ? shade.getBoundingClientRect() : null, tr = title ? title.getBoundingClientRect() : null;
+      const tcs = title ? getComputedStyle(title) : null, cacs = cat ? getComputedStyle(cat) : null, ctaCs = cta ? getComputedStyle(cta) : null, pcs = photo ? getComputedStyle(photo) : null, sumcs = sum ? getComputedStyle(sum) : null, hcs = hero ? getComputedStyle(hero) : null, bxcs = box ? getComputedStyle(box) : null, sdcs = shade ? getComputedStyle(shade) : null, qcs = copy ? getComputedStyle(copy) : null;
       const img = photo ? photo.querySelector('img') : null;
+      const ratioTop = (r) => (bxr && r && bxr.height) ? +((r.top - bxr.top) / bxr.height).toFixed(3) : null;
       const heroHrefs = new Set(hero ? Array.from(hero.querySelectorAll('a[href^="/article/"]')).map(a => a.getAttribute('href')) : []);
       const briefs = q('.feed-briefs'); const br = briefs ? briefs.getBoundingClientRect() : null;
       const firstChild = main.querySelector('.container') ? main.querySelector('.container').firstElementChild : null;
@@ -1906,24 +1907,35 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
       const gridHrefs = qa('.feed-grid .feed-card-title a').map(a => a.getAttribute('href'));
       return {
         main: !!main, sidebar: qa('[data-home-side]').length + qa('.home-feed .home-side, .home-feed .home-main').length,
-        heroN: qa('.feed-hero').length, heroCols: hcs ? hcs.gridTemplateColumns.split(' ').length : 0,
-        heroDisplay: hcs ? hcs.display : '', heroDir: hcs ? hcs.flexDirection : '',
-        heroW: hr ? Math.round(hr.width) : 0,
+        heroN: qa('.feed-hero').length, heroChildN: hero ? hero.children.length : -1,
+        heroOnlyBox: !!(hero && hero.children.length === 1 && hero.firstElementChild.classList.contains('fh-box')),
+        boxInHero: !!(box && hero && hero.contains(box)),
+        heroW: hr ? Math.round(hr.width) : 0, heroH: hr ? Math.round(hr.height) : 0,
         heroCentered: !!(hr && Math.abs((hr.left + hr.width / 2) - document.documentElement.clientWidth / 2) <= 2),
-        sideBySide: !!(cr && pr && pr.left >= cr.right - 1 && Math.abs(cr.top - pr.top) <= 8),
-        copyBeforePhoto: !!(cr && pr && cr.bottom <= pr.top + 1), photoBeforeCta: !!(pr && cr2 && pr.bottom <= cr2.top + 1),
-        copyW: cr ? Math.round(cr.width) : 0, photoW: pr ? Math.round(pr.width) : 0, photoH: pr ? Math.round(pr.height) : 0,
-        photoRatio: pr && pr.height ? +(pr.width / pr.height).toFixed(2) : 0, photoRadius: pcs ? parseFloat(pcs.borderTopLeftRadius) : 0,
-        photoText: photo ? photo.innerText.trim() : '', photoHeadings: photo ? photo.querySelectorAll('h1,h2,h3,h4,p').length : -1,
-        photoImgOk: !!(img && img.complete && img.naturalWidth > 0), photoShade: photo ? photo.querySelectorAll('.feed-cover-shade, [class*="shade"]').length : -1,
-        titleColor: tcs ? tcs.color : '', titleFs: tcs ? parseFloat(tcs.fontSize) : 0, titleFw: tcs ? tcs.fontWeight : '', titleClamp: titleA ? getComputedStyle(titleA).webkitLineClamp : '',
+        boxW: bxr ? Math.round(bxr.width) : 0, boxH: bxr ? Math.round(bxr.height) : 0,
+        boxRadius: bxcs ? parseFloat(bxcs.borderTopLeftRadius) : 0, boxPos: bxcs ? bxcs.position : '', boxOverflow: bxcs ? bxcs.overflow : '',
+        boxCentered: !!(bxr && Math.abs((bxr.left + bxr.width / 2) - document.documentElement.clientWidth / 2) <= 2),
+        photoCovers: !!(pr && bxr && Math.abs(pr.left - bxr.left) < 1 && Math.abs(pr.top - bxr.top) < 1 && Math.abs(pr.width - bxr.width) < 1 && Math.abs(pr.height - bxr.height) < 1),
+        photoHref: photo ? (photo.getAttribute('href') || '') : '',
+        photoImgOk: !!(img && img.complete && img.naturalWidth > 0), imgNW: img ? img.naturalWidth : 0, imgFit: img ? getComputedStyle(img).objectFit : '',
+        shadeN: hero ? hero.querySelectorAll('.fh-shade').length : -1, shadeBg: sdcs ? sdcs.backgroundImage : '', shadePE: sdcs ? sdcs.pointerEvents : '',
+        shadeZ: sdcs ? parseInt(sdcs.zIndex || '0', 10) : 0, copyZ: qcs ? parseInt(qcs.zIndex || '0', 10) : 0,
+        shadeTopRatio: ratioTop(shr), copyTopRatio: ratioTop(cr), copyBottomGap: (bxr && cr) ? Math.round(bxr.bottom - cr.bottom) : -1,
+        copyInBox: !!(copy && box && box.contains(copy)), copyPE: qcs ? qcs.pointerEvents : '',
+        titleTopRatio: ratioTop(tr), titleColor: tcs ? tcs.color : '', titleFs: tcs ? parseFloat(tcs.fontSize) : 0, titleFw: tcs ? tcs.fontWeight : '',
+        titleClamp: titleA ? getComputedStyle(titleA).webkitLineClamp : '', titleShadow: tcs ? tcs.textShadow : '',
         titleWrap: tcs ? (tcs.textWrap || tcs.textWrapStyle) : '', titleInCopy: !!(title && copy && copy.contains(title)),
+        titleLines: tr ? Math.round(tr.height / parseFloat(tcs.lineHeight)) : 0,
         catText: cat ? cat.innerText.trim() : '', catHref: cat ? cat.getAttribute('href') : '', catBg: cacs ? cacs.backgroundColor : '', catRadius: cacs ? parseFloat(cacs.borderTopLeftRadius) : 0,
+        catH: cat ? Math.round(cat.getBoundingClientRect().height) : 0, catInCopy: !!(cat && copy && copy.contains(cat)),
         kicker: kicker ? kicker.innerText.trim().toUpperCase() : '',
         sumClamp: sumcs ? sumcs.webkitLineClamp : '', sumLen: sum ? sum.innerText.trim().length : 0,
+        sumColor: sum ? sumcs.color : '', sumShown: sum ? sumcs.display !== 'none' : false, sumRightPad: sumcs ? parseFloat(sumcs.paddingRight) : 0,
+        sumTextNoOverlapCta: !!(sum && cr2 && (() => { const rng = document.createRange(); rng.selectNodeContents(sum); const tr2 = rng.getBoundingClientRect(); return !tr2.width || tr2.right <= cr2.left + 1 || cr2.bottom <= tr2.top; })()),
         ctaText: cta ? cta.innerText.replace(/\\s+/g, ' ').trim() : '', ctaHref: cta ? cta.getAttribute('href') : '', ctaRadius: ctaCs ? parseFloat(ctaCs.borderTopLeftRadius) : 0,
         ctaBg: ctaCs ? ctaCs.backgroundColor : '', ctaColor: ctaCs ? ctaCs.color : '', ctaH: cr2 ? Math.round(cr2.height) : 0,
-        ctaBottomAligned: !!(cr2 && pr && Math.abs(cr2.bottom - pr.bottom) <= 2), ctaLeftAligned: !!(cr2 && cr && Math.abs(cr2.left - cr.left) <= 2),
+        ctaPos: ctaCs ? ctaCs.position : '', ctaRightGap: (bxr && cr2) ? Math.round(bxr.right - cr2.right) : -1, ctaBottomGap: (bxr && cr2) ? Math.round(bxr.bottom - cr2.bottom) : -1,
+        ctaBelowTitle: !!(tr && cr2 && tr.bottom <= cr2.top + 1),
         heroPad: hcs ? parseFloat(hcs.paddingTop) : 0,
         firstIsHero: !!(firstChild && firstChild.classList.contains('feed-hero')),
         briefsAfterHero: !!(hr && br && br.top >= hr.bottom + 30),
@@ -1943,19 +1955,50 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
-    check("v14.3 D 에디토리얼 커버(PC) 통자: 좌우 분할 없이 1단 세로 흐름(카테고리 배지 · COVER STORY · 44px+ 800 제목 3줄 · 2줄 요약 → 슬림 와이드 16:7 둥근 단독 사진(800px 이내 중앙 통자 칼럼 · 사진 폭 760~800px · 높이 320~380px · 24px+ 라운드 · 사진 위 글씨 0) → 기사 읽기 알약 버튼) · 헤더 아래 36px+ 여백",
-          bool(d_hero) and d_hero["main"] and d_hero["sidebar"] == 0 and d_hero["heroN"] == 1 and d_hero["heroCols"] == 1
-          and d_hero["heroDisplay"] == "flex" and d_hero["heroDir"] == "column" and not d_hero["sideBySide"]
-          and d_hero["copyBeforePhoto"] and d_hero["photoBeforeCta"]
-          and 760 <= d_hero["heroW"] <= 800 and d_hero["heroCentered"]
-          and d_hero["copyW"] == d_hero["heroW"] and d_hero["photoW"] == d_hero["heroW"] and d_hero["photoW"] <= 800
-          and 320 <= d_hero["photoH"] <= 380 and 2.15 <= d_hero["photoRatio"] <= 2.4 and d_hero["photoRadius"] >= 24
-          and d_hero["photoText"] == "" and d_hero["photoHeadings"] == 0 and d_hero["photoShade"] == 0 and d_hero["photoImgOk"]
-          and d_hero["titleColor"] == "rgb(17, 24, 39)" and d_hero["titleFs"] >= 44 and int(d_hero["titleFw"] or 0) >= 800 and d_hero["titleClamp"] == "3" and d_hero["titleWrap"] == "balance" and d_hero["titleInCopy"]
-          and d_hero["catText"] == "정치" and d_hero["catHref"] == "/category/politics" and d_hero["catBg"] == "rgb(30, 58, 138)" and d_hero["catRadius"] >= 100
-          and d_hero["kicker"] == "COVER STORY" and d_hero["sumClamp"] == "2" and d_hero["sumLen"] >= 12
-          and d_hero["ctaText"].startswith("기사 읽기") and d_hero["ctaHref"].startswith("/article/") and d_hero["ctaRadius"] >= 100 and d_hero["ctaBg"] == "rgb(30, 58, 138)" and d_hero["ctaColor"] == "rgb(255, 255, 255)" and d_hero["ctaH"] >= 42
-          and d_hero["ctaLeftAligned"] and d_hero["heroPad"] >= 36 and d_hero["firstIsHero"], d_hero)
+    check("v14.4 D 포스터형 커버(PC): 800px 중앙 통자 박스(폭 760~800 · 높이 400~430 · 라운드 24px+ · overflow hidden) 안에 사진이 박스 전체를 채우고(표지·제목 링크 1개), 글씨는 사진 안 아래쪽 40% 안에만(하단 그라데이션 rgba(10,18,36,.88→.45→0) · 흰 900 제목 2줄 · 한 줄 요약 · 카테고리 배지 · text-shadow) + 우측 하단 '기사 읽기 →' 칩(제목·요약과 겹침 0) · 헤더 아래 36px+ 여백",
+          bool(d_hero) and d_hero["main"] and d_hero["sidebar"] == 0 and d_hero["heroN"] == 1
+          and d_hero["heroOnlyBox"] and d_hero["boxInHero"] and d_hero["firstIsHero"] and d_hero["heroPad"] >= 36
+          and 760 <= d_hero["heroW"] <= 800 and d_hero["heroCentered"] and d_hero["boxCentered"]
+          and d_hero["boxW"] == d_hero["heroW"] and d_hero["boxW"] <= 800
+          and 400 <= d_hero["boxH"] <= 430 and d_hero["boxRadius"] >= 24 and d_hero["boxPos"] == "relative" and d_hero["boxOverflow"] == "hidden"
+          and d_hero["photoCovers"] and d_hero["photoImgOk"] and d_hero["imgFit"] == "cover" and d_hero["photoHref"].startswith("/article/")
+          and d_hero["shadeN"] == 1 and "linear-gradient" in d_hero["shadeBg"] and "rgba(10, 18, 36, 0.88)" in d_hero["shadeBg"] and "rgba(10, 18, 36, 0.45)" in d_hero["shadeBg"]
+          and d_hero["shadePE"] == "none" and d_hero["shadeZ"] < d_hero["copyZ"] and 0.36 <= d_hero["shadeTopRatio"] <= 0.44
+          and d_hero["copyInBox"] and d_hero["copyPE"] == "none" and 0.57 <= d_hero["copyTopRatio"] <= 0.68
+          and d_hero["titleInCopy"] and d_hero["titleTopRatio"] >= 0.66
+          and d_hero["titleColor"] == "rgb(255, 255, 255)" and d_hero["titleFs"] >= 28 and int(d_hero["titleFw"] or 0) >= 800
+          and d_hero["titleClamp"] == "2" and d_hero["titleWrap"] == "balance" and d_hero["titleShadow"] != "none" and 1 <= d_hero["titleLines"] <= 2
+          and d_hero["catInCopy"] and d_hero["catText"] == "정치" and d_hero["catHref"] == "/category/politics" and d_hero["catBg"] == "rgb(30, 58, 138)" and d_hero["catRadius"] >= 100 and d_hero["catH"] >= 24
+          and d_hero["kicker"] == "COVER STORY"
+          and d_hero["sumShown"] and d_hero["sumClamp"] == "1" and d_hero["sumLen"] >= 12 and d_hero["sumColor"] == "rgba(255, 255, 255, 0.9)" and d_hero["sumRightPad"] >= 120 and d_hero["sumTextNoOverlapCta"]
+          and d_hero["ctaText"].startswith("기사 읽기") and d_hero["ctaHref"].startswith("/article/") and d_hero["ctaPos"] == "absolute"
+          and d_hero["ctaRadius"] >= 100 and d_hero["ctaBg"] == "rgba(255, 255, 255, 0.95)" and d_hero["ctaColor"] == "rgb(30, 58, 138)" and 30 <= d_hero["ctaH"] <= 40
+          and 16 <= d_hero["ctaRightGap"] <= 40 and 12 <= d_hero["ctaBottomGap"] <= 36 and d_hero["ctaBelowTitle"]
+          and d_hero["overflow"] == 0, d_hero)
+    d_hit = pg.evaluate("""(() => {
+      const q = (s) => document.querySelector(s);
+      const box = q('.fh-box'); if (!box) return null;
+      const br = box.getBoundingClientRect();
+      const at = (x, y) => { const el = document.elementFromPoint(x, y); const a = el ? el.closest('a') : null; return { tag: el ? el.tagName : '', href: a ? a.getAttribute('href') : '' }; };
+      const sum = q('.fh-sum'); const sr = sum ? sum.getBoundingClientRect() : null;
+      const title = q('.fh-title'); const tr = title ? title.getBoundingClientRect() : null;
+      const cat = q('.fh-cat'); const cr = cat ? cat.getBoundingClientRect() : null;
+      const cta = q('.fh-cta'); const ctar = cta ? cta.getBoundingClientRect() : null;
+      return {
+        top: at(br.left + br.width / 2, br.top + br.height * 0.25),
+        side: at(br.left + 30, br.top + br.height * 0.45),
+        sum: sr ? at(sr.left + 20, sr.top + sr.height / 2) : null,
+        title: tr ? at(tr.left + 20, tr.top + tr.height / 2) : null,
+        cat: cr ? at(cr.left + cr.width / 2, cr.top + cr.height / 2) : null,
+        cta: ctar ? at(ctar.left + ctar.width / 2, ctar.top + ctar.height / 2) : null,
+      };
+    })()""")
+    check("v14.4 D 포스터형 커버 클릭: 사진 위·옆·요약(클릭 통과)·제목·'기사 읽기 →' 칩 어디를 눌러도 기사 링크, 카테고리 배지만 카테고리 링크",
+          bool(d_hit) and d_hit["top"]["href"].startswith("/article/") and d_hit["side"]["href"].startswith("/article/")
+          and d_hit["sum"] and d_hit["sum"]["href"].startswith("/article/") and d_hit["sum"]["tag"] != "P"
+          and d_hit["title"] and d_hit["title"]["href"].startswith("/article/") and d_hit["title"]["tag"] == "A"
+          and d_hit["cat"] and d_hit["cat"]["href"] == "/category/politics"
+          and d_hit["cta"] and d_hit["cta"]["href"].startswith("/article/"), d_hit)
     check("v14.1 D 3단 비대칭 브리핑: 번호 브리프 3건(01·02·03 · 굵은 제목·카테고리) + 서브 스토리 2건(둥근 16:10 사진·2줄 제목·2줄 요약) · 상자 없이 헤어라인만(상단 1px · 세로 1px) · 커버와 중복 0",
           bool(d_hero) and d_hero["briefsAfterHero"] and d_hero["briefsCols"] == 3 and d_hero["briefsBorderTop"] == "1px" and d_hero["briefsBg"] == "rgba(0, 0, 0, 0)"
           and d_hero["briefsBorderSides"] == "0px/0px/0px" and d_hero["briefItems"] == 3 and d_hero["briefNums"] == ["01", "02", "03"]
@@ -2056,26 +2099,33 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     check("v14 D 홈 모바일(390): 가로 넘침 0", overflow_x(mpg) == 0, overflow_x(mpg))
     d_mob = mpg.evaluate("""(() => {
       const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
-      const hdr = q('.hdr-feed'); const hero = q('.feed-hero'); const tags = q('.fh-tags'); const title = q('.fh-title'); const sum = q('.fh-sum'); const photo = q('.fh-photo'); const cta = q('.fh-cta'); const cat = q('.fh-cat');
+      const hdr = q('.hdr-feed'); const hero = q('.feed-hero'); const box = q('.fh-box'); const copy = q('.fh-copy'); const photo = q('.fh-photo'); const shade = q('.fh-shade');
+      const tags = q('.fh-tags'); const title = q('.fh-title'); const sum = q('.fh-sum'); const cta = q('.fh-cta'); const cat = q('.fh-cat'); const kicker = q('.fh-kicker');
       const r = (e) => e ? e.getBoundingClientRect() : null;
-      const hr = r(hdr), tr = r(tags), tir = r(title), sr = r(sum), pr = r(photo), cr = r(cta);
-      const tcs = title ? getComputedStyle(title) : null, pcs = photo ? getComputedStyle(photo) : null, ctaCs = cta ? getComputedStyle(cta) : null, cacs = cat ? getComputedStyle(cat) : null;
+      const hr = r(hdr), bxr = r(box), pr = r(photo), cr = r(copy), tir = r(title), sr = r(sum), cr2 = r(cta), cr3 = r(cat), shr = r(shade);
+      const tcs = title ? getComputedStyle(title) : null, bxcs = box ? getComputedStyle(box) : null, pcs = photo ? getComputedStyle(photo) : null, ctaCs = cta ? getComputedStyle(cta) : null, cacs = cat ? getComputedStyle(cat) : null, sdcs = shade ? getComputedStyle(shade) : null, qcs = copy ? getComputedStyle(copy) : null, sumcs = sum ? getComputedStyle(sum) : null;
       const brandTxt = q('.brand-feed .logo-text'); const brand = q('.brand-feed'); const br = r(brand);
       const grid = q('.feed-grid'); const card = q('.feed-grid .feed-card-thumb'); const cardR = r(card);
-      const hcs = hero ? getComputedStyle(hero) : null;
+      const img = photo ? photo.querySelector('img') : null;
+      const ratioTop = (x) => (bxr && x && bxr.height) ? +((x.top - bxr.top) / bxr.height).toFixed(3) : null;
       return {
         hdr: !!hdr, hdrH: hr ? Math.round(hr.height) : 0, topbar: hdr ? hdr.querySelectorAll('.topbar, .ticker').length : -1,
         brandFs: brandTxt ? parseFloat(getComputedStyle(brandTxt).fontSize) : 0, brandLeft: br ? Math.round(br.left) : -1,
         langHidden: (() => { const l = q('.feed-util .lang-switch'); return !l || getComputedStyle(l).display === 'none'; })(),
-        heroDisplay: hcs ? hcs.display : '',
-        orderTagsBeforeTitle: !!(tr && tir && tr.bottom <= tir.top + 1), orderTitleBeforeSum: !!(tir && sr && tir.bottom <= sr.top + 1),
-        orderSumBeforePhoto: !!(sr && pr && sr.bottom <= pr.top + 1), orderPhotoBeforeCta: !!(pr && cr && pr.bottom <= cr.top + 1),
-        photoW: pr ? Math.round(pr.width) : 0, photoH: pr ? Math.round(pr.height) : 0, photoRatio: pr && pr.height ? +(pr.width / pr.height).toFixed(2) : 0,
-        photoRadius: pcs ? parseFloat(pcs.borderTopLeftRadius) : 0, photoText: photo ? photo.innerText.trim() : '', photoHeadings: photo ? photo.querySelectorAll('h1,h2,h3,h4,p').length : -1,
-        titleFs: tcs ? parseFloat(tcs.fontSize) : 0, titleFw: tcs ? tcs.fontWeight : '', titleColor: tcs ? tcs.color : '', titleClamp: q('.fh-title a') ? getComputedStyle(q('.fh-title a')).webkitLineClamp : '',
-        sumClamp: sum ? getComputedStyle(sum).webkitLineClamp : '', sumLines: (sum && sr) ? Math.round(sr.height / parseFloat(getComputedStyle(sum).lineHeight)) : 0,
-        catH: cat ? Math.round(cat.getBoundingClientRect().height) : 0, catFs: cacs ? parseFloat(cacs.fontSize) : 0, catBg: cacs ? cacs.backgroundColor : '', catRadius: cacs ? parseFloat(cacs.borderTopLeftRadius) : 0,
-        ctaText: cta ? cta.innerText.replace(/\\s+/g, ' ').trim() : '', ctaH: cr ? Math.round(cr.height) : 0, ctaRadius: ctaCs ? parseFloat(ctaCs.borderTopLeftRadius) : 0, ctaLeft: cr ? Math.round(cr.left) : -1,
+        heroN: qa('.feed-hero').length, heroOnlyBox: !!(hero && hero.children.length === 1 && hero.firstElementChild.classList.contains('fh-box')),
+        boxW: bxr ? Math.round(bxr.width) : 0, boxH: bxr ? Math.round(bxr.height) : 0, boxRadius: bxcs ? parseFloat(bxcs.borderTopLeftRadius) : 0,
+        boxPos: bxcs ? bxcs.position : '', boxOverflow: bxcs ? bxcs.overflow : '',
+        photoCovers: !!(pr && bxr && Math.abs(pr.left - bxr.left) < 1 && Math.abs(pr.top - bxr.top) < 1 && Math.abs(pr.width - bxr.width) < 1 && Math.abs(pr.height - bxr.height) < 1),
+        photoHref: photo ? (photo.getAttribute('href') || '') : '', photoImgOk: !!(img && img.complete && img.naturalWidth > 0), imgFit: img ? getComputedStyle(img).objectFit : '',
+        shadeBg: sdcs ? sdcs.backgroundImage : '', shadePE: sdcs ? sdcs.pointerEvents : '', shadeTopRatio: ratioTop(shr),
+        copyTopRatio: ratioTop(cr), copyInBox: !!(copy && box && box.contains(copy)), copyPE: qcs ? qcs.pointerEvents : '',
+        titleTopRatio: ratioTop(tir), titleFs: tcs ? parseFloat(tcs.fontSize) : 0, titleFw: tcs ? tcs.fontWeight : '', titleColor: tcs ? tcs.color : '',
+        titleClamp: title ? getComputedStyle(title.querySelector('a')).webkitLineClamp : '', titleShadow: tcs ? tcs.textShadow : '', titleLines: tir ? Math.round(tir.height / parseFloat(tcs.lineHeight)) : 0,
+        catH: cr3 ? Math.round(cr3.height) : 0, catFs: cacs ? parseFloat(cacs.fontSize) : 0, catBg: cacs ? cacs.backgroundColor : '', catRadius: cacs ? parseFloat(cacs.borderTopLeftRadius) : 0, catText: cat ? cat.innerText.trim() : '', catInCopy: !!(cat && copy && copy.contains(cat)),
+        kicker: kicker ? kicker.innerText.trim().toUpperCase() : '',
+        sumShown: sum ? sumcs.display !== 'none' : false,
+        ctaShown: cta ? ctaCs.display !== 'none' : false, ctaText: cta ? cta.innerText.replace(/\\s+/g, ' ').trim() : '',
+        heroHrefs: Array.from(new Set((hero ? Array.from(hero.querySelectorAll('a[href^="/article/"]')) : []).map(a => a.getAttribute('href')))).length,
         gridCols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0, cardW: cardR ? Math.round(cardR.width) : 0, cardRadius: card ? parseFloat(getComputedStyle(card).borderTopLeftRadius) : 0,
         localCols: q('.feed-local-grid') ? getComputedStyle(q('.feed-local-grid')).gridTemplateColumns.split(' ').length : 0,
         bottomCols: q('.feed-bottom-grid') ? getComputedStyle(q('.feed-bottom-grid')).gridTemplateColumns.split(' ').length : 0,
@@ -2083,15 +2133,17 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
-    check("v14.3 D 홈 모바일: 슬림 헤더(80~110px · 유틸바·티커 없음 · 왼쪽 굵은 제호) + 사진 위 글씨 없이 카테고리 배지 → 28px+ 제목 → 2줄 요약 → 슬림 16:9 둥근 사진(높이 180~215px) → 기사 읽기 버튼 순 + 1열 피드·지역·하단",
+    check("v14.4 D 홈 모바일: 슬림 헤더(80~110px · 유틸바·티커 없음 · 왼쪽 굵은 제호) + 통자 포스터 박스(폭 340+ · 높이 260~300 · 라운드 18px+) 안에 사진이 가득 차고, 글씨(카테고리 배지·흰 제목 3줄 clamp)는 사진 안 아래쪽 40% 안에만(요약·칩은 사진 가림을 줄여 숨김 · 카드 전체가 기사 링크) + 1열 피드·지역·하단",
           bool(d_mob) and d_mob["hdr"] and 80 <= d_mob["hdrH"] <= 110 and d_mob["topbar"] == 0
           and d_mob["brandFs"] >= 22 and d_mob["brandLeft"] <= 24 and d_mob["langHidden"]
-          and d_mob["heroDisplay"] == "flex" and d_mob["orderTagsBeforeTitle"] and d_mob["orderTitleBeforeSum"] and d_mob["orderSumBeforePhoto"] and d_mob["orderPhotoBeforeCta"]
-          and d_mob["photoW"] >= 340 and 180 <= d_mob["photoH"] <= 215 and abs(d_mob["photoRatio"] - 1.778) <= 0.06 and d_mob["photoRadius"] >= 20 and d_mob["photoText"] == "" and d_mob["photoHeadings"] == 0
-          and d_mob["titleFs"] >= 28 and int(d_mob["titleFw"] or 0) >= 800 and d_mob["titleColor"] == "rgb(17, 24, 39)" and d_mob["titleClamp"] == "3"
-          and d_mob["sumClamp"] == "2" and 1 <= d_mob["sumLines"] <= 2
-          and d_mob["catH"] >= 28 and d_mob["catFs"] >= 13 and d_mob["catBg"] == "rgb(30, 58, 138)" and d_mob["catRadius"] >= 100
-          and d_mob["ctaText"].startswith("기사 읽기") and d_mob["ctaH"] >= 42 and d_mob["ctaRadius"] >= 100 and d_mob["ctaLeft"] <= 20
+          and d_mob["heroN"] == 1 and d_mob["heroOnlyBox"]
+          and d_mob["boxW"] >= 340 and 260 <= d_mob["boxH"] <= 300 and d_mob["boxRadius"] >= 18 and d_mob["boxPos"] == "relative" and d_mob["boxOverflow"] == "hidden"
+          and d_mob["photoCovers"] and d_mob["photoImgOk"] and d_mob["imgFit"] == "cover" and d_mob["photoHref"].startswith("/article/")
+          and "linear-gradient" in d_mob["shadeBg"] and d_mob["shadePE"] == "none" and 0.36 <= d_mob["shadeTopRatio"] <= 0.44
+          and d_mob["copyInBox"] and d_mob["copyPE"] == "none" and 0.57 <= d_mob["copyTopRatio"] <= 0.70
+          and d_mob["titleTopRatio"] >= 0.66 and d_mob["titleFs"] >= 20 and int(d_mob["titleFw"] or 0) >= 800 and d_mob["titleColor"] == "rgb(255, 255, 255)" and d_mob["titleClamp"] == "3" and d_mob["titleShadow"] != "none" and 1 <= d_mob["titleLines"] <= 3
+          and d_mob["catH"] >= 22 and d_mob["catFs"] >= 11 and d_mob["catBg"] == "rgb(30, 58, 138)" and d_mob["catRadius"] >= 100 and d_mob["catText"] == "정치" and d_mob["catInCopy"] and d_mob["kicker"] == "COVER STORY"
+          and (not d_mob["sumShown"]) and (not d_mob["ctaShown"]) and d_mob["heroHrefs"] == 1
           and d_mob["gridCols"] == 1 and d_mob["cardW"] >= 340 and d_mob["cardRadius"] >= 16 and d_mob["localCols"] == 1 and d_mob["bottomCols"] == 1 and d_mob["overflow"] == 0, d_mob)
     check("v14.2 D 모바일 하단 여백: '제보를 기다립니다' 카드와 푸터 사이 간격 20~40px", bool(d_mob) and 20 <= d_mob["footerGap"] <= 40, d_mob["footerGap"] if d_mob else None)
     st_dm = sticky_nav_probe(mpg)

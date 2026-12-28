@@ -517,21 +517,25 @@ function feedCard(a, { feature = false, lead = false } = {}) {
     </article>`;
 }
 
-// v14.3 D타입 에디토리얼 커버(해외 매거진형) — 사진 위에 흰 글씨를 덮지 않는다.
-// PC·모바일 모두 1단 통자: 카테고리 배지 · COVER STORY 키커 → 큰 제목 → 2줄 요약 → 슬림 와이드(PC 3:1 · 모바일 16:9) 둥근 사진 1장 → '기사 읽기 →' 알약 버튼 순으로 위에서 아래로 읽힌다.
+// v14.4 D타입 포스터형 커버 — 800px 통자 박스(.fh-box) 안에 사진을 가득 채우고, 글씨는 사진 안 하단 그라데이션 위에만 올린다.
+// 카테고리 배지 · COVER STORY → 흰색 굵은 제목 → 짧은 요약이 박스 아래쪽 35~40% 안에 머물고, 우측 하단에 '기사 읽기 →' 칩.
+// 사진(.fh-photo)·제목·요약 어디를 눌러도 기사로 이동하고, 카테고리 배지만 카테고리로 간다.
 function feedHero(lead) {
   if (!lead) return '';
   const sum = summaryOf(lead, 132);
   const cat = (lead.category_name && lead.category_slug)
     ? `<a class="fh-cat" href="/category/${encodeURIComponent(lead.category_slug)}">${esc(lead.category_name)}</a>` : '';
   return `<section class="feed-hero" data-section="feed-hero" aria-label="커버 스토리">
-      <div class="fh-copy">
-        <div class="fh-tags"><span class="fh-kicker">Cover Story</span>${cat}</div>
-        <h1 class="fh-title"><a href="/article/${lead.id}">${esc(lead.title)}</a></h1>
-        ${sum ? `<p class="fh-sum">${esc(sum)}</p>` : ''}
+      <div class="fh-box">
+        <a class="fh-photo" href="/article/${lead.id}" aria-label="${esc(truncate(lead.title, 60))}" draggable="false">${thumbHtml(lead, { eager: true })}${typeBadge(lead)}</a>
+        <span class="fh-shade" aria-hidden="true"></span>
+        <div class="fh-copy">
+          <div class="fh-tags"><span class="fh-kicker">Cover Story</span>${cat}</div>
+          <h1 class="fh-title"><a href="/article/${lead.id}">${esc(lead.title)}</a></h1>
+          ${sum ? `<p class="fh-sum">${esc(sum)}</p>` : ''}
+        </div>
+        <a class="fh-cta" href="/article/${lead.id}"><span>기사 읽기</span>${ICON.arrow}</a>
       </div>
-      <a class="fh-photo" href="/article/${lead.id}" aria-label="${esc(truncate(lead.title, 60))}" draggable="false">${thumbHtml(lead, { eager: true })}${typeBadge(lead)}</a>
-      <a class="fh-cta" href="/article/${lead.id}"><span>기사 읽기</span>${ICON.arrow}</a>
     </section>`;
 }
 
