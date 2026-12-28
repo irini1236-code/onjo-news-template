@@ -567,7 +567,7 @@ export function pickFeedEditorial(d) {
   for (const a of [...((hero && hero.length) ? hero : [top, ...rest]), ...poolAll]) {
     if (!a) continue;
     if (!seen.has(a.id)) { ordered.push(a); seen.add(a.id); }
-    if (ordered.length >= 18) break;
+    if (ordered.length >= 60) break; // v14.7: 사진 없는 최신 기사가 많아도 사진 있는 서브 스토리를 찾을 수 있게 후보 풀 확대(18→60)
   }
   if (!ordered.length) return { heroSlides: [], subs: [], briefs: [] };
   const isNews = (a) => (a.article_type || 'news') === 'news';
