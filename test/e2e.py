@@ -705,6 +705,7 @@ def run_reader_tests(browser):
     al_side = pg.evaluate("""(() => { const q=s=>document.querySelector(s); const side=q('.listing-side'); const secs=side?Array.from(side.querySelectorAll('.side-cat')).map(s=>({cat:s.getAttribute('data-cat'), photos:s.querySelectorAll('.sc-photo-card').length, titles:s.querySelectorAll('.sc-titles li').length, g2:s.querySelectorAll('.sc-grid2 .sc-card').length, list:s.querySelectorAll('.sc-list li').length, pg:s.querySelectorAll('.sc-photo-grid .sc-card').length})):[]; return { n: secs.length, secs, cards: document.querySelectorAll('.list-card').length, mainH: Math.round(q('.listing-main').getBoundingClientRect().height), sideH: side?Math.round(side.getBoundingClientRect().height):0, rank: side?side.querySelectorAll('.rank-item').length:0 }; })()""")
     check("v14.12 전체기사 목록: 페이지당 15건 + 우측 사이드바 많이 본 뉴스·제보 아래 카테고리 4섹션(정치·경제·사회·문화)",
           al_side["cards"] == 15 and al_side["n"] == 4 and al_side["rank"] == 7 and [x["cat"] for x in al_side["secs"]] == ["politics", "economy", "society", "culture"] and al_side["secs"][0]["photos"] == 3 and al_side["secs"][0]["titles"] == 4, al_side)
+    check("v14.13 목록 페이지 상단 영어 라벨(SECTION·ALL NEWS·SEARCH·VIDEO·PHOTO) 제거 — 섹션 이름(h1)만", pg.locator(".page-head .page-kicker").count() == 0 and pg.locator(".page-head h1").inner_text().strip() == "전체 기사", pg.locator(".page-head").inner_text()[:80])
     al_meta = pg.evaluate("""(() => { const cards = Array.from(document.querySelectorAll('.list-card')); const metas = cards.map(c => { const m = c.querySelector('.lc-body .lc-meta'); return m ? m.innerText.replace(/\\s+/g, ' ').trim() : ''; }); const first = cards[0]; const kids = first ? Array.from(first.querySelector('.lc-body').children).map(e => e.className) : []; const sums = cards.map(c => (c.querySelector('.lc-sum') || {}).innerText || ''); return { withMeta: metas.filter(Boolean).length, cats: cards.filter(c => c.querySelector('.lc-cat')).length, dates: cards.filter(c => c.querySelector('.lc-date') && /\\d{4}\\.\\d{2}\\.\\d{2}\\s+\\d{2}:\\d{2}/.test(c.querySelector('.lc-date').innerText)).length, seps: cards.filter(c => c.querySelector('.lc-sep')).length, dots: metas.filter(m => m.indexOf('·') >= 0).length, sample: metas.slice(0, 3), kids, prefixHits: sums.filter(t => t.indexOf('[굿뉴스365]') >= 0).length, captionHits: sums.filter(t => t.indexOf('사진=') >= 0).length }; })()""")
     d_al = public_date_hits(pg)
     check("v14.10 /articles 목록 카드: 제목 → 요약 2줄 → 카테고리 | 등록일시 순(15건 모두) · 요약에 [굿뉴스365] 말머리·사진 캡션 없음 · 다른 곳 날짜 없음",
@@ -880,7 +881,7 @@ def run_reader_tests(browser):
     pg.locator(".reporter-all").click()
     pg.wait_for_load_state("networkidle")
     rs = pg.evaluate("({url: location.href, cards: document.querySelectorAll('.list-card').length, txt: document.querySelector('.list-cards') ? document.querySelector('.list-cards').innerText : ''})")
-    check("v5 ‘기자의 전체기사 보기’ 클릭 → /search?q=김도윤 기자 기사 목록", "/search?q=" in rs["url"] and rs["cards"] >= 3 and "김도윤" in rs["txt"] and "세종시의회" in rs["txt"], rs["url"] + " / " + str(rs["cards"]))
+    check("v5 ‘기자의 전체기사 보기’ 클릭 → /search?q=김도윤 기자 기사 목록(카드 메타는 v14.10부터 카테고리|등록일시)", "/search?q=" in rs["url"] and urllib.parse.unquote(rs["url"]).find("김도윤") >= 0 and rs["cards"] >= 3 and "세종시의회" in rs["txt"], rs["url"] + " / " + str(rs["cards"]))
     pg.goto(BASE + "/article/1", wait_until="networkidle")
 
     # --- v5 네티즌 의견(댓글) — 기본 ON · 스팸방지 SVG 캡차 · 등록/카운터/목록
@@ -1958,7 +1959,8 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
       const tkActive = q('.ticker-v-item.is-active'); const tkLink = tkActive ? tkActive.querySelector('a') : null;
       const tickerInfo = ticker ? { n: qa('.ticker-v-item').length, active: qa('.ticker-v-item.is-active').length, activeLink: tkLink ? (tkLink.getAttribute('href') || '') : '', label: ((q('.ticker-feed .ticker-label') || {}).innerText || '').trim(), h: Math.round(tkr.height), gapHdr: Math.round(tkr.top - q('.site-header').getBoundingClientRect().bottom), nowrap: tkcs ? tkcs.whiteSpace : '', ellipsis: tkcs ? tkcs.textOverflow : '', ov: tkcs ? tkcs.overflow : '', vh: tkViewport ? Math.round(tkViewport.getBoundingClientRect().height) : 0, hasLatest: qa('.feed-latest').length, hasBrief: qa('.fb-num, .fb-item, .fb-briefs, .feed-briefs').length } : null;
       const catsEl = q('.feed-cats'); const catsR = catsEl ? catsEl.getBoundingClientRect() : null;
-      const firstChild = main.querySelector('.container') ? main.querySelector('.container').firstElementChild : null;
+      const mainBox = main.querySelector(':scope > .container') || main.querySelector('.container');
+      const firstChild = mainBox ? mainBox.firstElementChild : null;
       const topAd = q('.feed-top-ad'); const adr = topAd ? topAd.getBoundingClientRect() : null;
       const briefHrefs = briefs ? Array.from(briefs.querySelectorAll('a[href^="/article/"]')).map(a => a.getAttribute('href')) : [];
       const allIds = Array.from(new Set([...heroHrefs, ...briefHrefs]));
@@ -3072,7 +3074,7 @@ def run_translate_tests(browser):
     # v14.9: 구글 번역 상단 바(신형 iframe.VIpgJd-ZVi9od-ORHb-OEVmcd · 구형 .goog-te-banner-frame)를 0px로 숨기고
     # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
     css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
-    check("v14.9 스타일시트 캐시 버전 갱신(style.css?v=24)", css_v == "/assets/style.css?v=24", css_v)
+    check("v14.9 스타일시트 캐시 버전 갱신(style.css?v=25)", css_v == "/assets/style.css?v=25", css_v)
     sim = pg.evaluate("""(() => {
       const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
       const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';

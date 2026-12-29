@@ -873,6 +873,8 @@ a.chip:hover { background: var(--brand-soft); }
 .listing-page { padding: 8px 0 72px; }
 .page-head { padding: 28px 0 18px; }
 .page-kicker { font-size: 12px; font-weight: 700; letter-spacing: .16em; color: var(--brand); }
+/* v14.13: 목록 페이지(page-head)에서는 영어 SECTION 라벨 없이 섹션 이름(h1)만 — 첫 자식 h1 위 여백 0 */
+.page-head > h1:first-child { margin-top: 0; }
 .page-head h1 { margin: 6px 0 8px; font-size: clamp(28px, 3.2vw, 40px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; }
 .page-desc { font-size: 15px; color: var(--ink-3); }
 .page-desc strong { color: var(--ink); }

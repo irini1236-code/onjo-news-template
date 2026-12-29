@@ -109,7 +109,6 @@ export function renderCategoryPage(p) {
     <div class="container">
       ${bannerSlot('top', banners, 'ad-top')}
       <header class="page-head">
-        <span class="page-kicker">${parent ? `${esc(parent.name)} · SUB` : 'SECTION'}</span>
         <h1>${esc(category.name)}</h1>
         <p class="page-desc">총 <strong>${total}</strong>건의 기사${children.length ? ` <span class="page-desc-sub">— ${esc(category.name)} 전체 (${children.map((k) => esc(k.name)).join(' · ')} 기사 포함)</span>` : ''}</p>
         ${subChips}
@@ -138,7 +137,6 @@ export function renderAllArticlesPage(p) {
   const inner = `<main id="main" class="listing-page all-articles-page">
     <div class="container">
       <header class="page-head">
-        <span class="page-kicker">ALL NEWS</span>
         <h1>전체 기사</h1>
         <p class="page-desc">최신 발행순 · 총 <strong>${total}</strong>건의 기사</p>
       </header>
@@ -170,7 +168,6 @@ export function renderMediaListPage(p) {
     <div class="container">
       ${bannerSlot('top', banners, 'ad-top')}
       <header class="page-head">
-        <span class="page-kicker">${isVideo ? 'VIDEO' : 'PHOTO'}</span>
         <h1>${label}</h1>
         <p class="page-desc">총 <strong>${total}</strong>건의 ${label} 기사</p>
       </header>
@@ -200,7 +197,6 @@ export function renderSearchPage(p) {
     <div class="container">
       ${bannerSlot('top', banners, 'ad-top')}
       <header class="page-head search-head">
-        <span class="page-kicker">SEARCH</span>
         <h1>${q ? `‘${esc(q)}’ 검색 결과` : '기사 검색'}</h1>
         <form class="search-big" action="/search" method="get" role="search">
           <input type="search" name="q" value="${esc(q)}" placeholder="검색어를 입력하세요" aria-label="기사 검색" autofocus>
