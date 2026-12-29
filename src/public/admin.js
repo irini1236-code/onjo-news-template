@@ -60,6 +60,16 @@
       document.querySelectorAll('.swatch').forEach(function (s) { s.classList.toggle('is-active', s.getAttribute('data-color') === input.value.trim().toUpperCase()); });
     });
   }
+  // v14.15: 강조 색(accent_color) 피커 동기화
+  var aPicker = document.getElementById('accentColorPicker');
+  var aInput = document.getElementById('accentColorInput');
+  if (aPicker && aInput) {
+    aPicker.addEventListener('input', function () { aInput.value = aPicker.value.toUpperCase(); });
+    aInput.addEventListener('input', function () {
+      var av = aInput.value.trim().toUpperCase();
+      if (/^#[0-9A-F]{6}$/.test(av)) { aPicker.value = av; }
+    });
+  }
   document.querySelectorAll('.swatch[data-color]').forEach(function (sw) {
     sw.addEventListener('click', function () {
       var c = sw.getAttribute('data-color');

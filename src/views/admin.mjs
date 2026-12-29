@@ -16,7 +16,7 @@ export const BRAND_PRESETS = [
 
 export function adminPaletteStyle(settings) {
   const p = palette(settings.brand_color);
-  return `--brand:${p.brand};--brand-dark:${p.dark};--brand-deep:${p.deep};--brand-night:${p.night};--brand-tint:${p.tint};--brand-soft:${p.soft};--brand-mid:${p.mid};--on-brand:${p.onBrand};--brand-accent:${p.accent};`;
+  return `--brand:${p.brand};--brand-dark:${p.dark};--brand-deep:${p.deep};--brand-night:${p.night};--brand-tint:${p.tint};--brand-soft:${p.soft};--brand-mid:${p.mid};--on-brand:${p.onBrand};--brand-accent:${p.accent};--accent:${normalizeHexOr(settings.accent_color, '#F97316')};`;
 }
 
 export function flashHtml(query) {
@@ -83,7 +83,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=5" defer></script>
+<script src="/assets/admin.js?v=6" defer></script>
 </body>
 </html>`;
 }
@@ -769,6 +769,7 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
         <div class="logo-fields">
           <label class="adm-field"><span>로고 이미지 업로드 <small>PNG·JPG·WebP (가로형 권장, 높이 80px 이내)</small></span><input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/gif"></label>
           <label class="adm-field"><span>또는 로고 URL</span><input type="url" name="logo_url" value="${/^https?:\/\//i.test(s.logo_url || '') ? esc(s.logo_url) : ''}" placeholder="https://..."></label>
+          <label class="adm-field"><span>푸터(다크 배경) 화이트 로고 URL <small>선택 — 비우면 위 로고를 그대로 씁니다</small></span><input type="text" name="logo_light_url" value="${esc(s.logo_light_url || '')}" maxlength="500" placeholder="/assets/logo-white.svg 또는 https://..."></label>
           ${s.logo_url ? `<label class="adm-check"><input type="checkbox" name="remove_logo" value="1"><span>로고 이미지 삭제 (공식 펜촉 심벌 + 제호로 표시)</span></label>` : ''}
         </div>
       </div>
@@ -779,6 +780,14 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
           <input type="color" id="brandColorPicker" value="${esc(normalizeHexOr(s.brand_color, '#1E3A8A'))}" aria-label="대표 색상 선택">
           <input type="text" name="brand_color" id="brandColorInput" value="${esc(s.brand_color || '#1E3A8A')}" maxlength="7" pattern="#[0-9A-Fa-f]{6}" placeholder="#1E3A8A">
           <span class="color-preview" id="colorPreview">네비게이션·버튼·배지·헤더에 적용됩니다</span>
+        </div>
+      </div>
+      <div class="color-field">
+        <span class="adm-label">강조 색상 <small>상단 메뉴 줄 아래 가는 포인트 라인</small></span>
+        <div class="color-custom">
+          <input type="color" id="accentColorPicker" value="${esc(normalizeHexOr(s.accent_color, '#F97316'))}" aria-label="강조 색상 선택">
+          <input type="text" name="accent_color" id="accentColorInput" value="${esc(s.accent_color || '#F97316')}" maxlength="7" pattern="#[0-9A-Fa-f]{6}" placeholder="#F97316">
+          <span class="color-preview">메뉴 줄 아래 포인트 라인에 적용됩니다</span>
         </div>
       </div>
     </section>

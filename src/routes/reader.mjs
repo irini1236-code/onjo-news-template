@@ -169,7 +169,9 @@ export function home(ctx, res) {
       const children = childCategories(ctx.categories, c.id);
       if (children.length) return { cat: c, children, articles: [] };
       const pool = store.visibleArticles(db, now, { categoryId: c.id, limit: 40 });
-      return { cat: c, children, articles: dedupe(pool, sectionMin) };
+      // v14.15: D타입의 오피니언 하위(기자수첩·칼럼)는 2열 블록(첫 기사 사진+제목, 아래 제목만 5개)이라 최신 6건을 뽑는다.
+      const need = (siteType === 'feed' && opinionCat && Number(c.parent_id) === Number(opinionCat.id)) ? 6 : sectionMin;
+      return { cat: c, children, articles: dedupe(pool, need) };
     })
     .filter((s) => s.articles.length || (s.children && s.children.length));
   // 하위 카테고리가 있는 상위 카테고리(예: 지역 ▸ 세종·천안·아산·충남) — 메인의 4칸 멀티 칼럼용.
@@ -184,6 +186,38 @@ export function home(ctx, res) {
       })),
     }))
     .filter((r) => r.children.some((ch) => ch.articles.length));
+  // v14.15: D타입 홈 4칸 멀티 칼럼 설정 —
+  //   feed_news_cols: '뉴스' 블록 4칸의 칼럼 구성을 쉼표로 지정(예: 'politics,education,scope:local=지역뉴스,interview').
+  //                   'scope:<slug>' 는 그 카테고리+하위 전체에서 최신순, '=표시명' 으로 칼럼 제목을 바꿀 수 있다.
+  //   home_region_block: '0' 이면 지역 보도자료(local) 칼럼 블록을 메인에서 뺀다(4칸에 지역뉴스가 이미 들어갈 때).
+  let regionView = regionSections;
+  if (siteType === 'feed') {
+    const colsSpec = String(ctx.settings.feed_news_cols || '').trim();
+    const hideLocalBlock = String(ctx.settings.home_region_block ?? '1') === '0';
+    if (colsSpec) {
+      const tokens = colsSpec.split(',').map((t) => t.trim()).filter(Boolean);
+      const cols = tokens.map((tok) => {
+        let slug = tok; let label = '';
+        const m = tok.match(/^scope:([^=]+)(?:=(.+))?$/);
+        if (m) { slug = m[1]; label = m[2] || ''; }
+        const c = ctx.categories.find((x) => x.slug === slug);
+        if (!c) return null;
+        const pool = m
+          ? store.visibleArticles(db, now, { categoryIds: categoryScopeIds(ctx.categories, c), limit: 15 })
+          : store.visibleArticles(db, now, { categoryId: c.id, limit: 15 });
+        return { cat: label ? { ...c, name: label } : c, articles: dedupe(pool, 5) };
+      }).filter(Boolean);
+      if (cols.length) {
+        const newsCat = ctx.categories.find((x) => x.slug === 'news') || { slug: 'news', name: '뉴스' };
+        regionView = [
+          { cat: newsCat, children: cols },
+          ...regionSections.filter((b) => b.cat.slug !== 'news' && !(hideLocalBlock && b.cat.slug === 'local')),
+        ];
+      }
+    } else if (hideLocalBlock) {
+      regionView = regionSections.filter((b) => b.cat.slug !== 'local');
+    }
+  }
   // 최신 뉴스 목록 — 헤드라인에 이미 나온 기사를 빼고 채운다(부족분만 fallback). 오피니언·칼럼은 오른쪽 칼럼 상자에 따로 보여 준다.
   const latestSource = (siteType === 'classic' && opinionCat) ? all.filter((a) => a.category_id !== opinionCat.id) : all;
   const latestPool = dedupe(latestSource, (siteType === 'magazine' || siteType === 'feed') ? 8 : 9);
@@ -197,7 +231,7 @@ export function home(ctx, res) {
     rankingList: store.ranking(db, now, 7, ctx.settings.ranking_days),
     breaking: ctx.ticker,
     sections,
-    regionSections,
+    regionSections: regionView,
     latestPool,
     photos: mergeMainFlagged(
       store.visibleArticles(db, now, { mainPhoto: true, limit: 10 }),
@@ -212,8 +246,11 @@ export function home(ctx, res) {
         : { articleType: 'video', limit: 10 });
       return mergeMainFlagged(store.visibleArticles(db, now, { mainVideo: true, limit: 10 }), fallback);
     })(),
+    // v14.15: D타입은 기자수첩·칼럼을 2열 블록으로 따로 보여 주므로 하단 오피니언 박스는 오피니언 자체 기사만(중복 방지).
     opinions: opinionCat
-      ? store.visibleArticles(db, now, { categoryIds: categoryScopeIds(ctx.categories, opinionCat), limit: 5 })
+      ? store.visibleArticles(db, now, siteType === 'feed'
+        ? { categoryId: opinionCat.id, limit: 5 }
+        : { categoryIds: categoryScopeIds(ctx.categories, opinionCat), limit: 5 })
       : [],
   };
   const html = renderHomePage({ ...docProps(ctx), activeSlug: '', data });

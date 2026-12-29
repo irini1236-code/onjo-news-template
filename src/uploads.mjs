@@ -121,7 +121,11 @@ export function r2Config() {
   const secretAccessKey = String(process.env.R2_SECRET_ACCESS_KEY || '').trim();
   const publicBase = String(process.env.R2_PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey || !publicBase) return null;
-  return { endpoint, bucket, accessKeyId, secretAccessKey, publicBase };
+  // v14.15: R2 object key 접두사 — R2_KEY_PREFIX 환경변수(예: goodnews365)를 키 앞에 붙여 '실제 저장 객체 키'와
+  //         '반환 공개 URL'(R2_PUBLIC_BASE_URL/relKey)이 정확히 일치하게 한다(신규 업로드 404 수정).
+  //         R2_PUBLIC_BASE_URL 이 https://media.onjo.kr/goodnews365 처럼 경로 접두사를 포함하므로 키도 goodnews365/uploads/... 로 저장.
+  const keyPrefix = String(process.env.R2_KEY_PREFIX || '').trim().replace(/^\/+|\/+$/g, '');
+  return { endpoint, bucket, accessKeyId, secretAccessKey, publicBase, keyPrefix };
 }
 
 function awsEncode(str) {
@@ -226,10 +230,12 @@ export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes =
   const r2 = mediaType !== 'video' ? r2Config() : null;
   if (r2) {
     const { y, m } = kstParts();
-    const r2Key = `uploads/${y}/${m}/${name}`;
+    const relKey = `uploads/${y}/${m}/${name}`;
+    const r2Key = r2.keyPrefix ? `${r2.keyPrefix}/${relKey}` : relKey;
     try {
       await r2PutObject(r2, r2Key, outData, { contentType: extMime(outExt), cacheControl: 'public, max-age=31536000, immutable' });
-      return { ...base, url: `${r2.publicBase}/${r2Key}`, storage: 'r2' };
+      // 공개 URL 은 R2_PUBLIC_BASE_URL(이미 키 접두사를 포함) 기준 — 저장 키(r2Key)와 같은 객체를 가리킨다.
+      return { ...base, url: `${r2.publicBase}/${relKey}`, storage: 'r2' };
     } catch (err) {
       // R2 장애 시에도 업로드가 막히지 않도록 로컬 저장으로 폴백한다.
       console.error('[uploads] R2 upload failed — falling back to local uploads dir:', err && err.message ? err.message : err);

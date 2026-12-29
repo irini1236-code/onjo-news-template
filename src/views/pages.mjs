@@ -11,8 +11,8 @@ import {
 } from './layout.mjs';
 
 function sideRail(settings, banners, rankingList, sideSections = []) {
+  // v14.15: 서브면(목록·카테고리·검색·기사 상세) 우측 사이드바에는 side 광고 배너를 넣지 않는다(메인 홈에만 노출).
   return `<aside class="listing-side">
-    ${bannerSlot('side', banners)}
     <section class="side-box rank-box">
       <header class="side-box-head"><h3>많이 본 뉴스</h3></header>
       ${rankList(rankingList, { limit: 7 })}
@@ -190,12 +190,23 @@ export function renderMediaListPage(p) {
 }
 
 /* ---------------------------------- video template (온조 영상 템플릿) ---------------------------------- */
-// v14.14: 영상 뉴스 전용 페이지(/videos).
+// v14.14: 영상 뉴스 전용 페이지(/videos · /category/{videoSlug}).
 //  · 영상 카테고리(video_category_slug, 예: 굿뉴스TV) 기사 — 또는 article_type='video' 기사 — 를
 //    대표 플레이어 1건 + 16:9 영상 카드 그리드로 모아 보여 준다.
 //  · 카드 썸네일·재생 아이콘은 article.video_url 또는 본문 HTML의 유튜브 <iframe>/youtu.be 주소에서
 //    유튜브 ID를 추출해 i.ytimg.com 썸네일(maxresdefault → hqdefault 폴백)로 보여 준다.
 //  · 카드 마크업은 layout.mjs 의 videoTemplateCard (홈 굿뉴스TV 섹션과 공용).
+// v14.15: 홈 레이아웃 타입별 분기 —
+//  · B(모던 와이드 magazine) · D(트렌디 피드 feed): 영화관 시어터 통판. 우측 사이드바를 빼고 1단 전체 폭으로,
+//    대표 영상은 뷰포트 양옆 끝까지 차는 16:9 와이드 스크린(vt-theater-screen) + 바로 아래 제목·요약·메타·기사에서 보기 바,
+//    카드 목록은 전체 폭 4열 그리드(페이지당 12건).
+//  · A(정통 종합 classic) · C(속보 브리핑 briefing): 기존 정돈된 2열 대표 플레이어 + 3열 카드 + 우측 사이드바.
+function videoTheaterMode(settings) {
+  const t = (settings && settings.site_type) || 'classic';
+  return t === 'magazine' || t === 'feed';
+}
+
+// A·C 타입 — 콤팩트 대표 플레이어(왼쪽 16:9 플레이어 + 오른쪽 제목·요약) + 우측 사이드바.
 function videoTemplateFeature(a, settings) {
   const yt = articleYoutubeId(a);
   const embed = videoEmbed(settings, a) || (a.image ? `<div class="vt-feature-poster"><img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}"></div>` : '');
@@ -203,11 +214,27 @@ function videoTemplateFeature(a, settings) {
   return `<section class="vt-feature" data-video-feature data-article-id="${Number(a.id) || 0}"${yt ? ` data-youtube-id="${esc(yt)}"` : ''}>
       <div class="vt-feature-player">${embed}</div>
       <div class="vt-feature-body">
-        <span class="vt-feature-kicker">LATEST VIDEO</span>
         <h2 class="vt-feature-title"><a href="/article/${a.id}">${esc(a.title)}</a></h2>
         ${sum ? `<p class="vt-feature-sum">${esc(sum)}</p>` : ''}
         ${listMeta(a)}
         <a class="vt-feature-more" href="/article/${a.id}">기사에서 보기 ${ICON.chevron}</a>
+      </div>
+    </section>`;
+}
+
+// B·D 타입 — 영화관 스크린처럼 양옆 끝까지 차는 통판 시어터 밴드(어두운 극장 배경 + 16:9 대형 스크린 + 정보 바).
+// v14.15 사용자 지시: 스크린 아래 자잘한 설명(요약)과 ‘기사에서 보기’ 버튼은 빼고, 제목(클릭 → 기사)과 날짜·카테고리만 간단히.
+function videoTheaterFeature(a, settings, pageHeadHtml = '') {
+  const yt = articleYoutubeId(a);
+  const embed = videoEmbed(settings, a) || (a.image ? `<div class="vt-theater-poster"><img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}"></div>` : '');
+  return `<section class="vt-theater" data-video-feature data-article-id="${Number(a.id) || 0}"${yt ? ` data-youtube-id="${esc(yt)}"` : ''}>
+      <div class="vt-theater-head"><div class="container wide">${pageHeadHtml}</div></div>
+      <div class="vt-theater-screen">${embed}</div>
+      <div class="vt-theater-bar">
+        <div class="container wide vt-theater-info">
+          <h2 class="vt-theater-title"><a href="/article/${a.id}">${esc(a.title)}</a></h2>
+          ${listMeta(a)}
+        </div>
       </div>
     </section>`;
 }
@@ -218,17 +245,35 @@ export function renderVideoListPage(p) {
   // 영상 카테고리(굿뉴스TV 등) 화면은 /category/{slug}, 카테고리 미지정이면 /videos 가 자기 주소다.
   const basePath = category ? `/category/${encodeURIComponent(category.slug)}` : '/videos';
   const canonicalPath = `${basePath}${page > 1 ? `?page=${page}` : ''}`;
-  const inner = `<main id="main" class="listing-page media-list-page video-list-page video-template-page">
-    <div class="container">
-      ${bannerSlot('top', banners, 'ad-top')}
-      <header class="page-head">
+  const theater = videoTheaterMode(settings);
+  const pageHead = `<header class="page-head">
         <h1>${esc(label)}</h1>
         <p class="page-desc">총 <strong>${Number(total) || 0}</strong>건의 영상 뉴스</p>
-      </header>
+      </header>`;
+  const emptyBox = `<div class="empty-box"><h3>아직 ${esc(label)}에 등록된 영상이 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`;
+  // v14.15: 시어터(B·D)에서는 카드도 제목 + 카테고리·날짜만(요약 줄 없음) 시원하게.
+  const cardGrid = (gridCls, withSummary = true) => (articles.length ? `<div class="vt-grid${gridCls ? ' ' + gridCls : ''}">${articles.map((a) => videoTemplateCard(a, { metaHtml: listMeta(a), summary: listSummary(a, settings, 90), showSummary: withSummary })).join('')}</div>` : (featured ? '' : emptyBox));
+  const inner = theater
+    // v14.15 B·D 타입 — 영화관 시어터 통판: 사이드바 없이 1단 전체 폭. 대표 스크린·그리드 모두 뷰포트 양옆 끝까지.
+    ? `<main id="main" class="listing-page media-list-page video-list-page video-template-page video-theater-page">
+    <div class="container wide vt-top">
+      ${bannerSlot('top', banners, 'ad-top')}
+    </div>
+    ${featured ? videoTheaterFeature(featured, settings, pageHead) : `<div class="container wide">${pageHead}</div>`}
+    <div class="container wide vt-theater-body">
+      ${cardGrid('vt-grid-theater', false)}
+      ${pagination({ basePath, query: {}, page, totalPages })}
+    </div>
+  </main>`
+    // v14.14 A·C 타입 — 기존 정돈된 영상 템플릿(콤팩트 대표 플레이어 + 3열 카드 + 우측 사이드바).
+    : `<main id="main" class="listing-page media-list-page video-list-page video-template-page">
+    <div class="container">
+      ${bannerSlot('top', banners, 'ad-top')}
+      ${pageHead}
       ${featured ? videoTemplateFeature(featured, settings) : ''}
       <div class="listing-layout">
         <div class="listing-main">
-          ${articles.length ? `<div class="vt-grid">${articles.map((a) => videoTemplateCard(a, { metaHtml: listMeta(a), summary: listSummary(a, settings, 90), showSummary: true })).join('')}</div>` : (featured ? '' : `<div class="empty-box"><h3>아직 ${esc(label)}에 등록된 영상이 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`)}
+          ${cardGrid('')}
           ${pagination({ basePath, query: {}, page, totalPages })}
         </div>
         ${sideRail(settings, banners, rankingList, sideSections)}
@@ -238,7 +283,7 @@ export function renderVideoListPage(p) {
   return listingFrame({
     settings, categories, banners, rankingList, tickerItems, lastEdited, activeSlug: category ? category.slug : '',
     head: { title: category ? `${category.name}` : '영상 뉴스', description: `${settings.site_name} ${label} — 영상 뉴스 모음`, canonicalPath, og: { type: 'website' } },
-    bodyClass: `page-media page-media-video video-template${category ? ' has-video-category' : ''}`,
+    bodyClass: `page-media page-media-video video-template${category ? ' has-video-category' : ''}${theater ? ' video-theater' : ''}`,
     inner,
   });
 }
@@ -482,7 +527,6 @@ export function renderArticlePage(p) {
           ${bannerSlot('article_bottom', banners, 'ad-bottom')}
         </article>
         <aside class="article-side">
-          ${bannerSlot('side', banners)}
           <section class="side-box rank-box">
             <header class="side-box-head"><h3>많이 본 뉴스</h3></header>
             ${rankList(rankingList, { limit: 7 })}
@@ -507,7 +551,6 @@ export function renderReportPage({ settings, categories, banners, tickerItems, l
     <div class="container">
       ${bannerSlot('top', banners, 'ad-top')}
       <header class="page-head">
-        <span class="page-kicker">TIP OFF</span>
         <h1>기사 제보</h1>
         <p class="page-desc">${esc(settings.site_name)} 취재진에게 소중한 제보를 보내주세요. 제보자의 신원과 내용은 철저히 보호됩니다.</p>
       </header>
@@ -542,7 +585,6 @@ export function renderReportPage({ settings, categories, banners, tickerItems, l
               <li><strong>이메일 제보</strong>${settings.email ? `<a href="mailto:${esc(settings.email)}">${esc(settings.email)}</a>` : '이메일로도 제보하실 수 있습니다.'}</li>
             </ul>
           </section>
-          ${bannerSlot('side', banners)}
         </aside>
       </div>
     </div>
@@ -561,7 +603,6 @@ function policyShell(settings, title, kicker, paragraphs, { metaHtml } = {}) {
   return `<main id="main" class="policy-page">
     <div class="container">
       <header class="page-head">
-        <span class="page-kicker">${esc(kicker)}</span>
         <h1>${esc(title)}</h1>
         ${desc ? `<p class="page-desc">${desc}</p>` : ''}
       </header>

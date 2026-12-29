@@ -2,7 +2,7 @@
 // ticker, footer (legal notices) and shared UI components.
 
 import {
-  esc, truncate, fmtDateTime, fmtLongDate, fmtDateWithDay, palette, composeCaption, articleYoutubeId, youtubeThumbUrl,
+  esc, truncate, fmtDateTime, fmtLongDate, fmtDateWithDay, palette, normalizeHex, composeCaption, articleYoutubeId, youtubeThumbUrl,
 } from '../util.mjs';
 
 export const ICON = {
@@ -82,7 +82,7 @@ export function normalizeAdsenseClientId(raw) {
 export function renderHead({ settings, title, description, canonicalPath = '/', og = {}, jsonLd = [], noindex = false }) {
   const siteName = settings.site_name || '뉴스';
   const siteUrl = siteUrlOf(settings);
-  const fullTitle = title ? `${title} : ${siteName}` : `${siteName}${settings.tagline ? ` - ${settings.tagline}` : ''}`;
+  const fullTitle = title ? `${title} : ${siteName}` : `${siteName}${settings.tagline ? ` | ${settings.tagline}` : ''}`;
   const desc = truncate(description || settings.tagline || `${siteName} 최신 뉴스`, 200);
   const canonical = siteUrl ? absUrl(settings, canonicalPath) : '';
   const ogImage = absUrl(settings, og.image || settings.og_image || settings.logo_url || '');
@@ -132,14 +132,16 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=26">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=27">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
 
 export function paletteStyle(settings) {
   const p = palette(settings.brand_color);
-  return `--brand:${p.brand};--brand-dark:${p.dark};--brand-deep:${p.deep};--brand-night:${p.night};--brand-tint:${p.tint};--brand-soft:${p.soft};--brand-mid:${p.mid};--on-brand:${p.onBrand};--brand-contrast:${p.onBrand};--brand-accent:${p.accent};`;
+  // v14.15: 강조 색(accent_color) — 메뉴 줄 아래 가는 포인트 라인 등에 쓴다. 비어 있으면 온조 오렌지 기본값.
+  const accent = normalizeHex(settings.accent_color, '#F97316');
+  return `--brand:${p.brand};--brand-dark:${p.dark};--brand-deep:${p.deep};--brand-night:${p.night};--brand-tint:${p.tint};--brand-soft:${p.soft};--brand-mid:${p.mid};--on-brand:${p.onBrand};--brand-contrast:${p.onBrand};--brand-accent:${p.accent};--accent:${accent};`;
 }
 
 // v7: 제호 바로 앞에 붙는 기본 심벌 — 공식 온조 펜촉 로고(딥네이비 둥근 배지 + 오렌지 펜촉, 순수 벡터)
@@ -147,6 +149,10 @@ export const ONJO_PEN_MARK = '/assets/onjo-logo.svg';
 
 function logoHtml(settings, { light = false } = {}) {
   const name = settings.site_name || '뉴스';
+  // v14.15: 다크 푸터(light)용 화이트 로고 설정 logo_light_url — 있으면 푸터에서 화이트 로고를 쓴다(없으면 logo_url 그대로).
+  if (light && String(settings.logo_light_url || '').trim()) {
+    return `<img class="logo-img logo-img-light" src="${esc(settings.logo_light_url)}" alt="${esc(name)}" />`;
+  }
   if (settings.logo_url) {
     return `<img class="logo-img" src="${esc(settings.logo_url)}" alt="${esc(name)}" />`;
   }
@@ -304,13 +310,14 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
   }
 
   if (type === 'feed') {
-    // v14.1 타입 D(해외 매거진형): 상단 유틸바·티커를 쌓지 않고 로고·메뉴·유틸(다국어·검색·제보·로그인)을
-    // 한 줄로 합친 슬림 매거진 헤더(72px). 스크롤 시 이 한 줄(.nav-feed)이 56px로 상단에 고정된다.
+    // v14.1 타입 D(해외 매거진형): 유틸바·티커 없이 슬림 헤더.
+    // v14.15: 흰 로고·유틸 바(.feed-top)와 브랜드 색 메뉴 줄 띠(.nav-feed) 두 줄로 나눔 —
+    //        로고 바는 흰색 유지, 메뉴 줄만 언론사 대표색(primary_color) 배경 + 흰 글씨, 활성 메뉴는 알약 배경 없이 밑줄·굵기 강조.
     return `<header class="site-header hdr-feed">
-      <div class="nav-feed">
+      <div class="feed-top">
         <div class="container feed-bar">
           <a class="brand brand-feed" href="/">${logoHtml(settings)}</a>
-          ${navBlock(categories, activeSlug, 'nav-list nav-list-feed', settings)}
+          ${settings.tagline ? `<span class="feed-tagline">${esc(settings.tagline)}</span>` : ''}
           <div class="feed-util">
             ${langSwitchHtml(settings)}
             <a class="feed-util-link feed-search" href="/search" aria-label="기사 검색" title="기사 검색">${ICON.search}</a>
@@ -318,6 +325,9 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
             <a class="feed-util-link feed-login" href="/admin/login">로그인</a>
           </div>
         </div>
+      </div>
+      <div class="nav-feed">
+        <div class="container">${navBlock(categories, activeSlug, 'nav-list nav-list-feed', settings)}</div>
       </div>
     </header>`;
   }
@@ -403,7 +413,7 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=11" defer></script>
+<script src="/assets/app.js?v=12" defer></script>
 </body>
 </html>`;
 }
@@ -424,8 +434,8 @@ export function bannerLink(b) {
   return null;
 }
 
-/** 사이드바(side) 배너는 최대 3개까지 세로로 노출한다. */
-export const BANNER_SLOT_MAX = { side: 3 };
+/** 사이드바(side) 배너는 최대 15개까지 세로로 노출한다. (v14.15: 굿뉴스365 이전 배너 11개 전부 노출되도록 3→15) */
+export const BANNER_SLOT_MAX = { side: 15 };
 
 export function bannerSlot(position, banners, extraClass = '') {
   let list = (banners && banners[position]) || [];
@@ -441,7 +451,7 @@ export function bannerSlot(position, banners, extraClass = '') {
     const inner = link
       ? `<a class="ad-link${link.notice ? ' ad-link-notice' : ''}" href="${esc(link.href)}"${link.external ? ' target="_blank" rel="noopener sponsored"' : ''}>${media}</a>`
       : media;
-    return `<div class="ad-item${isVideo ? ' ad-video' : ''}${link && link.notice ? ' ad-notice' : ''}" data-banner-id="${Number(b.id) || 0}"><span class="ad-tag">광고</span>${inner}</div>`;
+    return `<div class="ad-item${isVideo ? ' ad-video' : ''}${link && link.notice ? ' ad-notice' : ''}" data-banner-id="${Number(b.id) || 0}">${inner}</div>`;
   }).join('');
   // 섹션 사이 띠배너(strip)는 2개 이상이면 PC에서 2열 나란히 배치한다(.ad-strip.is-2col).
   const isTwoCol = position === 'strip' && list.length > 1;
@@ -464,7 +474,7 @@ export function renderWingBanners(banners) {
     const inner = link
       ? `<a class="ad-link${link.notice ? ' ad-link-notice' : ''}" href="${esc(link.href)}"${link.external ? ' target="_blank" rel="noopener sponsored"' : ''}>${media}</a>`
       : media;
-    return `<aside class="wing-banner wing-${side}" aria-label="광고"><div class="ad-item${isVideo ? ' ad-video' : ''}" data-banner-id="${Number(b.id) || 0}"><span class="ad-tag">광고</span>${inner}</div></aside>`;
+    return `<aside class="wing-banner wing-${side}" aria-label="광고"><div class="ad-item${isVideo ? ' ad-video' : ''}" data-banner-id="${Number(b.id) || 0}">${inner}</div></aside>`;
   };
   return `${one('wing_left', 'left')}${one('wing_right', 'right')}`;
 }
@@ -654,7 +664,7 @@ export function reportCtaBox(settings) {
 export function opinionBox(articles, { title = '오피니언 · 칼럼', cls = '' } = {}) {
   if (!articles || !articles.length) return '';
   return `<section class="side-box opinion-box ${cls}">
-    <header class="side-box-head"><div class="sb-title"><span class="sb-kicker">OPINION</span><h3>${esc(title)}</h3></div></header>
+    <header class="side-box-head"><div class="sb-title"><h3>${esc(title)}</h3></div></header>
     <ul class="opinion-list">${articles.slice(0, 5).map((a) => `
       <li><a href="/article/${a.id}">
         <span class="op-author">${esc(a.reporter || '칼럼')}</span>

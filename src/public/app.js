@@ -318,6 +318,31 @@
       }
       panel.hidden = false;
       panel.classList.add('is-open');
+      // v14.15: 항목이 적은 가로 서브메뉴는 양끝으로 벌리지 않고 부모 메뉴 바로 아래 모여 뜨게(--sub-x) — 넘치면 우측 정렬 보정
+      if (style === 'horizontal') {
+        var inner = panel.querySelector('.submenu-in');
+        if (inner) {
+          panel.classList.remove('is-compact');
+          inner.style.removeProperty('--sub-x');
+          var links = inner.querySelectorAll('.submenu-link');
+          var ics = getComputedStyle(inner);
+          var padL = parseFloat(ics.paddingLeft) || 0;
+          var padR = parseFloat(ics.paddingRight) || 0;
+          var ir = inner.getBoundingClientRect();
+          var tr = trigger.getBoundingClientRect();
+          var total = 0;
+          links.forEach(function (l) { total += l.getBoundingClientRect().width; });
+          var gapW = Math.max(0, links.length - 1) * 6;
+          var avail = ir.width - padL - padR;
+          if (links.length && ir.width > 0 && total + gapW < avail * 0.62) {
+            var x = Math.round(tr.left - ir.left);
+            var pad = Math.max(padL, x);
+            if (pad + total + gapW > ir.width - padR) pad = Math.max(padL, Math.floor(ir.width - padR - total - gapW));
+            panel.classList.add('is-compact');
+            inner.style.setProperty('--sub-x', pad + 'px');
+          }
+        }
+      }
       trigger.setAttribute('aria-expanded', 'true');
       if (trigger.parentNode) trigger.parentNode.classList.add('is-open');
     };
