@@ -594,6 +594,8 @@ function normPosition(v) {
     side: 'side', sidebar: 'side', '사이드': 'side', '사이드바': 'side',
     strip: 'strip', '띠': 'strip', '띠배너': 'strip',
     section: 'section', '섹션': 'section', '섹션아래': 'section', // v14.36: 섹션 아래 2열 띠배너
+    main_mid: 'main_mid', mid_banner: 'main_mid', '메인중간': 'main_mid', '섹션위': 'main_mid', // v14.44
+    home_bottom: 'home_bottom', main_bottom: 'home_bottom', '메인하단': 'home_bottom', // v14.44
     article_mid: 'article_mid', mid: 'article_mid', '본문중간': 'article_mid',
     article_bottom: 'article_bottom', bottom: 'article_bottom', '기사하단': 'article_bottom',
     popup: 'popup', '팝업': 'popup', '메인팝업': 'popup', '메인 팝업': 'popup', modal: 'popup',
@@ -621,6 +623,20 @@ export async function createBanner(ctx, res) {
   const endsAt = parseKstInput(pick(f, ['ends_at', 'endsAt', 'end_at', 'endAt', 'to'], 60));
   if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) return apiError(res, 400, 'invalid_period', 'ends_at은 starts_at 이후여야 합니다.');
 
+  // v14.44: 수동 Google AdSense 단위 배너 — ad_type 'adsense' 면 이미지 없이 data-ad-slot·크기·기기만으로 등록한다.
+  const adType = String(pick(f, ['ad_type', 'adType', 'type'], 12) || '').toLowerCase() === 'adsense' ? 'adsense' : 'image';
+  let adSlot = '', adWidth = 0, adHeight = 0, adFormat = '', device = 'all';
+  if (adType === 'adsense') {
+    adSlot = String(pick(f, ['ad_slot', 'adSlot', 'slot_id', 'slotId'], 20) || '').replace(/[^0-9]/g, '').slice(0, 20);
+    if (!/^\d{6,20}$/.test(adSlot)) return apiError(res, 400, 'invalid_ad_slot', 'ad_slot(AdSense 광고 단위 숫자 번호)이 필요합니다.');
+    adFormat = ['auto', 'fluid'].includes(String(pick(f, ['ad_format', 'adFormat', 'format'], 12) || '').toLowerCase()) ? String(pick(f, ['ad_format', 'adFormat', 'format'], 12)).toLowerCase() : '';
+    const px = (v) => Math.max(0, Math.min(2000, parseInt(String(v ?? '').replace(/[^0-9]/g, ''), 10) || 0));
+    adWidth = adFormat ? 0 : px(pick(f, ['ad_width', 'adWidth', 'width'], 8));
+    adHeight = adFormat ? 0 : px(pick(f, ['ad_height', 'adHeight', 'height'], 8));
+    if (!adFormat && !(adWidth > 0 && adHeight > 0)) return apiError(res, 400, 'missing_ad_size', '고정 크기 AdSense 광고는 ad_width·ad_height(px)가 필요합니다. (반응형은 ad_format=auto)');
+    device = ['all', 'pc', 'mobile'].includes(String(pick(f, ['device'], 10) || '').toLowerCase()) ? String(pick(f, ['device'], 10)).toLowerCase() : 'all';
+  }
+
   let image = '';
   let mediaType = 'image';
   const media = extractMediaData(f, files);
@@ -634,8 +650,8 @@ export async function createBanner(ctx, res) {
     }
   } else {
     image = extractMediaUrl(f);
-    if (!image) return apiError(res, 400, 'missing_image', 'image_base64 / 이미지 파일(multipart image) / image_url 중 하나가 필요합니다.');
-    mediaType = /\.mp4(\?|$)/i.test(image) ? 'video' : (/\.gif(\?|$)/i.test(image) ? 'gif' : 'image');
+    if (!image && adType !== 'adsense') return apiError(res, 400, 'missing_image', 'image_base64 / 이미지 파일(multipart image) / image_url 중 하나가 필요합니다.');
+    if (image) mediaType = /\.mp4(\?|$)/i.test(image) ? 'video' : (/\.gif(\?|$)/i.test(image) ? 'gif' : 'image');
   }
 
   const active = hasField(f, ['active', 'enabled']) ? (parseBool(pick(f, ['active', 'enabled'], 10), true) ? 1 : 0) : 1;
@@ -668,17 +684,17 @@ export async function createBanner(ctx, res) {
     if (nu && (/^https?:\/\//i.test(nu) || /^\/uploads\/[A-Za-z0-9_\-./]+$/.test(nu))) noticeImage = nu;
   }
 
-  const info = ctx.db.prepare('INSERT INTO banners (title, position, media_type, image, link_url, notice_body, notice_image, starts_at, ends_at, active, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(title, position, mediaType, image, linkUrl, noticeBody, noticeImage, startsAt, endsAt, active, sort, nowIso());
+  const info = ctx.db.prepare('INSERT INTO banners (title, position, media_type, image, link_url, notice_body, notice_image, ad_type, ad_slot, ad_width, ad_height, ad_format, device, starts_at, ends_at, active, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(title, position, mediaType, image, linkUrl, noticeBody, noticeImage, adType, adSlot, adWidth, adHeight, adFormat, device, startsAt, endsAt, active, sort, nowIso());
   const id = Number(info.lastInsertRowid);
   const hasNotice = !!(noticeBody || noticeImage);
-  return sendJson(res, 201, { ok: true, id, position, media_type: mediaType, image, link_url: linkUrl, notice_body: noticeBody, notice_image: noticeImage, notice_url: hasNotice && !linkUrl ? `/banner/${id}` : null, active: !!active, starts_at: startsAt, ends_at: endsAt });
+  return sendJson(res, 201, { ok: true, id, position, media_type: mediaType, ad_type: adType, ad_slot: adSlot, ad_width: adWidth, ad_height: adHeight, ad_format: adFormat, device, image, link_url: linkUrl, notice_body: noticeBody, notice_image: noticeImage, notice_url: hasNotice && !linkUrl ? `/banner/${id}` : null, active: !!active, starts_at: startsAt, ends_at: endsAt });
 }
 
 export function listBanners(ctx, res) {
   if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
   const rows = store.allBanners(ctx.db);
-  sendJson(res, 200, { ok: true, banners: rows.map((b) => ({ id: b.id, title: b.title, position: b.position, media_type: b.media_type, image: b.image, link_url: b.link_url, notice_body: b.notice_body || '', notice_image: b.notice_image || '', notice_url: (!b.link_url && (String(b.notice_body || '').trim() || b.notice_image)) ? `/banner/${b.id}` : null, starts_at: b.starts_at, ends_at: b.ends_at, active: !!b.active, sort: b.sort })) });
+  sendJson(res, 200, { ok: true, banners: rows.map((b) => ({ id: b.id, title: b.title, position: b.position, media_type: b.media_type, ad_type: b.ad_type || 'image', ad_slot: b.ad_slot || '', ad_width: Number(b.ad_width) || 0, ad_height: Number(b.ad_height) || 0, ad_format: b.ad_format || '', device: b.device || 'all', image: b.image, link_url: b.link_url, notice_body: b.notice_body || '', notice_image: b.notice_image || '', notice_url: (!b.link_url && (String(b.notice_body || '').trim() || b.notice_image)) ? `/banner/${b.id}` : null, starts_at: b.starts_at, ends_at: b.ends_at, active: !!b.active, sort: b.sort })) });
 }
 
 /* ---------------------------------- 네티즌 의견 (article comments) ---------------------------------- */

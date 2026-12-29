@@ -147,7 +147,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=53">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=54">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -559,25 +559,88 @@ export function bannerLink(b) {
   return null;
 }
 
+/* ---------------------------------- v14.44: 수동 Google AdSense 배너 ---------------------------------- */
+
+/** AdSense 배너에 고를 수 있는 노출 기기 — 설정값 그대로 관리자 선택지에도 쓴다. */
+export const AD_DEVICE_LABELS = { all: 'PC · 모바일 모두', pc: 'PC 전용', mobile: '모바일 전용' };
+
+/** 요청 기기(banners.__mobile)와 device 설정이 맞지 않으면 false. __mobile 이 없으면 PC 로 본다. */
+function deviceAllows(b, banners) {
+  const dv = ['all', 'pc', 'mobile'].includes(b && b.device) ? b.device : 'all';
+  if (dv === 'all') return true;
+  const mobile = !!(banners && banners.__mobile);
+  return dv === 'mobile' ? mobile : !mobile;
+}
+
+export function bannerIsAdsense(b) {
+  return !!(b && b.ad_type === 'adsense');
+}
+
+/**
+ * v14.44: AdSense 수동 단위 <ins> + push 스크립트.
+ *  · 게시자 ID(banners.__client ← 설정 adsense_client_id)와 data-ad-slot(숫자 6~20자리)이 모두 있어야 그린다.
+ *  · 고정 크기: style="display:inline-block;width:Wpx;height:Hpx"
+ *  · 반응형(ad_format 'auto'): style="display:block" data-ad-format="auto" data-full-width-responsive="true"
+ */
+export function adsenseUnitHtml(b, client) {
+  const c = normalizeAdsenseClientId(client || '');
+  const slot = String((b && b.ad_slot) || '').replace(/[^0-9]/g, '').slice(0, 20);
+  if (!c || !/^\d{6,20}$/.test(slot)) return '';
+  const fmt = String((b && b.ad_format) || '').trim().toLowerCase();
+  const w = Math.max(0, Math.min(2000, parseInt(b && b.ad_width, 10) || 0));
+  const h = Math.max(0, Math.min(2000, parseInt(b && b.ad_height, 10) || 0));
+  let style = 'display:block';
+  let extra = '';
+  if (fmt === 'auto' || fmt === 'fluid') {
+    extra = ` data-ad-format="${esc(fmt)}" data-full-width-responsive="true"`;
+  } else if (w && h) {
+    style = `display:inline-block;width:${w}px;height:${h}px`;
+  }
+  return `<ins class="adsbygoogle" style="${style}" data-ad-client="${esc(c)}" data-ad-slot="${slot}"${extra}></ins><script>(adsbygoogle = window.adsbygoogle || []).push({});</script>`;
+}
+
+/** 배너 한 칸의 안쪽 HTML — 이미지·GIF·MP4 링크 또는 AdSense 단위 (bannerSlot·날개 공용) */
+function bannerInner(b, banners) {
+  if (bannerIsAdsense(b)) return adsenseUnitHtml(b, banners && banners.__client);
+  const isVideo = b.media_type === 'video';
+  const media = isVideo
+    ? `<video src="${esc(b.image)}" autoplay muted loop playsinline preload="metadata"></video>`
+    : `<img src="${esc(b.image)}" alt="${esc(b.title || '광고 배너')}" loading="lazy">`;
+  const link = bannerLink(b);
+  return link
+    ? `<a class="ad-link${link.notice ? ' ad-link-notice' : ''}" href="${esc(link.href)}"${link.external ? ' target="_blank" rel="noopener sponsored"' : ''}>${media}</a>`
+    : media;
+}
+
+/** 배너 한 칸의 바깥 <div class="ad-item ..."> */
+function bannerItemHtml(b, banners) {
+  const ad = bannerIsAdsense(b);
+  const dev = ['pc', 'mobile'].includes(b.device) ? ` ad-dev-${b.device}` : '';
+  const link = ad ? null : bannerLink(b);
+  const cls = ad
+    ? `ad-item ad-adsense${dev}${b.ad_format === 'auto' ? ' ad-adsense-auto' : ''}`
+    : `ad-item${b.media_type === 'video' ? ' ad-video' : ''}${link && link.notice ? ' ad-notice' : ''}`;
+  return `<div class="${cls}" data-banner-id="${Number(b.id) || 0}"${ad ? ' data-ad-type="adsense"' : ''}>${bannerInner(b, banners)}</div>`;
+}
+
+/** 슬롯에 실제로 그릴 수 있는 배너만 남긴다 — 기기 설정 + (AdSense: 게시자 ID·슬롯 / 이미지: 주소) */
+function usableBanners(position, banners) {
+  return ((banners && banners[position]) || []).filter((b) => {
+    if (!b || !deviceAllows(b, banners)) return false;
+    if (bannerIsAdsense(b)) return !!adsenseUnitHtml(b, banners && banners.__client);
+    return !!b.image;
+  });
+}
+
 /** 사이드바(side) 배너는 최대 15개까지 세로로 노출한다. (v14.15: 굿뉴스365 이전 배너 11개 전부 노출되도록 3→15) */
 export const BANNER_SLOT_MAX = { side: 15 };
 
 export function bannerSlot(position, banners, extraClass = '') {
-  let list = (banners && banners[position]) || [];
+  let list = usableBanners(position, banners);
   const max = BANNER_SLOT_MAX[position];
   if (max) list = list.slice(0, max);
   if (!list.length) return '';
-  const items = list.map((b) => {
-    const isVideo = b.media_type === 'video';
-    const media = isVideo
-      ? `<video src="${esc(b.image)}" autoplay muted loop playsinline preload="metadata"></video>`
-      : `<img src="${esc(b.image)}" alt="${esc(b.title || '광고 배너')}" loading="lazy">`;
-    const link = bannerLink(b);
-    const inner = link
-      ? `<a class="ad-link${link.notice ? ' ad-link-notice' : ''}" href="${esc(link.href)}"${link.external ? ' target="_blank" rel="noopener sponsored"' : ''}>${media}</a>`
-      : media;
-    return `<div class="ad-item${isVideo ? ' ad-video' : ''}${link && link.notice ? ' ad-notice' : ''}" data-banner-id="${Number(b.id) || 0}">${inner}</div>`;
-  }).join('');
+  const items = list.map((b) => bannerItemHtml(b, banners)).join('');
   // 섹션 사이 띠배너(strip/section)는 2개면 PC 2열(.is-2col), 3개 이상이면 3열(.is-3col)로 나란히 배치한다.
   // v14.38: section 배너는 등록 개수에 따라 1~3열 자동(2개=2열, 3번째 추가=3열).
   const isStrip = position === 'strip' || position === 'section';
@@ -589,20 +652,15 @@ export function bannerSlot(position, banners, extraClass = '') {
 /**
  * PC 넓은 화면(1580px+, 매거진 와이드 타입은 1800px+) 좌·우 고정 날개 배너(160×600).
  * 좁은 노트북·태블릿·모바일에서는 style.css 미디어 쿼리로 자동 숨김.
+ * v14.44: AdSense 수동 단위(예: 120×240 · 160×600)도 같은 자리에 그린다.
  */
 export function renderWingBanners(banners) {
   const one = (position, side) => {
-    const b = ((banners && banners[position]) || [])[0];
-    if (!b || !b.image) return '';
-    const isVideo = b.media_type === 'video';
-    const media = isVideo
-      ? `<video src="${esc(b.image)}" autoplay muted loop playsinline preload="metadata"></video>`
-      : `<img src="${esc(b.image)}" alt="${esc(b.title || '광고 배너')}" loading="lazy">`;
-    const link = bannerLink(b);
-    const inner = link
-      ? `<a class="ad-link${link.notice ? ' ad-link-notice' : ''}" href="${esc(link.href)}"${link.external ? ' target="_blank" rel="noopener sponsored"' : ''}>${media}</a>`
-      : media;
-    return `<aside class="wing-banner wing-${side}" aria-label="광고"><div class="ad-item${isVideo ? ' ad-video' : ''}" data-banner-id="${Number(b.id) || 0}">${inner}</div></aside>`;
+    const b = usableBanners(position, banners)[0];
+    if (!b) return '';
+    const ad = bannerIsAdsense(b);
+    const dev = ad && ['pc', 'mobile'].includes(b.device) ? ` ad-dev-${b.device}` : '';
+    return `<aside class="wing-banner wing-${side}${dev}" aria-label="광고"><div class="ad-item${ad ? ' ad-adsense' : (b.media_type === 'video' ? ' ad-video' : '')}" data-banner-id="${Number(b.id) || 0}"${ad ? ' data-ad-type="adsense"' : ''}>${bannerInner(b, banners)}</div></aside>`;
   };
   return `${one('wing_left', 'left')}${one('wing_right', 'right')}`;
 }

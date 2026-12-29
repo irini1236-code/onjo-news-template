@@ -85,7 +85,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=15">
+<link rel="stylesheet" href="/assets/admin.css?v=16">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -132,7 +132,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=15">
+<link rel="stylesheet" href="/assets/admin.css?v=16">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -574,6 +574,11 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
 /* ---------------------------------- banners ---------------------------------- */
 
 function bannerMedia(b, cls = '') {
+  // v14.44: 수동 AdSense 단위 배너는 썸네일 대신 단위 정보를 보여 준다.
+  if (b && b.ad_type === 'adsense') {
+    const sz = b.ad_format === 'auto' ? '반응형(auto)' : `${Number(b.ad_width) || 0}×${Number(b.ad_height) || 0}`;
+    return `<div class="banner-adsense-ph"><b>AdSense</b><span>${esc(sz)}</span></div>`;
+  }
   if (!b.image) return '';
   if (b.media_type === 'video') return `<video class="${cls}" src="${esc(b.image)}" muted loop autoplay playsinline></video>`;
   return `<img class="${cls}" src="${esc(b.image)}" alt="${esc(b.title || '배너')}">`;
@@ -688,6 +693,7 @@ export function bannerGuideHtml() {
         <li><b>우측 사이드바 배너(side)</b> 600×150~180 → <b>표시 폭 300~320px</b>, 높이는 비율대로 자동입니다. 여러 장이면 세로로 이어서 노출되고 모바일(≤680px)에서는 숨겨집니다.</li>
         <li><b>기사 본문 배너(article_mid·article_bottom)</b> 1200×180 → 기사 본문 2문단 뒤·하단에서 본문 폭(804px)에 <b>가로 꽉 차게</b> 비례 축소됩니다.</li>
         <li><b>메인 팝업</b>(popup) 480×600·500×500 → 폭 480px(2개 나란히면 420px), 높이 최대 640px. 방문자가 <b>오늘 하루 보지 않기</b>를 누르면 그 팝업의 하루 숨김 기록이 브라우저에 저장됩니다. <b>좌·우 날개 배너</b>(wing_left·wing_right) 160×600 → 넓은 PC 화면(1580px 이상)에서만 본문 양옆에 고정·스크롤 따라감.</li>
+        <li><b>Google AdSense 수동 단위</b> — ‘배너 종류’에서 <b>Google AdSense 수동 광고 단위</b>를 고르고 <code>data-ad-slot</code>·크기(px)·노출 기기를 넣으면 그 자리에만 광고가 나옵니다. ⚙ 설정에 게시자 ID(<code>adsense_client_id</code>)가 있어야 하며, 자동 광고는 켜지 않습니다. 새 자리 <code>main_mid</code>(메인 중간 970×90급)·<code>home_bottom</code>(메인 하단 728×90급)도 이제 쓸 수 있습니다.</li>
         <li><b>파일</b> — JPG·PNG·GIF·WebP·MP4, 20MB 이하. <b>온조 배너 API 연동 키</b> — <code>position</code> 값에 표의 영문 키(<code>top</code>·<code>header</code>·<code>side</code>·<code>strip</code>·<code>section</code>·<code>article_mid</code>·<code>article_bottom</code>·<code>popup</code>·<code>wing_left</code>·<code>wing_right</code>)를 그대로 보내면 됩니다 (<code>POST /api/onjo/banners</code>).</li>
       </ul>
     </div>
@@ -714,7 +720,7 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
         const st = stateOf(b);
         return `<tr>
           <td class="td-num">${b.id}</td>
-          <td class="td-banner"><div class="banner-thumb">${bannerMedia(b)}</div><div><strong>${esc(b.title || '(제목 없음)')}</strong><span class="td-sub">${esc(b.media_type === 'video' ? 'MP4 영상' : (b.media_type === 'gif' ? 'GIF' : '이미지'))}${b.link_url ? ` · ${esc(truncate(b.link_url, 38))}` : (String(b.notice_body || '').trim() || b.notice_image ? ' · 공고 원문 페이지(/banner/' + b.id + ')' : ' · 링크 없음')}</span></div></td>
+          <td class="td-banner"><div class="banner-thumb">${bannerMedia(b)}</div><div><strong>${esc(b.title || '(제목 없음)')}</strong><span class="td-sub">${b.ad_type === 'adsense' ? esc(`AdSense 수동 단위 · ${b.ad_format === 'auto' ? '반응형' : `${Number(b.ad_width) || 0}×${Number(b.ad_height) || 0}`} · ${{ all: 'PC·모바일', pc: 'PC 전용', mobile: '모바일 전용' }[b.device] || 'PC·모바일'} · slot ${b.ad_slot || ''}`) : `${esc(b.media_type === 'video' ? 'MP4 영상' : (b.media_type === 'gif' ? 'GIF' : '이미지'))}${b.link_url ? ` · ${esc(truncate(b.link_url, 38))}` : (String(b.notice_body || '').trim() || b.notice_image ? ' · 공고 원문 페이지(/banner/' + b.id + ')' : ' · 링크 없음')}`}</span></div></td>
           <td><span class="cat-tag">${esc((BANNER_POSITIONS[b.position] || {}).name || b.position)}</span></td>
           <td class="td-time">${b.starts_at ? esc(fmtShort(b.starts_at)) : '즉시'} ~ ${b.ends_at ? esc(fmtShort(b.ends_at)) : '제한 없음'}</td>
           <td><span class="badge badge-${st.cls}">${st.label}</span></td>
@@ -732,7 +738,9 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
 }
 
 export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
-  const b = banner || { id: 0, title: '', position: 'top', media_type: 'image', image: '', link_url: '', notice_body: '', notice_image: '', starts_at: '', ends_at: '', active: 1, sort: 0 };
+  const b = banner || { id: 0, title: '', position: 'top', media_type: 'image', image: '', link_url: '', notice_body: '', notice_image: '', ad_type: 'image', ad_slot: '', ad_width: 0, ad_height: 0, ad_format: '', device: 'all', starts_at: '', ends_at: '', active: 1, sort: 0 };
+  const isAd = b.ad_type === 'adsense';
+  const adsenseClient = String(settings && settings.adsense_client_id || '').trim();
   const posOptions = Object.entries(BANNER_POSITIONS).map(([k, v]) => `<option value="${k}" ${b.position === k ? 'selected' : ''}>${esc(v.name)} — ${esc(v.where)}</option>`).join('');
   const body = `<form method="post" action="/admin/banners/save" enctype="multipart/form-data" class="editor-form">
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
@@ -744,6 +752,31 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
           <label class="adm-field"><span>배너 제목 <small>관리용 이름·이미지 대체 텍스트</small></span><input type="text" name="title" value="${esc(b.title)}" maxlength="120" required placeholder="예: 세종시 소상공인 특별금융 지원사업"></label>
           <label class="adm-field"><span>노출 위치</span><select name="position">${posOptions}</select></label>
           <label class="adm-field"><span>클릭 시 이동할 링크 URL <small>(선택, http:// 또는 https:// — 비우고 아래 공고 내용을 넣으면 ‘공고 · 안내 원문 보기’ 페이지로 연결)</small></span><input type="text" name="link_url" value="${esc(b.link_url)}" placeholder="https://example.com"></label>
+        </section>
+        <section class="adm-card" id="adsenseCard">
+          <header class="adm-card-head"><h2>배너 종류 · Google AdSense <span class="adm-muted">수동 광고 단위</span></h2></header>
+          <label class="adm-field"><span>배너 종류</span><select name="ad_type" id="bannerAdType">
+            <option value="image" ${isAd ? '' : 'selected'}>이미지 · GIF · 영상 배너 (직접 업로드)</option>
+            <option value="adsense" ${isAd ? 'selected' : ''}>Google AdSense 수동 광고 단위 (data-ad-slot)</option>
+          </select></label>
+          <div id="adsenseFields">
+            <p class="adm-hint">게시자 ID: <strong>${esc(adsenseClient || '설정 안 됨')}</strong> — ⚙ 설정 &gt; Google AdSense의 <code>adsense_client_id</code>를 사용합니다. 자동 광고가 아니라 <strong>이 자리에만</strong> 광고가 나오는 수동 단위입니다.</p>
+            <div class="adm-form-2col">
+              <label class="adm-field"><span>광고 단위 번호 <small>data-ad-slot — AdSense 광고 단위의 숫자 ID</small></span><input type="text" name="ad_slot" inputmode="numeric" pattern="[0-9]*" maxlength="20" value="${esc(b.ad_slot || '')}" placeholder="예: 8471887811"></label>
+              <label class="adm-field"><span>광고 형식</span><select name="ad_format">
+                <option value="" ${b.ad_format === 'auto' || b.ad_format === 'fluid' ? '' : 'selected'}>고정 크기 (가로 × 세로 px)</option>
+                <option value="auto" ${b.ad_format === 'auto' ? 'selected' : ''}>반응형 (auto · 영역 가로 꽉 참)</option>
+              </select></label>
+              <label class="adm-field"><span>가로 px <small>고정 크기일 때 (예: 720 · 970 · 300 · 120 · 160)</small></span><input type="number" name="ad_width" min="0" max="2000" step="1" value="${Number(b.ad_width) || 0}"></label>
+              <label class="adm-field"><span>세로 px <small>고정 크기일 때 (예: 90 · 100 · 240 · 600)</small></span><input type="number" name="ad_height" min="0" max="2000" step="1" value="${Number(b.ad_height) || 0}"></label>
+              <label class="adm-field"><span>노출 기기</span><select name="device">
+                <option value="all" ${b.device === 'all' || !b.device ? 'selected' : ''}>PC · 모바일 모두</option>
+                <option value="pc" ${b.device === 'pc' ? 'selected' : ''}>PC 전용</option>
+                <option value="mobile" ${b.device === 'mobile' ? 'selected' : ''}>모바일 전용</option>
+              </select></label>
+            </div>
+            <p class="adm-hint">고정 크기는 AdSense에서 만든 단위와 같은 px로 적어 주세요. PC 전용·모바일 전용은 기기(UA)와 화면 폭에 맞춰 한쪽에만 보입니다. 고정 크기 예: 기사 하단 PC 720×90·970×90, 모바일 320×100, 우측 사이드 300×100, 좌측 날개 120×240·160×600.</p>
+          </div>
         </section>
         <section class="adm-card" id="noticeFields">
           <header class="adm-card-head"><h2>공고 · 안내 원문 <span class="adm-muted">배너 클릭 시 열리는 페이지 (/banner/${b.id || ':id'})</span></h2></header>
@@ -758,7 +791,7 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
             </div>
           </div>
         </section>
-        <section class="adm-card">
+        <section class="adm-card" id="imageFields">
           <header class="adm-card-head"><h2>배너 이미지 / 영상</h2></header>
           <div class="img-edit">
             <div class="img-preview banner-preview" id="imgPreview">${b.image ? bannerMedia(b) : '<span>배너 미리보기</span>'}</div>
@@ -785,6 +818,21 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
       <button type="submit" class="btn-adm btn-adm-primary btn-adm-lg">${isNew ? '배너 등록' : '배너 수정 저장'}</button>
     </div>
   </form>
+  <script>
+  (function () {
+    var sel = document.getElementById('bannerAdType');
+    if (!sel) return;
+    var af = document.getElementById('adsenseFields'), nf = document.getElementById('noticeFields'), imf = document.getElementById('imageFields');
+    function sync() {
+      var on = sel.value === 'adsense';
+      if (af) af.style.display = on ? '' : 'none';
+      if (nf) nf.style.display = on ? 'none' : '';
+      if (imf) imf.style.display = on ? 'none' : '';
+    }
+    sel.addEventListener('change', sync);
+    sync();
+  })();
+  </script>
   ${bannerGuideHtml()}`;
   return adminShell({ settings, user, csrf, title: isNew ? '새 배너 등록' : `배너 수정 #${b.id}`, active: 'banners', body, query });
 }

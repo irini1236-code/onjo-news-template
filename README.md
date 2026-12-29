@@ -18,6 +18,11 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.44 (수동 Google AdSense 배너 — 배너 관리에서 광고 단위 등록·배치)**: `style.css?v=54` · `admin.css?v=16` (시사픽 `style.css?v=48`)
+  - **DB `banners` 새 컬럼**: `ad_type`(`image` 기본 | `adsense`) · `ad_slot`(data-ad-slot) · `ad_width` · `ad_height` · `ad_format`(빈 값 고정 크기 | `auto` 반응형) · `device`(`all` | `pc` | `mobile`) — 기존 DB에도 자동 `ALTER TABLE`.
+  - **관리자 `/admin/banners`**: 배너 등록/수정 화면에 **배너 종류(이미지·GIF·영상 / Google AdSense 수동 광고 단위)** 선택과 AdSense 카드(광고 단위 번호·형식·가로/세로 px·노출 기기) 추가. 목록에 `AdSense 수동 단위 · 720×90 · PC 전용 · slot …` 표시.
+  - **독자 화면**: `bannerSlot`·`renderWingBanners`가 `ad_type='adsense'` 를 만나면 `<ins class="adsbygoogle" style="display:inline-block;width:Wpx;height:Hpx" data-ad-client data-ad-slot>` + `(adsbygoogle = window.adsbygoogle || []).push({})` 를 안전하게 렌더. 게시자 ID(⚙ 설정 `adsense_client_id`)와 슬롯이 있어야 그리고 `<head>`의 `adsbygoogle.js?client=…` 로더를 사용한다(자동 광고는 켜지 않음). `device` 는 요청 기기(휴대폰 UA)로 거르고 CSS(`.ad-dev-pc`/`.ad-dev-mobile`)로도 한 번 더 가린다.
+  - **새 배너 자리**: `main_mid`(메인 중간 가로 광고 970×90급 — 피드 D형 `section_banner` 모듈 위) · `home_bottom`(메인 하단 728×90급). API `POST /api/onjo/banners` 도 `ad_type=adsense`·`ad_slot`·`ad_width`·`ad_height`·`ad_format`·`device` 를 받는다.
 - **v14.43 (3곳 공통 📷 온조 사진방(미디어 보관함) — 사진 등록·검색 · 기사 작성 연동 · 온조 데스크 API)**: `admin.css?v=15` · `admin.js?v=11`
   - **DB `media_library`**: `id` · `title`(사진 이름/기관명) · `category`(기관 전경 | 기관 로고 | 언론사 로고 | 현장·행사 | 기타) · `keywords`(예: `충남도청, 홍성, 내포`) · `url`(R2 공개 URL 또는 `/uploads/...`) · `r2_key` · `width` · `height` · `size` · `storage` · `created_at` — 기존 DB에도 자동 생성(`CREATE TABLE IF NOT EXISTS`).
   - **관리자 `/admin/media` (‘📷 사진방’)**: 사이드바 표준 메뉴에 `📷 사진방` 추가(표준 관리자 메뉴 9개). 사진 여러 장(최대 20장 · 80MB) 한 번에 업로드(기존 R2/WebP 파이프라인 · `saveMedia`가 `r2Key` 반환), 제목·분류·검색 키워드 입력, 분류 필터 칩 + 키워드 검색, 카드형 썸네일 그리드, URL 복사, 수정(제목·분류·키워드), 삭제(기본은 DB만 — ‘원본 파일도 삭제’를 체크하면 R2 객체/로컬 uploads 파일도 정리).

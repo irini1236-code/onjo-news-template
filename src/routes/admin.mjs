@@ -16,6 +16,7 @@ import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS, r2
 import { MEDIA_CATEGORIES, normalizeMediaCategory, normalizeKeywords, listMedia, getMedia, insertMedia, updateMedia, deleteMedia, mediaPublic } from '../media.mjs';
 import { loginPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage, mediaPage } from '../views/admin.mjs';
 import { getAiQuota } from '../ai.mjs';
+import { normalizeAdsenseClientId } from '../views/layout.mjs';
 
 function str(v, max = 500) {
   return String(v ?? '').trim().slice(0, max);
@@ -490,6 +491,23 @@ export async function bannerSave(ctx) {
   const endsAt = parseKstInput(f.ends_at);
   if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) return back(res, backPath, '게재 종료 시각은 시작 시각 이후여야 합니다.', true);
 
+  // v14.44: 수동 Google AdSense 배너 — ad_type 'image'(기본 이미지·GIF·MP4) | 'adsense'(data-ad-slot 단위)
+  const adType = f.ad_type === 'adsense' ? 'adsense' : 'image';
+  let device = ['all', 'pc', 'mobile'].includes(String(f.device || '')) ? String(f.device) : 'all';
+  let adFormat = ['auto', 'fluid'].includes(String(f.ad_format || '')) ? String(f.ad_format) : '';
+  let adSlot = String(f.ad_slot || '').replace(/[^0-9]/g, '').slice(0, 20);
+  const clampPx = (v) => { const n = Math.max(0, Math.min(2000, parseInt(String(v ?? '').replace(/[^0-9]/g, ''), 10) || 0)); return n; };
+  let adWidth = adFormat ? 0 : clampPx(f.ad_width);
+  let adHeight = adFormat ? 0 : clampPx(f.ad_height);
+  if (adType === 'adsense') {
+    const client = normalizeAdsenseClientId(ctx.settings.adsense_client_id);
+    if (!client) return back(res, backPath, 'AdSense 게시자 ID가 비어 있습니다. ⚙ 설정 > Google AdSense에서 먼저 입력해 주세요.', true);
+    if (!/^\d{6,20}$/.test(adSlot)) return back(res, backPath, 'AdSense 광고 단위 번호(data-ad-slot 숫자)를 입력해 주세요.', true);
+    if (!adFormat && !(adWidth > 0 && adHeight > 0)) return back(res, backPath, '고정 크기 AdSense 광고는 가로·세로 크기(px)를 입력해 주세요. (반응형은 형식에서 반응형 선택)', true);
+  } else {
+    adSlot = ''; adFormat = ''; adWidth = 0; adHeight = 0; device = 'all';
+  }
+
   let image = existing ? existing.image : '';
   let mediaType = existing ? existing.media_type : 'image';
   const imageUrl = validMediaUrl(f.image_url);
@@ -508,7 +526,7 @@ export async function bannerSave(ctx) {
       return back(res, backPath, `배너 파일 업로드 실패: ${e.message}`, true);
     }
   }
-  if (!image) return back(res, backPath, '배너 이미지(또는 영상)를 업로드하거나 URL을 입력해 주세요.', true);
+  if (adType !== 'adsense' && !image) return back(res, backPath, '배너 이미지(또는 영상)를 업로드하거나 URL을 입력해 주세요.', true);
 
   // v5: 공고·안내 원문 보기(/banner/:id) — 공고문 내용(notice_body) · 원문 포스터 이미지(notice_image)
   const noticeBody = String(f.notice_body || '').trim().slice(0, 5000);
@@ -534,12 +552,12 @@ export async function bannerSave(ctx) {
   const sort = Math.max(0, Math.min(999, parseInt(f.sort || '0', 10) || 0));
 
   if (existing) {
-    db.prepare('UPDATE banners SET title=?, position=?, media_type=?, image=?, link_url=?, notice_body=?, notice_image=?, starts_at=?, ends_at=?, active=?, sort=? WHERE id=?')
-      .run(title, position, mediaType, image, linkUrl, noticeBody, noticeImage, startsAt, endsAt, active, sort, id);
+    db.prepare('UPDATE banners SET title=?, position=?, media_type=?, image=?, link_url=?, notice_body=?, notice_image=?, ad_type=?, ad_slot=?, ad_width=?, ad_height=?, ad_format=?, device=?, starts_at=?, ends_at=?, active=?, sort=? WHERE id=?')
+      .run(title, position, mediaType, image, linkUrl, noticeBody, noticeImage, adType, adSlot, adWidth, adHeight, adFormat, device, startsAt, endsAt, active, sort, id);
     return back(res, '/admin/banners', '배너가 수정되었습니다.');
   }
-  db.prepare('INSERT INTO banners (title, position, media_type, image, link_url, notice_body, notice_image, starts_at, ends_at, active, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(title, position, mediaType, image, linkUrl, noticeBody, noticeImage, startsAt, endsAt, active, sort, nowIso());
+  db.prepare('INSERT INTO banners (title, position, media_type, image, link_url, notice_body, notice_image, ad_type, ad_slot, ad_width, ad_height, ad_format, device, starts_at, ends_at, active, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(title, position, mediaType, image, linkUrl, noticeBody, noticeImage, adType, adSlot, adWidth, adHeight, adFormat, device, startsAt, endsAt, active, sort, nowIso());
   return back(res, '/admin/banners', '배너가 등록되었습니다.');
 }
 

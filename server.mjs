@@ -16,8 +16,8 @@ import * as api from './src/routes/api.mjs';
 import { getSessionUser } from './src/auth.mjs';
 import { send, sendHtml, sendText, sendJson, redirect } from './src/http.mjs';
 import { renderErrorPage } from './src/views/pages.mjs';
-import { setThumbBrand } from './src/views/layout.mjs';
-import { nowIso } from './src/util.mjs';
+import { setThumbBrand, normalizeAdsenseClientId } from './src/views/layout.mjs';
+import { nowIso, isMobileUa } from './src/util.mjs';
 import { handleLegacyRedirect } from './src/legacy.mjs';
 import * as pwa from './src/pwa.mjs';
 
@@ -137,10 +137,14 @@ async function handle(req, res) {
   // v10: 사진 없는 기사 썸네일 폴백에 쓸 '현재 언론사 로고'를 요청 시작 시 지정
   setThumbBrand(settings);
   const categories = listCategories(db);
+  // v14.44: 수동 AdSense 배너 렌더용 — 게시자 ID(설정)와 요청 기기(휴대폰 UA)를 banners 에 붙여 넘긴다.
+  const banners = store.activeBanners(db, now);
+  banners.__client = normalizeAdsenseClientId(settings.adsense_client_id);
+  banners.__mobile = isMobileUa(req.headers && req.headers['user-agent']);
   const ctx = {
     req, res, url, query, method, path: decoded,
     tenant, db, settings, categories, now,
-    banners: store.activeBanners(db, now),
+    banners,
     lastEd: store.lastEdited(db, now),
     ticker: store.breakingItems(db, now, 8),
     user: null,

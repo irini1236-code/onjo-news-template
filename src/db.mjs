@@ -46,6 +46,8 @@ export const BANNER_POSITIONS = {
   side: { name: '우측 사이드바 배너', where: '오른쪽 사이드바 상단 · 많이 본 뉴스 바로 위 (권장 600×150~180 · 표시 폭 300~320px, 높이 자동 · 모바일 ≤680px 숨김)' },
   strip: { name: '상단 2열 띠배너', where: '헤드라인·섹션 사이 가로 전체 폭, 2개면 2열 나란히 (권장 1120×160 · 표시 약 568×80)' },
   section: { name: '섹션 아래 띠배너 (2~3열)', where: '홈 섹션(현장n이슈 등) 바로 아래 2~3열 나란히 (권장 746×156 · 표시 3열 373×78 고정, 2열 568×78)' }, // v14.38
+  main_mid: { name: '메인 중간 가로 광고', where: '홈 본문·섹션 사이 전체 폭 (권장 970×90 · 가로 꽉 참 · AdSense 수동 단위 지원)' }, // v14.44
+  home_bottom: { name: '메인 하단 배너', where: '홈 맨 아래 · 신문사 소개(푸터) 위 (권장 728×90 · 970×90)' }, // v14.44
   article_mid: { name: '기사 본문 배너 (중간)', where: '기사 본문 2문단 뒤 삽입 (권장 1200×180 · 가로 꽉 참)' },
   article_bottom: { name: '기사 본문 배너 (하단)', where: '기사 본문 아래·관련기사 위 (권장 1200×180 · 가로 꽉 참)' },
   popup: { name: '메인 팝업', where: '메인 첫 화면 레이어 팝업 (권장 480×600 · 500×500, 오늘 하루 안 보기 지원)' },
@@ -225,6 +227,12 @@ CREATE TABLE IF NOT EXISTS banners (
   link_url TEXT NOT NULL DEFAULT '',
   notice_body TEXT NOT NULL DEFAULT '',
   notice_image TEXT NOT NULL DEFAULT '',
+  ad_type TEXT NOT NULL DEFAULT 'image',
+  ad_slot TEXT NOT NULL DEFAULT '',
+  ad_width INTEGER NOT NULL DEFAULT 0,
+  ad_height INTEGER NOT NULL DEFAULT 0,
+  ad_format TEXT NOT NULL DEFAULT '',
+  device TEXT NOT NULL DEFAULT 'all',
   starts_at TEXT,
   ends_at TEXT,
   active INTEGER NOT NULL DEFAULT 1,
@@ -314,6 +322,13 @@ const CATEGORY_MIGRATIONS = [
 const BANNER_MIGRATIONS = [
   ['notice_body', "TEXT NOT NULL DEFAULT ''"],
   ['notice_image', "TEXT NOT NULL DEFAULT ''"],
+  // v14.44: 수동 Google AdSense 단위 배너 — ad_type 'image'(기본·GIF·MP4) | 'adsense'
+  ['ad_type', "TEXT NOT NULL DEFAULT 'image'"],
+  ['ad_slot', "TEXT NOT NULL DEFAULT ''"],
+  ['ad_width', 'INTEGER NOT NULL DEFAULT 0'],
+  ['ad_height', 'INTEGER NOT NULL DEFAULT 0'],
+  ['ad_format', "TEXT NOT NULL DEFAULT ''"],
+  ['device', "TEXT NOT NULL DEFAULT 'all'"],
 ];
 
 export function initSchema(db) {

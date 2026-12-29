@@ -228,6 +228,9 @@ export function classicHome(d) {
   const topBanner = bannerSlot('top', banners, 'ad-top');
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
+  // v14.44: 수동 AdSense 배너를 둘 수 있는 메인 중간·하단 자리
+  const mainMid = bannerSlot('main_mid', banners);
+  const homeBottom = bannerSlot('home_bottom', banners);
   const pos = videoSectionPosition(settings);
   const videoFull = videoSectionWidth(settings) === 'full';
   const videoOn = showHomeVideoSection(settings);
@@ -322,12 +325,14 @@ export function classicHome(d) {
         ${reportCtaBox(settings)}
       </aside>
     </div>
+    ${mainMid ? `<div class="container home-mid-ad">${mainMid}</div>` : ''}
     ${fullVideo}
     ${(catsBlock || regionBlock || bottomMedia) ? `<div class="container full-sections">
       ${catsBlock}
       ${regionBlock}
       ${bottomMedia}
     </div>` : ''}
+    ${homeBottom ? `<div class="container home-bottom-ad">${homeBottom}</div>` : ''}
   </main>`;
   return body;
 }
@@ -366,6 +371,8 @@ export function magazineHome(d) {
   const topBanner = bannerSlot('top', banners, 'ad-wide');
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
+  const mainMid = bannerSlot('main_mid', banners);
+  const homeBottom = bannerSlot('home_bottom', banners);
   const pos = videoSectionPosition(settings);
   const videoFull = videoSectionWidth(settings) === 'full';
   const videoOn = showHomeVideoSection(settings);
@@ -422,9 +429,10 @@ export function magazineHome(d) {
   const stripBlock = strip ? `<div class="strip-wrap mag-strip">${strip}</div>` : '';
   const catsBlock = catBlocks ? `<div class="cats-wrap mag-cats"><div class="cat2col mag-cat2col">${catBlocks}</div></div>` : '';
   const regionBlock = regionSections(d.regionSections || [], settings);
+  const midBlock = mainMid ? `<div class="mag-mid-ad">${mainMid}</div>` : '';
   const mainOrder = pos === 'after_hero'
-    ? [galleryBlock, latestBlock, stripBlock, catsBlock]
-    : (pos === 'bottom' ? [latestBlock, stripBlock, catsBlock, galleryBlock] : [latestBlock, galleryBlock, stripBlock, catsBlock]);
+    ? [galleryBlock, latestBlock, stripBlock, midBlock, catsBlock]
+    : (pos === 'bottom' ? [latestBlock, stripBlock, midBlock, catsBlock, galleryBlock] : [latestBlock, galleryBlock, stripBlock, midBlock, catsBlock]);
   const fullVideoBlock = videoFull && videoBlock ? `<div class="container wide full-video-wrap mag-full-video">${videoBlock}</div>` : '';
 
   // 타입 B 와이드형: 맨 아래 다크 밴드 없이 본문 2단(왼쪽 메인 + 오른쪽 사이드바)로 구성하고,
@@ -452,6 +460,7 @@ export function magazineHome(d) {
       ${regionBlock}
       ${videoFull && pos === 'bottom' ? fullVideoBlock : ''}
     </div>` : ''}
+    ${homeBottom ? `<div class="container wide mag-bottom-ad">${homeBottom}</div>` : ''}
   </main>`;
   return body;
 }
@@ -466,6 +475,8 @@ export function briefingHome(d) {
   const topBanner = bannerSlot('top', banners, 'ad-top');
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
+  const mainMid = bannerSlot('main_mid', banners);
+  const homeBottom = bannerSlot('home_bottom', banners);
   const pos = videoSectionPosition(settings);
   const videoFull = videoSectionWidth(settings) === 'full';
   const videoOn = showHomeVideoSection(settings);
@@ -518,6 +529,8 @@ export function briefingHome(d) {
 
           ${strip ? `<div class="strip-wrap brief-strip">${strip}</div>` : ''}
 
+          ${mainMid ? `<div class="strip-wrap brief-mid-ad">${mainMid}</div>` : ''}
+
           ${catSections.length ? `<section class="brief-cats">
             <div class="brief-cat-grid">
               ${catSections.slice(0, 8).map((s) => `<div class="brief-cat">
@@ -542,6 +555,7 @@ export function briefingHome(d) {
       </div>
       ${fullVideoBlock}
       ${regionBlock}
+      ${homeBottom ? `<div class="home-bottom-ad">${homeBottom}</div>` : ''}
     </div>
   </main>`;
   return body;
@@ -923,10 +937,16 @@ export function feedHome(d) {
     return `class="home-module is-${b.kind}" data-home-module="${esc(b.m.type)}" data-module-id="${esc(label)}"`;
   };
   const out = [];
+  // v14.44: 수동 AdSense 자리 — main_mid 는 section_banner 모듈 위(없으면 모듈 끝), home_bottom 은 맨 아래.
+  const midAd = bannerSlot('main_mid', d.banners || {});
+  const bottomAd = bannerSlot('home_bottom', d.banners || {});
+  const midHtml = midAd ? `<div class="home-module is-full" data-home-module="main_mid"><div class="strip-wrap feed-strip home-mid-ad">${midAd}</div></div>` : '';
+  let midDone = !midHtml;
   let i = 0;
   while (i < built.length) {
     const cur = built[i];
     if (cur.kind !== 'side') {
+      if (!midDone && cur.m && cur.m.type === 'section_banner') { out.push(midHtml); midDone = true; }
       out.push(`<div ${modAttrs(cur)}>${cur.html}</div>`);
       i += 1;
       continue;
@@ -941,11 +961,14 @@ export function feedHome(d) {
     </section>`);
   }
 
+  if (!midDone) out.push(midHtml);
+  const bottomHtml = bottomAd ? `<div class="home-module is-full" data-home-module="home_bottom"><div class="strip-wrap feed-strip home-bottom-ad">${bottomAd}</div></div>` : '';
   return `<main id="main" class="home home-feed">
     ${feedTicker(d.tickerItems, settings)}
     <div class="container">
       <div class="home-modules" data-home-modules>
       ${out.join('\n      ')}
+      ${bottomHtml}
       </div>
     </div>
   </main>`;

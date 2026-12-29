@@ -16,7 +16,7 @@ import {
 } from '../views/pages.mjs';
 import { robotsTxt, sitemapXml, sitemapPagesXml, sitemapChunkXml, rssXml, faviconSvg } from '../views/seo.mjs';
 import { sendHtml, sendText, redirect, parseRequest, clientIp } from '../http.mjs';
-import { setThumbBrand, isVideoCategory, videoCategorySlug } from '../views/layout.mjs';
+import { setThumbBrand, isVideoCategory, videoCategorySlug, normalizeAdsenseClientId } from '../views/layout.mjs';
 
 // v14.22: 홈 카드(4단 카테고리 박스·카테고리 섹션)의 대표(썸네일) 자리에 사진이 없는 기사가 올라 로고 자리표시가 뜨지 않도록,
 //        대표 사진(image — 비어 있으면 저장소에서 본문 첫 <img> 로 채워진 값)이 있는 기사를 앞으로 올린다.
@@ -62,6 +62,8 @@ export function baseCtx(tenant) {
   const now = nowIso();
   const categories = listCategories(db);
   const banners = store.activeBanners(db, now);
+  banners.__client = normalizeAdsenseClientId(settings.adsense_client_id);
+  banners.__mobile = false;
   const lastEd = store.lastEdited(db, now);
   const ticker = store.breakingItems(db, now, 10);
   return { tenant, db, settings, now, categories, banners, lastEd, ticker };

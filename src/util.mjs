@@ -435,3 +435,11 @@ export function reporterLabel(raw) {
   if (REPORTER_TEAM_ENDINGS.some((e) => name === e || name.endsWith(e))) return name;
   return `${name} 기자`;
 }
+
+// v14.44: 수동 AdSense 배너의 노출 기기(pc/mobile) 판별 — 휴대폰 UA만 모바일로 본다(태블릿·PC는 PC).
+//   Android 태블릿 UA에는 보통 'Mobile'이 없어 PC로 분류된다.
+export function isMobileUa(ua) {
+  const s = String(ua || '');
+  if (/iPad|Tablet/i.test(s)) return false;
+  return /iPhone|iPod|Windows Phone|IEMobile|Opera Mini|Android.*Mobile|Mobile.*Android|BlackBerry|webOS/i.test(s);
+}

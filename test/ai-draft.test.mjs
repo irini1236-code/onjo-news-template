@@ -448,7 +448,7 @@ function mockReq({ headers = {}, body = '' } = {}) {
   const api = read('src/routes/api.mjs');
   assert.ok(api.includes('export async function adminAiDraft') && api.includes('getSessionUser(db, req)') && api.includes('checkCsrf(user,'));
   const views = read('src/views/admin.mjs');
-  assert.ok(views.includes("admin.css?v=15") && views.includes("admin.js?v=11"));
+  assert.ok(views.includes("admin.css?v=16") && views.includes("admin.js?v=11"));
 }
 
 
