@@ -217,7 +217,7 @@ export function home(ctx, res) {
       cat: s.cat,
       children: s.children.map((ch) => ({
         cat: ch,
-        articles: leadWithPhoto(dedupe(store.visibleArticles(db, now, { categoryId: ch.id, limit: 15 }), 5), 2),
+        articles: leadWithPhoto(dedupe(store.visibleArticles(db, now, { categoryId: ch.id, limit: 60 }), 5), 2),
       })),
     }))
     .filter((r) => r.children.some((ch) => ch.articles.length));
@@ -239,8 +239,8 @@ export function home(ctx, res) {
         const c = ctx.categories.find((x) => x.slug === slug);
         if (!c) return null;
         const pool = m
-          ? store.visibleArticles(db, now, { categoryIds: categoryScopeIds(ctx.categories, c), limit: 15 })
-          : store.visibleArticles(db, now, { categoryId: c.id, limit: 15 });
+          ? store.visibleArticles(db, now, { categoryIds: categoryScopeIds(ctx.categories, c), limit: 60 })
+          : store.visibleArticles(db, now, { categoryId: c.id, limit: 60 });
         return { cat: label ? { ...c, name: label } : c, articles: leadWithPhoto(dedupe(pool, feedRegionCount), 1) };
       }).filter(Boolean);
       if (cols.length) {
