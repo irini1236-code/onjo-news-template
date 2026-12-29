@@ -19,6 +19,7 @@ import { renderErrorPage } from './src/views/pages.mjs';
 import { setThumbBrand } from './src/views/layout.mjs';
 import { nowIso } from './src/util.mjs';
 import { handleLegacyRedirect } from './src/legacy.mjs';
+import * as pwa from './src/pwa.mjs';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -277,6 +278,11 @@ async function handle(req, res) {
     if (decoded === '/ads.txt') return reader.adsTxt(ctx, res);
     if (decoded === '/rss.xml') return reader.rss(ctx, res);
     if (decoded === '/favicon.svg' || decoded === '/favicon.ico') return reader.favicon(ctx, res);
+    // v14.40: PWA(웹앱) — 동적 매니페스트 · 서비스 워커 · 앱 아이콘
+    if (decoded === '/manifest.webmanifest' || decoded === '/manifest.json') return pwa.manifest(ctx, res);
+    if (decoded === '/sw.js') return pwa.serviceWorker(ctx, res);
+    let pwaM = /^\/pwa-icon\/([a-z0-9.-]+\.png)$/.exec(decoded);
+    if (pwaM) return pwa.pwaIcon(ctx, res, pwaM[1]);
     let capM = /^\/captcha\/([A-Za-z0-9.]+)\.svg$/.exec(decoded);
     if (capM) return reader.captchaImage(ctx, res, capM[1]);
     let m2 = /^\/article\/(\d+)$/.exec(decoded);

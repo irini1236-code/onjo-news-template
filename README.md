@@ -18,6 +18,11 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.40 (3곳 공통 PWA — 스마트폰 홈 화면에 앱처럼 설치)**: `pwa.css?v=1` · `pwa.js?v=1`
+  - **동적 매니페스트 `/manifest.webmanifest`**: 사이트 설정(제호·주조색·태그라인)으로 자동 생성 — `name`·`short_name`·`start_url: /?source=pwa`·`display: standalone`·`background_color: #ffffff`·`theme_color: 브랜드색`, 바로가기(최신뉴스·영상·기사제보).
+  - **경량 서비스 워커 `/sw.js`**: Network-First — 뉴스 화면은 항상 최신 기사로 열고, 오프라인·통신 불안 시 안내 화면(다시 시도)으로 폴백. 정적 자산(`/assets/*`, `/pwa-icon/*`, 매니페스트)만 캐시하며 **`/admin/*`·`/api/*`·`/captcha/*` 는 절대 캐시하지 않고 그대로 네트워크로 통과**.
+  - **앱 아이콘 `/pwa-icon/*.png`**: 언론사 심벌 기반 192×192 · 512×512 · maskable 512×512 · apple-touch-icon 180×180.
+  - **설치 버튼**: `<head>`에 manifest·theme-color·apple-touch-icon을 넣고, `beforeinstallprompt`가 잡히면 하단 `📱 앱 설치` 바(닫으면 14일 숨김)를 띄운다. iOS Safari는 `공유 → 홈 화면에 추가` 1줄 안내, 푸터에는 상시 `📱 앱 설치` 진입점.
 - **v14.39 (섹션 아래 띠배너 3열 가로·세로 통일 · 온조 4컷 롤링 GIF)**: `style.css?v=53` · `app.js?v=20`
   - `.ad-strip.ad-section img` 를 `width:100%; height:78px; object-fit:contain` 로 — 1440에서 칸 폭 373px×78px을 세 배너 모두 꽉 채운다(찌그러짐 없음). 배너 3종은 746×156(2x 373×78) GIF로 통일: 호서·도란은 원본 애니메이션 프레임을 4.78:1 캔버스로 확장(호서 한지 질감·도란 흰 바탕+테두리), 온조는 로고·`onjo.kr →` 고정 + 중앙 4컷 롤링(24프레임·8초).
 - **v14.38 (섹션 아래 띠배너 높이 78px·2~3열 자동 · 모바일 우측 사이드바 배너 숨김)**: `style.css?v=52` · `app.js?v=20`

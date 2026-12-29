@@ -136,6 +136,14 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   // v14.21: 사이트별 커스텀 파비콘(설정 favicon_url, /assets/*.svg 또는 http 주소) — 없으면 생성형 /favicon.svg
   const favHref = (() => { const v = String((settings && settings.favicon_url) || '').trim(); return /^https?:\/\/[^\s]+$/i.test(v) || /^\/assets\/[A-Za-z0-9_\-./]+\.(?:svg|png|ico|webp)$/i.test(v) ? v : '/favicon.svg'; })();
   parts.push(`<link rel="icon" type="image/svg+xml" href="${esc(favHref)}${favHref === '/favicon.svg' ? '' : '?v=3'}">`);
+  // v14.40: PWA(웹앱) — 홈 화면에 추가하면 앱처럼 열린다(매니페스트 · 앱 아이콘 · 설치 UI 스타일)
+  parts.push(`<link rel="manifest" href="/manifest.webmanifest">`);
+  parts.push(`<meta name="mobile-web-app-capable" content="yes">`);
+  parts.push(`<meta name="apple-mobile-web-app-capable" content="yes">`);
+  parts.push(`<meta name="apple-mobile-web-app-title" content="${esc(siteName)}">`);
+  parts.push(`<meta name="apple-mobile-web-app-status-bar-style" content="default">`);
+  parts.push(`<link rel="apple-touch-icon" href="/pwa-icon/apple-touch-icon.png">`);
+  parts.push(`<link rel="stylesheet" href="/assets/pwa.css?v=1">`);
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
@@ -499,6 +507,7 @@ export function renderSiteFooter({ settings, categories }) {
       <div class="footer-bottom-row">
         <p class="copyright">COPYRIGHT © ${esc(settings.copyright_year || year)} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
         <div class="footer-end">
+          <button type="button" class="footer-pwa-install" data-pwa-install title="홈 화면에 앱으로 설치">📱 앱 설치</button>
           <button type="button" class="to-top" aria-label="맨 위로" title="맨 위로"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 14.5 12 8l6.5 6.5"/></svg></button>
           <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO · 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo-full" src="/assets/onjo-calli-basic-white.svg" alt="온조(Onjo)" width="52" height="21"></a>
         </div>
@@ -526,6 +535,7 @@ ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/app.js?v=20" defer></script>
+<script src="/assets/pwa.js?v=1" defer></script>
 ${String(settings.donation_enabled ?? '1') === '1' && settings.donation_account ? '<script src="/assets/donation.js?v=1" defer></script>' : ''}
 ${String(settings.cursor_pet_enabled ?? '0') === '1' ? `<img class="cursor-pet" id="cursorPet" src="/assets/mascots/${esc(CURSOR_PET_TYPES[cursorPetType(settings)].file)}" alt="" aria-hidden="true" width="30" height="30" decoding="async" hidden>
 <script src="/assets/cursor-pet.js?v=1" defer></script>` : ''}
