@@ -641,3 +641,73 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .articles-table tbody tr.is-checked { background: var(--brand-tint, #f3f7ff); }
 .adm-top-save { padding: 8px 18px; }
 @media (max-width: 860px) { .adm-filters input[type="search"] { width: 100%; flex: 1 1 180px; } .bulk-delete { margin-left: 0; } }
+
+/* v14.43: 📷 온조 사진방(미디어 보관함) — /admin/media 목록·업로드 카드 · 기사 작성 ‘사진방에서 고르기’ 모달 */
+.ml-total { font-size: 13px; color: var(--ink-3); white-space: nowrap; }
+.ml-total strong { color: var(--brand-dark); }
+.ml-upload-form .adm-field { margin-bottom: 12px; }
+.ml-upload-row { display: grid; grid-template-columns: 1.2fr .8fr 1.2fr; gap: 12px; }
+.ml-upload-actions { display: flex; justify-content: flex-end; margin-top: 4px; }
+.ml-board { margin-top: 18px; }
+.ml-board-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.ml-filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 320px; }
+.ml-filter input[type="search"] { flex: 1 1 220px; max-width: 420px; height: 38px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; font-size: 13.5px; }
+.ml-filter input[type="search"]:focus { outline: none; border-color: var(--brand); }
+.ml-board-count { font-size: 13px; color: var(--ink-3); white-space: nowrap; }
+.ml-board-count strong { color: var(--brand-dark); }
+.ml-cats { margin-bottom: 14px; }
+.ml-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(224px, 1fr)); gap: 14px; }
+.ml-card { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); min-width: 0; }
+.ml-thumb { aspect-ratio: 4 / 3; background: var(--bg); overflow: hidden; }
+.ml-thumb a { display: block; width: 100%; height: 100%; }
+.ml-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ml-meta { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 6px; min-width: 0; }
+.ml-title { font-size: 13.5px; font-weight: 800; color: var(--ink); line-height: 1.35; }
+.ml-cat { align-self: flex-start; display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--brand-tint, #f3f7ff); color: var(--brand-dark); font-size: 11.5px; font-weight: 700; }
+.ml-kw { font-size: 12px; color: var(--ink-2); line-height: 1.45; }
+.ml-dim { font-size: 11.5px; color: var(--ink-4); }
+.ml-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; padding: 8px 12px 12px; margin-top: auto; }
+.ml-actions .btn-adm-xs { padding: 5px 9px; font-size: 12px; }
+.ml-edit { position: relative; }
+.ml-edit > summary { list-style: none; cursor: pointer; }
+.ml-edit > summary::-webkit-details-marker { display: none; }
+.ml-edit[open] .ml-edit-form { display: flex; }
+.ml-edit-form { display: none; flex-direction: column; gap: 8px; position: fixed; z-index: 70; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, 92vw); max-height: 86vh; overflow: auto; padding: 18px 18px 16px; border-radius: 16px; background: #fff; border: 1px solid var(--line); box-shadow: 0 24px 60px -18px rgba(15, 23, 42, .45); }
+.ml-edit[open]::before { content: ""; position: fixed; inset: 0; z-index: 65; background: rgba(15, 23, 42, .45); }
+.ml-edit-form .adm-field { margin-bottom: 0; }
+.ml-edit-form .btn-adm { align-self: flex-end; }
+.ml-del { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.ml-purge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ink-3); cursor: pointer; }
+.ml-purge input { width: 13px; height: 13px; margin: 0; accent-color: var(--brand); }
+
+/* 기사 작성·수정 화면 툴 */
+.ml-head-tools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.ml-pick-btn { white-space: nowrap; }
+.ml-body-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; }
+.ml-body-bar small { font-size: 12px; color: var(--ink-3); }
+
+/* ‘사진방에서 고르기’ 모달 */
+.ml-modal { width: min(1040px, 94vw); max-height: 88vh; padding: 0; border: 0; border-radius: 18px; background: #fff; color: var(--ink); box-shadow: 0 30px 80px -20px rgba(15, 23, 42, .55); overflow: hidden; }
+.ml-modal:not([open]) { display: none; }
+.ml-modal[open] { display: flex; flex-direction: column; }
+.ml-modal::backdrop { background: rgba(15, 23, 42, .55); }
+.ml-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 20px 10px; }
+.ml-modal-head strong { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+.ml-modal-close { width: 34px; height: 34px; border: 0; border-radius: 10px; background: var(--bg); color: var(--ink-2); font-size: 20px; line-height: 1; cursor: pointer; }
+.ml-modal-close:hover { background: var(--line); }
+.ml-modal-bar { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 20px 8px; }
+.ml-modal-bar select { height: 38px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; font-size: 13px; }
+.ml-modal-bar input[type="search"] { flex: 1 1 220px; height: 38px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 10px; font-size: 13.5px; }
+.ml-modal-bar input[type="search"]:focus, .ml-modal-bar select:focus { outline: none; border-color: var(--brand); }
+.ml-modal-hint { padding: 0 20px 10px; font-size: 12px; color: var(--ink-3); line-height: 1.5; }
+.ml-modal-hint a { color: var(--brand); font-weight: 700; }
+.ml-modal-grid { flex: 1 1 auto; min-height: 180px; overflow: auto; padding: 4px 20px 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; align-content: start; background: var(--bg); border-top: 1px solid var(--line-2); padding-top: 14px; }
+.ml-modal-grid .ml-empty { grid-column: 1 / -1; padding: 36px 8px; text-align: center; color: var(--ink-3); font-size: 13.5px; }
+.ml-modal-card { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line-2); border-radius: 13px; overflow: hidden; min-width: 0; }
+.ml-modal-card .ml-actions { padding: 8px 10px 10px; }
+.ml-modal-card .ml-actions .btn-adm { flex: 1 1 100%; justify-content: center; }
+.ml-modal-card.is-picked { outline: 2px solid var(--brand); }
+@media (max-width: 860px) {
+  .ml-upload-row { grid-template-columns: minmax(0, 1fr); }
+  .ml-del { margin-left: 0; }
+}

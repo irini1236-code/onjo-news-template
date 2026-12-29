@@ -23,6 +23,10 @@ done
 
 python3 test/e2e.py
 RC=$?
+# v14.43 📷 온조 사진방(미디어 보관함) E2E — /admin/media 업로드·검색·수정·삭제 · 기사 작성 모달 · /api/media-library
+python3 test/media-library-e2e.py
+MRC=$?
+if [ "$MRC" -ne 0 ]; then RC=1; fi
 echo "--- server log tail ---"
 tail -n 12 .server-e2e.log
 cleanup

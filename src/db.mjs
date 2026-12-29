@@ -279,6 +279,20 @@ CREATE TABLE IF NOT EXISTS ai_usage_logs (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_month ON ai_usage_logs(month, kind);
+CREATE TABLE IF NOT EXISTS media_library (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT '기타',
+  keywords TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL,
+  r2_key TEXT NOT NULL DEFAULT '',
+  width INTEGER NOT NULL DEFAULT 0,
+  height INTEGER NOT NULL DEFAULT 0,
+  size INTEGER NOT NULL DEFAULT 0,
+  storage TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_media_library_category ON media_library(category);
 `;
 
 // Columns added after the first release — applied to existing tenant DBs on open.

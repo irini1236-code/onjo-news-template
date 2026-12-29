@@ -12,8 +12,9 @@ import {
   hashPassword, verifyPassword, createSession, setSessionCookie, clearSessionCookie, destroySession,
   checkCsrf, generateApiKey,
 } from '../auth.mjs';
-import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
-import { loginPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage } from '../views/admin.mjs';
+import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS, r2Config, r2DeleteObject } from '../uploads.mjs';
+import { MEDIA_CATEGORIES, normalizeMediaCategory, normalizeKeywords, listMedia, getMedia, insertMedia, updateMedia, deleteMedia, mediaPublic } from '../media.mjs';
+import { loginPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage, mediaPage } from '../views/admin.mjs';
 import { getAiQuota } from '../ai.mjs';
 
 function str(v, max = 500) {
@@ -323,6 +324,126 @@ export async function articlesBulk(ctx) {
     return back(res, dest, `선택한 기사 ${changes}건을 ${target === 'published' ? '즉시출력' : '등록대기'}(으)로 전환했습니다.`);
   }
   return back(res, dest, '알 수 없는 일괄 작업입니다.', true);
+}
+
+/* ---------------------------------- v14.43 📷 사진방(미디어 보관함) ---------------------------------- */
+
+const MEDIA_PAGE_SIZE = 24;
+
+function uploadBaseName(filename) {
+  const base = String(filename || '').replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').trim();
+  return base.slice(0, 100);
+}
+
+/** GET /admin/media — 사진방 목록(분류 필터 + 검색 + 최신순 카드) */
+export function mediaGet(ctx) {
+  const settings = getAllSettings(ctx.db);
+  const categoryRaw = str(ctx.query.get('category'), 30);
+  const category = MEDIA_CATEGORIES.includes(categoryRaw) ? categoryRaw : '';
+  const q = str(ctx.query.get('q'), 80);
+  const page = Math.max(1, parseInt(ctx.query.get('page') || '1', 10) || 1);
+  const { rows, total } = listMedia(ctx.db, { category, q, order: 'recent', limit: MEDIA_PAGE_SIZE, offset: (page - 1) * MEDIA_PAGE_SIZE });
+  const totalPages = Math.max(1, Math.ceil(total / MEDIA_PAGE_SIZE));
+  const allTotal = Number((ctx.db.prepare('SELECT COUNT(*) AS n FROM media_library').get() || {}).n || 0);
+  const html = mediaPage({
+    settings, user: ctx.user, csrf: ctx.user.token, rows, total, allTotal, page, totalPages,
+    category, q, categories: MEDIA_CATEGORIES, query: ctx.query,
+  });
+  sendHtml(ctx.res, 200, html);
+}
+
+/** POST /admin/media/upload — 파일 여러 장(또는 한 장)을 기존 R2/WebP 업로드 파이프라인으로 저장하고 사진방에 등록 */
+export async function mediaUpload(ctx) {
+  const { req, res, tenant, db, user } = ctx;
+  if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
+  const body = await readForm(ctx, 80 * 1024 * 1024);
+  if (body.error) return back(res, '/admin/media', body.error.status === 413 ? '파일 용량이 너무 큽니다. (한 번에 최대 80MB)' : '요청을 처리할 수 없습니다.', true);
+  const f = body.fields || {};
+  if (!checkCsrf(user, f)) return back(res, '/admin/media', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+
+  const list = (body.fileList || []).filter((x) => (x.name === 'files' || x.name === 'file' || x.name === 'image') && x.data && x.data.length).slice(0, 20);
+  if (!list.length) {
+    const single = body.files && (body.files.files || body.files.file || body.files.image);
+    if (single && single.data && single.data.length) list.push(single);
+  }
+  if (!list.length) return back(res, '/admin/media', '올릴 사진 파일을 선택해 주세요.', true);
+
+  const category = normalizeMediaCategory(f.category);
+  const keywords = normalizeKeywords(f.keywords);
+  const titleRaw = str(f.title, 120);
+  const now = nowIso();
+  let ok = 0;
+  let fail = 0;
+  let lastErr = '';
+  for (let i = 0; i < list.length; i += 1) {
+    const file = list[i];
+    try {
+      const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS });
+      const base = uploadBaseName(file.filename);
+      let title;
+      if (list.length === 1) title = titleRaw || base || category;
+      else title = titleRaw ? `${titleRaw} ${i + 1}` : (base || `${category || '사진'} ${i + 1}`);
+      insertMedia(db, {
+        title: title || '제목 없음', category, keywords, url: saved.url, r2_key: saved.r2Key || '',
+        width: saved.width || 0, height: saved.height || 0, size: saved.size || 0, storage: saved.storage || '', created_at: now,
+      });
+      ok += 1;
+    } catch (e) {
+      fail += 1;
+      lastErr = e && e.message ? e.message : String(e);
+    }
+  }
+  if (!ok) return back(res, '/admin/media', `사진 등록 실패: ${lastErr || '지원하지 않는 파일 형식입니다.'}`, true);
+  const msg = fail
+    ? `사진 ${ok}장을 사진방에 등록했습니다. (${fail}장 실패${lastErr ? `: ${lastErr}` : ''})`
+    : `사진 ${ok}장을 사진방에 등록했습니다.`;
+  return back(res, '/admin/media', msg);
+}
+
+/** POST /admin/media/:id/update — 제목·분류·검색 키워드 수정 */
+export async function mediaUpdate(ctx, id) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/media', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  const cur = getMedia(ctx.db, id);
+  if (!cur) return back(ctx.res, '/admin/media', '사진을 찾을 수 없습니다.', true);
+  const title = str(f.title, 120) || cur.title;
+  updateMedia(ctx.db, id, { title, category: f.category, keywords: f.keywords });
+  return back(ctx.res, '/admin/media', `사진 #${id} 정보를 수정했습니다.`);
+}
+
+/** POST /admin/media/:id/delete — DB 삭제(안전). purge=1 이면 R2 객체(또는 로컬 uploads 파일)도 정리 */
+export async function mediaDelete(ctx, id) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/media', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  const row = getMedia(ctx.db, id);
+  if (!row) return back(ctx.res, '/admin/media', '사진을 찾을 수 없습니다.', true);
+  let purged = false;
+  let purgeErr = '';
+  if (f.purge === '1' || f.purge === 'on') {
+    try {
+      if (row.r2_key) {
+        const cfg = r2Config();
+        if (!cfg) purgeErr = 'R2 설정이 없어 원본 파일은 그대로 두었습니다.';
+        else { await r2DeleteObject(cfg, row.r2_key); purged = true; }
+      } else if (String(row.url || '').startsWith('/uploads/')) {
+        deleteUploadByUrl(ctx.tenant, row.url);
+        purged = true;
+      } else {
+        purgeErr = '외부 주소의 사진이라 원본 파일은 정리하지 않았습니다.';
+      }
+    } catch (e) {
+      purgeErr = e && e.message ? e.message : String(e);
+      console.warn('[media] purge failed:', purgeErr);
+    }
+  }
+  deleteMedia(ctx.db, id);
+  if (purged) return back(ctx.res, '/admin/media', '사진을 사진방에서 삭제하고 저장된 원본 파일도 정리했습니다.');
+  if (purgeErr) return back(ctx.res, '/admin/media', `사진을 사진방에서 삭제했습니다. (원본 파일 정리는 못 했습니다: ${purgeErr})`);
+  return back(ctx.res, '/admin/media', '사진을 사진방에서 삭제했습니다. (저장된 원본 파일은 유지)');
 }
 
 /* ---------------------------------- banners ---------------------------------- */

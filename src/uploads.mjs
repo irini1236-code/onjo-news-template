@@ -139,19 +139,33 @@ function hmac256(key, data) { return crypto.createHmac('sha256', key).update(dat
  * Uses path-style URLs: {endpoint}/{bucket}/{key} · region 'auto' · service 's3'.
  */
 export async function r2PutObject(cfg, key, body, { contentType = 'application/octet-stream', cacheControl = '' } = {}) {
+  const resp = await r2SignedFetch(cfg, 'PUT', key, { body, contentType, cacheControl });
+  return { url: resp.url, etag: resp.resp.headers.get('etag') || '' };
+}
+
+/** v14.43: R2 객체 삭제(DELETE) — 사진방에서 ‘원본 파일도 삭제’를 고른 경우에만 쓴다. */
+export async function r2DeleteObject(cfg, key) {
+  const { status, resp } = await r2SignedFetch(cfg, 'DELETE', key);
+  if (status === 404) return { ok: true, notFound: true };
+  return { ok: true, notFound: false };
+}
+
+/** SigV4 서명 요청 공통부 — PUT(업로드)과 DELETE(정리)에 같은 서명 방식을 쓴다. */
+async function r2SignedFetch(cfg, method, key, { body = null, contentType = '', cacheControl = '' } = {}) {
   const keyPath = String(key).split('/').map(awsEncode).join('/');
   const url = new URL(`${cfg.endpoint}/${awsEncode(cfg.bucket)}/${keyPath}`);
-  const payloadHash = sha256Hex(body);
+  const payload = body == null ? Buffer.alloc(0) : Buffer.from(body);
+  const payloadHash = sha256Hex(payload);
   const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, ''); // 20261228T071530Z
   const dateStamp = amzDate.slice(0, 8);
   const region = 'auto';
   const service = 's3';
   const signed = {
-    'content-type': contentType,
     host: url.host,
     'x-amz-content-sha256': payloadHash,
     'x-amz-date': amzDate,
   };
+  if (contentType) signed['content-type'] = contentType;
   const signedHeaderNames = Object.keys(signed).sort();
   const canonicalHeaders = signedHeaderNames.map((h) => `${h}:${String(signed[h]).trim()}\n`).join('');
   const signedHeaders = signedHeaderNames.join(';');
@@ -159,7 +173,7 @@ export async function r2PutObject(cfg, key, body, { contentType = 'application/o
     .map(([k, v]) => [awsEncode(k), awsEncode(v)])
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([k, v]) => `${k}=${v}`).join('&');
-  const canonicalRequest = ['PUT', url.pathname, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\n');
+  const canonicalRequest = [method, url.pathname, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\n');
   const scope = `${dateStamp}/${region}/${service}/aws4_request`;
   const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest)].join('\n');
   const kDate = hmac256(`AWS4${cfg.secretAccessKey}`, dateStamp);
@@ -169,23 +183,23 @@ export async function r2PutObject(cfg, key, body, { contentType = 'application/o
   const signature = crypto.createHmac('sha256', kSigning).update(stringToSign).digest('hex');
   const authorization = `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
   const headers = {
-    'Content-Type': contentType,
     'x-amz-content-sha256': payloadHash,
     'x-amz-date': amzDate,
     Authorization: authorization,
   };
+  if (contentType) headers['Content-Type'] = contentType;
   if (cacheControl) headers['Cache-Control'] = cacheControl;
   let resp;
   try {
-    resp = await fetch(url, { method: 'PUT', headers, body, signal: AbortSignal.timeout(20000) });
+    resp = await fetch(url, { method, headers, ...(body == null ? {} : { body: payload }), signal: AbortSignal.timeout(20000) });
   } catch (e) {
-    throw new Error(`R2 PUT network error: ${e && e.message ? e.message : e}`);
+    throw new Error(`R2 ${method} network error: ${e && e.message ? e.message : e}`);
   }
-  if (!resp.ok) {
+  if (!resp.ok && !(method === 'DELETE' && resp.status === 404)) {
     const text = await resp.text().catch(() => '');
-    throw new Error(`R2 PUT ${resp.status}: ${text.slice(0, 200)}`);
+    throw new Error(`R2 ${method} ${resp.status}: ${text.slice(0, 200)}`);
   }
-  return { url: url.toString(), etag: resp.headers.get('etag') || '' };
+  return { url: url.toString(), status: resp.status, resp };
 }
 
 /**
@@ -235,7 +249,7 @@ export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes =
     try {
       await r2PutObject(r2, r2Key, outData, { contentType: extMime(outExt), cacheControl: 'public, max-age=31536000, immutable' });
       // 공개 URL 은 R2_PUBLIC_BASE_URL(이미 키 접두사를 포함) 기준 — 저장 키(r2Key)와 같은 객체를 가리킨다.
-      return { ...base, url: `${r2.publicBase}/${relKey}`, storage: 'r2' };
+      return { ...base, url: `${r2.publicBase}/${relKey}`, storage: 'r2', r2Key };
     } catch (err) {
       // R2 장애 시에도 업로드가 막히지 않도록 로컬 저장으로 폴백한다.
       console.error('[uploads] R2 upload failed — falling back to local uploads dir:', err && err.message ? err.message : err);
@@ -246,7 +260,7 @@ export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes =
   const dir = path.join(tenant.uploadsDir, folder);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, name), outData);
-  return { ...base, url: `/uploads/${folder}/${name}`, storage: 'local' };
+  return { ...base, url: `/uploads/${folder}/${name}`, storage: 'local', r2Key: '' };
 }
 
 /** Resolve a /uploads/... URL into an absolute file path inside the tenant's uploads dir (or null). */

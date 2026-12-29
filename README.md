@@ -18,6 +18,11 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.43 (3곳 공통 📷 온조 사진방(미디어 보관함) — 사진 등록·검색 · 기사 작성 연동 · 온조 데스크 API)**: `admin.css?v=15` · `admin.js?v=11`
+  - **DB `media_library`**: `id` · `title`(사진 이름/기관명) · `category`(기관 전경 | 기관 로고 | 언론사 로고 | 현장·행사 | 기타) · `keywords`(예: `충남도청, 홍성, 내포`) · `url`(R2 공개 URL 또는 `/uploads/...`) · `r2_key` · `width` · `height` · `size` · `storage` · `created_at` — 기존 DB에도 자동 생성(`CREATE TABLE IF NOT EXISTS`).
+  - **관리자 `/admin/media` (‘📷 사진방’)**: 사이드바 표준 메뉴에 `📷 사진방` 추가(표준 관리자 메뉴 9개). 사진 여러 장(최대 20장 · 80MB) 한 번에 업로드(기존 R2/WebP 파이프라인 · `saveMedia`가 `r2Key` 반환), 제목·분류·검색 키워드 입력, 분류 필터 칩 + 키워드 검색, 카드형 썸네일 그리드, URL 복사, 수정(제목·분류·키워드), 삭제(기본은 DB만 — ‘원본 파일도 삭제’를 체크하면 R2 객체/로컬 uploads 파일도 정리).
+  - **기사 작성·수정 화면 연동**: `대표 이미지` 옆과 `본문` 에디터 상단에 **`📷 사진방에서 고르기`** 버튼 → 모달에서 분류·검색어로 찾고 클릭 한 번으로 **대표 이미지로 넣기**(미리보기·빈 캡션/출처 자동 채움) 또는 **본문에 사진+캡션 삽입**(`<img src="…">` + `설명 / 사진=기관명` 한 줄).
+  - **온조 데스크 API `/api/media-library`** (`X-API-Key` 또는 관리자 세션): `GET /api/media-library?category=&q=&limit=&offset=` — 기본 정렬(priority)이 **기관 전경 → 기관 로고 → 언론사 로고 → 현장·행사 → 기타**, 같으면 최신순(`order=recent` 최신순). `q`는 제목·키워드·분류 부분 일치(여러 단어는 모두 포함). 응답 `items[]`에 `url`·`title`·`category`·`keywords`·`width`·`height`·`credit`·`caption`·`snippet`. `POST /api/media-library` — `{ title, category, keywords, image(base64/data URL) }` JSON 또는 `multipart file` → 201 등록(`image_url`로 기존 URL만 등록 가능).
 - **v14.42 (본사 매체 AI 한도 무제한 — 이번 달 N건 사용 · 본사 무제한)**: `admin.css?v=14` · `admin.js` 갱신
   - 환경변수 `ONJO_AI_UNLIMITED=1` 또는 설정 `ai_monthly_limit`이 `0`·음수·`unlimited`면 월 한도(기본 300건) 없이 AI 기사 작성을 사용한다. 사용 건수는 이번 달 사용량에 계속 기록된다.
   - 대시보드 한도 카드·새 기사 AI 패널에 **`이번 달 N건 사용 · 본사 무제한`**으로 표시하고 차단(429)·라이선스 게이트 없이 작성한다. 일반 구독사는 기존대로 월 300건 한도 유지.

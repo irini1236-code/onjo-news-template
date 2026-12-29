@@ -90,6 +90,7 @@ export function readBody(req, maxBytes = 20 * 1024 * 1024) {
 export function parseMultipart(buf, boundary) {
   const fields = {};
   const files = {};
+  const fileList = []; // v14.43: 같은 이름의 파일 여러 장(multiple) — 사진방 다중 업로드용
   const delim = Buffer.from(`--${boundary}`);
   const CRLFCRLF = Buffer.from('\r\n\r\n');
   let pos = buf.indexOf(delim);
@@ -116,12 +117,15 @@ export function parseMultipart(buf, boundary) {
         if (fileM) {
           // An empty file input submits filename="" with no data: ignore it.
           if (fileM[1] !== '' || data.length > 0) {
-            files[name] = {
+            const entry = {
+              name,
               filename: fileM[1],
               contentType: ctM ? ctM[1].trim().toLowerCase() : 'application/octet-stream',
               data: Buffer.from(data),
               size: data.length,
             };
+            files[name] = entry;
+            fileList.push(entry);
           }
         } else {
           fields[name] = data.toString('utf8');
@@ -130,7 +134,7 @@ export function parseMultipart(buf, boundary) {
     }
     pos = next;
   }
-  return { fields, files };
+  return { fields, files, fileList };
 }
 
 /**
@@ -167,6 +171,7 @@ export async function parseRequest(req, maxBytes = 20 * 1024 * 1024) {
       const parsed = parseMultipart(raw, boundary);
       result.fields = parsed.fields;
       result.files = parsed.files;
+      result.fileList = parsed.fileList || [];
     }
     return result;
   }

@@ -4,6 +4,7 @@ import { esc, fmtDateTime, fmtShort, fmtDate, toKstInput, formatBytes, palette, 
 import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
 import { HOME_MODULE_CATALOG, HOME_MODULE_BY_TYPE, resolveHomeModules, moduleLabel } from '../home-modules.mjs';
 import { AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_SOURCE_MAX_CHARS, kstMonthKey, settingMonthlyLimit } from '../ai.mjs';
+import { MEDIA_CATEGORIES } from '../media.mjs';
 
 export const BRAND_PRESETS = [
   { name: '딥네이비', hex: '#1E3A8A' },
@@ -47,6 +48,7 @@ const NAV = [
   { key: 'dash', href: '/admin', label: '대시보드' },
   { key: 'articles', href: '/admin/articles', label: '기사 관리' },
   { key: 'new', href: '/admin/articles/new', label: '새 기사 작성' },
+  { key: 'media', href: '/admin/media', label: '📷 사진방' },
   { key: 'banners', href: '/admin/banners', label: '배너 관리' },
   { key: 'categories', href: '/admin/categories', label: '카테고리' },
   { key: 'reports', href: '/admin/reports', label: '제보 관리' },
@@ -83,7 +85,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=14">
+<link rel="stylesheet" href="/assets/admin.css?v=15">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -110,7 +112,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=10" defer></script>
+<script src="/assets/admin.js?v=11" defer></script>
 </body>
 </html>`;
 }
@@ -130,7 +132,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=14">
+<link rel="stylesheet" href="/assets/admin.css?v=15">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -150,7 +152,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=10" defer></script>
+<script src="/assets/admin.js?v=11" defer></script>
 </body>
 </html>`;
 }
@@ -420,6 +422,33 @@ function nextFullHourKstInput(nowMs = Date.now()) {
   return toKstInput(new Date(nextHourMs).toISOString());
 }
 
+/* ---------------------------------- v14.43 📷 사진방(미디어 보관함) ---------------------------------- */
+
+// 분류 선택지 — allLabel 이 null 이 아니면 ‘전체 분류’ 항목을 맨 앞에 붙인다.
+function mediaCatOptions(selected = '', allLabel = '전체 분류') {
+  const opts = [];
+  if (allLabel != null) opts.push(`<option value="">${esc(allLabel)}</option>`);
+  for (const c of MEDIA_CATEGORIES) opts.push(`<option value="${esc(c)}"${selected === c ? ' selected' : ''}>${esc(c)}</option>`);
+  return opts.join('');
+}
+
+// 기사 작성·수정 화면 ‘📷 사진방에서 고르기’ 모달 — 검색 결과는 /api/media-library 에서 불러온다(admin.js).
+function mediaPickerModal(selected = '') {
+  return `<dialog class="ml-modal" id="mediaPickerModal" aria-labelledby="mediaPickerTitle">
+    <div class="ml-modal-head">
+      <strong id="mediaPickerTitle">📷 사진방에서 고르기</strong>
+      <button type="button" class="ml-modal-close" data-ml-close aria-label="닫기">×</button>
+    </div>
+    <div class="ml-modal-bar">
+      <select data-ml-category aria-label="분류">${mediaCatOptions(selected)}</select>
+      <input type="search" data-ml-q placeholder="기관명·키워드 검색 (예: 충남도청)" aria-label="사진 검색">
+      <button type="button" class="btn-adm btn-adm-primary btn-adm-xs" data-ml-search-btn>검색</button>
+    </div>
+    <p class="ml-modal-hint">사진 카드의 <strong>대표 이미지로 넣기</strong> 또는 <strong>본문에 사진+캡션 삽입</strong>을 누르면 바로 적용됩니다. · <a href="/admin/media" target="_blank" rel="noopener">사진방 관리(업로드) ↗</a></p>
+    <div class="ml-modal-grid" data-ml-results><p class="ml-empty">사진을 불러오는 중…</p></div>
+  </dialog>`;
+}
+
 export function editorPage({ settings, user, csrf, article, categories, isNew, query, reporterOptions = [], aiQuota = null }) {
   // 새 기사 기본 기자명·이메일: 로그인한 사용자 → 설정값
   const userDisplay = String((user && (user.display_name || user.displayName || user.name)) || '').trim();
@@ -458,6 +487,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
           <label class="adm-field"><span>부제</span><textarea name="subtitle" rows="2" maxlength="300" placeholder="부제 또는 요약 (선택)">${esc(a.subtitle)}</textarea></label>
           <label class="adm-field"><span>✨ AI 핵심 한 줄 요약 <small>기사 상세 맨 위 ‘AI 핵심 한 줄 요약’ 박스(설정 ON 시)</small></span>
             <textarea name="ai_summary" rows="2" maxlength="1000" placeholder="예: 세종시의회가 내년도 예산안 1조 2천억 원을 편성해 복지·교통·행정수도에 집중한다.">${esc(a.ai_summary || '')}</textarea></label>
+          <div class="ml-body-bar"><button type="button" class="btn-adm btn-adm-ghost btn-adm-xs ml-pick-btn" data-media-open="body">📷 사진방에서 고르기</button><small>본문 커서 자리에 고른 사진과 캡션(<code>설명 / 사진=기관명</code>)을 넣습니다.</small></div>
           <label class="adm-field"><span>본문 <em>*</em> <small>빈 줄로 문단 구분 · 첫 문단 앞 [${esc(settings.site_name || '제호')}] 말머리 자동(아래 옵션)</small></span>
             <textarea name="body" rows="12" required placeholder="본문을 입력하세요.&#10;&#10;문단과 문단 사이는 빈 줄로 구분합니다.">${esc(a.body)}</textarea></label>
           <label class="adm-field"><span>태그 <small>(선택 · 쉼표 구분 — 태그가 겹치는 기사를 하단 ‘관련기사’에 묶습니다)</small></span><input type="text" name="tags" value="${esc(a.tags || '')}" maxlength="300" placeholder="예: 세종시의회, 예산안, 복지"></label>
@@ -470,12 +500,12 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
       </div>
       <aside class="editor-side">
         <section class="adm-card" id="imageCard">
-          <header class="adm-card-head"><h2>대표 이미지</h2>${a.image ? `<label class="adm-check ed-img-remove"><input type="checkbox" name="remove_image" value="1"><span>현재 이미지 삭제</span></label>` : ''}</header>
+          <header class="adm-card-head"><h2>대표 이미지</h2><span class="ml-head-tools"><button type="button" class="btn-adm btn-adm-ghost btn-adm-xs ml-pick-btn" data-media-open="featured">📷 사진방에서 고르기</button>${a.image ? `<label class="adm-check ed-img-remove"><input type="checkbox" name="remove_image" value="1"><span>현재 이미지 삭제</span></label>` : ''}</span></header>
           <div class="img-edit ed-img">
             <div class="img-preview" id="imgPreview">${a.image ? `<img src="${esc(a.image)}" alt="대표 이미지">` : '<span>이미지 없음</span>'}</div>
             <div class="img-fields">
               <label class="adm-field"><span>파일 업로드</span><input type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp"></label>
-              <label class="adm-field"><span>또는 이미지 URL</span><input type="url" name="image_url" value="${/^https?:\/\//i.test(a.image || '') ? esc(a.image) : ''}" placeholder="https://..."></label>
+              <label class="adm-field"><span>또는 이미지 URL</span><input type="text" name="image_url" value="${/^https?:\/\//i.test(a.image || '') || /^\/uploads\//.test(a.image || '') ? esc(a.image) : ''}" placeholder="https://... 또는 사진방에서 고르기" autocomplete="off"></label>
             </div>
           </div>
           <div class="adm-row-2 ed-2col">
@@ -534,7 +564,8 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   ${a.id ? `<form method="post" action="/admin/articles/${a.id}/delete" class="editor-delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
     <button type="submit" class="btn-adm btn-adm-danger btn-adm-ghost">이 기사 삭제</button>
-  </form>` : ''}`;
+  </form>` : ''}
+  ${mediaPickerModal('')}`;
   // v14.34: 상단 우측 ‘기사 저장’ — 스크롤 없이 바로 저장(아래 고정 저장 단추와 같은 양식 제출)
   const topSave = `<button type="submit" form="editorForm" class="btn-adm btn-adm-primary adm-top-save">기사 저장</button>`;
   return adminShell({ settings, user, csrf, title: isNew ? '새 기사 작성' : `기사 수정 #${a.id}`, active: isNew ? 'new' : 'articles', body, query, topActions: topSave });
@@ -1263,4 +1294,95 @@ function normalizeHexOr(v, fb) {
   const m = /^#?[0-9a-fA-F]{6}$/.test(String(v || '').trim()) ? String(v).trim() : '';
   if (!m) return fb;
   return m.startsWith('#') ? m.toUpperCase() : `#${m.toUpperCase()}`;
+}
+
+/* ---------------------------------- v14.43 📷 사진방 (관리자 /admin/media) ---------------------------------- */
+
+export function mediaPage({ settings, user, csrf, rows = [], total = 0, allTotal = 0, page = 1, totalPages = 1, category = '', q = '', categories = MEDIA_CATEGORIES, query }) {
+  const cats = Array.isArray(categories) && categories.length ? categories : MEDIA_CATEGORIES;
+  const filterQs = (over = {}) => {
+    const p = new URLSearchParams();
+    const v = { category, q, page: '', ...over };
+    if (v.category) p.set('category', v.category);
+    if (v.q) p.set('q', v.q);
+    if (v.page) p.set('page', String(v.page));
+    const s = p.toString();
+    return s ? `?${s}` : '';
+  };
+  const pageUrl = (n) => `/admin/media${filterQs({ page: n > 1 ? n : '' })}`;
+  const hasFilter = !!(category || q);
+  const chip = (key, label) => `<a class="adm-type-chip${category === key ? ' is-active' : ''}" href="/admin/media${filterQs({ category: key, page: '' })}">${esc(label)}</a>`;
+  const catOptions = (sel) => `<option value="">분류 선택</option>${cats.map((c) => `<option value="${esc(c)}"${sel === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}`;
+
+  const card = (m) => {
+    const dim = m.width && m.height ? `${nfmt(m.width)}×${nfmt(m.height)}` : '';
+    const storageLabel = m.storage === 'r2' ? 'R2' : (m.storage === 'local' ? '서버' : '');
+    const meta = [dim, storageLabel, fmtShort(m.created_at)].filter(Boolean).join(' · ');
+    return `<article class="ml-card" data-media-id="${m.id}">
+        <div class="ml-thumb"><a href="${esc(m.url)}" target="_blank" rel="noopener" title="원본 열기"><img src="${esc(m.url)}" alt="${esc(m.title)}" loading="lazy"></a></div>
+        <div class="ml-meta">
+          <strong class="ml-title">${esc(m.title)}</strong>
+          <span class="ml-cat">${esc(m.category)}</span>
+          <span class="ml-kw">${esc(m.keywords || '키워드 없음')}</span>
+          ${meta ? `<span class="ml-dim">${esc(meta)}</span>` : ''}
+        </div>
+        <div class="ml-actions">
+          <button type="button" class="btn-adm btn-adm-ghost btn-adm-xs" data-copy-text="${esc(m.url)}">URL 복사</button>
+          <details class="ml-edit">
+            <summary class="btn-adm btn-adm-ghost btn-adm-xs">수정</summary>
+            <form method="post" action="/admin/media/${m.id}/update" class="ml-edit-form">
+              <input type="hidden" name="_csrf" value="${esc(csrf)}">
+              <label class="adm-field"><span>제목</span><input type="text" name="title" value="${esc(m.title)}" maxlength="120" required></label>
+              <label class="adm-field"><span>분류</span><select name="category">${catOptions(m.category)}</select></label>
+              <label class="adm-field"><span>검색 키워드</span><input type="text" name="keywords" value="${esc(m.keywords || '')}" maxlength="200" placeholder="예: 충남도청, 홍성, 내포"></label>
+              <button type="submit" class="btn-adm btn-adm-primary btn-adm-xs">저장</button>
+            </form>
+          </details>
+          <form method="post" action="/admin/media/${m.id}/delete" class="ml-del" data-confirm="사진 ‘${esc(m.title)}’을(를) 사진방에서 삭제하시겠습니까?">
+            <input type="hidden" name="_csrf" value="${esc(csrf)}">
+            <label class="ml-purge" title="체크하면 R2(또는 서버 uploads)에 저장된 원본 파일도 함께 지웁니다. 기사·배너에서 쓰는 사진이면 체크하지 마세요."><input type="checkbox" name="purge" value="1"><span>원본 파일도 삭제</span></label>
+            <button type="submit" class="btn-adm btn-adm-danger btn-adm-xs">삭제</button>
+          </form>
+        </div>
+      </article>`;
+  };
+
+  const body = `
+  <section class="adm-card" id="uploadCard">
+    <header class="adm-card-head"><h2>📷 사진 등록</h2><span class="ml-total">사진방 전체 <strong>${nfmt(allTotal)}</strong>장</span></header>
+    <form method="post" action="/admin/media/upload" enctype="multipart/form-data" class="ml-upload-form" id="mediaUploadForm">
+      <input type="hidden" name="_csrf" value="${esc(csrf)}">
+      <label class="adm-field"><span>사진 파일 <em>*</em> <small>JPG·PNG·WebP·GIF · 여러 장 한 번에 선택(최대 20장 · 요청 80MB 이하)</small></span>
+        <input type="file" name="files" accept="image/jpeg,image/png,image/gif,image/webp" multiple required></label>
+      <div class="ml-upload-row">
+        <label class="adm-field"><span>제목 <small>(사진 이름 · 기관명)</small></span><input type="text" name="title" maxlength="120" placeholder="예: 충남도청 청사 전경"></label>
+        <label class="adm-field"><span>분류</span><select name="category">${catOptions('기관 전경')}</select></label>
+        <label class="adm-field"><span>검색 키워드 <small>(쉼표 구분)</small></span><input type="text" name="keywords" maxlength="200" placeholder="예: 충남도청, 홍성, 내포"></label>
+      </div>
+      <p class="adm-hint">여러 장을 올리면 제목을 비워 두었을 때 <strong>파일 이름</strong>이 제목이 되고, 제목을 적으면 <strong>‘제목 1 · 제목 2’</strong>로 등록됩니다. 온조 데스크는 사진이 없는 보도자료에 <strong>기관 전경 → 기관 로고 → 언론사 로고</strong> 순으로 사진방 사진을 자동으로 골라 넣습니다.</p>
+      <div class="ml-upload-actions"><button type="submit" class="btn-adm btn-adm-primary">사진방에 등록</button></div>
+    </form>
+  </section>
+
+  <section class="ml-board">
+    <div class="ml-board-head">
+      <form class="ml-filter" method="get" action="/admin/media">
+        ${category ? `<input type="hidden" name="category" value="${esc(category)}">` : ''}
+        <input type="search" name="q" value="${esc(q)}" placeholder="제목·기관명·키워드 검색 (예: 충남도청)" aria-label="사진 검색">
+        <button type="submit" class="btn-adm btn-adm-ghost">검색</button>
+        ${hasFilter ? '<a class="btn-adm btn-adm-ghost" href="/admin/media">초기화</a>' : ''}
+      </form>
+      <span class="ml-board-count">${hasFilter ? `조건에 맞는 사진 <strong>${nfmt(total)}</strong>장` : `전체 <strong>${nfmt(total)}</strong>장`}</span>
+    </div>
+    <nav class="adm-type-filter ml-cats" aria-label="사진 분류 필터"><span class="adm-type-label">분류</span>${chip('', '전체')}${cats.map((c) => chip(c, c)).join('')}</nav>
+    ${rows.length ? `<div class="ml-grid">${rows.map(card).join('')}</div>` : `<div class="adm-empty">${hasFilter ? '선택한 조건에 맞는 사진이 없습니다.' : '사진방이 비어 있습니다.'} 위 <a href="#uploadCard">📷 사진 등록</a>에서 첫 사진을 올려 보세요.</div>`}
+    <div class="adm-pager">
+      <span>총 ${nfmt(total)}장 · ${page} / ${Math.max(1, totalPages)} 페이지</span>
+      <div class="adm-pager-btns">
+        ${page > 1 ? `<a class="btn-adm btn-adm-xs" href="${pageUrl(page - 1)}">← 이전</a>` : ''}
+        ${page < totalPages ? `<a class="btn-adm btn-adm-xs" href="${pageUrl(page + 1)}">다음 →</a>` : ''}
+      </div>
+    </div>
+  </section>`;
+  return adminShell({ settings, user, csrf, title: '📷 사진방', active: 'media', body, query });
 }

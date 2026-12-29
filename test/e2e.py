@@ -2821,8 +2821,11 @@ def run_settings_tail_tests(pg, mpg, browser=None):
     _cs = _cpg.goto(BASE + "/admin/categories", wait_until="networkidle")
     _settings = _cpg.goto(BASE + "/admin/settings", wait_until="networkidle")
     _shtml = _cpg.content()
-    check("v14.32 고객사(role=admin) 계정: /admin/layout 은 본사 전용 잠금 화면(편집기 0 · 마스터 키 입력칸 · 안내) · 8개 표준 메뉴 모두 보임 · /admin/categories 200 · /admin/settings 에 레이아웃 타입·홈 모듈 편집 UI 없음 · 내비에 홈 모듈 메뉴 없음",
-          lock.status == 200 and lk["editor"] == 0 and lk["lock"] and lk["pw"] and "본사" in lk["msg"] and not lk["navHasLayout"] and _cs.status == 200 and _settings.status == 200 and _cpg.locator("#home-modules, #homeModulesList, input[name=home_modules], #type, .type-switch").count() == 0 and len(_cpg.locator('.adm-nav-item').all()) == 8, (lock.status, _cs.status, lk))
+    check("v14.32+v14.43 고객사(role=admin) 계정: /admin/layout 은 본사 전용 잠금 화면(편집기 0 · 마스터 키 입력칸 · 안내) · 9개 표준 메뉴(📷 사진방 포함) 모두 보임 · /admin/categories 200 · /admin/settings 에 레이아웃 타입·홈 모듈 편집 UI 없음 · 내비에 홈 모듈 메뉴 없음",
+          lock.status == 200 and lk["editor"] == 0 and lk["lock"] and lk["pw"] and "본사" in lk["msg"] and not lk["navHasLayout"] and _cs.status == 200 and _settings.status == 200 and _cpg.locator("#home-modules, #homeModulesList, input[name=home_modules], #type, .type-switch").count() == 0 and len(_cpg.locator('.adm-nav-item').all()) == 9 and _cpg.locator('.adm-nav-item[href="/admin/media"]').count() == 1, (lock.status, _cs.status, lk))
+    # v14.43: 고객사 관리자도 📷 사진방(/admin/media) 에 접근해 올리고 고를 수 있다
+    _media = _cpg.goto(BASE + "/admin/media", wait_until="networkidle")
+    check("v14.43 고객사(role=admin) 계정: 📷 사진방(/admin/media) 200 · 사진 등록 폼·목록 · 사이드바 사진방 메뉴 활성", _media.status == 200 and _cpg.locator("#uploadCard form[action='/admin/media/upload']").count() == 1 and _cpg.locator('.adm-nav-item.is-active[href="/admin/media"]').count() == 1 and _cpg.locator('a.adm-nav-item[href="/admin/media"]').count() == 1, _media.status)
     # (2) 그 잠금 화면에서 본사 마스터 키(ONJO_HQ_KEY=onjo-hq-e2e)로 잠금 해제 → 편집기 표시
     _cpg.goto(BASE + "/admin/layout", wait_until="networkidle")
     _cpg.fill("input[name=hq_key]", "onjo-hq-e2e")

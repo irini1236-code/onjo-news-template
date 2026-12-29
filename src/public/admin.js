@@ -382,4 +382,136 @@
     });
     syncBulk();
   }
+
+  /* ---------------------------------- v14.43: 📷 온조 사진방 — URL 복사 · 기사 작성 ‘사진방에서 고르기’ 모달 ---------------------------------- */
+  document.addEventListener('click', function (ev) {
+    var cb = ev.target && ev.target.closest ? ev.target.closest('[data-copy-text]') : null;
+    if (!cb) return;
+    ev.preventDefault();
+    copy(cb.getAttribute('data-copy-text') || '', '사진 URL이 복사되었습니다');
+  });
+
+  (function initMediaPicker() {
+    var dlg = document.getElementById('mediaPickerModal');
+    if (!dlg || typeof dlg.showModal !== 'function') return;
+    var form = document.getElementById('editorForm');
+    var results = dlg.querySelector('[data-ml-results]');
+    var qInput = dlg.querySelector('[data-ml-q]');
+    var catSel = dlg.querySelector('[data-ml-category]');
+    var mode = 'featured';
+    var current = [];
+    var seq = 0;
+    var timer = null;
+    var esc = function (v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+    };
+    var setStatus = function (msg) { if (results) results.innerHTML = '<p class="ml-empty">' + esc(msg) + '</p>'; };
+    var render = function () {
+      if (!current.length) { setStatus(qInput && qInput.value.trim() ? '검색 결과가 없습니다. 다른 기관명·키워드로 찾아보세요.' : '사진방이 비어 있습니다. 사진방 관리에서 먼저 사진을 올려 주세요.'); return; }
+      results.innerHTML = current.map(function (m, i) {
+        var featPrimary = mode === 'featured';
+        var dim = (m.width && m.height) ? (m.width + '×' + m.height) : '';
+        return '<article class="ml-modal-card" data-ml-card="' + i + '">'
+          + '<div class="ml-thumb"><img src="' + esc(m.url) + '" alt="' + esc(m.title) + '" loading="lazy"></div>'
+          + '<div class="ml-meta"><strong class="ml-title">' + esc(m.title) + '</strong>'
+          + '<span class="ml-cat">' + esc(m.category) + '</span>'
+          + (m.keywords ? '<span class="ml-kw">' + esc(m.keywords) + '</span>' : '')
+          + (dim ? '<span class="ml-dim">' + esc(dim) + '</span>' : '')
+          + '</div>'
+          + '<div class="ml-actions">'
+          + '<button type="button" class="btn-adm btn-adm-xs ' + (featPrimary ? 'btn-adm-primary' : 'btn-adm-ghost') + '" data-ml-action="featured" data-ml-index="' + i + '">대표 이미지로 넣기</button>'
+          + '<button type="button" class="btn-adm btn-adm-xs ' + (featPrimary ? 'btn-adm-ghost' : 'btn-adm-primary') + '" data-ml-action="body" data-ml-index="' + i + '">본문에 사진+캡션 삽입</button>'
+          + '</div></article>';
+      }).join('');
+    };
+    var load = function () {
+      seq += 1;
+      var my = seq;
+      setStatus('사진을 불러오는 중…');
+      var url = '/api/media-library?order=recent&limit=60&q=' + encodeURIComponent(qInput ? qInput.value.trim() : '');
+      if (catSel && catSel.value) url += '&category=' + encodeURIComponent(catSel.value);
+      fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+        return r.json().then(function (j) { return { ok: r.ok, j: j }; });
+      }).then(function (res) {
+        if (my !== seq) return;
+        if (!res.ok || !res.j || !res.j.ok) { setStatus((res.j && res.j.message) || '사진방을 불러오지 못했습니다. 로그인 상태를 확인해 주세요.'); return; }
+        current = res.j.items || [];
+        render();
+      }).catch(function () { if (my === seq) setStatus('사진방을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'); });
+    };
+    var open = function (m) {
+      mode = m === 'body' ? 'body' : 'featured';
+      try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
+      load();
+      setTimeout(function () { try { qInput.focus(); } catch (e) { /* ignore */ } }, 30);
+    };
+    var close = function () { try { dlg.close(); } catch (e) { dlg.removeAttribute('open'); } };
+
+    var applyFeatured = function (item) {
+      if (!form) return;
+      var urlField = form.querySelector('[name="image_url"]');
+      if (urlField) { urlField.value = item.url; urlField.dispatchEvent(new Event('input', { bubbles: true })); urlField.dispatchEvent(new Event('change', { bubbles: true })); }
+      var fileInput = form.querySelector('input[type="file"][name="image"]');
+      if (fileInput) { try { fileInput.value = ''; } catch (e) { /* ignore */ } }
+      var rm = form.querySelector('input[name="remove_image"]');
+      if (rm) rm.checked = false;
+      var prev = document.getElementById('imgPreview');
+      if (prev) prev.innerHTML = '<img src="' + esc(item.url) + '" alt="대표 이미지">';
+      var cap = form.querySelector('[name="image_caption"]');
+      if (cap && !String(cap.value || '').trim()) { cap.value = item.title || ''; cap.dispatchEvent(new Event('input', { bubbles: true })); }
+      var cred = form.querySelector('[name="image_credit"]');
+      if (cred && !String(cred.value || '').trim() && item.credit) { cred.value = item.credit; cred.dispatchEvent(new Event('input', { bubbles: true })); }
+      flash('대표 이미지로 넣었습니다: ' + (item.title || ''));
+    };
+    var applyBody = function (item) {
+      if (!form) return;
+      var ta = form.querySelector('textarea[name="body"]');
+      if (!ta) return;
+      var snippet = String(item.snippet || ('<img src="' + item.url + '" alt="' + (item.title || '') + '">\n' + (item.caption || item.title || '')));
+      var val = String(ta.value || '');
+      var start = typeof ta.selectionStart === 'number' ? ta.selectionStart : val.length;
+      var end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start;
+      var before = val.slice(0, start);
+      var after = val.slice(end);
+      var lead = '';
+      if (before) lead = /\n\s*\n$/.test(before) ? '' : (/\n$/.test(before) ? '\n' : '\n\n');
+      var tail = '';
+      if (after) tail = /^\s*\n\s*\n/.test(after) ? '' : (/^\s*\n/.test(after) ? '\n' : '\n\n');
+      var inserted = lead + snippet + (tail || '\n\n');
+      ta.value = before + inserted + after;
+      var pos = (before + inserted).length;
+      try { ta.focus(); ta.setSelectionRange(pos, pos); } catch (e) { /* ignore */ }
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      ta.dispatchEvent(new Event('change', { bubbles: true }));
+      flash('본문에 사진과 캡션을 넣었습니다: ' + (item.title || ''));
+    };
+
+    document.addEventListener('click', function (ev) {
+      var t = ev.target;
+      if (!t || !t.closest) return;
+      var openBtn = t.closest('[data-media-open]');
+      if (openBtn) { ev.preventDefault(); open(openBtn.getAttribute('data-media-open')); return; }
+      if (t.closest('[data-ml-close]')) { ev.preventDefault(); close(); return; }
+      if (t === dlg) { close(); return; }
+      if (t.closest('[data-ml-search-btn]')) { ev.preventDefault(); load(); return; }
+      var act = t.closest('[data-ml-action]');
+      if (act) {
+        ev.preventDefault();
+        var idx = parseInt(act.getAttribute('data-ml-index'), 10);
+        var item = current[idx];
+        if (!item) return;
+        if (act.getAttribute('data-ml-action') === 'body') applyBody(item); else applyFeatured(item);
+        Array.prototype.forEach.call(dlg.querySelectorAll('[data-ml-card]'), function (c) {
+          c.classList.toggle('is-picked', Number(c.getAttribute('data-ml-card')) === idx);
+        });
+        close();
+      }
+    });
+    if (qInput) {
+      qInput.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(load, 250); });
+      qInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(timer); load(); } });
+    }
+    if (catSel) catSel.addEventListener('change', load);
+  })();
+
 })();

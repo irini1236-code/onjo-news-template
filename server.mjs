@@ -186,6 +186,12 @@ async function handle(req, res) {
     if (method === 'POST') return api.adminAiDraft(ctx, res);
     return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
   }
+  // v14.43: 📷 온조 사진방(미디어 보관함) API — X-API-Key 또는 관리자 세션
+  if (decoded === '/api/media-library') {
+    if (method === 'GET' || method === 'HEAD') return api.listMediaLibrary(ctx, res);
+    if (method === 'POST') return api.createMediaLibraryItem(ctx, res);
+    return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+  }
   if (decoded === '/api/onjo' || decoded.startsWith('/api/')) return api.apiNotFound(ctx, res);
 
   /* ---------------------------------- Admin auth ---------------------------------- */
@@ -210,7 +216,7 @@ async function handle(req, res) {
     // v14.32: role=admin 고객사 관리자도 표준 관리자 메뉴(기사·배너·카테고리·제보·네티즌 의견·설정·비밀번호)와
     //   본사 전용 잠금 화면(/admin/layout)까지 모두 접근한다. 레이아웃 타입 전환(/admin/type)·플랜(/admin/plan)·
     //   API 키 재발급은 온조 본사(hq) 전용으로 계속 잠근다.
-    if(user.role!=='hq'&&!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete)))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|settings|password|layout(?:\/(?:unlock|lock))?))$/.test(decoded))return sendHtml(res,403,'Forbidden');
+    if(user.role!=='hq'&&!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete)))?|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|settings|password|layout(?:\/(?:unlock|lock))?))$/.test(decoded))return sendHtml(res,403,'Forbidden');
 
     if (method === 'GET') {
       if (decoded === '/admin') return admin.dashboard(ctx);
@@ -223,6 +229,7 @@ async function handle(req, res) {
       m = /^\/admin\/banners\/(\d+)\/edit$/.exec(decoded);
       if (m) return admin.bannerEdit(ctx, Number(m[1]));
       if (decoded === '/admin/comments') return admin.commentsGet(ctx);
+      if (decoded === '/admin/media') return admin.mediaGet(ctx);
       if (decoded === '/admin/categories') return admin.categoriesGet(ctx);
       if (decoded === '/admin/reports') return admin.reportsGet(ctx);
       if (decoded === '/admin/settings') return admin.settingsGet(ctx);
@@ -232,6 +239,9 @@ async function handle(req, res) {
     if (method === 'POST') {
       if (decoded === '/admin/articles/save') return admin.articleSave(ctx);
       if (decoded === '/admin/articles/bulk') return admin.articlesBulk(ctx);
+      if (decoded === '/admin/media/upload') return admin.mediaUpload(ctx);
+      m = /^\/admin\/media\/(\d+)\/(delete|update)$/.exec(decoded);
+      if (m) return m[2] === 'delete' ? admin.mediaDelete(ctx, Number(m[1])) : admin.mediaUpdate(ctx, Number(m[1]));
       m = /^\/admin\/articles\/(\d+)\/delete$/.exec(decoded);
       if (m) return admin.articleDelete(ctx, Number(m[1]));
       if (decoded === '/admin/banners/save') return admin.bannerSave(ctx);

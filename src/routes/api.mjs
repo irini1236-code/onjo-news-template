@@ -7,6 +7,7 @@ import { parseRequest, sendJson, redirect, clientIp, isSameOrigin } from '../htt
 import { checkApiKey, checkCsrf, getSessionUser } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
 import { saveMedia, deleteUploadByUrl, decodeBase64, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
+import { MEDIA_CATEGORIES, MEDIA_AUTO_PRIORITY, normalizeMediaCategory, normalizeKeywords, listMedia, insertMedia, mediaPublic } from '../media.mjs';
 import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot, getAllSettings } from '../db.mjs';
 import * as store from '../store.mjs';
 import { siteUrlOf } from '../views/layout.mjs';
@@ -804,6 +805,98 @@ export async function adminAiDraft(ctx, res) {
     usage: nextUsage,
     provider: gen.provider, model: gen.model, type: gen.type,
   });
+}
+
+/* ---------------------------------- v14.43 📷 온조 사진방(미디어 보관함) API ---------------------------------- */
+//  GET  /api/media-library?category=&q=&limit=&offset=&order=   — X-API-Key 또는 관리자 세션
+//       기본 정렬(priority): 기관 전경 → 기관 로고 → 언론사 로고 → 현장·행사 → 기타, 같으면 최신순
+//  POST /api/media-library   { title, category, keywords, image|photo|file(base64 또는 multipart) } 또는 { … image_url }
+function uploadBaseName(filename) {
+  const base = String(filename || '').replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').trim();
+  return base.slice(0, 100);
+}
+function mediaUrlField(v) {
+  const s = String(v || '').trim();
+  if (/^https?:\/\/[^\s]+$/i.test(s)) return s.slice(0, 600);
+  if (/^\/uploads\/[A-Za-z0-9_\-./]+$/.test(s)) return s;
+  return '';
+}
+function mediaAuth(ctx) {
+  if (authorized(ctx)) return { ok: true, via: 'api_key' };
+  const user = getSessionUser(ctx.db, ctx.req);
+  if (user) return { ok: true, via: 'session', user };
+  return { ok: false };
+}
+
+export async function listMediaLibrary(ctx, res) {
+  const auth = mediaAuth(ctx);
+  if (!auth.ok) return apiError(res, 401, 'unauthorized', 'API 키(X-API-Key) 또는 관리자 로그인이 필요합니다.');
+  const catRaw = pick({ category: ctx.query.get('category') ?? ctx.query.get('cat') ?? '' }, ['category'], 30);
+  let category = '';
+  if (catRaw) {
+    const n = normalizeMediaCategory(catRaw);
+    category = (n === '기타' && !/기타|etc|other/i.test(catRaw)) ? '' : n;
+  }
+  const q = pick({ q: ctx.query.get('q') ?? ctx.query.get('query') ?? ctx.query.get('keyword') ?? ctx.query.get('title') ?? '' }, ['q'], 100);
+  const order = String(ctx.query.get('order') || ctx.query.get('sort') || '').toLowerCase() === 'recent' ? 'recent' : 'priority';
+  const limitRaw = parseInt(ctx.query.get('limit') || '20', 10);
+  const limit = Math.max(1, Math.min(100, Number.isFinite(limitRaw) ? limitRaw : 20));
+  const offsetRaw = parseInt(ctx.query.get('offset') || '0', 10);
+  const offset = Math.max(0, Number.isFinite(offsetRaw) ? offsetRaw : 0);
+  const { rows, total } = listMedia(ctx.db, { category, q, order, limit, offset });
+  return sendJson(res, 200, {
+    ok: true,
+    count: rows.length,
+    total,
+    query: { category: category || null, q, order, limit, offset },
+    priority: MEDIA_AUTO_PRIORITY,
+    items: rows.map(mediaPublic),
+  });
+}
+
+export async function createMediaLibraryItem(ctx, res) {
+  const { req } = ctx;
+  const auth = mediaAuth(ctx);
+  if (!auth.ok) return apiError(res, 401, 'unauthorized', 'API 키(X-API-Key) 또는 관리자 로그인이 필요합니다.');
+  let body;
+  try { body = await parseRequest(req, 40 * 1024 * 1024); } catch (e) {
+    return apiError(res, e.status || 400, 'bad_request', e.status === 413 ? '요청 본문이 너무 큽니다. (최대 40MB)' : '요청을 읽을 수 없습니다.');
+  }
+  const f = body.fields || {};
+  if (auth.via === 'session') {
+    if (!isSameOrigin(req)) return apiError(res, 403, 'forbidden', '허용되지 않은 요청입니다.');
+    const csrf = String((req.headers && req.headers['x-csrf-token']) || f._csrf || '').trim();
+    if (!checkCsrf(auth.user, { _csrf: csrf })) return apiError(res, 403, 'csrf', '보안 토큰이 확인되지 않았습니다.');
+  }
+  const files = body.files || {};
+  const fileList = (body.fileList || []).filter((x) => x && x.data && x.data.length);
+  const firstFile = fileList.find((x) => ['file', 'image', 'photo', 'files'].includes(x.name)) || fileList[0] || null;
+  const media = firstFile ? { data: firstFile.data, filename: firstFile.filename || '' } : (extractMediaData(f, files) || null);
+  const imageUrl = media ? '' : (extractMediaUrl(f) || mediaUrlField(pick(f, ['url', 'image_url', 'imageUrl'], 600)));
+  if (!media && !imageUrl) return apiError(res, 400, 'missing_image', 'image(사진 파일 base64 또는 multipart file) 또는 image_url 이 필요합니다.');
+
+  let title = pick(f, ['title', 'name', 'subject', 'caption', 'label'], 120);
+  if (!title && media && media.filename) title = uploadBaseName(media.filename);
+  if (!title && imageUrl) title = uploadBaseName(String(imageUrl).split('?')[0].split('/').pop() || '');
+  if (!title) return apiError(res, 400, 'missing_title', 'title(사진 이름·기관명)을 입력해 주세요.');
+  const category = normalizeMediaCategory(pick(f, ['category', 'type', 'group'], 30));
+  const keywords = normalizeKeywords(f.keywords ?? f.tags ?? f.query ?? '');
+  const now = nowIso();
+
+  if (media) {
+    try {
+      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS });
+      const row = insertMedia(ctx.db, {
+        title, category, keywords, url: saved.url, r2_key: saved.r2Key || '',
+        width: saved.width || 0, height: saved.height || 0, size: saved.size || 0, storage: saved.storage || '', created_at: now,
+      });
+      return sendJson(res, 201, { ok: true, item: mediaPublic(row) });
+    } catch (e) {
+      return apiError(res, e.status || 400, 'invalid_image', e.message || '사진을 저장할 수 없습니다.');
+    }
+  }
+  const row = insertMedia(ctx.db, { title, category, keywords, url: imageUrl, r2_key: '', width: 0, height: 0, size: 0, storage: '', created_at: now });
+  return sendJson(res, 201, { ok: true, item: mediaPublic(row) });
 }
 
 /* ---------------------------------- simple HTML fallback ---------------------------------- */
