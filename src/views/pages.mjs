@@ -2,7 +2,7 @@
 
 import {
   esc, truncate, fmtDateTime, fmtDate, bodyToHtml, composeCaption, youtubeEmbed, parseAiSummary,
-  articleYoutubeId, youtubeThumbUrl, josa, firstBodyImage,
+  articleYoutubeId, youtubeThumbUrl, josa, firstBodyImage, reporterLabel, cleanReporterName,
 } from '../util.mjs';
 import {
   ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf, metaLine, cardGrid,
@@ -470,7 +470,7 @@ export function renderArticlePage(p) {
     datePublished: new Date(publishedTime).toISOString(),
     dateModified: new Date(a.updated_at || publishedTime).toISOString(),
     articleSection: a.category_name || '',
-    ...(a.reporter ? { author: { '@type': 'Person', name: a.reporter } } : { author: { '@type': 'Organization', name: settings.site_name } }),
+    ...(a.reporter ? { author: { '@type': 'Person', name: reporterLabel(a.reporter) } } : { author: { '@type': 'Organization', name: settings.site_name } }),
     publisher: {
       '@type': 'NewsMediaOrganization',
       name: settings.site_name,
@@ -494,7 +494,7 @@ export function renderArticlePage(p) {
       publishedTime: new Date(publishedTime).toISOString(),
       modifiedTime: new Date(a.updated_at || publishedTime).toISOString(),
       section: a.category_name || '',
-      author: a.reporter || settings.site_name,
+      author: reporterLabel(a.reporter) || settings.site_name,
     },
     jsonLd: [jsonLd],
   });
@@ -502,10 +502,10 @@ export function renderArticlePage(p) {
   //     ③얇은 구분선 + 기사별 카피라이트 ④관련기사(실제 태그·키워드 겹침이 있을 때만) ⑤네티즌 의견 ⑥독자 응원(후원) 카드(v14.32: 의견 아래로 내림)
   const copyrightYear = new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
   const copyrightText = `Copyright © ${copyrightYear} ${settings.site_name || ''}. All rights reserved. 무단 전재 및 재배포 금지`;
-  const reporterDisplay = String(a.reporter || "").trim();
-  const reporterLabel = /기자$/.test(reporterDisplay) ? reporterDisplay : reporterDisplay + " 기자";
-  const reporterLink = a.reporter
-    ? `<div class="art-byline-end"><a class="reporter-all" href="/search?q=${encodeURIComponent(a.reporter)}">${esc(reporterLabel)}의 전체기사 보기${ICON.chevron}</a></div>`
+  // v14.33: 기자 이름은 공통 헬퍼(reporterLabel)로 — 앞쪽 '/' 제거 + '기자' 자동 붙임(부서·팀명 제외)
+  const reporterName = reporterLabel(a.reporter || '');
+  const reporterLink = a.reporter && reporterName
+    ? `<div class="art-byline-end"><a class="reporter-all" href="/search?q=${encodeURIComponent(cleanReporterName(a.reporter))}">${esc(reporterName)}의 전체기사 보기${ICON.chevron}</a></div>`
     : '';
   const relatedHtml = related && related.length ? `<section class="related-section" aria-label="관련기사">
             <header class="related-head"><h2>관련기사</h2></header>
@@ -535,7 +535,7 @@ export function renderArticlePage(p) {
             <h1 class="art-title" itemprop="headline">${esc(a.title)}</h1>
             ${a.subtitle ? `<p class="art-sub" itemprop="description">${esc(a.subtitle).replace(/\r?\n/g,'<br>')}</p>` : ''}
             <div class="art-meta">
-              ${a.reporter ? `<span class="art-reporter"><strong>${esc(a.reporter)}</strong></span>` : ''}
+              ${a.reporter && reporterName ? `<span class="art-reporter"><strong>${esc(reporterName)}</strong></span>` : ''}
               <span class="art-times"><span>입력 ${esc(fmtDateTime(publishedTime))}</span></span>
             </div>
           </header>

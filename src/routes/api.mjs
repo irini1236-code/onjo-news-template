@@ -3,13 +3,18 @@
 
 import crypto from 'node:crypto';
 import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage } from '../util.mjs';
-import { parseRequest, sendJson, redirect, clientIp } from '../http.mjs';
-import { checkApiKey } from '../auth.mjs';
+import { parseRequest, sendJson, redirect, clientIp, isSameOrigin } from '../http.mjs';
+import { checkApiKey, checkCsrf, getSessionUser } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
 import { saveMedia, deleteUploadByUrl, decodeBase64, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
-import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot } from '../db.mjs';
+import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot, getAllSettings } from '../db.mjs';
 import * as store from '../store.mjs';
 import { siteUrlOf } from '../views/layout.mjs';
+import {
+  AI_SOURCE_MIN_CHARS, AI_SOURCE_MAX_CHARS, AI_NOT_CONFIGURED_MESSAGE,
+  normalizeDraftType, getAiQuota, publicUsage, recordAiUsage, generateArticleDraft,
+  aiConfigured, licenseConfig, reportLicenseUsage, clearAiQuotaCache,
+} from '../ai.mjs';
 
 function str(v, max = 500) {
   if (v == null) return '';
@@ -710,6 +715,76 @@ export async function createComment(ctx, res, articleId) {
   const saved = store.addArticleComment(ctx.db, article.id, authorName.slice(0, 20), content.slice(0, 300), ipHash);
   const count = store.countArticleComments(ctx.db, article.id);
   return sendJson(res, 201, { ok: true, id: saved.id, count, comment: { id: saved.id, article_id: saved.article_id, author_name: saved.author_name, content: saved.content, created_at: saved.created_at } });
+}
+
+/* ---------------------------------- v14.33: 관리자 AI 기사 자동 작성 (로그인 세션 + CSRF) ---------------------------------- */
+
+/**
+ * POST /api/admin/ai-draft  { source, type, _csrf }
+ *  · 로그인 세션 + CSRF 토큰(헤더 X-CSRF-Token 또는 본문 _csrf) 필수 — AI API 키는 서버 환경변수만 사용한다.
+ *  · 서버에서 월 한도(기본 300건)를 먼저 검사하고, 생성이 성공한 경우에만 +1건 기록한다.
+ */
+export async function adminAiDraft(ctx, res) {
+  const { req, db } = ctx;
+  const user = getSessionUser(db, req);
+  if (!user) return sendJson(res, 401, { ok: false, error: 'unauthorized', message: '로그인이 필요합니다. 다시 로그인한 뒤 시도해 주세요.' });
+  if (!isSameOrigin(req)) return sendJson(res, 403, { ok: false, error: 'forbidden', message: '허용되지 않은 요청입니다.' });
+  let body;
+  try { body = await parseRequest(req, 64 * 1024); } catch (e) {
+    return sendJson(res, e && e.status === 413 ? 413 : 400, { ok: false, error: 'bad_request', message: '요청을 읽을 수 없습니다.' });
+  }
+  const f = body.fields || {};
+  const csrf = String((req.headers && req.headers['x-csrf-token']) || f._csrf || '').trim();
+  if (!checkCsrf(user, { _csrf: csrf })) return sendJson(res, 403, { ok: false, error: 'csrf', message: '보안 토큰이 확인되지 않았습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.' });
+
+  const source = String(f.source ?? f.text ?? f.prompt ?? '').trim();
+  if (source.length < AI_SOURCE_MIN_CHARS) return sendJson(res, 400, { ok: false, error: 'missing_source', message: '보도자료나 메모 원문을 입력해 주세요.' });
+  if (source.length > AI_SOURCE_MAX_CHARS) return sendJson(res, 400, { ok: false, error: 'source_too_long', message: `원문은 최대 ${AI_SOURCE_MAX_CHARS.toLocaleString('ko-KR')}자까지 입력할 수 있습니다.` });
+  const type = normalizeDraftType(f.type ?? f.draft_type ?? f.article_type ?? '');
+
+  // 1) 월 한도 — 서버에서만 조회·검증한다. (초과 시 429, 생성·기록 없음)
+  const settings = getAllSettings(db);
+  const tenantSlug = (ctx.tenant && ctx.tenant.slug) || '';
+  const quota = await getAiQuota(db, settings, { tenantSlug });
+  const usage = publicUsage(quota);
+  if (quota.used >= quota.limit) {
+    return sendJson(res, 429, { ok: false, error: 'quota_exceeded', message: `이번 달 AI 기사 작성 한도(${quota.limit}건)를 모두 사용했습니다. 다음 달에 다시 이용해 주세요.`, usage });
+  }
+
+  // 2) AI API 키(서버 환경변수 OPENAI_API_KEY 우선 · GEMINI_API_KEY 폴백) — 미설정이면 503, 0건 차감
+  if (!aiConfigured(process.env)) {
+    return sendJson(res, 503, { ok: false, error: 'ai_not_configured', message: AI_NOT_CONFIGURED_MESSAGE, usage });
+  }
+
+  // 3) 온조 기본지침으로 기사 초안 생성 (키는 응답·로그에 남기지 않는다)
+  const gen = await generateArticleDraft({ source, type, siteName: settings.site_name || '', env: process.env });
+  if (!gen.ok) {
+    if (gen.error === 'ai_not_configured') return sendJson(res, 503, { ok: false, error: 'ai_not_configured', message: gen.message || AI_NOT_CONFIGURED_MESSAGE, usage });
+    console.warn('[ai-draft] 생성 실패:', gen.detail || gen.error || gen.message);
+    return sendJson(res, 502, { ok: false, error: 'ai_failed', message: gen.message || 'AI 기사 작성에 실패했습니다. 잠시 후 다시 시도해 주세요.', usage });
+  }
+
+  // 4) 성공한 경우에만 +1건 기록(재검증 포함 — 동시 요청으로 한도를 넘지 않게)
+  const rec = recordAiUsage(db, {
+    month: quota.month, limit: quota.limit, usedBase: quota.used,
+    provider: gen.provider, model: gen.model, userId: user.id, username: user.username,
+    inputChars: source.length, title: gen.draft.title,
+  });
+  if (!rec.ok) {
+    return sendJson(res, 429, { ok: false, error: 'quota_exceeded', message: `이번 달 AI 기사 작성 한도(${rec.limit}건)를 모두 사용했습니다. 다음 달에 다시 이용해 주세요.`, usage: { month: quota.month, limit: rec.limit, used: rec.used, remaining: rec.remaining, source: quota.source } });
+  }
+  const cfg = licenseConfig(process.env, tenantSlug);
+  if (cfg.configured) await reportLicenseUsage(cfg, quota.month);
+  clearAiQuotaCache();
+  const nextUsage = { month: quota.month, limit: rec.limit, used: rec.used, remaining: rec.remaining, source: quota.source };
+  return sendJson(res, 200, {
+    ok: true,
+    title: gen.draft.title, subtitle: gen.draft.subtitle, ai_summary: gen.draft.ai_summary, body: gen.draft.body, tags: gen.draft.tags,
+    image_caption: gen.draft.image_caption, image_credit: gen.draft.image_credit,
+    draft: gen.draft,
+    usage: nextUsage,
+    provider: gen.provider, model: gen.model, type: gen.type,
+  });
 }
 
 /* ---------------------------------- simple HTML fallback ---------------------------------- */

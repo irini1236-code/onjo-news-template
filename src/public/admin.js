@@ -184,4 +184,126 @@
     hmRenumber();
     hmSerialize();
   }
+
+  /* ---------------------------------- v14.33: AI 기사 자동 작성 패널 (POST /api/admin/ai-draft) ---------------------------------- */
+  // 새 기사 작성 화면(#aiDraftPanel)에서만 동작한다. 서버 세션 쿠키 + CSRF 토큰을 함께 보내고,
+  // AI API 키는 브라우저에 내려오지 않는다(서버가 생성한 결과 JSON만 반환).
+  var aiPanel = document.getElementById('aiDraftPanel');
+  if (aiPanel) {
+    var aiBtn = document.getElementById('aiDraftBtn');
+    var aiSource = document.getElementById('aiDraftSource');
+    var aiStatus = document.getElementById('aiDraftStatus');
+    var aiQuotaEl = document.getElementById('aiDraftQuota');
+
+    var aiSetStatus = function (msg, kind) {
+      if (!aiStatus) return;
+      aiStatus.textContent = msg || '';
+      aiStatus.className = 'ai-draft-status' + (kind ? ' is-' + kind : '');
+    };
+    var aiSetBusy = function (on) {
+      if (!aiBtn) return;
+      aiBtn.disabled = !!on;
+      if (on) aiBtn.setAttribute('aria-busy', 'true'); else aiBtn.removeAttribute('aria-busy');
+    };
+    var aiUpdateQuota = function (u) {
+      if (!u || !aiQuotaEl) return;
+      var remaining = Math.max(0, Number(u.remaining) || 0);
+      var limit = Math.max(1, Number(u.limit) || 0);
+      aiQuotaEl.innerHTML = '이번 달 잔여 <strong>' + remaining.toLocaleString('ko-KR') + '</strong>건 <small>/ 한도 ' + limit.toLocaleString('ko-KR') + '건</small>';
+      aiQuotaEl.className = 'ai-draft-quota' + (remaining === 0 ? ' is-empty' : '');
+      aiQuotaEl.setAttribute('data-remaining', String(remaining));
+    };
+    var aiFillField = function (name, value) {
+      var el = document.querySelector('#editorForm [name="' + name + '"]');
+      if (!el || value === undefined || value === null) return;
+      el.value = String(value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    var aiFillForm = function (d) {
+      if (!d) return;
+      aiFillField('title', d.title);
+      aiFillField('subtitle', d.subtitle);
+      aiFillField('ai_summary', d.ai_summary !== undefined ? d.ai_summary : d.summary);
+      aiFillField('body', d.body);
+      aiFillField('tags', Array.isArray(d.tags) ? d.tags.join(', ') : d.tags);
+      aiFillField('image_caption', d.image_caption);
+      aiFillField('image_credit', d.image_credit);
+    };
+
+    var aiRun = function () {
+      var source = aiSource ? String(aiSource.value || '').trim() : '';
+      if (!source) {
+        aiSetStatus('보도자료나 메모 원문을 입력해 주세요.', 'err');
+        if (aiSource) aiSource.focus();
+        return;
+      }
+      var typeEl = aiPanel.querySelector('input[name="ai_type"]:checked');
+      var type = typeEl ? typeEl.value : 'straight';
+      var csrf = aiPanel.getAttribute('data-csrf') || '';
+      var endpoint = aiPanel.getAttribute('data-endpoint') || '/api/admin/ai-draft';
+      aiSetBusy(true);
+      aiSetStatus('✨ AI가 기사를 작성하고 있습니다… 잠시만 기다려 주세요.', 'info');
+      fetch(endpoint, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch' },
+        body: JSON.stringify({ source: source, type: type, _csrf: csrf })
+      }).then(function (r) {
+        return r.json().catch(function () { return { ok: false, message: '서버 응답을 읽을 수 없습니다.' }; }).then(function (d) { return { status: r.status, data: d }; });
+      }).then(function (res) {
+        aiSetBusy(false);
+        var d = res.data || {};
+        if (d.usage) aiUpdateQuota(d.usage);
+        if (!res.ok || !d.ok) {
+          aiSetStatus(d.message || 'AI 기사 작성에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'err');
+          return;
+        }
+        aiFillForm(d.draft || d);
+        aiSetStatus('✨ AI 기사가 작성되었습니다. 제목·부제·요약·본문·태그·사진 캡션/출처를 확인한 뒤 저장해 주세요. (이번 달 1건 차감)', 'ok');
+      }).catch(function () {
+        aiSetBusy(false);
+        aiSetStatus('네트워크 오류로 AI 기사 작성에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'err');
+      });
+    };
+    if (aiBtn) aiBtn.addEventListener('click', aiRun);
+  }
+
+  /* ---------------------------------- v14.33: 비밀번호 입력칸 ‘눈’ 보기/숨기기 ---------------------------------- */
+  // 서버가 이미 감싸지 않은 type=password 입력칸도 자동으로 .pw-wrap 으로 감싸 눈 버튼을 붙인다.
+  var pwEyeSvg = '<svg class="pw-eye-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="pw-eye-open" d="M1.8 12s3.7-6.5 10.2-6.5S22.2 12 22.2 12s-3.7 6.5-10.2 6.5S1.8 12 1.8 12z"/><circle class="pw-eye-open" cx="12" cy="12" r="2.8"/><path class="pw-slash" d="M3.5 3.5l17 17"/></svg>';
+  Array.prototype.forEach.call(document.querySelectorAll('input[type="password"]'), function (input) {
+    if (input.closest && input.closest('.pw-wrap')) return;
+    var parent = input.parentNode;
+    if (!parent) return;
+    var wrap = document.createElement('span');
+    wrap.className = 'pw-wrap';
+    parent.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pw-eye';
+    btn.setAttribute('data-pw-toggle', '');
+    btn.setAttribute('aria-label', '비밀번호 표시');
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('title', '비밀번호 보기');
+    btn.innerHTML = pwEyeSvg;
+    wrap.appendChild(btn);
+  });
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('[data-pw-toggle]') : null;
+    if (!btn) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    var wrap = btn.closest('.pw-wrap');
+    var input = wrap ? wrap.querySelector('input') : null;
+    if (!input) return;
+    var show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    btn.setAttribute('aria-label', show ? '비밀번호 숨기기' : '비밀번호 표시');
+    btn.setAttribute('title', show ? '비밀번호 숨기기' : '비밀번호 보기');
+    try { input.focus(); } catch (e) { /* ignore */ }
+  });
+
 })();

@@ -176,6 +176,11 @@ async function handle(req, res) {
     if (method === 'POST') return api.createComment(ctx, res, Number(cmApi[1]));
     return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
   }
+  // v14.33: 관리자 AI 기사 자동 작성 — 로그인 세션 + CSRF 는 핸들러(api.adminAiDraft)에서 확인한다.
+  if (decoded === '/api/admin/ai-draft') {
+    if (method === 'POST') return api.adminAiDraft(ctx, res);
+    return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+  }
   if (decoded === '/api/onjo' || decoded.startsWith('/api/')) return api.apiNotFound(ctx, res);
 
   /* ---------------------------------- Admin auth ---------------------------------- */

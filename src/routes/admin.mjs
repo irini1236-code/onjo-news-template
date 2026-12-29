@@ -14,6 +14,7 @@ import {
 } from '../auth.mjs';
 import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
 import { loginPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage } from '../views/admin.mjs';
+import { getAiQuota } from '../ai.mjs';
 
 function str(v, max = 500) {
   return String(v ?? '').trim().slice(0, max);
@@ -77,12 +78,14 @@ export function logoutPost(ctx) {
 
 /* ---------------------------------- dashboard ---------------------------------- */
 
-export function dashboard(ctx) {
+export async function dashboard(ctx) {
   const settings = getAllSettings(ctx.db);
   const stats = store.adminStats(ctx.db, ctx.now);
   const storage = null; // No recursive archive scan on dashboard requests.
   const recent = store.recentAdminArticles(ctx.db,6);
-  const html = dashboardPage({ settings, user: ctx.user, csrf: ctx.user.token, stats, storage, recent, query: ctx.query });
+  // v14.33: AI 기사 작성 월 한도 — 서버에서만 계산한다(사용 기록은 테넌트 DB의 ai_usage_logs, 라이선스 연동 시 동기화).
+  const aiQuota = await getAiQuota(ctx.db, settings, { tenantSlug: (ctx.tenant && ctx.tenant.slug) || '', now: new Date(ctx.now) });
+  const html = dashboardPage({ settings, user: ctx.user, csrf: ctx.user.token, stats, storage, recent, query: ctx.query, aiQuota });
   sendHtml(ctx.res, 200, html);
 }
 
@@ -104,9 +107,11 @@ export function articlesGet(ctx) {
   sendHtml(ctx.res, 200, html);
 }
 
-export function editorNew(ctx) {
+export async function editorNew(ctx) {
   const settings = getAllSettings(ctx.db);
-  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article: null, categories: ctx.categories, isNew: true, query: ctx.query, reporterOptions: store.reporterNameOptions(ctx.db) });
+  // v14.33: 새 기사 작성 상단 ‘✨ AI 기사 자동 작성’ 패널에 이번 달 잔여 한도를 서버에서 계산해 보여 준다.
+  const aiQuota = await getAiQuota(ctx.db, settings, { tenantSlug: (ctx.tenant && ctx.tenant.slug) || '', now: new Date(ctx.now) });
+  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article: null, categories: ctx.categories, isNew: true, query: ctx.query, reporterOptions: store.reporterNameOptions(ctx.db), aiQuota });
   sendHtml(ctx.res, 200, html);
 }
 

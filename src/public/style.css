@@ -233,19 +233,20 @@ iframe.VIpgJd-ZVi9od-xl07Ob-OEVmcd, .VIpgJd-ZVi9od-xl07Ob-OEVmcd,
 .ticker-feed .ticker-v-item.is-active { transform: translateY(0); opacity: 1; visibility: visible; transition: transform .52s var(--ease), opacity .52s var(--ease), visibility 0s; pointer-events: auto; }
 .ticker-feed .ticker-v-item.is-leave { transform: translateY(-100%); opacity: 0; visibility: visible; transition: transform .52s var(--ease), opacity .52s var(--ease), visibility 0s; }
 .ticker-feed .ticker-v-item a { display: block; width: 100%; min-width: 0; }
-.ticker-feed .ticker-v-item .ticker-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: -0.02em; line-height: 26px; }
+.ticker-feed .ticker-v-item .ticker-title { position: relative; top: -1.25px; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: -0.02em; line-height: 26px; }
 .ticker-feed .ticker-v-item a:hover .ticker-title, .ticker-feed .ticker-v-item a:focus-visible .ticker-title { color: var(--brand); }
 .ticker-feed[data-ticker-v]:hover .ticker-v-item.is-active .ticker-title { color: var(--ink); }
 /* v14.19: 최신뉴스 티커 오른쪽 끝 공식 SNS — 유튜브 알약 대신 푸터와 같은 동그란 아이콘 3종(X · Facebook · YouTube · 24px).
    관리자 설정 sns_x_url · sns_facebook_url · sns_youtube_url 중 등록된 채널만 표시한다. */
+/* v14.33: 최신뉴스 티커 — 라벨·제목·SNS 단추 중심선 일치(제목 잉크 중심을 −1.25px 보정) · SNS 원형 단추 30→34px(아이콘 15→17px · 유튜브 17→19px) */
 .ticker-feed .ticker-sns { flex: none; display: flex; align-items: center; gap: 8px; }
-.ticker-feed .ticker-sns-link { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; line-height: 0; border-radius: 50%; color: #fff; transition: transform .15s var(--ease), filter .15s var(--ease); }
-.ticker-feed .ticker-sns-link svg { display: block; width: 15px; height: 15px; }
+.ticker-feed .ticker-sns-link { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; line-height: 0; border-radius: 50%; color: #fff; transition: transform .15s var(--ease), filter .15s var(--ease); }
+.ticker-feed .ticker-sns-link svg { display: block; width: 17px; height: 17px; }
 .ticker-feed .ticker-sns-link:hover { transform: translateY(-1px); filter: brightness(1.12); }
 .ticker-feed .ticker-sns-x { background: #111; }
 .ticker-feed .ticker-sns-facebook { background: #1877f2; }
 .ticker-feed .ticker-sns-youtube { background: #e11d2b; }
-.ticker-feed .ticker-sns-youtube svg { width: 17px; height: 17px; }
+.ticker-feed .ticker-sns-youtube svg { width: 19px; height: 19px; }
 
 /* ---------------------------------- briefing header ---------------------------------- */
 .mast-brief { display: flex; align-items: center; gap: 20px; padding-top: 10px; padding-bottom: 10px; }

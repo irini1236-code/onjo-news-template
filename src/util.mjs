@@ -417,3 +417,21 @@ export function imageOrBodyFirst(article) {
   const fallback = firstBodyImage(article.body);
   return fallback ? { ...article, image: fallback } : article;
 }
+
+
+// v14.33: 기자 표시 이름 — 앞쪽 '/'(슬래시)·기호를 떼고 뒤에 '기자'를 자동으로 붙인다(공통 헬퍼).
+//   이미 '기자'로 끝나거나(객원기자·시민기자 포함) 편집국·취재팀·특별취재팀·기자단 같은 부서/팀명은 그대로 둔다.
+const REPORTER_TEAM_ENDINGS = [
+  '기자', '기자단', '취재기자단', '편집국', '취재팀', '특별취재팀', '보도국', '보도팀', '편집팀', '편집부',
+  '사회부', '정치부', '경제부', '문화부', '사진부', '영상팀', '뉴스룸', '논설위원', '편집위원', '앵커',
+  '객원기자', '명예기자', '시민기자', '통신원', '특파원', '홍보팀', '홍보실', '공보관', '대변인', '취재단',
+];
+export function cleanReporterName(raw) {
+  return String(raw ?? '').replace(/^[\s\/／|｜·•]+/, '').replace(/\s+/g, ' ').trim();
+}
+export function reporterLabel(raw) {
+  const name = cleanReporterName(raw);
+  if (!name) return '';
+  if (REPORTER_TEAM_ENDINGS.some((e) => name === e || name.endsWith(e))) return name;
+  return `${name} 기자`;
+}

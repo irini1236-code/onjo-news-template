@@ -141,6 +141,8 @@ export const DEFAULT_SETTINGS = {
   // v14.25: 마우스 커서를 따라다니는 캐릭터(온조 친구) — 고객사가 /admin/settings 에서 켜고 이미지를 고른다
   cursor_pet_enabled: '0',
   cursor_pet_type: 'reporter',
+  // v14.33: AI 기사 작성 월 한도(건) — 비어 있으면 기본 300건. 서버(ai.mjs)에서만 읽는다.
+  ai_monthly_limit: '300',
 };
 
 // v14.25: 마우스 커서를 따라다니는 온조 친구(캐릭터) — work/onjo-web(onjo.kr) mascots 와 동일한 4종.
@@ -262,6 +264,19 @@ CREATE TABLE IF NOT EXISTS article_comments (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_article_comments_article ON article_comments(article_id, status, id);
+CREATE TABLE IF NOT EXISTS ai_usage_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  month TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'article',
+  provider TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  user_id INTEGER,
+  username TEXT NOT NULL DEFAULT '',
+  input_chars INTEGER NOT NULL DEFAULT 0,
+  title TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_month ON ai_usage_logs(month, kind);
 `;
 
 // Columns added after the first release — applied to existing tenant DBs on open.

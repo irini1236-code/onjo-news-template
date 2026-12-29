@@ -3,6 +3,7 @@
 import { esc, fmtDateTime, fmtShort, fmtDate, toKstInput, formatBytes, palette, truncate, composeCaption, parseKstInput } from '../util.mjs';
 import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
 import { HOME_MODULE_CATALOG, HOME_MODULE_BY_TYPE, resolveHomeModules, moduleLabel } from '../home-modules.mjs';
+import { AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_SOURCE_MAX_CHARS, kstMonthKey, settingMonthlyLimit } from '../ai.mjs';
 
 export const BRAND_PRESETS = [
   { name: '딥네이비', hex: '#1E3A8A' },
@@ -25,6 +26,21 @@ export function flashHtml(query) {
   if (!msg) return '';
   const isErr = query.get('err') === '1';
   return `<div class="adm-flash ${isErr ? 'is-err' : 'is-ok'}" role="status">${esc(msg)}</div>`;
+}
+
+// v14.33: 비밀번호 입력칸 오른쪽 안 ‘눈’ 버튼 — 클릭하면 text↔password 전환(admin.js 이벤트 위임).
+const PW_EYE_SVG = '<svg class="pw-eye-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="pw-eye-open" d="M1.8 12s3.7-6.5 10.2-6.5S22.2 12 22.2 12s-3.7 6.5-10.2 6.5S1.8 12 1.8 12z"/><circle class="pw-eye-open" cx="12" cy="12" r="2.8"/><path class="pw-slash" d="M3.5 3.5l17 17"/></svg>';
+export function pwEyeButton() {
+  return `<button type="button" class="pw-eye" data-pw-toggle aria-label="비밀번호 표시" aria-pressed="false" title="비밀번호 보기">${PW_EYE_SVG}</button>`;
+}
+export function pwWrap(inputHtml) {
+  return `<span class="pw-wrap">${inputHtml}${pwEyeButton()}</span>`;
+}
+
+// v14.33: 수량 숫자를 한국어 세 자리 쉼표로(예: 280,522). 기사 번호·페이지 번호 같은 식별 숫자에는 쓰지 않는다.
+export function nfmt(n) {
+  const num = Number(n);
+  return Number.isFinite(num) ? Math.trunc(num).toLocaleString('ko-KR') : String(n ?? '');
 }
 
 const NAV = [
@@ -55,7 +71,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
   const type = SITE_TYPES[settings.site_type] ? settings.site_type : 'classic';
   const t = SITE_TYPES[type];
   // v14.32: role=admin 고객사 관리자도 시사픽(hq)과 같은 8개 메뉴를 모두 본다.
-  const nav = NAV.map((n) => `<a class="adm-nav-item${active === n.key ? ' is-active' : ''}" href="${n.href}"><span class="adm-nav-label">${n.key === 'settings' ? ICON_GEAR : ''}${esc(n.label)}</span>${n.key === 'reports' && reportsNew ? `<span class="adm-badge">${reportsNew}</span>` : ''}</a>`).join('');
+  const nav = NAV.map((n) => `<a class="adm-nav-item${active === n.key ? ' is-active' : ''}" href="${n.href}"><span class="adm-nav-label">${n.key === 'settings' ? ICON_GEAR : ''}${esc(n.label)}</span>${n.key === 'reports' && reportsNew ? `<span class="adm-badge">${nfmt(reportsNew)}</span>` : ''}</a>`).join('');
   return `<!doctype html>
 <html lang="ko" style="${adminPaletteStyle(settings)}">
 <head>
@@ -67,7 +83,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=10">
+<link rel="stylesheet" href="/assets/admin.css?v=11">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -93,7 +109,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=6" defer></script>
+<script src="/assets/admin.js?v=7" defer></script>
 </body>
 </html>`;
 }
@@ -113,7 +129,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=10">
+<link rel="stylesheet" href="/assets/admin.css?v=11">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -126,13 +142,14 @@ export function loginPage({ settings, error = '', username = '' }) {
     <form method="post" action="/admin/login" class="adm-login-form">
       ${error ? `<div class="adm-flash is-err">${esc(error)}</div>` : ''}
       <label class="adm-field"><span>아이디</span><input type="text" name="username" value="${esc(username)}" autocomplete="username" required autofocus></label>
-      <label class="adm-field"><span>비밀번호</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <label class="adm-field"><span>비밀번호</span>${pwWrap('<input type="password" name="password" autocomplete="current-password" required>')}</label>
       <button type="submit" class="btn-adm btn-adm-primary btn-adm-lg btn-adm-block">로그인</button>
     </form>
     <p class="adm-login-foot"><a href="/">← ${esc(siteName)} 홈으로</a></p>
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
+<script src="/assets/admin.js?v=7" defer></script>
 </body>
 </html>`;
 }
@@ -147,21 +164,80 @@ export function storageBar(settings, storage) {
   return `<div class="storage">
     <div class="storage-head"><span>저장 용량</span><strong>${esc(formatBytes(storage.totalBytes))} <em>/ ${esc(settings.plan)} (${esc(formatBytes(limit))})</em></strong></div>
     <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(2)}"><i style="width:${Math.max(pct, 0.6).toFixed(2)}%"></i></div>
-    <div class="storage-meta"><span>업로드 ${esc(formatBytes(storage.uploadsBytes))} · ${storage.uploadFiles}개 파일</span><span>DB ${esc(formatBytes(storage.dbBytes))}</span><span>사용률 ${pctLabel}%</span></div>
+    <div class="storage-meta"><span>업로드 ${esc(formatBytes(storage.uploadsBytes))} · ${nfmt(storage.uploadFiles)}개 파일</span><span>DB ${esc(formatBytes(storage.dbBytes))}</span><span>사용률 ${pctLabel}%</span></div>
   </div>`;
 }
 
-export function dashboardPage({ settings, user, csrf, stats, storage, recent, query }) {
+/* ---------------------------------- v14.33: AI 기사 작성 월 한도 카드 · AI 기사 자동 작성 패널 ---------------------------------- */
+
+// 대시보드 맨 위 ‘이번 달 AI 기사 사용량 / 월 한도 / 잔여 건수’ 상태 카드.
+// 한도·사용량 값은 서버(routes/admin.mjs → ai.mjs getAiQuota)에서만 계산해 숫자만 넘겨 받는다.
+export function aiQuotaCard(aiQuota) {
+  const limit = Math.max(1, Number(aiQuota && aiQuota.limit) || AI_ARTICLE_MONTHLY_LIMIT);
+  const used = Math.max(0, Number(aiQuota && aiQuota.used) || 0);
+  const remaining = Math.max(0, limit - used);
+  const pct = Math.min(100, (used / limit) * 100);
+  const barW = used > 0 ? Math.max(pct, 1.5) : 0;
+  const state = remaining === 0 ? 'is-empty' : (pct >= 80 ? 'is-low' : '');
+  const month = String((aiQuota && aiQuota.month) || '');
+  const mm = /^(\d{4})-(\d{2})$/.exec(month);
+  const monthText = mm ? `${mm[1]}년 ${Number(mm[2])}월` : '';
+  const synced = !!(aiQuota && aiQuota.source === 'license');
+  return `<section class="adm-card ai-quota-card ${state}" id="aiQuotaCard" data-month="${esc(month)}" data-limit="${limit}" data-used="${used}" data-remaining="${remaining}">
+    <div class="ai-quota-head">
+      <h2>✨ AI 기사 작성 · 이번 달 한도</h2>
+      <span class="ai-quota-month">${monthText ? `${esc(monthText)} · ` : ''}월 한도 ${nfmt(limit)}건</span>
+    </div>
+    <div class="ai-quota-row">
+      <div class="ai-quota-used"><strong>${nfmt(used)}</strong><span>건 사용 / 월 한도 ${nfmt(limit)}건</span></div>
+      <span class="ai-quota-pill">잔여 <strong>${nfmt(remaining)}</strong>건</span>
+    </div>
+    <div class="bar ai-quota-bar" role="progressbar" aria-label="AI 기사 작성 월 사용량" aria-valuemin="0" aria-valuemax="${limit}" aria-valuenow="${used}"><i style="width:${barW.toFixed(2)}%"></i></div>
+    <div class="ai-quota-meta"><span>이번 달 사용 <strong>${nfmt(used)}건</strong></span><span>월 한도 <strong>${nfmt(limit)}건</strong></span><span>잔여 <strong>${nfmt(remaining)}건</strong></span></div>
+    <div class="ai-quota-foot">
+      <p class="adm-hint">매월 1일에 새로 시작합니다. AI 기사 작성이 <strong>성공한 만큼 1건씩</strong> 차감되고, 실패한 요청은 차감되지 않습니다. <span class="ai-quota-source">${synced ? '라이선스 서버 동기화' : '서버 자체 집계'}</span></p>
+      <a class="adm-link" href="/admin/articles/new">✨ AI 기사 작성하러 가기 →</a>
+    </div>
+  </section>`;
+}
+
+// 새 기사 작성 화면 맨 위 ‘✨ AI 기사 자동 작성’ 패널(접을 수 있는 콤팩트 카드).
+// 버튼은 admin.js 가 POST /api/admin/ai-draft 를 호출(세션 + CSRF)해 폼에 자동으로 채운다.
+function aiDraftPanel({ csrf, aiQuota }) {
+  const limit = Math.max(1, Number(aiQuota && aiQuota.limit) || AI_ARTICLE_MONTHLY_LIMIT);
+  const remaining = Math.max(0, Number(aiQuota && aiQuota.remaining) || 0);
+  const chips = AI_DRAFT_TYPES.map((t, i) => `<label class="ai-draft-chip"><input type="radio" name="ai_type" value="${esc(t.key)}"${i === 0 ? ' checked' : ''}><span>${esc(t.label)}</span></label>`).join('');
+  return `<details class="adm-card ai-draft-card" id="aiDraftPanel" open data-csrf="${esc(csrf)}" data-endpoint="/api/admin/ai-draft">
+    <summary class="ai-draft-summary">
+      <span class="ai-draft-title">✨ AI 기사 자동 작성</span>
+      <span class="ai-draft-quota${remaining === 0 ? ' is-empty' : ''}" id="aiDraftQuota">이번 달 잔여 <strong>${nfmt(remaining)}</strong>건 <small>/ 한도 ${nfmt(limit)}건</small></span>
+    </summary>
+    <div class="ai-draft-body">
+      <label class="adm-field"><span>원문 <small>보도자료 · 메모 · 신년사 원문을 그대로 붙여넣으세요</small></span>
+        <textarea id="aiDraftSource" name="ai_source" rows="3" maxlength="${AI_SOURCE_MAX_CHARS}" placeholder="예: 보도자료 원문을 여기에 붙여넣으세요. 원문에 있는 사실만으로 기사 초안을 작성합니다."></textarea></label>
+      <div class="ai-draft-controls">
+        <div class="ai-draft-types" role="radiogroup" aria-label="기사 유형">${chips}</div>
+        <button type="button" class="btn-adm btn-adm-primary ai-draft-btn" id="aiDraftBtn">✨ AI 기사 작성</button>
+      </div>
+      <p class="adm-hint ai-draft-hint">온조 기본지침(제목 공백 포함 최대 27자 · 부제 1줄 최대 40자 · AI 핵심 한 줄 요약 · 기사체 본문 · 원문 팩트 엄수 · 임의 추정·날조 금지)으로 작성해 제목·부제·AI 요약·본문·태그·사진 설명(캡션)·사진 출처(기관명) 칸에 한 번에 자동으로 채웁니다. <strong>성공한 1건만</strong> 이번 달 한도에서 차감됩니다.</p>
+      <p class="ai-draft-status" id="aiDraftStatus" role="status" aria-live="polite"></p>
+    </div>
+  </details>`;
+}
+
+export function dashboardPage({ settings, user, csrf, stats, storage, recent, query, aiQuota = null }) {
   const t = SITE_TYPES[settings.site_type] || SITE_TYPES.classic;
   const stat = (label, value, sub = '', cls = '') => `<div class="stat-card ${cls}"><span class="stat-label">${esc(label)}</span><strong class="stat-num">${value}</strong><span class="stat-sub">${sub}</span></div>`;
+  const quota = aiQuota || { month: kstMonthKey(), limit: settingMonthlyLimit(settings), used: 0, remaining: settingMonthlyLimit(settings), source: 'local' };
   const body = `
+  ${aiQuotaCard(quota)}
   <div class="stat-grid">
-    ${stat('전체 기사', stats.total, '관리자 + 온조 송고')}
-    ${stat('노출 중', stats.visible, `즉시출력 ${stats.published} · 엠바고 해제 ${stats.embargoReleased}`, 'is-brand')}
-    ${stat('등록대기', stats.draft, '미공개 초안')}
-    ${stat('엠바고 예약', stats.embargo, '예약 시각 도래 시 자동 노출', 'is-warn')}
-    ${stat('활성 배너', stats.bannersOn, `전체 ${stats.banners}건`)}
-    ${stat('새 제보', stats.reportsNew, '확인 대기 중', stats.reportsNew ? 'is-alert' : '')}
+    ${stat('전체 기사', nfmt(stats.total), '관리자 + 온조 송고')}
+    ${stat('노출 중', nfmt(stats.visible), `즉시출력 ${nfmt(stats.published)} · 엠바고 해제 ${nfmt(stats.embargoReleased)}`, 'is-brand')}
+    ${stat('등록대기', nfmt(stats.draft), '미공개 초안')}
+    ${stat('엠바고 예약', nfmt(stats.embargo), '예약 시각 도래 시 자동 노출', 'is-warn')}
+    ${stat('활성 배너', nfmt(stats.bannersOn), `전체 ${nfmt(stats.banners)}건`)}
+    ${stat('새 제보', nfmt(stats.reportsNew), '확인 대기 중', stats.reportsNew ? 'is-alert' : '')}
   </div>
   <div class="dash-grid">
     <section class="adm-card">
@@ -175,7 +251,7 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
             <td class="td-title"><a href="/admin/articles/${a.id}/edit">${esc(truncate(a.title, 46))}</a><span class="td-sub">${esc(a.category_name || '미분류')} · ${esc(a.reporter || '기자 미지정')}</span></td>
             <td><span class="badge badge-${sv.cls}">${sv.label}</span></td>
             <td class="td-time">${esc(fmtShort(a.status === 'embargo' ? a.embargo_at : a.published_at || a.created_at))}</td>
-            <td class="td-num">${a.views}</td>
+            <td class="td-num">${nfmt(a.views)}</td>
           </tr>`;
         }).join('')}</tbody>
       </table></div>` : `<div class="adm-empty">아직 등록된 기사가 없습니다. <a href="/admin/articles/new">첫 기사를 작성해 보세요.</a></div>`}
@@ -186,10 +262,10 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
         ${storageBar(settings, storage)}
         ${user.role==='hq'?'<p class="adm-hint"><a href="/admin/settings?measureStorage=1#plan">실제 저장 용량 조회</a></p>':'<p class="adm-hint">저장 용량은 본사에서 확인합니다.</p>'}
       </section>
-      <section class="adm-card">
-        <header class="adm-card-head"><h2>적용 중인 레이아웃</h2>${user.role==="hq"?'<a class="adm-link" href="/admin/settings#type">변경 →</a>':''}</header>
+      ${user.role==='hq'?`<section class="adm-card">
+        <header class="adm-card-head"><h2>적용 중인 레이아웃</h2><a class="adm-link" href="/admin/settings#type">변경 →</a></header>
         <div class="type-summary"><span class="type-pill">타입 ${t.code}</span><strong>${esc(t.name)}</strong><p>${esc(t.desc)}</p></div>
-      </section>
+      </section>`:''}
       ${user.role==='hq'?`<section class="adm-card">
         <header class="adm-card-head"><h2>온조 자동화 API</h2><a class="adm-link" href="/admin/settings#api">키 관리 →</a></header>
         <dl class="kv">
@@ -216,7 +292,7 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
 /* ---------------------------------- articles list ---------------------------------- */
 
 export function articlesPage({ settings, user, csrf, rows, total, page, totalPages, status, q, categories, query, counts }) {
-  const tab = (key, label, n) => `<a class="adm-tab${status === key ? ' is-active' : ''}" href="/admin/articles${key ? `?status=${key}` : ''}">${esc(label)}${n != null ? ` <em>${n}</em>` : ''}</a>`;
+  const tab = (key, label, n) => `<a class="adm-tab${status === key ? ' is-active' : ''}" href="/admin/articles${key ? `?status=${key}` : ''}">${esc(label)}${n != null ? ` <em>${nfmt(n)}</em>` : ''}</a>`;
   const body = `
   <div class="adm-toolbar">
     <div class="adm-tabs">${tab('', '전체', counts.total)}${tab('published', '즉시출력', counts.published)}${tab('draft', '등록대기', counts.draft)}${tab('embargo', '엠바고 예약', counts.embargo)}</div>
@@ -244,7 +320,7 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
           <td><span class="cat-tag">${esc(a.category_name || '미분류')}</span></td>
           <td><span class="badge badge-${sv.cls}">${sv.label}</span>${a.status === 'embargo' && a.embargo_at ? `<span class="td-sub">${esc(fmtShort(a.embargo_at))}</span>` : ''}</td>
           <td class="td-time">${esc(fmtDateTime(a.created_at))}</td>
-          <td class="td-num">${a.views}</td>
+          <td class="td-num">${nfmt(a.views)}</td>
           <td class="td-actions">
             ${a.status !== 'draft' ? `<a class="btn-adm btn-adm-xs" href="/article/${a.id}" target="_blank" rel="noopener">보기</a>` : ''}
             <a class="btn-adm btn-adm-xs btn-adm-ghost" href="/admin/articles/${a.id}/edit">수정</a>
@@ -257,7 +333,7 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
       }).join('')}</tbody>
     </table></div>` : `<div class="adm-empty">${q ? `‘${esc(q)}’ 검색 결과가 없습니다.` : '등록된 기사가 없습니다.'} <a href="/admin/articles/new">새 기사 작성 →</a></div>`}
     <div class="adm-pager">
-      <span>총 ${total}건 · ${page} / ${Math.max(1, totalPages)} 페이지</span>
+      <span>총 ${nfmt(total)}건 · ${page} / ${Math.max(1, totalPages)} 페이지</span>
       <div class="adm-pager-btns">
         ${page > 1 ? `<a class="btn-adm btn-adm-xs" href="/admin/articles?page=${page - 1}${status ? `&status=${esc(status)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}">← 이전</a>` : ''}
         ${page < totalPages ? `<a class="btn-adm btn-adm-xs" href="/admin/articles?page=${page + 1}${status ? `&status=${esc(status)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}">다음 →</a>` : ''}
@@ -276,7 +352,7 @@ function nextFullHourKstInput(nowMs = Date.now()) {
   return toKstInput(new Date(nextHourMs).toISOString());
 }
 
-export function editorPage({ settings, user, csrf, article, categories, isNew, query, reporterOptions = [] }) {
+export function editorPage({ settings, user, csrf, article, categories, isNew, query, reporterOptions = [], aiQuota = null }) {
   // 새 기사 기본 기자명·이메일: 로그인한 사용자 → 설정값
   const userDisplay = String((user && (user.display_name || user.displayName || user.name)) || '').trim();
   const userEmail = String((user && (user.email || user.email_address)) || '').trim();
@@ -303,6 +379,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   //   왼쪽: 제목 → 부제 → AI 요약 → 본문 → 태그 → (가로 한 줄) 카테고리·기자명·기자 이메일
   //   오른쪽(위→아래): ① 대표 이미지 ② 발행 설정 → 기사 유형 → 노출 위치(칩) [→ 영상 입력칸(동영상뉴스 선택 시)]
   const body = `
+  ${isNew ? aiDraftPanel({ csrf, aiQuota }) : ''}
   <form method="post" action="/admin/articles/save" enctype="multipart/form-data" class="editor-form editor-compact" id="editorForm">
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
     <input type="hidden" name="id" value="${a.id || ''}">
@@ -346,7 +423,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
             <label class="status-radio"><input type="radio" name="status" value="embargo" ${status === 'embargo' ? 'checked' : ''}><span><strong>엠바고 예약</strong></span></label>
           </div>
           <label class="adm-field embargo-field" id="embargoField"><span>엠바고 해제 시각 (한국시간)</span><input type="datetime-local" name="embargo_at" value="${esc(embargoValue)}"></label>
-          ${a.id ? `<dl class="kv kv-sm"><dt>현재 상태</dt><dd><span class="badge badge-${sv.cls}">${sv.label}</span></dd><dt>입력</dt><dd>${esc(fmtDateTime(a.created_at))}</dd><dt>수정</dt><dd>${esc(fmtDateTime(a.updated_at))}</dd><dt>조회수</dt><dd>${a.views}</dd></dl>` : ''}
+          ${a.id ? `<dl class="kv kv-sm"><dt>현재 상태</dt><dd><span class="badge badge-${sv.cls}">${sv.label}</span></dd><dt>입력</dt><dd>${esc(fmtDateTime(a.created_at))}</dd><dt>수정</dt><dd>${esc(fmtDateTime(a.updated_at))}</dd><dt>조회수</dt><dd>${nfmt(a.views)}</dd></dl>` : ''}
           <div class="article-type-field" id="articleTypeField">
             <span class="adm-label">기사 유형</span>
             <div class="status-radios article-type-radios" role="radiogroup" aria-label="기사 유형">
@@ -610,7 +687,7 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
 export function commentsPage({ settings, user, csrf, comments = [], query }) {
   const body = `
   <div class="adm-toolbar">
-    <p class="adm-toolbar-note">기사 하단 ‘네티즌 의견’에 독자가 등록한 의견 ${comments.length}건입니다. <a href="/admin/settings#comments-setting">설정</a>에서 네티즌 의견 기능을 켜고 끌 수 있습니다.</p>
+    <p class="adm-toolbar-note">기사 하단 ‘네티즌 의견’에 독자가 등록한 의견 ${nfmt(comments.length)}건입니다. <a href="/admin/settings#comments-setting">설정</a>에서 네티즌 의견 기능을 켜고 끌 수 있습니다.</p>
   </div>
   <section class="adm-card">
     ${comments.length ? `<div class="adm-table-wrap"><table class="adm-table">
@@ -646,7 +723,7 @@ export function categoriesPage({ settings, user, csrf, cats = [], parents = [], 
           <input class="cat-in cat-in-name" type="text" name="name" value="${esc(c.name)}" maxlength="20" required aria-label="이름">
           <input class="cat-in cat-in-slug" type="text" name="slug" value="${esc(c.slug)}" maxlength="40" aria-label="슬러그">
           ${parentSelect(c.parent_id, { excludeId: c.id, disable: !isChild && childCount > 0 })}
-          <span class="cat-count">${c.count}건</span>
+          <span class="cat-count">${nfmt(c.count)}건</span>
         </form>`;
   const maxSort = cats.length ? Math.max(...cats.map((c) => Number(c.sort) + 1)) : 0;
   const roots = topCategories(cats);
@@ -659,7 +736,7 @@ export function categoriesPage({ settings, user, csrf, cats = [], parents = [], 
         <td class="td-actions">
           <a class="btn-adm btn-adm-xs btn-adm-ghost cat-add-child" href="/admin/categories?parent=${c.id}#addCat">＋ 하위 메뉴</a>
           <a class="btn-adm btn-adm-xs btn-adm-ghost" href="/category/${encodeURIComponent(c.slug)}" target="_blank" rel="noopener">보기</a>
-          <form method="post" action="/admin/categories/${c.id}/delete" data-confirm="${esc(c.name)} 카테고리를 삭제하시겠습니까?${kids.length ? ` 하위 카테고리 ${kids.length}개는 1차 메뉴로 옮겨집니다.` : ''} 소속 기사는 '미분류'로 남습니다."><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>
+          <form method="post" action="/admin/categories/${c.id}/delete" data-confirm="${esc(c.name)} 카테고리를 삭제하시겠습니까?${kids.length ? ` 하위 카테고리 ${nfmt(kids.length)}개는 1차 메뉴로 옮겨집니다.` : ''} 소속 기사는 '미분류'로 남습니다."><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>
         </td>
       </tr>`);
     for (const k of kids) {
@@ -689,7 +766,7 @@ export function categoriesPage({ settings, user, csrf, cats = [], parents = [], 
     <p class="adm-hint">상위 메뉴를 비우면 1차 메뉴(상단 내비)로, 고르면 그 아래 <strong>2차 하위 메뉴</strong>로 추가됩니다. 상단 메뉴에서 하위 메뉴가 있는 카테고리(예: 지역)에 마우스를 올리거나 클릭하면 <strong>설정의 ‘2차 메뉴 펼침 방식’</strong>(가로 한 줄 / 세로 드롭다운)대로 펼쳐집니다. ‘전체’ 메뉴는 자동으로 맨 앞에 붙고 전체기사 목록(/articles)으로 연결됩니다.</p>
   </section>
   <section class="adm-card">
-    <header class="adm-card-head"><h2>카테고리 목록</h2><span class="adm-muted">1차 ${topCount}개 · 2차 ${childCount}개</span></header>
+    <header class="adm-card-head"><h2>카테고리 목록</h2><span class="adm-muted">1차 ${nfmt(topCount)}개 · 2차 ${nfmt(childCount)}개</span></header>
     ${cats.length ? `<div class="adm-table-wrap"><table class="adm-table cats-table">
       <thead><tr><th>순서</th><th>이름</th><th>슬러그</th><th>상위 메뉴</th><th>기사 수</th><th>저장</th><th>관리</th></tr></thead>
       <tbody>${rows.join('')}</tbody>
@@ -785,9 +862,9 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
       <header class="adm-card-head"><h2>관리자 비밀번호 변경</h2></header>
       <form method="post" action="/admin/password" class="pw-form">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
-        <label class="adm-field"><span>현재 비밀번호</span><input type="password" name="current" autocomplete="current-password" required></label>
-        <label class="adm-field"><span>새 비밀번호 <small>6자 이상</small></span><input type="password" name="next" autocomplete="new-password" minlength="6" required></label>
-        <label class="adm-field"><span>새 비밀번호 확인</span><input type="password" name="confirm" autocomplete="new-password" minlength="6" required></label>
+        <label class="adm-field"><span>현재 비밀번호</span>${pwWrap('<input type="password" name="current" autocomplete="current-password" required>')}</label>
+        <label class="adm-field"><span>새 비밀번호 <small>6자 이상</small></span>${pwWrap('<input type="password" name="next" autocomplete="new-password" minlength="6" required>')}</label>
+        <label class="adm-field"><span>새 비밀번호 확인</span>${pwWrap('<input type="password" name="confirm" autocomplete="new-password" minlength="6" required>')}</label>
         <button type="submit" class="btn-adm btn-adm-primary">비밀번호 변경</button>
       </form>
     </section>`;
@@ -1072,7 +1149,7 @@ export function hqLayoutPage({ settings, user, csrf, categories = [], query, unl
       ${configured
         ? `<form method="post" action="/admin/layout/unlock" class="hq-unlock-form">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
-        <label class="adm-field"><span>본사 마스터 키</span><input type="password" name="hq_key" autocomplete="off" required placeholder="본사 마스터 키를 입력하세요"></label>
+        <label class="adm-field"><span>본사 마스터 키</span>${pwWrap('<input type="password" name="hq_key" autocomplete="off" required placeholder="본사 마스터 키를 입력하세요">')}</label>
         <button type="submit" class="btn-adm btn-adm-primary">잠금 해제</button>
       </form>`
         : '<p class="adm-hint"><strong>본사 마스터 키(환경변수 ONJO_HQ_KEY 또는 설정 hq_key_hash)가 설정되지 않아 잠겨 있습니다.</strong></p>'}

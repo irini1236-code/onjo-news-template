@@ -906,7 +906,7 @@ def run_reader_tests(browser):
     check("v12 네이버 버튼: ‘N’ 대신 초록 원(#03C75A) 안에 흰색 ‘blog’ 글자(시사픽 스타일 · 38px 원 안에 잘리지 않고 또렷하게)", bool(nv_mark) and nv_mark["text"] == "blog" and nv_mark["color"] == "rgb(255, 255, 255)" and nv_mark["fw"] == "800" and nv_mark["bg"] == "rgb(3, 199, 90)" and nv_mark["radius"] in ("50%", "999px") and nv_mark["aria"] == "네이버 블로그 공유" and nv_mark["title"] == "네이버 블로그에 공유" and nv_mark["inside"] and (not nv_mark["clipped"]) and 22 <= nv_mark["w"] <= 32 and 11 <= nv_mark["h"] <= 20, nv_mark)
     th_btn = pg.evaluate("""(() => { const b = document.querySelector('.art-share-row .sh-threads'); if (!b) return null; const bs = getComputedStyle(b); const br = b.getBoundingClientRect(); const svg = b.querySelector('svg'); const sr = svg ? svg.getBoundingClientRect() : null; return { bg: bs.backgroundColor, radius: bs.borderTopLeftRadius, w: Math.round(br.width), h: Math.round(br.height), aria: b.getAttribute('aria-label'), title: b.getAttribute('title'), href: b.getAttribute('href'), svgs: b.querySelectorAll('svg').length, paths: svg ? svg.querySelectorAll('path').length : 0, fill: svg ? getComputedStyle(svg).fill : '', sw: sr ? Math.round(sr.width) : 0, sh: sr ? Math.round(sr.height) : 0, inside: !!sr && sr.left >= br.left && sr.right <= br.right && sr.top >= br.top && sr.bottom <= br.bottom, text: b.innerText.trim() }; })()""")
     check("v12 스레드 공유 버튼: 검정 원(#000000) 위 흰색 Threads 공식 심볼 SVG(38×38 · 원 안에 꽉 차게 · 글자 없음)", bool(th_btn) and th_btn["bg"] == "rgb(0, 0, 0)" and th_btn["w"] == 38 and th_btn["h"] == 38 and th_btn["radius"] in ("50%", "999px") and th_btn["aria"] == "스레드 공유" and th_btn["title"] == "스레드에 공유" and th_btn["svgs"] == 1 and th_btn["paths"] == 1 and th_btn["fill"] == "rgb(255, 255, 255)" and th_btn["inside"] and th_btn["sw"] >= 18 and th_btn["sh"] >= 18 and th_btn["text"] == "", th_btn)
-    check("v12 SNS 공유: 페이스북→X→카카오→네이버 블로그→밴드→스레드→링크 복사 순서 + 인쇄 버튼(아래 줄) 유지", [i["cls"] for i in bottom["icons"]] == ["sh-fb", "sh-x", "sh-kakao", "sh-nv", "sh-band", "sh-threads", "sh-copy", "sh-print"] and icon_map["sh-print"]["text"] == "인쇄" and icon_map["sh-print"]["w"] > 60, [(i["cls"], i["text"], i["w"]) for i in bottom["icons"]])
+    check("v12 SNS 공유: 페이스북→X→카카오→네이버 블로그→밴드→스레드→링크 복사 순서 + 인쇄 버튼(같은 줄) 유지", [i["cls"] for i in bottom["icons"]] == ["sh-fb", "sh-x", "sh-kakao", "sh-nv", "sh-band", "sh-threads", "sh-copy", "sh-print"] and icon_map["sh-print"]["text"] == "인쇄" and icon_map["sh-print"]["w"] > 60, [(i["cls"], i["text"], i["w"]) for i in bottom["icons"]])
     check("v10 링크 복사 버튼: SNS와 같은 38px 동그란 원형(흰 바탕 · 1px 회색 테두리 · 파랑/검정 연결 고리 아이콘 · 라벨 없음)", icon_map["sh-copy"]["w"] == 38 and icon_map["sh-copy"]["h"] == 38 and icon_map["sh-copy"]["radius"] in ("50%", "999px") and icon_map["sh-copy"]["bg"] == "rgb(255, 255, 255)" and icon_map["sh-copy"]["border"] == "1px" and icon_map["sh-copy"]["aria"] == "링크 복사" and icon_map["sh-copy"]["title"] == "링크 복사" and icon_map["sh-copy"]["text"] == "" and sorted(icon_map["sh-copy"]["svgStrokes"]) == ["#111827", "#2563EB"], icon_map["sh-copy"])
     check("링크 복사와 인쇄를 나란히 배치하고 SNS와 간격을 둠", icon_map["sh-copy"]["top"] == icon_map["sh-band"]["top"] == icon_map["sh-fb"]["top"] and icon_map["sh-copy"]["left"] > icon_map["sh-band"]["left"] and abs(icon_map["sh-print"]["top"] - icon_map["sh-copy"]["top"]) <= 1 and icon_map["sh-print"]["left"] > icon_map["sh-copy"]["left"] + icon_map["sh-copy"]["w"] and icon_map["sh-copy"]["left"] >= icon_map["sh-threads"]["left"] + icon_map["sh-threads"]["w"] + 10, {k: (icon_map[k]["top"], icon_map[k]["bottom"], icon_map[k]["left"]) for k in ["sh-fb", "sh-band", "sh-copy", "sh-print"]})
     check("v5 기사별 카피라이트: ‘Copyright © 2026 온조데일리. All rights reserved.’ + 무단 전재 및 재배포 금지", bottom["copyText"].startswith("Copyright © 2026 온조데일리. All rights reserved.") and "무단 전재 및 재배포 금지" in bottom["copyText"], bottom["copyText"])
@@ -1358,7 +1358,7 @@ def run_admin_tests(browser, reader):
     stats_txt = pg.inner_text(".stat-grid")
     check("대시보드 통계 카드(전체 기사·노출 중·등록대기·엠바고·배너·제보)", all(k in stats_txt for k in ["전체 기사", "노출 중", "등록대기", "엠바고 예약", "활성 배너", "새 제보"]), stats_txt[:80])
     check("대시보드 저장 용량 30GB 플랜 표시(사용량은 필요할 때만 조회 — ‘실제 저장 용량 조회’ 링크 또는 게이지)", "30GB" in pg.inner_text(".adm-content") and ("실제 저장 용량 조회" in pg.inner_text(".adm-content") or pg.locator(".storage .bar i").count() == 1))
-    check("대시보드에 적용 타입 표시(정통 종합형 A)", "정통 종합형" in pg.inner_text(".adm-content") and "타입 A" in pg.inner_text(".adm-content"))
+    check("v14.33 고객사 대시보드: ‘적용 중인 레이아웃’·‘온조 자동화 API’ 카드 숨김 + AI 월 한도 카드(잔여·한도 300건) 상단 표시", "적용 중인 레이아웃" not in pg.inner_text(".adm-content") and "온조 자동화 API" not in pg.inner_text(".adm-content") and pg.locator("#aiQuotaCard").count() == 1 and "월 한도 300건" in pg.inner_text("#aiQuotaCard") and "잔여" in pg.inner_text("#aiQuotaCard"))
     check("세션 쿠키(HttpOnly) 발급", any(c["name"] == "ns_sid" and c.get("httpOnly") for c in ctx.cookies()))
     pg.screenshot(path=os.path.join(SHOTS, "admin_dashboard.png"), full_page=True)
     print("   shot -> admin_dashboard.png")
@@ -3370,7 +3370,7 @@ def run_settings_tail_tests(pg, mpg, browser=None):
     # final clean dashboard capture (after cleanup, type restored to A, fresh API key)
     pg.goto(BASE + "/admin", wait_until="networkidle")
     dash_total = pg.evaluate("document.querySelector('.stat-card .stat-num').innerText.trim()")
-    check("최종 대시보드: 타입 A · 전체 기사 44건(시드 43 + E2E 등록대기 1) · 새 제보 처리 상태", "정통 종합형" in pg.inner_text(".adm-content") and dash_total == "44", dash_total)
+    check("v14.33 최종 대시보드: 전체 기사 44건(시드 43 + E2E 등록대기 1) · 고객사 카드(AI 월 한도·저장 용량·빠른 작업)만 표시", dash_total == "44" and pg.locator("#aiQuotaCard").count() == 1 and "적용 중인 레이아웃" not in pg.inner_text(".adm-content") and "저장 용량 · 요금 플랜" in pg.inner_text(".adm-content"), dash_total)
     pg.screenshot(path=os.path.join(SHOTS, "admin_dashboard.png"), full_page=True)
     return new_key
 
@@ -3740,7 +3740,7 @@ def run_translate_tests(browser):
     # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
     css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
     app_v = pg.evaluate("(document.querySelector('script[src*=\"app.js\"]') || {}).src || ''")
-    check("v14.32 스타일시트·스크립트 캐시 버전 갱신(style.css?v=46 · app.js?v=19)", css_v == "/assets/style.css?v=46" and app_v.endswith("/assets/app.js?v=19"), (css_v, app_v))
+    check("v14.33 스타일시트·스크립트 캐시 버전 갱신(style.css?v=47 · app.js?v=19)", css_v == "/assets/style.css?v=47" and app_v.endswith("/assets/app.js?v=19"), (css_v, app_v))
     sim = pg.evaluate("""(() => {
       const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
       const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';
