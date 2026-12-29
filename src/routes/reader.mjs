@@ -26,6 +26,31 @@ export function baseCtx(tenant) {
   return { tenant, db, settings, now, categories, banners, lastEd, ticker };
 }
 
+// v14.12 서브면 우측 사이드바 카테고리 섹션 4개 — 관리자 설정 side_cat_1~4(카테고리 slug),
+// 비어 있으면 고객사 DB의 상위 카테고리를 정렬 순서대로 자동으로 채운다.
+function sideSectionsFor(ctx) {
+  const cats = ctx.categories || [];
+  const topCats = cats.filter((c) => c.parent_id == null)
+    .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0) || Number(a.id) - Number(b.id));
+  const picked = [];
+  const used = new Set();
+  for (let i = 1; i <= 4; i += 1) {
+    const slug = String(ctx.settings['side_cat_' + i] || '').trim();
+    if (!slug) continue;
+    const c = cats.find((x) => x.slug === slug);
+    if (c && !used.has(c.slug)) { used.add(c.slug); picked.push(c); }
+  }
+  for (const c of topCats) {
+    if (picked.length >= 4) break;
+    if (!used.has(c.slug)) { used.add(c.slug); picked.push(c); }
+  }
+  return picked.slice(0, 4).map((cat, idx) => {
+    const scopeIds = categoryScopeIds(cats, cat);
+    const items = store.visibleArticles(ctx.db, ctx.now, { categoryIds: scopeIds, limit: idx === 0 ? 7 : 4 });
+    return { slug: cat.slug, name: cat.name, items, idx };
+  });
+}
+
 function docProps(ctx) {
   return {
     settings: ctx.settings, categories: ctx.categories, tickerItems: ctx.ticker,
@@ -165,7 +190,8 @@ export function category(ctx, res, slug, query) {
   const cat = store.categoryBySlug(ctx.db, slug);
   if (!cat) return notFound(ctx, res, '요청하신 카테고리를 찾을 수 없습니다.');
   const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
-  const pageSize = 12;
+  // v14.12 카테고리 목록도 전체기사와 같은 페이지당 15건 — 우측 사이드바 높이와 좌우 균형.
+  const pageSize = 15;
   const children = childCategories(ctx.categories, cat.id);
   const parent = cat.parent_id != null ? (ctx.categories.find((c) => Number(c.id) === Number(cat.parent_id)) || null) : null;
   const siblings = parent ? childCategories(ctx.categories, parent.id) : [];
@@ -177,6 +203,7 @@ export function category(ctx, res, slug, query) {
   const html = renderCategoryPage({
     ...docProps(ctx), activeSlug: cat.slug, category: cat, children, parent, siblings, articles, total, page, totalPages,
     rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
+    sideSections: sideSectionsFor(ctx),
   });
   sendHtml(res, 200, html);
 }
@@ -191,6 +218,7 @@ export function allArticles(ctx, res, query) {
   const html = renderAllArticlesPage({
     ...docProps(ctx), activeSlug: 'articles', articles, total, page, totalPages,
     rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
+    sideSections: sideSectionsFor(ctx),
   });
   sendHtml(res, 200, html);
 }
@@ -205,6 +233,7 @@ export function mediaList(ctx, res, type, query) {
   const html = renderMediaListPage({
     ...docProps(ctx), type, articles, total, page, totalPages,
     rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
+    sideSections: sideSectionsFor(ctx),
   });
   sendHtml(res, 200, html);
 }
@@ -222,6 +251,7 @@ export function search(ctx, res, query) {
   const html = renderSearchPage({
     ...docProps(ctx), activeSlug: '', q, articles, total, page, totalPages,
     rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
+    sideSections: sideSectionsFor(ctx),
   });
   sendHtml(res, 200, html);
 }
@@ -243,6 +273,7 @@ export function article(ctx, res, id) {
   const html = renderArticlePage({
     ...docProps(ctx), activeSlug: a.category_slug || '', article: a, related,
     rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
+    sideSections: sideSectionsFor(ctx),
     comments: commentsEnabled ? comments : null,
     captcha: captchaIssue ? { token: captchaIssue.token, svgUrl: captchaIssue.svgUrl } : null,
     viewerIsAdmin: !!adminUser, viewerCsrf: adminUser ? adminUser.token : '',

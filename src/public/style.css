@@ -448,6 +448,36 @@ a.chip:hover { background: var(--brand-soft); }
 .report-cta .btn { background: #fff; color: var(--brand-dark); font-weight: 700; padding: 7px 13px; font-size: 13px; box-shadow: 0 8px 20px -10px rgba(0, 0, 0, .35); }
 .report-cta .cta-mail { display: inline-flex; align-items: center; gap: 5px; margin-top: 0; font-size: 12px; opacity: .9; }
 
+/* v14.12 서브면 우측 사이드바 카테고리 섹션 4종 — 많이 본 뉴스 → 제보하기 아래 */
+.side-cat .side-more { display: inline-flex; align-items: center; gap: 1px; font-size: 12px; font-weight: 500; color: var(--ink-3); white-space: nowrap; }
+.side-cat .side-more:hover { color: var(--brand); }
+.side-cat .side-more svg { width: 12px; height: 12px; }
+.sc-thumb { display: block; aspect-ratio: 16/10; border-radius: 8px; overflow: hidden; background: var(--bg-soft); }
+.sc-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s var(--ease); }
+.sc-photo-link:hover .sc-thumb img, .sc-card a:hover .sc-thumb img { transform: scale(1.04); }
+.sc-title { margin: 7px 0 0; font-size: 14.5px; font-weight: 600; line-height: 1.4; letter-spacing: -0.02em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sc-photo-card .sc-title { font-size: 15px; }
+.sc-lead-photos { display: flex; flex-direction: column; gap: 14px; padding-top: 6px; }
+.sc-titles { list-style: none; margin: 14px 0 0; padding: 2px 0 0; border-top: 1px solid var(--line); }
+.sc-titles li { border-bottom: 1px solid var(--line); }
+.sc-titles li:last-child { border-bottom: 0; }
+.sc-titles a { display: block; position: relative; padding: 9px 2px 9px 13px; font-size: 14px; font-weight: 500; line-height: 1.42; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-titles a::before { content: ''; position: absolute; left: 2px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: var(--brand); opacity: .65; }
+.sc-titles a:hover { color: var(--brand); }
+.sc-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; padding-top: 8px; }
+.sc-grid2 .sc-title { font-size: 13.5px; }
+.sc-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.sc-list li { border-bottom: 1px solid var(--line); }
+.sc-list li:last-child { border-bottom: 0; }
+.sc-list a { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 10px; padding: 9px 0; }
+.sc-thumb-sm { display: block; aspect-ratio: 4/3; border-radius: 6px; overflow: hidden; background: var(--bg-soft); }
+.sc-thumb-sm img { width: 100%; height: 100%; object-fit: cover; }
+.sc-row-title { font-size: 14px; font-weight: 500; line-height: 1.42; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sc-list a:hover .sc-row-title { color: var(--brand); }
+.sc-photo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; padding-top: 8px; }
+.sc-photo-grid .sc-thumb { aspect-ratio: 4/3; }
+.sc-photo-grid .sc-title { font-size: 13px; }
+
 /* ---------------------------------- media strip (photo / shorts / video) ---------------------------------- */
 /* 가로 스크롤바는 숨기고 ‹ › 화살표 버튼으로 카드 한 칸씩 넘긴다 */
 .media-strip { position: relative; padding: 0 26px; }
@@ -1014,7 +1044,8 @@ a.chip:hover { background: var(--brand-soft); }
 .da-num { font-size: 16.5px; font-weight: 700; letter-spacing: .02em; }
 .da-holder { font-size: 13px; color: var(--ink-3); }
 .copyright-line { margin-top: 12px; padding: 0; border: 0; font-size: 12.5px; line-height: 1.6; color: var(--ink-3); }
-.article-side { position: sticky; top: 74px; display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+/* v14.12 사이드바가 길어져(많이 본 뉴스·제보·카테고리 4섹션) sticky를 풀어 끝까지 자연스럽게 스크롤되게 한다. */
+.article-side { position: static; display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 
 /* ==========================================================================
    REPORT · POLICY · 404 · EMPTY

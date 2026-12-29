@@ -534,6 +534,10 @@ export async function settingsPost(ctx) {
       const cn = parseInt(String(cur.ranking_days || '15'), 10);
       return Number.isFinite(cn) && cn >= 1 && cn <= 365 ? String(cn) : '15';
     })(),
+    side_cat_1: (() => { const w = str(f.side_cat_1, 60); return w && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(w) ? w : ''; })(),
+    side_cat_2: (() => { const w = str(f.side_cat_2, 60); return w && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(w) ? w : ''; })(),
+    side_cat_3: (() => { const w = str(f.side_cat_3, 60); return w && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(w) ? w : ''; })(),
+    side_cat_4: (() => { const w = str(f.side_cat_4, 60); return w && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(w) ? w : ''; })(),
     hero_right_category_slug: (() => {
       const want = str(f.hero_right_category_slug, 40);
       const okSlug = want && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(want);

@@ -713,6 +713,7 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
   const s = settings;
   const heroCats = topCategories(categories);
   const heroSel = String(s.hero_right_category_slug || 'politics');
+  const sideOptions = (sel) => `<option value="">자동 (상위 카테고리 순)</option>` + (categories || []).map((c) => `<option value="${esc(c.slug)}" ${sel === c.slug ? 'selected' : ''}>${c.parent_id != null ? '↳ ' : ''}${esc(c.name)} (${esc(c.slug)})</option>`).join('');
   const heroCatOptions = heroCats.map((c) => `<option value="${esc(c.slug)}" ${heroSel === c.slug ? 'selected' : ''}>${esc(c.name)} (${esc(c.slug)})</option>`).join('') + (heroSel && !heroCats.some((c) => c.slug === heroSel) ? `<option value="${esc(heroSel)}" selected>${esc(heroSel)}</option>` : '');
   const currentType = SITE_TYPES[s.site_type] ? s.site_type : 'classic';
   const typeCards = Object.entries(SITE_TYPES).map(([key, t]) => `
@@ -859,6 +860,15 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
       <label class="adm-field" id="ranking-days-setting"><span>많이 본 뉴스 집계 기간 (일) <small>기사 상세 등 서브면의 ‘많이 본 뉴스’에 최근 이 일수 이내 발행 기사만 노출합니다(기본 15일 · 1~365일). 최근 기간에 기사가 부족할 때만 오래된 기사로 부족분을 채웁니다.</small></span>
         <input type="number" name="ranking_days" min="1" max="365" step="1" value="${esc(s.ranking_days || '15')}" style="max-width:140px">
       </label>
+    </section>
+
+    <section class="adm-card" id="side-sections">
+      <header class="adm-card-head"><h2>서브면 사이드바 카테고리 4개</h2><span class="adm-muted">기사 상세·목록 우측 · 제보하기 아래</span></header>
+      <p class="adm-hint">기사 상세와 목록 페이지 오른쪽 ‘많이 본 뉴스 → 제보하기’ 아래에 차례로 들어가는 4개 섹션입니다. 고객사 DB 카테고리를 고르면 그 카테고리 이름과 최신 기사로 자동 구성됩니다. ① 사진 카드 3건+제목만 4건(7건) ② 2열×2줄 카드(4건) ③ 목록형(4건) ④ 2열 포토 썸네일(4건). 비워 두면 상위 카테고리 순서대로 자동으로 채웁니다.</p>
+      <label class="adm-field"><span>섹션 1 — 사진 3 + 제목만 4 <small>현장·주요 섹션</small></span><select name="side_cat_1">${sideOptions(String(s.side_cat_1 || ''))}</select></label>
+      <label class="adm-field"><span>섹션 2 — 2열×2줄 카드 4건 <small>기획·특집 섹션</small></span><select name="side_cat_2">${sideOptions(String(s.side_cat_2 || ''))}</select></label>
+      <label class="adm-field"><span>섹션 3 — 목록형 4건 <small>지역뉴스·지역 보도자료 섹션</small></span><select name="side_cat_3">${sideOptions(String(s.side_cat_3 || ''))}</select></label>
+      <label class="adm-field"><span>섹션 4 — 2열 포토 썸네일 4건 <small>포토뉴스 섹션</small></span><select name="side_cat_4">${sideOptions(String(s.side_cat_4 || ''))}</select></label>
     </section>
 
     <section class="adm-card">

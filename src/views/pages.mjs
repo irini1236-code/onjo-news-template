@@ -9,7 +9,7 @@ import {
   renderDocument, renderHead, absUrl, siteUrlOf,
 } from './layout.mjs';
 
-function sideRail(settings, banners, rankingList) {
+function sideRail(settings, banners, rankingList, sideSections = []) {
   return `<aside class="listing-side">
     ${bannerSlot('side', banners)}
     <section class="side-box rank-box">
@@ -17,7 +17,35 @@ function sideRail(settings, banners, rankingList) {
       ${rankList(rankingList, { limit: 7 })}
     </section>
     ${reportCtaBox(settings)}
+    ${sideCatSections(sideSections)}
   </aside>`;
+}
+
+// v14.12 서브면(기사 상세·목록) 우측 사이드바 — ‘많이 본 뉴스 → 제보하기’ 아래 카테고리 섹션 4종.
+// ① 사진 카드 3건 + 제목만 4건(총 7건) ② 2×2 카드(4건) ③ 목록형(4건) ④ 2열 포토 썸네일(4건).
+// 고객사별 카테고리는 관리자 설정 side_cat_1~4(또는 상위 카테고리 자동)로 정해지고, 제목·링크는 DB 카테고리명을 그대로 쓴다.
+function sideCatSections(sections) {
+  if (!Array.isArray(sections) || !sections.length) return '';
+  const thumb = (a) => `<span class="sc-thumb">${thumbHtml(a)}</span>`;
+  return sections.map((sec, idx) => {
+    const items = sec.items || [];
+    if (!items.length) return '';
+    const head = `<header class="side-box-head"><h3>${esc(sec.name)}</h3><a class="side-more" href="/category/${encodeURIComponent(sec.slug)}">더보기 ${ICON.chevron}</a></header>`;
+    let body = '';
+    if (idx === 0) {
+      const photos = items.slice(0, 3);
+      const titles = items.slice(3, 7);
+      body = `<div class="sc-lead-photos">${photos.map((a) => `<article class="sc-photo-card"><a class="sc-photo-link" href="/article/${a.id}">${thumb(a)}<h4 class="sc-title">${esc(a.title)}</h4></a></article>`).join('')}</div>`
+        + (titles.length ? `<ol class="sc-titles">${titles.map((a) => `<li><a href="/article/${a.id}">${esc(a.title)}</a></li>`).join('')}</ol>` : '');
+    } else if (idx === 1) {
+      body = `<div class="sc-grid2">${items.slice(0, 4).map((a) => `<article class="sc-card"><a href="/article/${a.id}">${thumb(a)}<h4 class="sc-title">${esc(a.title)}</h4></a></article>`).join('')}</div>`;
+    } else if (idx === 2) {
+      body = `<ul class="sc-list">${items.slice(0, 4).map((a) => `<li><a href="/article/${a.id}"><span class="sc-thumb-sm">${thumbHtml(a)}</span><span class="sc-row-title">${esc(a.title)}</span></a></li>`).join('')}</ul>`;
+    } else {
+      body = `<div class="sc-photo-grid">${items.slice(0, 4).map((a) => `<article class="sc-card"><a href="/article/${a.id}">${thumb(a)}<h4 class="sc-title">${esc(a.title)}</h4></a></article>`).join('')}</div>`;
+    }
+    return `<section class="side-box side-cat side-cat-${idx + 1}" data-side-section="${idx + 1}" data-cat="${esc(sec.slug)}">${head}${body}</section>`;
+  }).join('');
 }
 
 // v14.10 목록 카드 요약 — 굿뉴스365처럼 깔끔한 본문 요약만. 사진 캡션(… / 사진=○○)과
@@ -68,7 +96,7 @@ function listingFrame({ settings, categories, banners, rankingList, tickerItems,
 /* ---------------------------------- category ---------------------------------- */
 
 export function renderCategoryPage(p) {
-  const { settings, categories, category, children = [], parent = null, siblings = [], articles, total, page, totalPages, rankingList, banners, tickerItems, lastEdited } = p;
+  const { settings, categories, category, children = [], parent = null, siblings = [], articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited } = p;
   const canonicalPath = `/category/${encodeURIComponent(category.slug)}${page > 1 ? `?page=${page}` : ''}`;
   // 2차 하위 메뉴가 있는 상위 카테고리는 하위 카테고리 칩을, 하위 카테고리는 같은 상위 메뉴의 칩을 보여준다.
   let subChips = '';
@@ -91,7 +119,7 @@ export function renderCategoryPage(p) {
           ${articles.length ? listCards(articles, settings) : `<div class="empty-box"><h3>아직 ${esc(category.name)} 섹션에 등록된 기사가 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`}
           ${pagination({ basePath: `/category/${encodeURIComponent(category.slug)}`, query: {}, page, totalPages })}
         </div>
-        ${sideRail(settings, banners, rankingList)}
+        ${sideRail(settings, banners, rankingList, sideSections)}
       </div>
     </div>
   </main>`;
@@ -105,7 +133,7 @@ export function renderCategoryPage(p) {
 
 /* ---------------------------------- all articles (/articles) ---------------------------------- */
 export function renderAllArticlesPage(p) {
-  const { settings, categories, articles, total, page, totalPages, rankingList, banners, tickerItems, lastEdited } = p;
+  const { settings, categories, articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited } = p;
   const canonicalPath = `/articles${page > 1 ? `?page=${page}` : ''}`;
   const inner = `<main id="main" class="listing-page all-articles-page">
     <div class="container">
@@ -119,7 +147,7 @@ export function renderAllArticlesPage(p) {
           ${articles.length ? listCards(articles, settings) : `<div class="empty-box"><h3>아직 등록된 기사가 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`}
           ${pagination({ basePath: '/articles', query: {}, page, totalPages })}
         </div>
-        ${sideRail(settings, banners, rankingList)}
+        ${sideRail(settings, banners, rankingList, sideSections)}
       </div>
     </div>
   </main>`;
@@ -133,7 +161,7 @@ export function renderAllArticlesPage(p) {
 
 /* ---------------------------------- media list (영상 / 포토) ---------------------------------- */
 export function renderMediaListPage(p) {
-  const { settings, categories, type, articles, total, page, totalPages, rankingList, banners, tickerItems, lastEdited } = p;
+  const { settings, categories, type, articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited } = p;
   const isVideo = type === 'video';
   const label = isVideo ? '영상' : '포토';
   const basePath = isVideo ? '/videos' : '/photos';
@@ -151,7 +179,7 @@ export function renderMediaListPage(p) {
           ${articles.length ? listCards(articles, settings) : `<div class="empty-box"><h3>아직 ${label} 섹션에 등록된 기사가 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`}
           ${pagination({ basePath, query: {}, page, totalPages })}
         </div>
-        ${sideRail(settings, banners, rankingList)}
+        ${sideRail(settings, banners, rankingList, sideSections)}
       </div>
     </div>
   </main>`;
@@ -166,7 +194,7 @@ export function renderMediaListPage(p) {
 /* ---------------------------------- search ---------------------------------- */
 
 export function renderSearchPage(p) {
-  const { settings, categories, q, articles, total, page, totalPages, rankingList, banners, tickerItems, lastEdited } = p;
+  const { settings, categories, q, articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited } = p;
   const canonicalPath = q ? `/search?q=${encodeURIComponent(q)}` : '/search';
   const inner = `<main id="main" class="listing-page search-page">
     <div class="container">
@@ -185,7 +213,7 @@ export function renderSearchPage(p) {
           ${articles.length ? listCards(articles, settings) : `<div class="empty-box"><h3>‘${esc(q)}’에 대한 검색 결과가 없습니다.</h3><p>다른 검색어로 다시 찾아보거나 <a href="/">메인으로</a> 이동해 주세요.</p></div>`}
           ${pagination({ basePath: '/search', query: { q }, page, totalPages })}
         </div>
-        ${sideRail(settings, banners, rankingList)}
+        ${sideRail(settings, banners, rankingList, sideSections)}
       </div>` : `<div class="empty-box"><h3>찾으시는 기사의 키워드를 입력해 주세요.</h3><p>제목·부제·본문·기자명을 기준으로 검색합니다.</p></div>`}
     </div>
   </main>`;
@@ -272,7 +300,7 @@ function renderCommentsSection({ article, comments = [], captcha, isAdmin = fals
 }
 
 export function renderArticlePage(p) {
-  const { settings, categories, article: a, related, rankingList, banners, tickerItems, lastEdited, comments = null, captcha = null, viewerIsAdmin = false, viewerCsrf = '' } = p;
+  const { settings, categories, article: a, related, rankingList, sideSections = [], banners, tickerItems, lastEdited, comments = null, captcha = null, viewerIsAdmin = false, viewerCsrf = '' } = p;
   const siteUrl = siteUrlOf(settings);
   const canonicalPath = `/article/${a.id}`;
   const abs = absUrl(settings, canonicalPath);
@@ -403,6 +431,7 @@ export function renderArticlePage(p) {
             ${rankList(rankingList, { limit: 7 })}
           </section>
           ${reportCtaBox(settings)}
+          ${sideCatSections(sideSections)}
         </aside>
       </div>
     </div>

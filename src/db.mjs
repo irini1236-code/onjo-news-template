@@ -99,6 +99,11 @@ export const DEFAULT_SETTINGS = {
   nav_all_label: '전체',
   enable_translate: '1',
   ranking_days: '15',
+  // v14.12 서브면 우측 사이드바 카테고리 섹션 4개(카테고리 slug). 비우면 상위 카테고리 순으로 자동.
+  side_cat_1: '',
+  side_cat_2: '',
+  side_cat_3: '',
+  side_cat_4: '',
   hero_right_category_slug: 'politics',
   donation_enabled: '0',
   donation_bank: '',
