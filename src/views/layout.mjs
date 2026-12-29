@@ -136,7 +136,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=34">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=35">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -453,7 +453,7 @@ export function renderSiteFooter({ settings, categories }) {
       <p class="fl-links"><a href="/about">매체소개</a><a href="/location">찾아오시는 길</a><a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a><a href="/youth">청소년보호정책</a><a href="/ombudsman">고충처리인</a><a href="/ethics">윤리강령</a><a href="/copyright">저작권보호정책</a><a href="/email-policy">이메일무단수집거부</a><a href="/report">기사제보</a></p>
       <div class="footer-bottom-row">
         <p class="copyright">COPYRIGHT © ${esc(settings.copyright_year || year)} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
-        <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO · 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="22" height="22"><span class="pb-name">ONJO</span></a>
+        <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO · 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="17" height="17"><span class="pb-name">ONJO</span></a>
       </div>
     </div>
   </footer>`;
@@ -477,6 +477,7 @@ ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/app.js?v=16" defer></script>
+${String(settings.donation_enabled ?? '1') === '1' && settings.donation_account ? '<script src="/assets/donation.js?v=1" defer></script>' : ''}
 </body>
 </html>`;
 }
@@ -704,8 +705,9 @@ export function shareButtons({ url, title, cls = '', includePrint = true }) {
     <a class="sh-btn sh-nv" href="https://share.naver.com/web/shareView?url=${eu}&title=${et}" target="_blank" rel="noopener" aria-label="네이버 블로그 공유" title="네이버 블로그에 공유">${ICON.naver}</a>
     <a class="sh-btn sh-band" href="https://band.us/plugin/share?body=${eb}${bandRoute}" target="_blank" rel="noopener" aria-label="밴드 공유" title="밴드에 공유">${ICON.band}</a>
     <a class="sh-btn sh-threads" href="https://www.threads.net/intent/post?text=${eb}" target="_blank" rel="noopener" aria-label="스레드 공유" title="스레드에 공유">${ICON.threads}</a>
-    <button class="sh-btn sh-copy" type="button" data-copy-url="${esc(url)}" aria-label="링크 복사" title="링크 복사">${ICON.link}<span class="sh-label">링크 복사</span></button>
-    ${includePrint ? `<span class="share-break" aria-hidden="true"></span><button class="sh-btn sh-print" type="button" data-print aria-label="인쇄" title="인쇄">${ICON.print}<span>인쇄</span></button>` : ''}
+    <span class="share-actions"><button class="sh-btn sh-copy" type="button" data-copy-url="${esc(url)}" aria-label="링크 복사" title="링크 복사">${ICON.link}<span class="sh-label">링크 복사</span></button>
+    ${includePrint ? `<button class="sh-btn sh-print" type="button" data-print aria-label="인쇄" title="인쇄">${ICON.print}<span>인쇄</span></button>` : ''}
+    </span>
   </div>`;
 }
 
@@ -736,26 +738,62 @@ export function opinionBox(articles, { title = '오피니언 · 칼럼', cls = '
   </section>`;
 }
 
+/** Only recognized, explicitly configured bank names may populate a Toss URI. */
+export function donationTossBank(bank) {
+  const key = String(bank || '').replace(/\s+/g, '').toLowerCase();
+  const aliases = { 'nh농협':'농협','nh농협은행':'농협','농협은행':'농협','농협':'농협',
+    'kb국민은행':'국민','국민은행':'국민','국민':'국민','신한은행':'신한','신한':'신한',
+    '우리은행':'우리','우리':'우리','하나은행':'하나','하나':'하나',
+    'ibk기업은행':'기업','기업은행':'기업','기업':'기업','카카오뱅크':'카카오뱅크',
+    '토스뱅크':'토스뱅크','케이뱅크':'케이뱅크','우체국':'우체국' };
+  return Object.hasOwn(aliases, key) ? aliases[key] : '';
+}
 export function donationCard(settings) {
-  if (settings.donation_enabled !== '1' || !settings.donation_account) return '';
+  if (String(settings.donation_enabled ?? '1') !== '1' || !settings.donation_account) return '';
   const bank = settings.donation_bank || '';
-  const account = settings.donation_account || '';
+  const account = String(settings.donation_account || '').trim();
   const holder = settings.donation_holder || settings.site_name || '';
-  return `<section class="donate-card" aria-label="독자 후원">
-    <div class="donate-icon">${ICON.heart}</div>
-    <div class="donate-body">
-      <h3>독자 여러분의 응원을 기다립니다</h3>
-      <p>${esc(settings.donation_note || '좋은 지역 저널리즘을 이어가는 데 독자 여러분의 후원이 큰 힘이 됩니다.')}</p>
-      <div class="donate-account">
-        <span class="da-bank">${esc(bank)}</span>
-        <strong class="da-num">${esc(account)}</strong>
-        <span class="da-holder">예금주 ${esc(holder)}</span>
-        <button type="button" class="btn btn-outline btn-sm" data-copy-text="${esc(account)}">계좌번호 복사</button>
+  const digits = /^[0-9\s-]+$/.test(account) ? account.replace(/[^0-9]/g, '') : '';
+  const tossBank = donationTossBank(bank);
+  const toss = !!tossBank && /^\d{8,18}$/.test(digits);
+  const amounts = [[3000,'3천원'],[5000,'5천원'],[10000,'1만원'],[30000,'3만원'],[50000,'5만원']];
+  return `<section class="donate-card" aria-label="독자 후원"${toss ? ` data-toss-bank="${esc(tossBank)}" data-toss-account="${esc(digits)}"` : ''}>
+    <div class="donate-heading">
+      <div class="donate-icon" aria-hidden="true">${ICON.heart}</div>
+      <div class="donate-body">
+        <span class="donate-kicker">독자 후원</span>
+        <h3>독자 여러분의 응원을 기다립니다</h3>
+        <p>${esc(settings.donation_note || '좋은 지역 저널리즘을 이어가는 데 독자 여러분의 후원이 큰 힘이 됩니다.')}</p>
       </div>
     </div>
+    <div class="donate-account">
+      <div class="donate-account-info"><span class="da-bank">${esc(bank)}</span><strong class="da-num">${esc(account)}</strong>
+        <span class="da-holder">예금주 ${esc(holder)}</span></div>
+      <button type="button" class="btn btn-outline btn-sm donate-copy" data-copy-text="${esc(digits || account)}">계좌번호 복사</button>
+    </div>
+    ${toss ? `<div class="donate-transfer">
+      <div class="donate-transfer-label"><span>토스 간편송금</span></div>
+      <div class="donate-amounts" role="group" aria-label="후원 금액 선택">
+        ${amounts.map(([amount, label]) => `<button type="button" class="donate-amount${amount === 10000 ? ' is-featured' : ''}" data-donation-amount="${amount}" aria-label="토스로 ${label} 후원">${label}</button>`).join('')}
+        <button type="button" class="donate-amount donate-custom-toggle" data-donation-custom aria-expanded="false" aria-controls="donation-custom">직접입력</button>
+      </div>
+      <div id="donation-custom" class="donate-custom" hidden>
+        <label class="donate-custom-field"><span class="sr-only">직접 입력할 후원 금액</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="금액 입력 (예: 20,000)" data-donation-input><span>원</span></label>
+        <button type="button" class="donate-send" data-donation-send>토스로 송금</button>
+        <p class="donate-custom-error" data-donation-error role="alert"></p>
+      </div>
+      <p class="donate-transfer-note" data-donation-status role="status" aria-live="polite">토스에서 받는 분과 금액을 확인한 뒤 송금해 주세요.</p>
+      <dialog class="donate-qr" data-donation-qr aria-labelledby="donation-qr-title">
+        <button type="button" class="donate-qr-x" data-donation-close aria-label="닫기">×</button>
+        <div class="donate-kicker">토스 간편송금</div><h3 id="donation-qr-title" data-donation-qr-amount></h3>
+        <div class="donate-qr-frame"><canvas width="270" height="270" data-donation-canvas aria-label="토스 송금 QR 코드"></canvas></div>
+        <p data-donation-qr-status>스마트폰 카메라로 QR을 찍어 토스 송금 화면을 열어 주세요.</p>
+        <div class="donate-qr-bank">${esc(bank)} ${esc(account)} · ${esc(holder)}</div>
+        <div class="donate-qr-actions"><button type="button" class="btn btn-outline btn-sm" data-copy-text="${esc(digits)}">계좌번호 복사</button><button type="button" class="donate-send" data-donation-close>닫기</button></div>
+      </dialog>
+    </div>` : ''}
   </section>`;
 }
-
 /** Insert a mid-article banner after the 2nd paragraph. */
 export function spliceMidBanner(bodyHtml, midBannerHtml) {
   if (!midBannerHtml) return bodyHtml;

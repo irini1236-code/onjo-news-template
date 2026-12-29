@@ -928,7 +928,7 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
 
     <section class="adm-card">
       <header class="adm-card-head"><h2>독자 응원(후원) 카드</h2><span class="adm-muted">기사 상세 하단</span></header>
-      <label class="adm-check"><input type="checkbox" name="donation_enabled" value="1" ${s.donation_enabled === '1' ? 'checked' : ''}><span>기사 상세 페이지에 독자 후원 카드 표시 (끄면 완전히 숨겨집니다)</span></label>
+      <label class="adm-check"><input type="checkbox" name="donation_enabled" value="1" ${s.donation_enabled === '1' ? 'checked' : ''}><span>기사 상세 페이지에 독자 후원 카드 표시 (기본 제공 · 계좌 등록 후 표시, 끄면 숨김)</span></label>
       <div class="adm-row-3">
         <label class="adm-field"><span>은행</span><input type="text" name="donation_bank" value="${esc(s.donation_bank)}" placeholder="예: 세종은행"></label>
         <label class="adm-field"><span>계좌번호</span><input type="text" name="donation_account" value="${esc(s.donation_account)}" placeholder="000-000-000000"></label>

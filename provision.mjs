@@ -312,7 +312,7 @@ async function main() {
   const donationGiven = o.donationEnabled !== undefined || !!o.donationAccount;
   const donationEnabled = donationGiven
     ? (o.donationEnabled !== undefined ? o.donationEnabled : !!o.donationAccount)
-    : (!isFreshOrReset && curSettings.donation_enabled === '1');
+    : (isFreshOrReset || curSettings.donation_enabled === '1');
 
   const settingsUpdate = {
     site_name: o.name,

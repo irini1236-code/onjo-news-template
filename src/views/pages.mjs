@@ -479,8 +479,10 @@ export function renderArticlePage(p) {
   //     ③얇은 구분선 + 기사별 카피라이트 ④관련기사(실제 태그·키워드 겹침이 있을 때만) ⑤독자 응원(후원) 카드
   const copyrightYear = new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
   const copyrightText = `Copyright © ${copyrightYear} ${settings.site_name || ''}. All rights reserved. 무단 전재 및 재배포 금지`;
+  const reporterDisplay = String(a.reporter || "").trim();
+  const reporterLabel = /기자$/.test(reporterDisplay) ? reporterDisplay : reporterDisplay + " 기자";
   const reporterLink = a.reporter
-    ? `<div class="art-byline-end"><a class="reporter-all" href="/search?q=${encodeURIComponent(a.reporter)}">${esc(a.reporter)}의 전체기사 보기${ICON.chevron}</a></div>`
+    ? `<div class="art-byline-end"><a class="reporter-all" href="/search?q=${encodeURIComponent(a.reporter)}">${esc(reporterLabel)}의 전체기사 보기${ICON.chevron}</a></div>`
     : '';
   const relatedHtml = related && related.length ? `<section class="related-section" aria-label="관련기사">
             <header class="related-head"><h2>관련기사</h2></header>

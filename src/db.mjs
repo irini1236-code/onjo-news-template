@@ -125,7 +125,7 @@ export const DEFAULT_SETTINGS = {
   side_cat_3: '',
   side_cat_4: '',
   hero_right_category_slug: 'politics',
-  donation_enabled: '0',
+  donation_enabled: '1',
   donation_bank: '',
   donation_account: '',
   donation_holder: '',
