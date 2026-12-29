@@ -39,14 +39,14 @@ function webpEncoder() {
  * Convert a JPG/PNG/WebP buffer into an optimized WebP buffer (quality 85, max width 1200px).
  * Returns { data, width, height, srcWidth, srcHeight } or null when conversion is unavailable/failed.
  */
-export function compressToWebp(data, { quality = WEBP_QUALITY, maxWidth = WEBP_MAX_WIDTH } = {}) {
+export function compressToWebp(data, { quality = WEBP_QUALITY, maxWidth = WEBP_MAX_WIDTH, maxHeight = 0 } = {}) {
   if (webpEncoder() !== 'python3-pil') return null;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'onjo-webp-'));
   const inPath = path.join(tmpDir, 'in.bin');
   const outPath = path.join(tmpDir, 'out.webp');
   try {
     fs.writeFileSync(inPath, data);
-    const r = spawnSync('python3', [WEBP_SCRIPT, inPath, outPath, String(quality), String(maxWidth)], { encoding: 'utf8', timeout: 30000 });
+    const r = spawnSync('python3', [WEBP_SCRIPT, inPath, outPath, String(quality), String(maxWidth), String(maxHeight)], { encoding: 'utf8', timeout: 30000 });
     if (r.status !== 0) return null;
     let meta = null;
     try { meta = JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { meta = null; }
@@ -196,7 +196,7 @@ export async function r2PutObject(cfg, key, body, { contentType = 'application/o
  *  · R2 미설정(또는 MP4·R2 업로드 실패)이면 로컬 uploads/YYYYMM/ 에 저장한다.
  * Throws Error with .status (400/413) when invalid.
  */
-export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 1024 * 1024 } = {}) {
+export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 1024 * 1024, articlePhoto = false } = {}) {
   if (!data || !data.length) { const e = new Error('empty file'); e.status = 400; throw e; }
   if (data.length > maxBytes) { const e = new Error('file too large'); e.status = 413; throw e; }
   const ext = sniffExt(data);
@@ -211,7 +211,7 @@ export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes =
   let originalSize = data.length;
   let dims = null;
   if (WEBP_EXTS.includes(ext)) {
-    const conv = compressToWebp(data);
+    const conv = compressToWebp(data, articlePhoto ? { maxWidth: 800, maxHeight: 1000 } : {});
     if (conv) {
       outData = conv.data;
       outExt = 'webp';

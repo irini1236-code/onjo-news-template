@@ -21,8 +21,10 @@ def main():
     src, dst = sys.argv[1], sys.argv[2]
     quality = int(sys.argv[3]) if len(sys.argv) > 3 else 85
     max_w = int(sys.argv[4]) if len(sys.argv) > 4 else 1200
+    max_h = int(sys.argv[5]) if len(sys.argv) > 5 else 0
+    article = max_h > 0
     try:
-        from PIL import Image, ImageOps
+        from PIL import Image, ImageOps, ImageFilter
     except Exception as e:  # Pillow not installed
         print(json.dumps({"ok": False, "error": "no_pil", "detail": str(e)[:120]}))
         return 3
@@ -45,11 +47,41 @@ def main():
                 im = im.convert("RGB")
             elif im.mode not in ("RGB", "RGBA"):
                 im = im.convert("RGB")
-            if w > max_w:
-                nh = max(1, round(h * max_w / w))
-                im = im.resize((max_w, nh), Image.Resampling.LANCZOS)
+            # Article photographs: 800x1000, no upscale, no repeated sharpening.
+            import io
+            scale = min(1.0, max_w / w, max_h / h if max_h else 1.0)
+            if article and im0.format == "WEBP" and scale == 1.0 and im.size == im0.size and im0.getexif().get(274, 1) == 1:
+                with open(src, "rb") as original:
+                    original_bytes = original.read()
+                baseline_buf = io.BytesIO()
+                im.save(baseline_buf, "WEBP", quality=quality, method=6)
+                baseline_bytes = baseline_buf.getvalue()
+                with open(dst, "wb") as target:
+                    target.write(original_bytes if len(original_bytes) <= len(baseline_bytes) else baseline_bytes)
+            else:
+                if scale < 1:
+                    im = im.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.Resampling.LANCZOS)
+                def encoded(image):
+                    buf = io.BytesIO()
+                    image.save(buf, "WEBP", quality=quality, method=6)
+                    return buf.getvalue()
+                baseline = encoded(im)
+                result = baseline
+                # Small natural edge correction only; never increase stored bytes.
+                if article and scale < 1 and im.mode == "RGB":
+                    enhanced = im.filter(ImageFilter.UnsharpMask(radius=0.6, percent=22, threshold=4))
+                    candidate = encoded(enhanced)
+                    for delta in (1, 2):
+                        if len(candidate) <= len(baseline) or quality - delta < 30:
+                            break
+                        buf = io.BytesIO()
+                        enhanced.save(buf, "WEBP", quality=quality-delta, method=6)
+                        candidate = buf.getvalue()
+                    if len(candidate) <= len(baseline):
+                        result = candidate
+                with open(dst, "wb") as target:
+                    target.write(result)
             out_w, out_h = im.size
-            im.save(dst, "WEBP", quality=quality, method=6)
         size = os.path.getsize(dst)
         print(json.dumps({"ok": True, "w": out_w, "h": out_h, "srcW": w, "srcH": h, "bytes": size, "quality": quality}))
         return 0

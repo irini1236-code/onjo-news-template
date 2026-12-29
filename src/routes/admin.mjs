@@ -152,7 +152,7 @@ export async function articleSave(ctx) {
   const file = body.files && body.files.image;
   if (file && file.data && file.data.length) {
     try {
-      const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS });
+      const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true });
       if (image && image.startsWith('/uploads/')) deleteUploadByUrl(tenant, image);
       image = saved.url;
     } catch (e) {

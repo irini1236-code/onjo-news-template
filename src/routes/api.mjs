@@ -265,7 +265,7 @@ export async function createArticle(ctx, res) {
   const media = extractMediaData(f, files);
   if (media) {
     try {
-      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024 });
+      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true });
       image = saved.url;
     } catch (e) {
       return apiError(res, e.status || 400, 'invalid_image', e.message);
@@ -421,7 +421,7 @@ export async function patchArticle(ctx, res, id) {
   const media = extractMediaData(f, files);
   if (media) {
     try {
-      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024 });
+      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true });
       if (existing.image && existing.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, existing.image);
       setVal('image', saved.url);
     } catch (e) {
