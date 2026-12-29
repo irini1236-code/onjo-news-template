@@ -185,10 +185,12 @@ iframe.VIpgJd-ZVi9od-xl07Ob-OEVmcd, .VIpgJd-ZVi9od-xl07Ob-OEVmcd,
 .submenu-link { display: inline-flex; align-items: center; justify-content: center; padding: 8px 16px; border-radius: 999px; background: var(--bg-soft); font-size: 14.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; transition: background .15s, color .15s; }
 .submenu-link:hover { background: var(--brand-tint); color: var(--brand); }
 .submenu-link.is-active { background: var(--brand); color: var(--on-brand); font-weight: 700; }
-.submenu-dropdown { left: var(--sub-left, 0px); min-width: 180px; padding: 8px; background: #fff; border: 1px solid var(--line-2); border-top: 3px solid var(--brand); border-radius: 0 0 12px 12px; box-shadow: var(--shadow-md); }
-.submenu-dropdown .submenu-in { display: flex; flex-direction: column; gap: 2px; }
-.submenu-dropdown .submenu-link { display: flex; justify-content: flex-start; padding: 9px 12px; border-radius: 8px; background: transparent; font-weight: 500; }
-.submenu-dropdown .submenu-link:hover { background: var(--brand-tint); }
+/* v14.28: 2차 드롭다운 — 꽉 찬 흰 상자 대신 은은한 반투명 연회색 글래스(아래 헤드라인 사진이 은은히 비치면서 글씨는 선명하게) + 슬림한 위아래 간격.
+   아래 사진을 덜 가리도록 컨테이너 상하 패딩 8→4px, 항목 패딩 9→6px·줄높이 1.6→1.35로 조이고 호버 배경도 얇은 연회색으로 낮춘다. */
+.submenu-dropdown { left: var(--sub-left, 0px); min-width: 180px; padding: 4px 6px; background: rgba(246, 248, 251, .88); -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1); border: 1px solid rgba(15, 23, 42, .08); border-top: 3px solid var(--brand); border-radius: 0 0 12px 12px; box-shadow: 0 12px 26px -14px rgba(15, 23, 42, .28); }
+.submenu-dropdown .submenu-in { display: flex; flex-direction: column; gap: 1px; }
+.submenu-dropdown .submenu-link { display: flex; justify-content: flex-start; padding: 6px 14px; border-radius: 8px; background: transparent; font-weight: 500; line-height: 1.35; }
+.submenu-dropdown .submenu-link:hover, .submenu-dropdown .submenu-link:focus-visible { background: rgba(15, 23, 42, .06); color: var(--brand); }
 .submenu-dropdown .submenu-link.is-active { background: var(--brand); color: var(--on-brand); }
 
 /* ---------------------------------- ticker ---------------------------------- */
@@ -729,7 +731,8 @@ a.chip:hover { background: var(--brand-soft); }
 /* ==========================================================================
    HOME — Type B: magazine (모던 와이드형, 1440px wide)
    ========================================================================== */
-.type-magazine .container:not(.wide):not(.topbar-in) { max-width: 1440px; padding-left: 20px; padding-right: 20px; }
+/* v14.28: B타입(모던 와이드) 전체 컨테이너 — 1440→1320px 정중앙 대칭(1440 화면 기준 좌우 여백 60px). topbar·마스트·메뉴·티커·홈·목록·기사·푸터 공통. */
+.type-magazine .container:not(.wide):not(.topbar-in), .type-magazine .container.wide, .type-magazine .topbar-in { max-width: 1320px; padding-left: 20px; padding-right: 20px; margin-left: auto; margin-right: auto; }
 .type-magazine .home { padding-bottom: 0; }
 .type-magazine .site-footer { margin-top: 68px; }
 /* Type B: OTN뉴스식 와이드 롤링 헤드라인 — 왼쪽 큰 사진(하단 제목 오버레이) + 오른쪽 5개 탭, 6초 간격 자동 롤링 */
@@ -978,7 +981,7 @@ a.chip:hover { background: var(--brand-soft); }
 .search-big .btn { border-radius: 14px; }
 
 /* type variations on listing pages */
-.type-magazine .listing-page .container { max-width: 1440px; padding: 0 20px; }
+.type-magazine .listing-page .container { max-width: 1320px; padding: 0 20px; }
 .type-magazine .listing-layout { grid-template-columns: minmax(0, 1fr) 360px; gap: 48px; }
 .type-magazine .list-card { grid-template-columns: 330px minmax(0, 1fr); gap: 28px; padding: 26px 0; }
 .type-magazine .lc-title { font-size: 25px; }
@@ -1083,7 +1086,7 @@ a.chip:hover { background: var(--brand-soft); }
    ARTICLE DETAIL
    ========================================================================== */
 .article-page { padding: 10px 0 72px; }
-.type-magazine .article-page .container { max-width: 1440px; padding: 0 20px; }
+.type-magazine .article-page .container { max-width: 1320px; padding: 0 20px; }
 .article-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 48px; margin-top: 18px; }
 .article { min-width: 0; max-width: 840px; --art-fs: 18px; }
 .type-magazine .article { max-width: 900px; }

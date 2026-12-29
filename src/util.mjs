@@ -353,9 +353,10 @@ export function articleYoutubeId(article) {
   return '';
 }
 
-/** 유튜브 영상 썸네일 URL — maxresdefault(고화질, 없으면 img onerror로 hqdefault 폴백). */
+/** 유튜브 영상 썸네일 URL — hqdefault(480×360).
+ *  v14.28: maxresdefault는 HD 영상에만 있고 없는 영상은 404와 함께 120×90 회색 '사용 불가' 그림을 돌려줘 img onerror가 안 뜨고 빈 회색 칸으로 보였다 → 어느 공개 영상에나 있는 hqdefault를 기본 썸네일로 쓴다. */
 export function youtubeThumbUrl(id) {
-  return id ? `https://i.ytimg.com/vi/${encodeURIComponent(id)}/maxresdefault.jpg` : '';
+  return id ? `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg` : '';
 }
 
 /**

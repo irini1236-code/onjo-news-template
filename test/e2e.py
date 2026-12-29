@@ -3016,8 +3016,8 @@ def run_settings_tail_tests(pg, mpg, browser=None):
           const first = cards[0]; const img = first ? first.querySelector('.shorts-thumb img') : null;
           return { n: cards.length, ids: cards.map(c => (c.getAttribute('href') || '').replace('/article/', '')), yts: cards.map(c => c.getAttribute('data-youtube-id') || ''),
             firstImg: img ? img.getAttribute('src') : '', firstPlay: first ? first.querySelectorAll('.shorts-play').length : 0, firstClass: first ? first.className : '' }; })()""")
-        check("메인 영상 템플릿 섹션: 노출 위치 [✓] 영상 기사(fv_id)가 맨 앞 카드 · 유튜브 썸네일(i.ytimg.com maxresdefault) + 재생 아이콘 · 가로 영상 카드",
-              hv["ids"] and hv["ids"][0] == str(fv_id) and hv["yts"][0] == "Qqgp8ermPPQ" and "i.ytimg.com/vi/Qqgp8ermPPQ/maxresdefault.jpg" in hv["firstImg"]
+        check("메인 영상 템플릿 섹션: 노출 위치 [✓] 영상 기사(fv_id)가 맨 앞 카드 · 유튜브 썸네일(i.ytimg.com hqdefault) + 재생 아이콘 · 가로 영상 카드",
+              hv["ids"] and hv["ids"][0] == str(fv_id) and hv["yts"][0] == "Qqgp8ermPPQ" and "i.ytimg.com/vi/Qqgp8ermPPQ/hqdefault.jpg" in hv["firstImg"]
               and hv["firstPlay"] == 1 and "video-card" in hv["firstClass"], hv)
         pg.goto(BASE + "/category/culture", wait_until="networkidle")
         fv = pg.evaluate("""(() => { const q = (s) => document.querySelector(s); const feat = q('.vt-feature'); const cards = Array.from(document.querySelectorAll('.vt-card'));
@@ -3740,7 +3740,7 @@ def run_translate_tests(browser):
     # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
     css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
     app_v = pg.evaluate("(document.querySelector('script[src*=\"app.js\"]') || {}).src || ''")
-    check("v14.26 스타일시트·스크립트 캐시 버전 갱신(style.css?v=42 · app.js?v=18)", css_v == "/assets/style.css?v=42" and app_v.endswith("/assets/app.js?v=18"), (css_v, app_v))
+    check("v14.28 스타일시트·스크립트 캐시 버전 갱신(style.css?v=43 · app.js?v=18)", css_v == "/assets/style.css?v=43" and app_v.endswith("/assets/app.js?v=18"), (css_v, app_v))
     sim = pg.evaluate("""(() => {
       const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
       const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';

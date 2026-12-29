@@ -18,6 +18,10 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.28 (2차 드롭다운 반투명 슬림 글래스 · B타입 컨테이너 1320px 정중앙 · 영상 썸네일 hqdefault 자동)**: `style.css?v=43` · `cursor-pet.js?v=1`
+  - **상단 메뉴 드롭다운(`.submenu-dropdown`)**: 꽉 찬 흰 상자 → 은은한 반투명 연회색 글래스 `rgba(246,248,251,.88)` + `backdrop-filter: blur(10px) saturate(1.1)` + 얇은 `1px solid rgba(15,23,42,.08)` 테두리(위쪽 3px 브랜드 강조선 유지). 컨테이너 패딩 `8→4px 6px` · 항목 패딩 `9px 12px→6px 14px` · `line-height 1.35` · 간격 2→1px로 슬림하게 — 아래 헤드라인 사진이 비치며 덜 가림. 호버/포커스 배경 `rgba(15,23,42,.06)` + 브랜드 글색.
+  - **B타입(모던 와이드) 컨테이너**: `.type-magazine`의 topbar·마스트·메뉴·티커·홈·목록·기사·푸터 컨테이너를 `max-width: 1320px` 정중앙 대칭(1440 화면 기준 좌우 여백 60px)으로 통일.
+  - **영상 썸네일 hqdefault**: `youtubeThumbUrl`을 `maxresdefault` → `hqdefault`로 변경(HD 아닌 영상은 maxresdefault가 404와 120×90 회색 그림으로 응답해 `onerror` 없이 빈 회색 칸이 되던 문제 해결). 대표 사진·본문 첫 이미지가 모두 없는 영상 기사는 `thumbHtml`도 `video_url`·본문 유튜브 iframe/URL에서 ID를 뽑아 `https://i.ytimg.com/vi/{ID}/hqdefault.jpg`로 채운다.
 - **v14.27 (마우스 따라다니는 온조 친구 캐릭터 · 고객사 설정 ON/OFF·이미지 선택 · 맨 위로 버튼 은은한 매트 다크 · 푸터 위 흰 여백 확대 · 영상판 반투명 그라데이션)**: `style.css?v=42` · `cursor-pet.js?v=1`
   - **고객사 설정(`/admin/settings`)**: `마우스 따라다니는 캐릭터 사용` ON/OFF(기본 OFF) + 캐릭터 이미지 4종 선택(미리보기) — 기자 온조새(`onjosae-reporter.png`, 주황 베레모+PRESS 기자증) · 나비넥타이 온조새 · 머리띠 온조새 · 까만 고양이(`mascot-cat.svg`). 설정 키 `cursor_pet_enabled`·`cursor_pet_type`(settings 테이블, 기존 설정과 호환). 고객사(role=admin)·본사(hq) 모두 저장 가능.
   - **독자 화면**: ON인 사이트만 `renderDocument`가 30px 캐릭터(`#cursorPet`, `aria-hidden`, `pointer-events:none`) + `/assets/cursor-pet.js`를 포함 — 데스크톱 포인터 `(hover:hover) and (pointer:fine)`에서만 보이고 모바일·터치·`prefers-reduced-motion: reduce`에서는 자동 숨김. onjo-web(onjo.kr) `mascot.js`와 같은 easing 추적·기울기·좌우 반전·둥둥 떠다니는 동작.

@@ -139,7 +139,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=42">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=43">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -619,7 +619,7 @@ export function videoTemplateCard(article, { metaHtml = '', summary = '', summar
   const a = article;
   const yt = articleYoutubeId(a);
   const thumb = yt
-    ? `<img class="vt-img" src="${esc(youtubeThumbUrl(yt))}" alt="${esc(a.image_caption || a.title)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(yt)}/hqdefault.jpg'">`
+    ? `<img class="vt-img" src="${esc(youtubeThumbUrl(yt))}" alt="${esc(a.image_caption || a.title)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(yt)}/mqdefault.jpg'">`
     : thumbHtml(a, { cls: 'vt-img', eager });
   const badge = videoTemplateBadge(a, yt);
   const sum = showSummary && summary ? `<p class="vt-card-sum">${esc(truncate(summary, summaryMax))}</p>` : '';
@@ -659,6 +659,11 @@ export function thumbHtml(article, { cls = '', eager = false, alt = '' } = {}) {
   const altText = alt || article.image_caption || article.title || '';
   if (article.image || firstBodyImage(article.body)) {
     return `<img class="${cls}" src="${esc(article.image || firstBodyImage(article.body))}" alt="${esc(altText)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
+  }
+  // v14.28: 대표 사진·본문 사진이 모두 없는 영상 기사는 video_url·본문 유튜브 iframe/링크에서 뽑은 ID의 유튜브 썸네일(hqdefault)로 채운다.
+  const ytId = articleYoutubeId(article);
+  if (ytId) {
+    return `<img class="${cls}" src="${esc(youtubeThumbUrl(ytId))}" alt="${esc(altText)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(ytId)}/mqdefault.jpg'">`;
   }
   const b = thumbBrand;
   const label = `${b.name} 로고`;

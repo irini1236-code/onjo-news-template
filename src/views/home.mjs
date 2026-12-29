@@ -67,10 +67,10 @@ function shortNewsList(articles, { numbered = false, cls = '' } = {}) {
 }
 
 // v14.14: 영상 카드 썸네일 — article.video_url 또는 본문 유튜브 <iframe> 에서 뽑은 유튜브 ID가 있으면
-//        i.ytimg.com 썸네일(maxresdefault → hqdefault 폴백)을 쓰고, 없으면 기사 대표 사진(thumbHtml).
+//        i.ytimg.com 썸네일(v14.28: 어느 공개 영상에나 있는 hqdefault → 없으면 mqdefault 폴백)을 쓰고, 없으면 기사 대표 사진(thumbHtml).
 export function videoThumbHtml(a) {
   const yt = articleYoutubeId(a);
-  if (yt) return `<img src="${esc(youtubeThumbUrl(yt))}" alt="${esc(a.image_caption || a.title)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(yt)}/hqdefault.jpg'">`;
+  if (yt) return `<img src="${esc(youtubeThumbUrl(yt))}" alt="${esc(a.image_caption || a.title)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(yt)}/mqdefault.jpg'">`;
   return thumbHtml(a);
 }
 
