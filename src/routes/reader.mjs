@@ -22,7 +22,7 @@ export function baseCtx(tenant) {
   const categories = listCategories(db);
   const banners = store.activeBanners(db, now);
   const lastEd = store.lastEdited(db, now);
-  const ticker = store.breakingItems(db, now, 8);
+  const ticker = store.breakingItems(db, now, 10);
   return { tenant, db, settings, now, categories, banners, lastEd, ticker };
 }
 
@@ -85,11 +85,11 @@ export function home(ctx, res) {
     leadIds = new Set(leadList.map((a) => a.id));
     backOrder = leadList.slice().reverse();
   } else if (siteType === 'feed') {
-    // v14.6 타입 D — 첫 화면 에디토리얼 9건(롤링 헤드라인 4건 + 서브 스토리 2 + 번호 브리프 3)에
-    // 노출된 기사는 아래 최신 피드·카테고리 섹션에서 뺀다(1면 중복 제외).
+    // v14.10 타입 D — 첫 화면 에디토리얼 8건(롤링 헤드라인 4건 + 탑뉴스 카드 4건)에
+    // 노출된 기사는 아래 카테고리·지역 섹션에서 뺀다(1면 중복 제외).
     // feedHome()과 같은 pickFeedEditorial()로 뽑아야 순서·구성이 어긋나지 않는다.
     const ed = pickFeedEditorial({ hero, top, rest, all });
-    const coverList = [...ed.heroSlides, ...ed.subs, ...ed.briefs];
+    const coverList = [...ed.heroSlides, ...ed.topNews];
     leadIds = new Set(coverList.map((a) => a.id));
     backOrder = coverList.slice().reverse();
   } else {
@@ -146,7 +146,7 @@ export function home(ctx, res) {
     settings: ctx.settings,
     all, top, rest, hero,
     heroSection: { cat: heroSectionCat, articles: heroSectionArticles },
-    rankingList: store.ranking(db, now, 7),
+    rankingList: store.ranking(db, now, 7, ctx.settings.ranking_days),
     breaking: ctx.ticker,
     sections,
     regionSections,
@@ -176,7 +176,7 @@ export function category(ctx, res, slug, query) {
   const articles = store.visibleArticles(ctx.db, ctx.now, { categoryIds: scopeIds, limit: pageSize, offset: (page - 1) * pageSize });
   const html = renderCategoryPage({
     ...docProps(ctx), activeSlug: cat.slug, category: cat, children, parent, siblings, articles, total, page, totalPages,
-    rankingList: store.ranking(ctx.db, ctx.now, 7),
+    rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
   });
   sendHtml(res, 200, html);
 }
@@ -190,7 +190,7 @@ export function allArticles(ctx, res, query) {
   const articles = store.visibleArticles(ctx.db, ctx.now, { limit: pageSize, offset: (page - 1) * pageSize });
   const html = renderAllArticlesPage({
     ...docProps(ctx), activeSlug: 'articles', articles, total, page, totalPages,
-    rankingList: store.ranking(ctx.db, ctx.now, 7),
+    rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
   });
   sendHtml(res, 200, html);
 }
@@ -204,7 +204,7 @@ export function mediaList(ctx, res, type, query) {
   const articles = store.visibleArticles(ctx.db, ctx.now, { articleType: type, limit: pageSize, offset: (page - 1) * pageSize });
   const html = renderMediaListPage({
     ...docProps(ctx), type, articles, total, page, totalPages,
-    rankingList: store.ranking(ctx.db, ctx.now, 7),
+    rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
   });
   sendHtml(res, 200, html);
 }
@@ -221,7 +221,7 @@ export function search(ctx, res, query) {
   }
   const html = renderSearchPage({
     ...docProps(ctx), activeSlug: '', q, articles, total, page, totalPages,
-    rankingList: store.ranking(ctx.db, ctx.now, 7),
+    rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
   });
   sendHtml(res, 200, html);
 }
@@ -242,7 +242,7 @@ export function article(ctx, res, id) {
   const adminUser = getSessionUser(ctx.db, ctx.req);
   const html = renderArticlePage({
     ...docProps(ctx), activeSlug: a.category_slug || '', article: a, related,
-    rankingList: store.ranking(ctx.db, ctx.now, 7),
+    rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
     comments: commentsEnabled ? comments : null,
     captcha: captchaIssue ? { token: captchaIssue.token, svgUrl: captchaIssue.svgUrl } : null,
     viewerIsAdmin: !!adminUser, viewerCsrf: adminUser ? adminUser.token : '',

@@ -60,7 +60,7 @@ def section(title):
 # v7: 공개 카드·목록에서 날짜·시간(MM.DD HH:mm · YYYY.MM.DD)과 빈 구분점(·)을 찾아낸다.
 # 기사 상세 상단 바이라인(.art-meta)·댓글(.cm-item-meta)·공고(.notice-meta)·헤더(.site-header)·푸터는 제외.
 DATE_CARD_JS = r"""(() => {
-  const skip = '.site-header, .art-meta, .cm-item-meta, .notice-meta, .site-footer, script, style, noscript';
+  const skip = '.site-header, .art-meta, .cm-item-meta, .notice-meta, .site-footer, .lc-meta, script, style, noscript';
   const re = /\d{4}\.\d{2}\.\d{2}|\d{1,2}\.\d{2}\s*\d{2}:\d{2}/;
   const hits = [];
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -702,11 +702,14 @@ def run_reader_tests(browser):
     check("/articles: 제목 ‘전체 기사’ · 최신 발행순 목록 15건 · 총 42건 · 페이지네이션 · 사이드바 랭킹", al["h1"] == "전체 기사" and al["cards"] == 15 and "총 42건" in al["desc"] and any("page=2" in p for p in al["pager"]) and al["side"] == 7 and al["active"] == "전체" and al["overflow"] == 0 and al["canon"].endswith("/articles"), al)
     first_title = pg.locator(".list-card .lc-title").first.inner_text()
     check("/articles 최신 발행순: 첫 기사 = 1위 톱기사(세종시의회 예산안)", "세종시의회, 내년도 예산안" in first_title, first_title)
-    al_meta = pg.evaluate("""(() => { const cards = Array.from(document.querySelectorAll('.list-card')); const metas = cards.map(c => { const m = c.querySelector('.lc-body .meta'); return m ? m.innerText.replace(/\\s+/g, ' ').trim() : ''; }); return { withMeta: metas.filter(Boolean).length, dots: metas.filter(m => m.indexOf('·') >= 0).length, sample: metas.slice(0, 4) }; })()""")
+    al_meta = pg.evaluate("""(() => { const cards = Array.from(document.querySelectorAll('.list-card')); const metas = cards.map(c => { const m = c.querySelector('.lc-body .lc-meta'); return m ? m.innerText.replace(/\\s+/g, ' ').trim() : ''; }); const first = cards[0]; const kids = first ? Array.from(first.querySelector('.lc-body').children).map(e => e.className) : []; const sums = cards.map(c => (c.querySelector('.lc-sum') || {}).innerText || ''); return { withMeta: metas.filter(Boolean).length, cats: cards.filter(c => c.querySelector('.lc-cat')).length, dates: cards.filter(c => c.querySelector('.lc-date') && /\\d{4}\\.\\d{2}\\.\\d{2}\\s+\\d{2}:\\d{2}/.test(c.querySelector('.lc-date').innerText)).length, seps: cards.filter(c => c.querySelector('.lc-sep')).length, dots: metas.filter(m => m.indexOf('·') >= 0).length, sample: metas.slice(0, 3), kids, prefixHits: sums.filter(t => t.indexOf('[굿뉴스365]') >= 0).length, captionHits: sums.filter(t => t.indexOf('사진=') >= 0).length }; })()""")
     d_al = public_date_hits(pg)
-    check("v7 /articles 목록 카드: 날짜·시간 없이 기자명만(구분점 없음)", d_al["hits"] == [] and d_al["dead"] == 0 and al_meta["withMeta"] >= 10 and al_meta["dots"] == 0, (al_meta, d_al))
-    alc = pg.evaluate("""(() => { const c = document.querySelector('.list-card'); if (!c) return null; const t = c.querySelector('.lc-title'); const s = c.querySelector('.lc-sum'); const tc = getComputedStyle(t); const sc = getComputedStyle(s); return { chips: document.querySelectorAll('.list-card .chip, .list-card .chip-invert').length, firstBodyChip: !!c.querySelector('.lc-body .chip'), titleClamp: tc.webkitLineClamp, sumClamp: sc.webkitLineClamp, sumDisplay: sc.display, firstChild: c.querySelector('.lc-body').firstElementChild ? c.querySelector('.lc-body').firstElementChild.className : '' }; })()""")
-    check("v9 /articles 목록 카드: 둥근 카테고리 칩 없음 · 제목 2줄 + 요약 2줄 + 기자명", bool(alc) and alc["chips"] == 0 and (not alc["firstBodyChip"]) and alc["titleClamp"] == "2" and alc["sumClamp"] == "2" and alc["sumDisplay"] != "none" and "lc-title" in alc["firstChild"], alc)
+    check("v14.10 /articles 목록 카드: 제목 → 요약 2줄 → 카테고리 | 등록일시 순(15건 모두) · 요약에 [굿뉴스365] 말머리·사진 캡션 없음 · 다른 곳 날짜 없음",
+          d_al["hits"] == [] and d_al["dead"] == 0 and al_meta["withMeta"] == 15 and al_meta["cats"] == 15 and al_meta["dates"] == 15 and al_meta["seps"] == 15 and al_meta["dots"] == 0
+          and al_meta["kids"] == ["lc-title", "lc-sum", "lc-meta"] and al_meta["prefixHits"] == 0 and al_meta["captionHits"] == 0, (al_meta, d_al))
+    alc = pg.evaluate("""(() => { const c = document.querySelector('.list-card'); if (!c) return null; const t = c.querySelector('.lc-title'); const s = c.querySelector('.lc-sum'); const m = c.querySelector('.lc-meta'); const tc = getComputedStyle(t); const sc = getComputedStyle(s); const tr = t.getBoundingClientRect(); const sr = s.getBoundingClientRect(); const mr = m ? m.getBoundingClientRect() : null; return { chips: document.querySelectorAll('.list-card .chip, .list-card .chip-invert').length, firstBodyChip: !!c.querySelector('.lc-body .chip'), titleClamp: tc.webkitLineClamp, sumClamp: sc.webkitLineClamp, sumDisplay: sc.display, firstChild: c.querySelector('.lc-body').firstElementChild ? c.querySelector('.lc-body').firstElementChild.className : '', order: !!(sr.top >= tr.bottom - 1) && !!(mr && mr.top >= sr.bottom - 2), catW: m && m.querySelector('.lc-cat') ? parseFloat(getComputedStyle(m.querySelector('.lc-cat')).fontWeight) : 0, dateText: m && m.querySelector('.lc-date') ? m.querySelector('.lc-date').innerText : '' }; })()""")
+    check("v14.10 /articles 목록 카드: 둥근 카테고리 칩 없음 · 제목 2줄 + 요약 2줄 + 그 아래 카테고리 | 등록일시(굵은 브랜드색 카테고리)",
+          bool(alc) and alc["chips"] == 0 and (not alc["firstBodyChip"]) and alc["titleClamp"] == "2" and alc["sumClamp"] == "2" and alc["sumDisplay"] != "none" and "lc-title" in alc["firstChild"] and alc["order"] and alc["catW"] >= 700 and abs(len(alc["dateText"]) - 16) <= 1, alc)
     pg.goto(BASE + "/articles?page=2", wait_until="networkidle")
     check("/articles 2페이지: 목록 15건 + 현재 페이지 표시(총 3페이지)", pg.locator(".list-card").count() == 15 and pg.locator(".pg-num.is-active").inner_text().strip() == "2" and overflow_x(pg) == 0, pg.locator(".list-card").count())
     pg.screenshot(path=os.path.join(SHOTS, "articles.png"), full_page=False)
@@ -959,8 +962,8 @@ def run_reader_tests(browser):
     n = pg.locator(".list-card").count()
     check("검색 ‘예산’ 결과 ≥ 2", n >= 2 and "예산" in pg.inner_text(".list-cards"), n)
     d_s = public_date_hits(pg)
-    check("v7 검색 결과 목록 카드: 날짜·시간 없음", d_s["hits"] == [] and d_s["dead"] == 0, d_s)
-    check("v9 검색 결과 목록 카드: 둥근 카테고리 칩 없음(제목·요약·기자명만)", pg.locator(".list-card").count() >= 2 and pg.locator(".list-card .chip").count() == 0, pg.locator(".list-card .chip").count())
+    s_meta = pg.evaluate("(() => { const cards = Array.from(document.querySelectorAll('.list-card')); return { n: cards.length, meta: cards.filter(c => c.querySelector('.lc-meta .lc-cat') && c.querySelector('.lc-meta .lc-date')).length }; })()")
+    check("v14.10 검색 결과 목록 카드: 요약 아래 카테고리 | 등록일시 · 다른 곳 날짜 없음 · 둥근 카테고리 칩 없음", d_s["hits"] == [] and d_s["dead"] == 0 and s_meta["n"] >= 2 and s_meta["meta"] == s_meta["n"] and pg.locator(".list-card .chip").count() == 0, (d_s, s_meta))
     check("검색 결과 건수 표시", "총" in pg.inner_text(".page-desc") and "건" in pg.inner_text(".page-desc"), pg.inner_text(".page-desc"))
     check("검색 페이지 noindex", pg.locator('meta[name="robots"]').get_attribute("content") == "noindex,follow")
     pg.screenshot(path=os.path.join(SHOTS, "search.png"), full_page=True)
@@ -970,8 +973,8 @@ def run_reader_tests(browser):
     pg.goto(BASE + "/category/politics", wait_until="networkidle")
     check("카테고리 /category/politics 목록", pg.locator(".list-card").count() >= 3 and "정치" in pg.inner_text(".page-head h1"), pg.locator(".list-card").count())
     d_cat = public_date_hits(pg)
-    check("v7 카테고리 목록 카드: 날짜·시간 없음", d_cat["hits"] == [] and d_cat["dead"] == 0, d_cat)
-    check("v9 카테고리 목록 카드: 둥근 카테고리 칩 없음(제목·요약·기자명만)", pg.locator(".list-card").count() >= 3 and pg.locator(".list-card .chip").count() == 0, pg.locator(".list-card .chip").count())
+    c_meta = pg.evaluate("(() => { const cards = Array.from(document.querySelectorAll('.list-card')); return { n: cards.length, meta: cards.filter(c => c.querySelector('.lc-meta .lc-cat') && c.querySelector('.lc-meta .lc-date')).length }; })()")
+    check("v14.10 카테고리 목록 카드: 요약 아래 카테고리 | 등록일시 · 다른 곳 날짜 없음 · 둥근 카테고리 칩 없음", d_cat["hits"] == [] and d_cat["dead"] == 0 and c_meta["n"] >= 3 and c_meta["meta"] == c_meta["n"] and pg.locator(".list-card .chip").count() == 0, (d_cat, c_meta))
     check("카테고리 네비 활성 표시", pg.locator(".nav-item.is-active").inner_text() == "정치")
     pg.screenshot(path=os.path.join(SHOTS, "category.png"), full_page=True)
 
@@ -980,7 +983,8 @@ def run_reader_tests(browser):
     pg.goto(BASE + "/photos", wait_until="networkidle")
     check("포토 전체보기 /photos (제목 ‘포토’ · 포토 기사만 목록)", pg.locator(".page-head h1").inner_text().strip() == "포토" and pg.locator(".list-card").count() >= 2 and pg.locator(".list-card .tb-photo").count() >= 2 and pg.locator(".list-card .tb-video").count() == 0, pg.locator(".list-card").count())
     d_ph = public_date_hits(pg)
-    check("v7 포토·영상 전체보기(/photos) 카드: 날짜·시간 없음", d_ph["hits"] == [] and d_ph["dead"] == 0, d_ph)
+    ph_meta = pg.evaluate("(() => { const cards = Array.from(document.querySelectorAll('.list-card')); return { n: cards.length, meta: cards.filter(c => c.querySelector('.lc-meta .lc-cat') && c.querySelector('.lc-meta .lc-date')).length }; })()")
+    check("v14.10 포토·영상 전체보기(/photos) 카드: 요약 아래 카테고리 | 등록일시 · 다른 곳 날짜 없음", d_ph["hits"] == [] and d_ph["dead"] == 0 and ph_meta["n"] >= 2 and ph_meta["meta"] == ph_meta["n"], (d_ph, ph_meta))
 
     # --- report form
     section("Report form (/report)")
@@ -1128,8 +1132,8 @@ def run_reader_tests(browser):
     # 모바일 /articles 전체기사 목록
     mpg.goto(BASE + "/articles", wait_until="networkidle")
     check("모바일 /articles: 전체기사 목록 15건 · 가로 오버플로 없음", mpg.locator(".page-head h1").inner_text().strip() == "전체 기사" and mpg.locator(".list-card").count() == 15 and overflow_x(mpg) == 0, overflow_x(mpg))
-    mlc = mpg.evaluate("""(() => { const c = document.querySelector('.list-card'); const s = c.querySelector('.lc-sum'); const t = c.querySelector('.lc-title'); const sc = getComputedStyle(s); return { chips: document.querySelectorAll('.list-card .chip').length, sumDisplay: sc.display, sumClamp: sc.webkitLineClamp, sumH: Math.round(s.getBoundingClientRect().height), titleClamp: getComputedStyle(t).webkitLineClamp, titleFs: parseFloat(getComputedStyle(t).fontSize), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
-    check("v9 모바일 /articles 목록: 카테고리 칩 없음 · 제목 2줄 + 한 줄 요약(1줄 말줄임) + 기자명", mlc["chips"] == 0 and mlc["sumDisplay"] != "none" and mlc["sumClamp"] == "1" and 0 < mlc["sumH"] <= 26 and mlc["titleClamp"] == "2" and mlc["titleFs"] >= 15 and mlc["overflow"] == 0, mlc)
+    mlc = mpg.evaluate("""(() => { const c = document.querySelector('.list-card'); const s = c.querySelector('.lc-sum'); const t = c.querySelector('.lc-title'); const m = c.querySelector('.lc-meta'); const sc = getComputedStyle(s); const sr = s.getBoundingClientRect(); const mr = m ? m.getBoundingClientRect() : null; return { chips: document.querySelectorAll('.list-card .chip').length, sumDisplay: sc.display, sumClamp: sc.webkitLineClamp, sumH: Math.round(sr.height), titleClamp: getComputedStyle(t).webkitLineClamp, titleFs: parseFloat(getComputedStyle(t).fontSize), meta: !!m, metaText: m ? m.innerText.replace(/\\s+/g, ' ').trim() : '', metaBelow: !!(mr && mr.top >= sr.bottom - 2), metaFs: m ? parseFloat(getComputedStyle(m).fontSize) : 0, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
+    check("v14.10 모바일 /articles 목록: 카테고리 칩 없음 · 제목 2줄 + 요약 2줄 말줄임 + 그 아래 카테고리 | 등록일시(12px)", mlc["chips"] == 0 and mlc["sumDisplay"] != "none" and mlc["sumClamp"] == "2" and 0 < mlc["sumH"] <= 44 and mlc["titleClamp"] == "2" and mlc["titleFs"] >= 15 and mlc["meta"] and mlc["metaBelow"] and mlc["metaFs"] <= 12.5 and "|" in mlc["metaText"] and mlc["overflow"] == 0, mlc)
     mpg.goto(BASE + "/category/opinion", wait_until="networkidle")
     tbm = thumb_brand_probe(mpg)
     check("v10 모바일 목록: 사진 없는 기사는 언론사 로고 카드(116×65 · 16:9 · 글자 박스 0 · 심벌·제호가 카드 안에 들어옴)", tbm["letters"] == 0 and tbm["noBrandPh"] == 0 and tbm["n"] == 2 and all(it["w"] == 116 and abs(it["h"] - 65) <= 1 and abs(it["ratio"] - 16 / 9) < 0.05 and it["markOk"] and it["name"] == "온조데일리" and it["nameVisible"] and it["inside"] and it["aria"] == "온조데일리 로고" for it in tbm["items"]) and overflow_x(mpg) == 0, tbm)
@@ -1654,6 +1658,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     check("설정 화면: 대표 색상 프리셋 + 현재값", pg.input_value("#brandColorInput") == "#1E3A8A" and pg.locator(".swatch").count() == 8)
     sub_opt_txt = pg.locator("select[name=submenu_style] option").all_inner_texts()
     check("설정 화면: 2차 메뉴 펼침 방식(가로 한 줄·세로 드롭다운) · 다국어 번역 ON · 타입A 우측 섹션 선택(기본 politics)", pg.locator("select[name=submenu_style]").input_value() == "horizontal" and pg.locator("select[name=submenu_style] option").count() == 2 and any("가로 한 줄" in t for t in sub_opt_txt) and any("세로 드롭다운" in t for t in sub_opt_txt) and pg.is_checked("input[name=enable_translate]") and pg.locator("select[name=hero_right_category_slug]").input_value() == "politics" and "다국어 번역 표시" in pg.inner_text("#menu-display"), (pg.locator("select[name=submenu_style]").input_value(), pg.is_checked("input[name=enable_translate]"), pg.locator("select[name=hero_right_category_slug]").input_value(), sub_opt_txt))
+    check("v14.11 설정 화면: 많이 본 뉴스 집계 기간 입력칸(기본 15일 · 1~365)", pg.locator("input[name=ranking_days]").input_value() == "15" and pg.locator("input[name=ranking_days]").get_attribute("min") == "1" and pg.locator("input[name=ranking_days]").get_attribute("max") == "365")
     check("설정 화면: 타입A 우측 섹션 선택지 = 1차 카테고리 6개", [o.get_attribute("value") for o in pg.locator("select[name=hero_right_category_slug] option").all()] == ["politics", "economy", "society", "culture", "opinion", "local"])
     unstick(pg)
     pg.screenshot(path=os.path.join(SHOTS, "admin_settings.png"), full_page=True)
@@ -1880,6 +1885,21 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_hdr["navItems"] == 7 and d_hdr["itemRadius"] >= 100 and d_hdr["navJustify"] in ("flex-start", "flow-start", "start") and d_hdr["brandLeft"] <= 160
           and d_hdr["langN"] == 6 and d_hdr["hasSearch"] and d_hdr["hasReport"] and d_hdr["hasLogin"] and d_hdr["utilAtRight"]
           and d_hdr["titleGap"] >= 60 and d_hdr["overflow"] == 0, d_hdr)
+    # v14.10: 가로 1줄 서브메뉴 띠 — 굿뉴스365처럼 헤더(메뉴 바) 바로 아래 전체 폭 흰색 한 줄 띠
+    pg.hover('[data-submenu-trigger="local"]')
+    pg.wait_for_timeout(250)
+    d_sub = pg.evaluate("""(() => {
+      const p = document.querySelector('[data-submenu-panel="local"]'); if (!p) return null;
+      const pr = p.getBoundingClientRect(); const links = Array.from(p.querySelectorAll('.submenu-link')); const lr = links.map(a => a.getBoundingClientRect());
+      const cs = getComputedStyle(p); const inner = p.querySelector('.submenu-in'); const cs2 = links[0] ? getComputedStyle(links[0]) : null;
+      const hdr = document.querySelector('.site-header').getBoundingClientRect();
+      return { hidden: p.hidden, open: p.classList.contains('is-open'), w: Math.round(pr.width), vw: window.innerWidth, left: Math.round(pr.left), top: Math.round(pr.top), hdrBottom: Math.round(hdr.bottom), h: Math.round(pr.height), oneRow: new Set(lr.map(x => Math.round(x.top))).size === 1, bg: cs.backgroundColor, radius: parseFloat(cs.borderTopLeftRadius), borderTop: cs.borderTopWidth, borderBottom: cs.borderBottomWidth, wrap: inner ? getComputedStyle(inner).flexWrap : '', linkBg: cs2 ? cs2.backgroundColor : '', linkRadius: cs2 ? parseFloat(cs2.borderTopLeftRadius) : -1, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, n: links.length };
+    })()""")
+    check("v14.10 D 가로 1줄 서브메뉴 띠: 지역 메뉴 hover → 헤더 바로 아래 전체 폭 흰색 띠(둥근 상자·알약 아님) · 하위 4개 한 줄(nowrap) · 가로 넘침 0",
+          bool(d_sub) and not d_sub["hidden"] and d_sub["open"] and d_sub["w"] == d_sub["vw"] and d_sub["left"] == 0 and abs(d_sub["top"] - d_sub["hdrBottom"]) <= 1
+          and 42 <= d_sub["h"] <= 50 and d_sub["oneRow"] and d_sub["bg"] == "rgb(255, 255, 255)" and d_sub["radius"] == 0 and d_sub["wrap"] == "nowrap" and d_sub["linkBg"] == "rgba(0, 0, 0, 0)" and d_sub["linkRadius"] == 0 and d_sub["overflow"] == 0 and d_sub["n"] == 4, d_sub)
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(150)
     # v14.6: 측정 중 자동 롤링으로 내용이 바뀌지 않도록 커버 영역에 마우스를 올려 일시 정지한 뒤 잰다.
     pg.hover(".feed-hero")
     pg.wait_for_timeout(200)
@@ -1897,21 +1917,23 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
       const img = photo ? photo.querySelector('img') : null;
       const ratioTop = (r) => (bxr && r && bxr.height) ? +((r.top - bxr.top) / bxr.height).toFixed(3) : null;
       const heroHrefs = new Set(hero ? Array.from(hero.querySelectorAll('a[href^="/article/"]')).map(a => a.getAttribute('href')) : []);
-      const briefs = q('.feed-briefs'); const br = briefs ? briefs.getBoundingClientRect() : null;
+      const briefs = q('.feed-topnews'); const br = briefs ? briefs.getBoundingClientRect() : null;
+      const tnGrid = q('.tn-grid'); const tnCards = qa('.tn-card'); const tnThumb = q('.tn-card-thumb'); const tnR = tnThumb ? tnThumb.getBoundingClientRect() : null;
+      const tnTitle = q('.tn-card-title'); const tnSum = q('.tn-card-sum');
+      const tnCols = tnGrid ? getComputedStyle(tnGrid).gridTemplateColumns.split(' ').length : 0;
+      const tnItemHrefs = tnCards.map(c => { const a = c.querySelector('.tn-card-title a'); return a ? a.getAttribute('href') : ''; });
+      const tnCats = tnCards.filter(c => c.querySelector('.tn-card-cat')).length;
+      const ticker = q('.ticker-feed'); const tkr = ticker ? ticker.getBoundingClientRect() : null;
+      const tkViewport = q('.ticker-feed .ticker-viewport'); const tkTitle = q('.ticker-feed .ticker-v-item.is-active .ticker-title'); const tkcs = tkTitle ? getComputedStyle(tkTitle) : null;
+      const tkActive = q('.ticker-v-item.is-active'); const tkLink = tkActive ? tkActive.querySelector('a') : null;
+      const tickerInfo = ticker ? { n: qa('.ticker-v-item').length, active: qa('.ticker-v-item.is-active').length, activeLink: tkLink ? (tkLink.getAttribute('href') || '') : '', label: ((q('.ticker-feed .ticker-label') || {}).innerText || '').trim(), h: Math.round(tkr.height), gapHdr: Math.round(tkr.top - q('.site-header').getBoundingClientRect().bottom), nowrap: tkcs ? tkcs.whiteSpace : '', ellipsis: tkcs ? tkcs.textOverflow : '', ov: tkcs ? tkcs.overflow : '', vh: tkViewport ? Math.round(tkViewport.getBoundingClientRect().height) : 0, hasLatest: qa('.feed-latest').length, hasBrief: qa('.fb-num, .fb-item, .fb-briefs, .feed-briefs').length } : null;
+      const catsEl = q('.feed-cats'); const catsR = catsEl ? catsEl.getBoundingClientRect() : null;
       const firstChild = main.querySelector('.container') ? main.querySelector('.container').firstElementChild : null;
       const topAd = q('.feed-top-ad'); const adr = topAd ? topAd.getBoundingClientRect() : null;
-      const latest = q('.feed-latest'); const lhr = latest ? latest.getBoundingClientRect() : null;
-      const items = qa('.fb-item'); const stories = qa('.fb-story');
-      const stThumb = q('.fb-story-thumb'); const stR = stThumb ? stThumb.getBoundingClientRect() : null;
-      const stTitle = q('.fb-story-title'); const stSum = q('.fb-story-sum');
       const briefHrefs = briefs ? Array.from(briefs.querySelectorAll('a[href^="/article/"]')).map(a => a.getAttribute('href')) : [];
       const allIds = Array.from(new Set([...heroHrefs, ...briefHrefs]));
       const bcs = briefs ? getComputedStyle(briefs) : null;
-      const scs = stories[0] ? getComputedStyle(stories[0]) : null;
-      const grid = q('.feed-grid'); const cards = qa('.feed-grid .feed-card');
-      const feature = q('.feed-grid .feed-card.is-feature'); const normal = qa('.feed-grid .feed-card:not(.is-feature)')[0];
-      const fr = feature ? feature.getBoundingClientRect() : null; const nrr = normal ? normal.getBoundingClientRect() : null;
-      const gridHrefs = qa('.feed-grid .feed-card-title a').map(a => a.getAttribute('href'));
+      const gridHrefs = qa('.tn-card-title a').map(a => a.getAttribute('href'));
       const act = q('.fh-item.is-active'); const actLink = act ? act.querySelector('.fh-item-link') : null;
       const inact = q('.fh-item:not(.is-active)'); const inLink = inact ? inact.querySelector('.fh-item-link') : null;
       const actOn = act ? act.querySelector('.fh-item-on') : null; const inOn = inact ? inact.querySelector('.fh-item-on') : null;
@@ -1981,30 +2003,16 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         ctaPos: ctaCs ? ctaCs.position : '', ctaRightGap: (bxr && cr2) ? Math.round(bxr.right - cr2.right) : -1, ctaBottomGap: (bxr && cr2) ? Math.round(bxr.bottom - cr2.bottom) : -1,
         ctaBelowTitle: !!(tr && cr2 && tr.bottom <= cr2.top + 1),
         briefsAfterHero: !!(hr && br && br.top >= hr.bottom + 30),
-        briefsCols: bcs ? bcs.gridTemplateColumns.split(' ').length : 0, briefsBorderTop: bcs ? bcs.borderTopWidth : '', briefsBg: bcs ? bcs.backgroundColor : '', briefsBorderSides: bcs ? (bcs.borderLeftWidth + '/' + bcs.borderRightWidth + '/' + bcs.borderBottomWidth) : '',
-        briefItems: items.length, briefNums: items.map(i => (i.querySelector('.fb-num') || {}).innerText || ''), briefTitles: items.map(i => ((i.querySelector('.fb-title') || {}).innerText || '').trim()),
-        briefCats: items.filter(i => ((i.querySelector('.fb-cat') || {}).innerText || '').trim().length > 0).length,
-        briefCatEls: briefs ? briefs.querySelectorAll('.fb-cat').length : -1,
-        briefCssCatRules: (() => { try { let n = 0; for (const ss of Array.from(document.styleSheets)) { try { for (const r2 of Array.from(ss.cssRules)) { if (r2.selectorText && r2.selectorText.indexOf('.fb-cat') >= 0) n++; } } catch (e) {} } return n; } catch (e) { return -1; } })(),
+        briefsCols: tnCols, briefsBorderTop: bcs ? bcs.borderTopWidth : '', briefsBg: bcs ? bcs.backgroundColor : '', briefsBorderSides: bcs ? (bcs.borderLeftWidth + '/' + bcs.borderRightWidth + '/' + bcs.borderBottomWidth) : '',
         briefGapHero: (hr && br) ? Math.round(br.top - hr.bottom) : -1,
-        briefMarginTop: bcs ? parseFloat(bcs.marginTop) : -1,
-        briefPadTop: (() => { const b = q('.fb-briefs'); return b ? parseFloat(getComputedStyle(b).paddingTop) : -1; })(),
-        briefListMt: (() => { const l = q('.fb-list'); return l ? parseFloat(getComputedStyle(l).marginTop) : -1; })(),
-        briefHeadToList: (() => { const h = q('.fb-head'); const l = q('.fb-list'); return h && l ? Math.round(l.getBoundingClientRect().top - h.getBoundingClientRect().bottom) : -1; })(),
-        briefItemPads: items.map(i => [parseFloat(getComputedStyle(i).paddingTop), parseFloat(getComputedStyle(i).paddingBottom)]),
-        briefTitleGap: (() => { if (items.length < 2) return -1; const a = items[0].querySelector('.fb-title'), b = items[1].querySelector('.fb-title'); return a && b ? Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom) : -1; })(),
-        briefAlign: items.map(i => { const n = i.querySelector('.fb-num'), t = i.querySelector('.fb-title'); return n && t ? Math.round(n.getBoundingClientRect().top - t.getBoundingClientRect().top) : null; }),
-        briefListH: (() => { const l = q('.fb-list'); return l ? Math.round(l.getBoundingClientRect().height) : 0; })(),
-        briefH: br ? Math.round(br.height) : 0,
-        storyN: stories.length, storyBorderLeft: scs ? scs.borderLeftWidth : '', storyBg: scs ? scs.backgroundColor : '',
-        storyRadius: stThumb ? parseFloat(getComputedStyle(stThumb).borderTopLeftRadius) : 0, storyRatio: stR && stR.height ? +(stR.width / stR.height).toFixed(2) : 0,
-        storyTitleClamp: stTitle ? getComputedStyle(stTitle).webkitLineClamp : '', storySumClamp: stSum ? getComputedStyle(stSum).webkitLineClamp : '',
+        tnN: tnCards.length, tnCols, tnRadius: tnThumb ? parseFloat(getComputedStyle(tnThumb).borderTopLeftRadius) : 0, tnRatio: tnR && tnR.height ? +(tnR.width / tnR.height).toFixed(2) : 0,
+        tnTitleClamp: tnTitle ? getComputedStyle(tnTitle).webkitLineClamp : '', tnSumClamp: tnSum ? getComputedStyle(tnSum).webkitLineClamp : '',
+        tnCats, tnHrefs: tnItemHrefs, tnKicker: ((q('.feed-topnews .feed-kicker') || {}).innerText || '').trim(), tnH2: ((q('.feed-topnews h2') || {}).innerText || '').trim(),
+        tnHasBrief: qa('.fb-num, .fb-item, .fb-briefs, .feed-briefs, .feed-latest, .feed-grid').length,
+        ticker: tickerInfo,
         heroIdCount: heroHrefs.size, briefIdCount: new Set(briefHrefs).size, allIdCount: allIds.length, idsOverlap: heroHrefs.size + new Set(briefHrefs).size - allIds.length,
-        adAfterBriefs: !!(adr && br && adr.top >= br.bottom + 40), adBeforeLatest: !!(adr && lhr && adr.bottom <= lhr.top + 1), adImg: topAd ? topAd.querySelectorAll('.ad-top .ad-item img').length : 0,
-        latestN: cards.length, latestCols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0,
-        featureSpan: feature ? getComputedStyle(feature).gridColumn : '', featureW: fr ? Math.round(fr.width) : 0, normalW: nrr ? Math.round(nrr.width) : 0,
-        cardRadius: feature && feature.querySelector('.feed-card-thumb') ? parseFloat(getComputedStyle(feature.querySelector('.feed-card-thumb')).borderTopLeftRadius) : 0,
-        hasSum: !!q('.feed-grid .feed-card-sum'), cardTitleClamp: q('.feed-grid .feed-card-title') ? getComputedStyle(q('.feed-grid .feed-card-title')).webkitLineClamp : '',
+        adAfterBriefs: !!(adr && br && adr.top >= br.bottom + 40), adBeforeLatest: !!(adr && catsR && adr.bottom <= catsR.top + 1), adImg: topAd ? topAd.querySelectorAll('.ad-top .ad-item img').length : 0,
+        latestN: qa('.feed-latest').length,
         dupInLatest: gridHrefs.filter(h => heroHrefs.has(h)).length, dupGrid: gridHrefs.length - new Set(gridHrefs).size,
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
@@ -2135,25 +2143,25 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     d_after = pg.evaluate("(() => { const hero = document.querySelector('.feed-hero'); return { idx: hero.getAttribute('data-index'), paused: hero.classList.contains('is-paused') }; })()")
     check("v14.6 D hover 해제 후 재개: 벗어나면 남은 시간 뒤 다음 기사(4번→1번)로 순환",
           bool(d_after) and d_after["idx"] == "0" and not d_after["paused"], d_after)
-    check("v14.1/v14.5/v14.6 D 3단 비대칭 브리핑: 번호 브리프 3건(01·02·03 · 굵은 제목만, 카테고리 라벨 없음) + 서브 스토리 2건(둥근 16:10 사진·2줄 제목·2줄 요약) · 상자 없이 헤어라인만(상단 1px · 세로 1px) · 롤링 헤드라인 4건 + 브리핑 5건 = 에디토리얼 9건 서로 중복 0",
-          bool(d_hero) and d_hero["briefsAfterHero"] and d_hero["briefsCols"] == 3 and d_hero["briefsBorderTop"] == "1px" and d_hero["briefsBg"] == "rgba(0, 0, 0, 0)"
-          and d_hero["briefsBorderSides"] == "0px/0px/0px" and d_hero["briefItems"] == 3 and d_hero["briefNums"] == ["01", "02", "03"]
-          and all(len(t) > 5 for t in d_hero["briefTitles"]) and d_hero["briefCats"] == 0 and d_hero["briefCatEls"] == 0 and d_hero["briefCssCatRules"] == 0
-          and d_hero["storyN"] == 2 and d_hero["storyBorderLeft"] == "1px" and d_hero["storyBg"] == "rgba(0, 0, 0, 0)"
-          and d_hero["storyRadius"] >= 16 and abs(d_hero["storyRatio"] - 1.6) <= 0.05 and d_hero["storyTitleClamp"] == "2" and d_hero["storySumClamp"] == "2"
-          and d_hero["heroIdCount"] == 4 and d_hero["briefIdCount"] == 5 and d_hero["allIdCount"] == 9 and d_hero["idsOverlap"] == 0 and d_hero["overflow"] == 0, d_hero)
-    check("v14.5 D 브리프 간격 축소(PC): 커버 아래 구분선 여백 32px · 헤어라인 아래 패딩 16px · 제목→목록 8px · 항목 위아래 11px(첫 항목 0) · 제목 사이 22~30px(한 줄 제목 기준) · 번호(01~03)와 제목 첫 줄 위상 1px 이내 맞춤 · 목록 높이 200px 이하",
-          bool(d_hero) and d_hero["briefGapHero"] == 32 and d_hero["briefMarginTop"] == 32 and d_hero["briefPadTop"] == 16 and d_hero["briefListMt"] == 8 and d_hero["briefHeadToList"] == 8
-          and d_hero["briefItemPads"] == [[0, 11], [11, 11], [11, 11]] and 22 <= d_hero["briefTitleGap"] <= 30
-          and all(a is not None and abs(a) <= 1 for a in d_hero["briefAlign"]) and 0 < d_hero["briefListH"] <= 200 and d_hero["briefsBorderTop"] == "1px" and d_hero["overflow"] == 0, d_hero)
-    check("v14.1 D top 배너: 브리핑 아래 넉넉한 여백(40px+) 뒤 · 최신 피드 위에 배치 + 배너 이미지 로드",
+    tnk = d_hero["ticker"] if d_hero else None
+    check("v14.10 D 탑뉴스 카드 그리드: THE BRIEF 주요 뉴스 01·02·03 없음 · 커버 아래 4열 카드 4장(16:10 사진·카테고리·제목 2줄·리드 2줄) · 커버 4건과 중복 0 · 상단 헤어라인 1px",
+          bool(d_hero) and d_hero["briefsAfterHero"] and d_hero["briefsCols"] == 4 and d_hero["briefsBorderTop"] == "1px" and d_hero["briefsBg"] == "rgba(0, 0, 0, 0)"
+          and d_hero["briefsBorderSides"] == "0px/0px/0px" and d_hero["tnN"] == 4 and d_hero["tnCols"] == 4
+          and d_hero["tnRadius"] >= 14 and abs(d_hero["tnRatio"] - 1.6) <= 0.05 and d_hero["tnTitleClamp"] == "2" and d_hero["tnSumClamp"] == "2"
+          and d_hero["tnCats"] == 4 and d_hero["tnKicker"] == "TOP NEWS" and d_hero["tnH2"] == "탑뉴스"
+          and d_hero["tnHasBrief"] == 0 and d_hero["heroIdCount"] == 4 and d_hero["briefIdCount"] == 4 and d_hero["allIdCount"] == 8 and d_hero["idsOverlap"] == 0 and d_hero["overflow"] == 0, d_hero)
+    check("v14.10 D 최신뉴스 한 줄 롤링 티커: 헤더 바로 아래 띠(높이 40~44px) · '최신뉴스' 배지 · 최신 기사 8~10건 · 활성 1건(위로 슬라이드·페이드) · 제목 nowrap·overflow hidden·ellipsis(1줄)",
+          bool(tnk) and 40 <= tnk["h"] <= 44 and 0 <= tnk["gapHdr"] <= 2 and tnk["label"] == "최신뉴스"
+          and 8 <= tnk["n"] <= 10 and tnk["active"] == 1 and tnk["activeLink"].startswith("/article/")
+          and tnk["nowrap"] == "nowrap" and tnk["ellipsis"] == "ellipsis" and tnk["ov"] == "hidden" and 20 <= tnk["vh"] <= 30
+          and tnk["hasLatest"] == 0 and tnk["hasBrief"] == 0, tnk)
+    check("v14.1 D top 배너: 탑뉴스 그리드 아래 넉넉한 여백(40px+) 뒤 · 카테고리 섹션 위에 배치 + 배너 이미지 로드",
           bool(d_hero) and d_hero["adAfterBriefs"] and d_hero["adBeforeLatest"] and d_hero["adImg"] >= 1, d_hero)
-    check("v14 D 최신 피드: 2~3열 혼합(3열 · 첫 카드 2열 큰 카드) 8장 + 에디토리얼 9건과 중복 0 + 둥근 20px+ 사진 카드·2줄 제목·2줄 요약",
-          bool(d_hero) and d_hero["latestN"] == 8 and d_hero["latestCols"] == 3 and "span 2" in d_hero["featureSpan"] and d_hero["featureW"] >= int(d_hero["normalW"] * 1.75)
-          and d_hero["dupInLatest"] == 0 and d_hero["dupGrid"] == 0 and d_hero["cardRadius"] >= 16 and d_hero["hasSum"] and d_hero["cardTitleClamp"] == "2" and d_hero["overflow"] == 0, d_hero)
+    check("v14.10 D LATEST 최신 뉴스 카드 그리드 제거: .feed-latest 없음 · 탑뉴스 4장·커버 4건만 1면(총 8건) · 중복 0",
+          bool(d_hero) and d_hero["latestN"] == 0 and d_hero["dupGrid"] == 0 and d_hero["dupInLatest"] == 0, d_hero)
     d_body = pg.evaluate("""(() => {
       const qa = (s) => Array.from(document.querySelectorAll(s)); const q = (s) => document.querySelector(s);
-      const coverHrefs = new Set(qa('.feed-hero a[href^="/article/"], .feed-briefs a[href^="/article/"]').map(a => a.getAttribute('href')));
+      const coverHrefs = new Set(qa('.feed-hero a[href^="/article/"], .feed-topnews a[href^="/article/"]').map(a => a.getAttribute('href')));
       const cats = qa('.feed-cat').map(c => ({ slug: c.getAttribute('data-cat'), n: c.querySelectorAll('.feed-card').length, cols: getComputedStyle(c.querySelector('.feed-cat-grid')).gridTemplateColumns.split(' ').length, lead: c.querySelectorAll('.feed-card.is-lead').length, leadSpan: c.querySelector('.feed-card.is-lead') ? getComputedStyle(c.querySelector('.feed-card.is-lead')).gridColumn : '', fresh: Array.from(c.querySelectorAll('.feed-card-title a')).filter(a => !coverHrefs.has(a.getAttribute('href'))).length, firstFresh: !coverHrefs.has(c.querySelector('.feed-card-title a').getAttribute('href')) }));
       const pol = q('.feed-cat[data-cat="politics"]');
       const localCols = qa('.feed-local-col').length; const localLeads = qa('.feed-local-lead').length; const localList = qa('.feed-local-list li').length;
@@ -2253,7 +2261,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
       const hr = r(hdr), mr = r(fhMain), bxr = r(box), pr = r(photo), cr = r(copy), tir = r(title), sr = r(sum), cr2 = r(cta), shr = r(shade);
       const tcs = title ? getComputedStyle(title) : null, bxcs = box ? getComputedStyle(box) : null, mcs = fhMain ? getComputedStyle(fhMain) : null, sdcs = shade ? getComputedStyle(shade) : null, qcs = copy ? getComputedStyle(copy) : null, sumcs = sum ? getComputedStyle(sum) : null, ctaCs = cta ? getComputedStyle(cta) : null;
       const brandTxt = q('.brand-feed .logo-text'); const brand = q('.brand-feed'); const br = r(brand);
-      const grid = q('.feed-grid'); const card = q('.feed-grid .feed-card-thumb'); const cardR = r(card);
+      const grid = q('.tn-grid'); const card = q('.tn-card-thumb'); const cardR = r(card);
       const img = photo ? photo.querySelector('img') : null;
       const ratioTop = (x) => (bxr && x && bxr.height) ? +((x.top - bxr.top) / bxr.height).toFixed(3) : null;
       return {
@@ -2285,7 +2293,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
-    check("v14.6 D 홈 모바일(390): 슬림 헤더(80~110px · 유틸바·티커 없음 · 왼쪽 굵은 제호) + 1/4 롤링 패널은 숨김(display none) · 커버 포스터 한 장만 단독(4장 중 활성 1장만 block · 폭 340+ · 높이 300 · 라운드 20 · 사진이 박스 전체를 채움) · 사진 안 하단에는 제목만(COVER STORY·카테고리 배지 0 · 흰 900 22px 3줄 clamp · 요약·칩 숨김) + 1열 피드·지역·하단",
+    check("v14.6 D 홈 모바일(390): 슬림 헤더(80~110px · 헤더 안 유틸바·티커 없음 · 왼쪽 굵은 제호) + 1/4 롤링 패널은 숨김(display none) · 커버 포스터 한 장만 단독(4장 중 활성 1장만 block · 폭 340+ · 높이 300 · 라운드 20 · 사진이 박스 전체를 채움) · 사진 안 하단에는 제목만(COVER STORY·카테고리 배지 0 · 흰 900 22px 3줄 clamp · 요약·칩 숨김) + 탑뉴스 2열 카드·지역·하단",
           bool(d_mob) and d_mob["hdr"] and 80 <= d_mob["hdrH"] <= 110 and d_mob["topbar"] == 0
           and d_mob["brandFs"] >= 22 and d_mob["brandLeft"] <= 24 and d_mob["langHidden"]
           and d_mob["heroN"] == 1 and d_mob["slideN"] == 4 and d_mob["activeSlideN"] == 1 and d_mob["rolling"] == "false" and d_mob["slideDisplays"] == ["block", "none", "none", "none"] and d_mob["rollDisplay"] == "none"
@@ -2297,40 +2305,34 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_mob["titleTopRatio"] >= 0.68 and d_mob["titleFs"] >= 20 and int(d_mob["titleFw"] or 0) >= 800 and d_mob["titleColor"] == "rgb(255, 255, 255)" and d_mob["titleClamp"] == "3" and d_mob["titleShadow"] != "none" and 1 <= d_mob["titleLines"] <= 3
           and d_mob["heroKickerN"] == 0 and d_mob["heroCatN"] == 0 and d_mob["heroTagsN"] == 0 and d_mob["copyKids"] == ["H1.fh-title", "P.fh-sum"]
           and (not d_mob["sumShown"]) and (not d_mob["ctaShown"]) and d_mob["heroHrefs"] == 1 and d_mob["allHeroHrefs"] == 4
-          and d_mob["gridCols"] == 1 and d_mob["cardW"] >= 340 and d_mob["cardRadius"] >= 16 and d_mob["localCols"] == 1 and d_mob["bottomCols"] == 1 and d_mob["overflow"] == 0, d_mob)
+          and d_mob["gridCols"] == 2 and d_mob["cardW"] >= 140 and d_mob["cardRadius"] >= 12 and d_mob["localCols"] == 1 and d_mob["bottomCols"] == 1 and d_mob["overflow"] == 0, d_mob)
     # v14.6 모바일은 롤링하지 않는다 — 모바일 구간에서 data-rolling=false(자동 롤링 타이머 미가동) · 1번 기사 그대로
     d_mob_static = mpg.evaluate("(() => { const hero = document.querySelector('.feed-hero'); const slides = Array.from(document.querySelectorAll('.fh-box')); return { idx: hero.getAttribute('data-index'), paused: hero.classList.contains('is-paused'), rolling: hero.getAttribute('data-rolling'), activeIdx: slides.findIndex(s => s.classList.contains('is-active')) }; })()")
     check("v14.6 D 모바일 정지: 모바일 구간은 자동 롤링 없음(data-rolling=false · is-paused 없음 · 1번 기사 그대로)",
           bool(d_mob_static) and d_mob_static["idx"] == "0" and d_mob_static["activeIdx"] == 0 and not d_mob_static["paused"] and d_mob_static["rolling"] == "false", d_mob_static)
-    d_brief_m = mpg.evaluate("""(() => {
+    d_tn_m = mpg.evaluate("""(() => {
       const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
       const r = (e) => e ? e.getBoundingClientRect() : null;
-      const box = q('.fh-box.is-active'); const briefs = q('.feed-briefs'); const fb = q('.fb-briefs'); const head = q('.fb-head'); const list = q('.fb-list');
-      const items = qa('.fb-item'); const stories = qa('.fb-story');
-      const bcs = briefs ? getComputedStyle(briefs) : null; const fcs = fb ? getComputedStyle(fb) : null;
-      const st0 = stories[0] ? stories[0].querySelector('.fb-story-thumb') : null;
-      const lastTitle = items.length ? items[items.length - 1].querySelector('.fb-title') : null;
+      const box = q('.fh-box.is-active'); const tn = q('.feed-topnews'); const grid = q('.tn-grid');
+      const cards = qa('.tn-card'); const thumb = q('.tn-card-thumb'); const title = q('.tn-card-title');
+      const ticker = q('.ticker-feed'); const tr = r(ticker); const ttl = q('.ticker-feed .ticker-v-item.is-active .ticker-title'); const tcs = ttl ? getComputedStyle(ttl) : null;
       return {
-        heroGap: box && briefs ? Math.round(r(briefs).top - r(box).bottom) : -1,
-        marginTop: bcs ? parseFloat(bcs.marginTop) : -1, padTop: fcs ? parseFloat(fcs.paddingTop) : -1,
-        listMt: list ? parseFloat(getComputedStyle(list).marginTop) : -1,
-        headToList: head && list ? Math.round(r(list).top - r(head).bottom) : -1,
-        pads: items.map(i => [parseFloat(getComputedStyle(i).paddingTop), parseFloat(getComputedStyle(i).paddingBottom)]),
-        cats: briefs ? briefs.querySelectorAll('.fb-cat').length : -1,
-        titleGap: items.length >= 2 ? Math.round(r(items[1].querySelector('.fb-title')).top - r(items[0].querySelector('.fb-title')).bottom) : -1,
-        align: items.map(i => { const n = i.querySelector('.fb-num'), t = i.querySelector('.fb-title'); return n && t ? Math.round(r(n).top - r(t).top) : null; }),
-        listH: list ? Math.round(r(list).height) : 0,
-        gapLastTitleToStory: (st0 && lastTitle) ? Math.round(r(st0).top - r(lastTitle).bottom) : -1,
-        storyPadTop: stories[0] ? parseFloat(getComputedStyle(stories[0]).paddingTop) : -1,
-        briefsH: briefs ? Math.round(r(briefs).height) : 0,
+        heroGap: box && tn ? Math.round(r(tn).top - r(box).bottom) : -1,
+        cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0,
+        n: cards.length, cardW: thumb ? Math.round(r(thumb).width) : 0, radius: thumb ? parseFloat(getComputedStyle(thumb).borderTopLeftRadius) : 0,
+        titleClamp: title ? getComputedStyle(title).webkitLineClamp : '',
+        tickerH: tr ? Math.round(tr.height) : 0, tickerLabel: ((q('.ticker-feed .ticker-label') || {}).innerText || '').trim(), tickerActive: qa('.ticker-v-item.is-active').length,
+        tickerNowrap: tcs ? tcs.whiteSpace : '', tickerEllipsis: tcs ? tcs.textOverflow : '', tickerOverflow: tcs ? tcs.overflow : '',
+        tickerAboveHero: !!(tr && box && tr.top < r(box).top),
+        hasLatest: qa('.feed-latest').length, hasBrief: qa('.fb-num, .fb-briefs, .feed-briefs').length,
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
-    check("v14.5 D 브리프 모바일(390): 카테고리 라벨 0 · 커버→구분선 24px · 헤어라인 아래 12px · 제목→목록 8px · 항목 위아래 10px(첫 항목 0) · 제목 사이 20~28px(한 줄 제목 기준) · 번호와 제목 위상 1px 이내 · 목록 높이 185px 이하 · 마지막 제목→서브 카드 사진 24~32px",
-          bool(d_brief_m) and d_brief_m["cats"] == 0 and d_brief_m["heroGap"] == 24 and d_brief_m["marginTop"] == 24 and d_brief_m["padTop"] == 12 and d_brief_m["listMt"] == 8 and d_brief_m["headToList"] == 8
-          and d_brief_m["pads"] == [[0, 10], [10, 10], [10, 10]] and 20 <= d_brief_m["titleGap"] <= 28
-          and all(a is not None and abs(a) <= 1 for a in d_brief_m["align"]) and 0 < d_brief_m["listH"] <= 185
-          and 24 <= d_brief_m["gapLastTitleToStory"] <= 32 and d_brief_m["storyPadTop"] == 18 and d_brief_m["overflow"] == 0, d_brief_m)
+    check("v14.10 D 모바일(390) 탑뉴스·티커: 탑뉴스 2열 카드 4장(커버→24px · 제목 2줄 clamp) · 최신뉴스 티커 1줄(높이 36~40px · nowrap·ellipsis · 활성 1건) · LATEST·THE BRIEF 없음 · 가로 넘침 0",
+          bool(d_tn_m) and d_tn_m["heroGap"] == 24 and d_tn_m["cols"] == 2 and d_tn_m["n"] == 4 and d_tn_m["cardW"] >= 140 and d_tn_m["radius"] >= 12 and d_tn_m["titleClamp"] == "2"
+          and 36 <= d_tn_m["tickerH"] <= 40 and d_tn_m["tickerLabel"] == "최신뉴스" and d_tn_m["tickerActive"] == 1
+          and d_tn_m["tickerNowrap"] == "nowrap" and d_tn_m["tickerEllipsis"] == "ellipsis" and d_tn_m["tickerOverflow"] == "hidden"
+          and d_tn_m["tickerAboveHero"] and d_tn_m["hasLatest"] == 0 and d_tn_m["hasBrief"] == 0 and d_tn_m["overflow"] == 0, d_tn_m)
     check("v14.2 D 모바일 하단 여백: '제보를 기다립니다' 카드와 푸터 사이 간격 20~40px", bool(d_mob) and 20 <= d_mob["footerGap"] <= 40, d_mob["footerGap"] if d_mob else None)
     st_dm = sticky_nav_probe(mpg)
     check("v14.1 D 모바일 헤더 sticky: 스크롤 시 56~60px 메뉴 한 줄만 상단 고정 · 맨 위에서 제자리", sticky_ok(st_dm, allow_top_zero=True), st_dm)
@@ -2347,6 +2349,24 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     print("   shot -> type_D_mobile.png (height %s)" % mpg.evaluate("document.documentElement.scrollHeight"))
     shutil.copyfile(os.path.join(SHOTS, "type_D_mobile.png"), os.path.join(DL, "onjo_daily_typeD_mobile.png"))
     print("   shot -> downloads/onjo_daily_typeD_mobile.png (full page 390)")
+
+    # v14.10 최신뉴스 한 줄 롤링 동작: 3.6초마다 다음 기사로 위로 슬라이드 전환 · hover 시 일시정지
+    mpv = pg
+    mpv.goto(BASE + "/", wait_until="networkidle")
+    tk0 = mpv.evaluate("(() => { const r = document.querySelector('.ticker-feed'); const el = document.querySelector('.ticker-v-item.is-active'); return { idx: r ? r.getAttribute('data-index') : '', href: el ? (el.querySelector('a') || {}).getAttribute('href') : '', n: document.querySelectorAll('.ticker-v-item').length }; })()")
+    mpv.wait_for_timeout(3900)
+    tk1 = mpv.evaluate("(() => { const r = document.querySelector('.ticker-feed'); const el = document.querySelector('.ticker-v-item.is-active'); return { idx: r ? r.getAttribute('data-index') : '', href: el ? (el.querySelector('a') || {}).getAttribute('href') : '', activeN: document.querySelectorAll('.ticker-v-item.is-active').length }; })()")
+    check("v14.10 최신뉴스 티커 자동 롤링: 3.6초 뒤 다음 기사로 전환(다른 기사 링크 · 활성 1건)",
+          bool(tk0) and bool(tk1) and tk1["idx"] == "1" and tk1["href"] != tk0["href"] and tk1["href"].startswith("/article/") and tk1["activeN"] == 1, (tk0, tk1))
+    mpv.hover(".ticker-feed")
+    mpv.wait_for_timeout(150)
+    tkp0 = mpv.evaluate("document.querySelector('.ticker-feed').getAttribute('data-index')")
+    mpv.wait_for_timeout(3900)
+    tkp1 = mpv.evaluate("document.querySelector('.ticker-feed').getAttribute('data-index')")
+    check("v14.10 최신뉴스 티커 hover 일시정지: 머무는 동안(3.9초) 기사가 바뀌지 않음", tkp0 == tkp1 == "1", (tkp0, tkp1))
+    mpv.mouse.move(5, 5)
+    mpv.wait_for_timeout(200)
+    mpv.screenshot(path=os.path.join(SHOTS, "type_D_ticker.png"))
 
     # --- back to classic (A) = final demo state
     pg.goto(BASE + "/admin/settings", wait_until="networkidle")
@@ -2717,12 +2737,12 @@ def run_v13_tests():
         ("/bbs/rss.php?bo_table=news", "/rss.xml"),
         ("/bbs/sitemap.php", "/sitemap.xml"),
         ("/sitemap.php", "/sitemap.xml"),
+        ("/bbs/board.php?bo_table=news&me_code=7010", "/category/opinion"),
     ]
     for path, loc in redir_301:
         s, h, _ = http_raw(API, path)
         check("v13 301 %s → %s" % (path, loc), s == 301 and hloc(h) == loc, (s, hloc(h)))
     redir_302 = [
-        ("/bbs/board.php?bo_table=news&me_code=7010", "/articles"),
         ("/bbs/board.php?bo_table=news&me_code=60", "/articles"),
         ("/news/articleView.html?idxno=999999", "/articles"),
         ("/news/articleView.html", "/articles"),
@@ -3019,6 +3039,23 @@ def run_translate_tests(browser):
     check("영어(EN) 클릭 → 새로고침 후 언어 상태(html[data-lang=en] · EN 버튼 활성·aria-pressed)", en_state["lang"] == "en" and en_state["active"] == ["en"] and en_state["pressed"] == "true", en_state)
     check("EN 모드: translate.google.com element.js 비동기 로드 시도", hit["n"] >= 1, hit["n"])
     check("EN 모드: 번역 스크립트가 빈 응답이어도 콘솔 JS 오류 없음", len(errs) == 0 and en_state["widget"] in ("unavailable", "loading"), (errs[:3], en_state["widget"]))
+    # v14.9: 구글 번역 상단 바(신형 iframe.VIpgJd-ZVi9od-ORHb-OEVmcd · 구형 .goog-te-banner-frame)를 0px로 숨기고
+    # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
+    css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
+    check("v14.9 스타일시트 캐시 버전 갱신(style.css?v=23)", css_v == "/assets/style.css?v=23", css_v)
+    sim = pg.evaluate("""(() => {
+      const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
+      const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';
+      wrap.appendChild(f); document.body.insertBefore(wrap, document.body.firstChild);
+      const old = document.createElement('iframe'); old.className = 'goog-te-banner-frame skiptranslate'; old.style.height = '40px'; document.body.appendChild(old);
+      const tip = document.createElement('div'); tip.id = 'goog-gt-tt'; tip.className = 'VIpgJd-yAWNEb-L7lbkb skiptranslate'; tip.style.height = '60px'; document.body.appendChild(tip);
+      document.body.style.position = 'relative'; document.body.style.top = '40px';
+      const hdr = document.querySelector('.site-header');
+      const out = { disp: getComputedStyle(f).display, h: Math.round(f.getBoundingClientRect().height), wrapDisp: getComputedStyle(wrap).display, oldDisp: getComputedStyle(old).display, tipDisp: getComputedStyle(tip).display, bodyTop: getComputedStyle(document.body).top, bodyMT: getComputedStyle(document.body).marginTop, htmlMT: getComputedStyle(document.documentElement).marginTop, headerTop: Math.round(hdr.getBoundingClientRect().top) };
+      wrap.remove(); old.remove(); tip.remove(); document.body.style.top = ''; document.body.style.position = '';
+      return out;
+    })()""")
+    check("v14.9 번역 상단 바·툴팁(신형·구형) display:none · 높이 0px · body 인라인 top:40px → 0px · 헤더 top 0", sim["disp"] == "none" and sim["h"] == 0 and sim["wrapDisp"] == "none" and sim["oldDisp"] == "none" and sim["tipDisp"] == "none" and sim["bodyTop"] == "0px" and sim["bodyMT"] == "0px" and sim["htmlMT"] == "0px" and sim["headerTop"] == 0, sim)
     pg.screenshot(path=os.path.join(SHOTS, "translate_en_state.png"))
     # 한국어 복귀 → 쿠키 삭제 + 상태 원복
     pg.click('[data-lang-btn][data-lang="ko"]')

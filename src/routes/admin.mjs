@@ -528,6 +528,12 @@ export async function settingsPost(ctx) {
       ? String(f.submenu_style)
       : (Object.hasOwn(SUBMENU_STYLES, String(cur.submenu_style || '')) ? cur.submenu_style : 'horizontal'),
     enable_translate: f.enable_translate === '1' ? '1' : '0',
+    ranking_days: (() => {
+      const n = parseInt(String(f.ranking_days || '').trim(), 10);
+      if (Number.isFinite(n) && n >= 1 && n <= 365) return String(n);
+      const cn = parseInt(String(cur.ranking_days || '15'), 10);
+      return Number.isFinite(cn) && cn >= 1 && cn <= 365 ? String(cn) : '15';
+    })(),
     hero_right_category_slug: (() => {
       const want = str(f.hero_right_category_slug, 40);
       const okSlug = want && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(want);

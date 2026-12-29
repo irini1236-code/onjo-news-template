@@ -69,8 +69,21 @@ export function getArticleByExternalId(db, externalId) {
   return db.prepare(`${BASE_SELECT} WHERE a.external_id = ? ORDER BY a.id ASC LIMIT 1`).get(String(externalId)) || null;
 }
 
-export function ranking(db, now, limit = 7) {
-  return db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY a.views DESC, ${articleOrder()} LIMIT ?`).all(now, limit);
+// v14.11 ‘많이 본 뉴스’ 집계 기간 — 최근 N일(기본 15일) 이내 기사만 조회한다.
+// 최근 N일 기사가 limit 건보다 적을 때만 오래된 기사로 부족분을 폴백으로 채운다.
+export function ranking(db, now, limit = 7, days = 15) {
+  const n = Number(days);
+  const windowDays = Number.isFinite(n) && n > 0 ? n : 15;
+  const cutoff = new Date(Date.parse(now) - windowDays * 86400000).toISOString();
+  const out = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND ${EFFECTIVE_TIME_SQL} >= ? ORDER BY a.views DESC, ${articleOrder()} LIMIT ?`).all(now, cutoff, limit);
+  if (out.length >= limit) return out;
+  const seen = new Set(out.map((a) => a.id));
+  const fill = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY a.views DESC, ${articleOrder()} LIMIT ?`).all(now, limit + out.length);
+  for (const a of fill) {
+    if (out.length >= limit) break;
+    if (!seen.has(a.id)) { out.push(a); seen.add(a.id); }
+  }
+  return out;
 }
 
 export function breakingItems(db, now, limit = 6) {

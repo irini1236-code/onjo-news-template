@@ -98,6 +98,7 @@ export const DEFAULT_SETTINGS = {
   nav_hidden_slugs: '',
   nav_all_label: '전체',
   enable_translate: '1',
+  ranking_days: '15',
   hero_right_category_slug: 'politics',
   donation_enabled: '0',
   donation_bank: '',

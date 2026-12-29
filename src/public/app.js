@@ -348,6 +348,37 @@
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeAll(null); });
   });
 
+  /* ---------------------------------- D타입 최신뉴스 한 줄 롤링 티커 (한 줄씩 위로 슬라이드·페이드) ---------------------------------- */
+  document.querySelectorAll('[data-ticker-v]').forEach(function (root) {
+    var items = Array.prototype.slice.call(root.querySelectorAll('[data-ticker-v-item]'));
+    if (items.length < 2) return;
+    var reduced = false;
+    try { reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { /* ignore */ }
+    if (reduced) return;
+    var idx = 0, timer = null, paused = false, LEAVE_MS = 520, INTERVAL_MS = 3600;
+    var setCurrent = function (n) {
+      var prev = items[idx];
+      var next = items[n];
+      if (!next || prev === next) return;
+      prev.classList.remove('is-active');
+      prev.classList.add('is-leave');
+      var pa = prev.querySelector('a'); if (pa) pa.setAttribute('tabindex', '-1');
+      setTimeout(function () { prev.classList.remove('is-leave'); }, LEAVE_MS);
+      next.classList.remove('is-leave');
+      next.classList.add('is-active');
+      var na = next.querySelector('a'); if (na) na.removeAttribute('tabindex');
+      idx = n;
+      root.setAttribute('data-index', String(idx));
+    };
+    var advance = function () { setCurrent((idx + 1) % items.length); };
+    root.addEventListener('mouseenter', function () { paused = true; });
+    root.addEventListener('mouseleave', function () { paused = false; });
+    root.addEventListener('focusin', function () { paused = true; });
+    root.addEventListener('focusout', function () { paused = false; });
+    root.setAttribute('data-index', '0');
+    timer = setInterval(function () { if (!paused && !document.hidden) advance(); }, INTERVAL_MS);
+  });
+
   /* ---------------------------------- 타입 A: 1~3위 헤드라인 슬라이드 캐러셀 ---------------------------------- */
   document.querySelectorAll('[data-hero-carousel]').forEach(function (root) {
     var track = root.querySelector('[data-hc-track]');

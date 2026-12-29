@@ -5,7 +5,7 @@ import { esc, truncate } from '../util.mjs';
 import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
 import {
   ICON, bannerSlot, typeBadge, thumbHtml, summaryOf,
-  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide,
+  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml,
 } from './layout.mjs';
 
 // Where the photo·video section sits on the home page (admin setting, shared by types A·B·C).
@@ -245,7 +245,8 @@ export function classicHome(d) {
           </article>`).join('')}
         </div>`;
   const railCat = heroSection.cat;
-  const railLabel = railCat ? railCat.name : '주요 뉴스';
+  // v14.10 규격화: 고정 이름 대신 고객사 DB 카테고리명을 쓰고, 카테고리가 없을 때의 기본 라벨은 표준 섹션명 '탑뉴스'.
+  const railLabel = railCat ? railCat.name : '탑뉴스';
   const heroRailBlock = `<aside class="hero-rail hero-section-rail" aria-label="${esc(railLabel)} 최신 기사" data-hero-section="${esc(railCat ? railCat.slug : '')}">
           <header class="rail-head"><h3>${esc(railLabel)}</h3>${railCat ? `<a class="sec-more" href="/category/${encodeURIComponent(railCat.slug)}">더보기 ${ICON.chevron}</a>` : ''}</header>
           ${heroSection.articles.length ? `<ol class="rail-list major-list">${heroSection.articles.map((a) => `<li class="rail-item">
@@ -465,7 +466,7 @@ export function briefingHome(d) {
           ${pos === 'after_hero' ? inMainMedia : ''}
 
           <section class="brief-feed" data-section="brief-feed">
-            <header class="brief-sec-head"><div class="sec-title"><span class="sec-kicker">LATEST</span><h2>최신 뉴스</h2></div><span class="bsh-desc">사진으로 보는 오늘의 주요 기사</span></header>
+            <header class="brief-sec-head"><div class="sec-title"><span class="sec-kicker">LATEST</span><h2>최신 뉴스</h2></div><span class="bsh-desc">사진으로 보는 오늘의 탑뉴스</span></header>
             ${feed.length ? `<div class="brief-feed-list">${feed.map(briefFeedItem).join('')}</div>` : '<p class="empty-note">등록된 기사가 없습니다.</p>'}
           </section>
 
@@ -507,7 +508,7 @@ export function briefingHome(d) {
 // D타입 피드 카드 — 둥근 큰 사진 + 굵은 제목 + 한 줄 요약. feature(2열)·lead(카테고리 대표)는 더 크게.
 function feedCard(a, { feature = false, lead = false } = {}) {
   const cls = `feed-card${feature ? ' is-feature' : ''}${lead ? ' is-lead' : ''}${a.article_type !== 'news' ? ' feed-card-media' : ''}`;
-  const sum = summaryOf(a, feature || lead ? 116 : 82);
+  const sum = cleanHomeSummary(a, feature || lead ? 116 : 82);
   return `<article class="${cls}">
       <a class="feed-card-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
       <div class="feed-card-body">
@@ -526,7 +527,7 @@ function feedHero(leads) {
   const list = (leads || []).filter(Boolean).slice(0, 4);
   if (!list.length) return '';
   const slides = list.map((lead, i) => {
-    const sum = summaryOf(lead, 132);
+    const sum = cleanHomeSummary(lead, 132);
     const tag = i === 0 ? 'h1' : 'h2';
     return `<div class="fh-box${i === 0 ? ' is-active' : ''}" data-fh-slide="${i}" aria-hidden="${i === 0 ? 'false' : 'true'}">
         <a class="fh-photo" href="/article/${lead.id}" aria-label="${esc(truncate(lead.title, 60))}" draggable="false">${thumbHtml(lead, { eager: i === 0 })}${typeBadge(lead)}</a>
@@ -554,11 +555,21 @@ function feedHero(leads) {
     </section>`;
 }
 
+// v14.10 홈 카드 요약 정리 — 사진 캡션(… / 사진=○○)과 사이트 말머리([굿뉴스365]·[시사픽]·[온조데일리])를 떼고 깔끔한 본문 요약만.
+function cleanHomeSummary(a, max = 96) {
+  const raw = String((a && (a.subtitle || a.body)) || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return '';
+  let text = raw; let cut = false;
+  const m = /\[(?:굿뉴스365|시사픽|온조데일리)\]/.exec(text.slice(0, 260));
+  if (m) { text = text.slice(m.index + m[0].length).trim(); cut = true; }
+  if (!cut) text = text.replace(/^.{0,120}?사진\s*=\s*[^\s\]]+\s*/, '').trim();
+  return truncate(text || raw, max);
+}
+
 // v14.6 D타입 첫 화면 에디토리얼 선정 — 3/4 메인 포스터 + 1/4 롤링 목록(헤드라인 후보 4건)을 맨 앞에,
-// 그 아래 3단 브리핑(서브 스토리 2건 + 번호 브리프 3건)까지 모두 9건을 중복 없이 뽑는다.
-// 롤링 포스터·작은 카드 모두 사진이 꽉 차도록 사진 있는 헤드라인 기사를 우선하고,
-// 번호 브리프(주요 뉴스) 목록에는 일반 기사(news)를 우선해 사진·영상 기사 제목이 섞이지 않게 한다.
-// reader.mjs(1면 기사 제외 목록)도 같은 함수를 써서 최신 피드·카테고리와 겹치지 않게 한다.
+// v14.10: 그 아래 'THE BRIEF 주요 뉴스 01·02·03' 3단 브리핑을 없애고 탑뉴스 카드 그리드 4건으로 바꾼다.
+// 탑뉴스 카드 = 톱기사(is_top) 중 아직 커버에 안 나온 기사 → 사진 있는 최신 일반기사 → 사진 있는 기사 → 최신 기사 순으로 채운다.
+// reader.mjs(1면 기사 제외 목록)도 같은 함수를 써서 카테고리 섹션과 겹치지 않게 한다.
 export function pickFeedEditorial(d) {
   const { top, rest, hero } = d;
   const poolAll = d.all && d.all.length ? d.all : [top, ...rest].filter(Boolean);
@@ -567,9 +578,9 @@ export function pickFeedEditorial(d) {
   for (const a of [...((hero && hero.length) ? hero : [top, ...rest]), ...poolAll]) {
     if (!a) continue;
     if (!seen.has(a.id)) { ordered.push(a); seen.add(a.id); }
-    if (ordered.length >= 60) break; // v14.7: 사진 없는 최신 기사가 많아도 사진 있는 서브 스토리를 찾을 수 있게 후보 풀 확대(18→60)
+    if (ordered.length >= 60) break; // v14.7: 사진 없는 최신 기사가 많아도 사진 있는 카드를 찾을 수 있게 후보 풀 확대(18→60)
   }
-  if (!ordered.length) return { heroSlides: [], subs: [], briefs: [] };
+  if (!ordered.length) return { heroSlides: [], topNews: [] };
   const isNews = (a) => (a.article_type || 'news') === 'news';
   const heroSlides = [ordered[0]];
   const heroTaken = new Set([ordered[0].id]);
@@ -594,38 +605,49 @@ export function pickFeedEditorial(d) {
     }
     return out;
   };
-  const subs = [...takeNext((a) => isNews(a) && !!a.image, 2)];
-  if (subs.length < 2) subs.push(...takeNext((a) => !!a.image, 2 - subs.length));
-  if (subs.length < 2) subs.push(...takeNext(() => true, 2 - subs.length));
-  const briefs = [...takeNext((a) => isNews(a), 3)];
-  if (briefs.length < 3) briefs.push(...takeNext(() => true, 3 - briefs.length));
-  return { heroSlides, subs, briefs };
+  // v14.10 탑뉴스 4장 — 톱기사(is_top) 우선(커버 4건과 겹치지 않게), 부족분은 최신 주요 기사로 채운다.
+  const topNews = [...takeNext((a) => !!a.is_top && isNews(a), 4)];
+  if (topNews.length < 4) topNews.push(...takeNext((a) => !!a.is_top, 4 - topNews.length));
+  if (topNews.length < 4) topNews.push(...takeNext((a) => isNews(a) && !!a.image, 4 - topNews.length));
+  if (topNews.length < 4) topNews.push(...takeNext((a) => !!a.image, 4 - topNews.length));
+  if (topNews.length < 4) topNews.push(...takeNext(() => true, 4 - topNews.length));
+  return { heroSlides, topNews };
 }
 
-// v14.1 D타입 3단 비대칭 브리핑 — 왼쪽 번호 브리프 3건 + 오른쪽 서브 스토리 2건(둥근 사진).
-// 꽉 막힌 테두리 박스 없이 흰 바탕 위 얇은 헤어라인으로만 구획한다.
-// v14.5: 번호 브리프 목록은 제목만(제목 아래 카테고리 라벨 '경제·사회·문화' 등 제거). 서브 스토리(.fb-story-cat)는 그대로.
-function feedBriefs(stories = [], briefs = []) {
-  if (!stories.length && !briefs.length) return '';
-  const briefHtml = briefs.length ? `<div class="fb-briefs">
-        <header class="fb-head"><span class="fb-kicker">The Brief</span><h2>주요 뉴스</h2></header>
-        <ol class="fb-list">${briefs.map((a, i) => `<li class="fb-item">
-            <span class="fb-num">${String(i + 1).padStart(2, '0')}</span>
-            <div class="fb-body">
-              <a class="fb-title" href="/article/${a.id}">${esc(a.title)}</a>
-            </div>
-          </li>`).join('')}</ol>
-      </div>` : '';
-  const storyHtml = stories.map((a) => {
-    const sum = summaryOf(a, 76);
-    return `<article class="fb-story">
-        <a class="fb-story-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
-        ${a.category_name ? `<span class="fb-story-cat">${esc(a.category_name)}</span>` : ''}
-        <h3 class="fb-story-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
-        ${sum ? `<p class="fb-story-sum">${esc(sum)}</p>` : ''}
+// v14.10 D타입 상단 최신뉴스 티커 — 헤더 바로 아래 한 줄 띠. 한 줄씩 위로 부드럽게 슬라이드·페이드되며 롤링한다.
+// (전환·일시정지는 app.js [data-ticker-v], 마우스 hover·포커스 시 멈춤. PC·모바일 모두 한 줄 고정)
+function feedTicker(items = []) {
+  const list = (items || []).filter((a) => a && a.id).slice(0, 10);
+  if (!list.length) return '';
+  const rows = list.map((a, i) => `<li class="ticker-v-item${i === 0 ? ' is-active' : ''}" data-ticker-v-item><a href="/article/${a.id}"${i === 0 ? '' : ' tabindex="-1"'}><span class="ticker-title">${esc(a.title)}</span></a></li>`).join('');
+  return `<div class="ticker ticker-feed" data-ticker-v aria-label="최신뉴스">
+      <div class="container ticker-in">
+        <span class="ticker-label"><span class="live-dot" aria-hidden="true"></span>최신뉴스</span>
+        <div class="ticker-viewport"><ol class="ticker-v-list">${rows}</ol></div>
+      </div>
+    </div>`;
+}
+
+// v14.10 D타입 탑뉴스 카드 그리드 — 4열 카드(사진 16:10 · 카테고리 · 제목 2줄 · 짧은 리드 2줄).
+// v14.1~v14.5의 THE BRIEF 주요 뉴스 01·02·03 번호 목록/서브 스토리 3단 브리핑을 대신한다.
+function feedTopNews(items = []) {
+  const list = (items || []).filter(Boolean).slice(0, 4);
+  if (!list.length) return '';
+  const cards = list.map((a) => {
+    const sum = cleanHomeSummary(a, 96);
+    return `<article class="tn-card">
+        <a class="tn-card-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
+        <div class="tn-card-body">
+          ${a.category_name ? `<span class="tn-card-cat">${esc(a.category_name)}</span>` : ''}
+          <h3 class="tn-card-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
+          ${sum ? `<p class="tn-card-sum">${esc(sum)}</p>` : ''}
+        </div>
       </article>`;
   }).join('');
-  return `<section class="feed-briefs" data-section="feed-briefs" aria-label="주요 기사">${briefHtml}${storyHtml}</section>`;
+  return `<section class="feed-topnews" data-section="feed-topnews" aria-label="탑뉴스">
+        <header class="feed-head sm"><div><span class="feed-kicker">TOP NEWS</span><h2>탑뉴스</h2></div></header>
+        <div class="tn-grid">${cards}</div>
+      </section>`;
 }
 
 // D타입 카테고리 피드 — 3열 그리드에 대표 카드 1장(2열) + 일반 카드 4장.
@@ -674,21 +696,15 @@ function feedRegionBlock(blocks) {
 }
 
 export function feedHome(d) {
-  const { settings, top, rest, hero, rankingList, banners, sections, photos, videos, opinions } = d;
-  const poolAll = d.all && d.all.length ? d.all : [top, ...rest].filter(Boolean);
-  // 첫 화면 에디토리얼 9건 — 롤링 헤드라인 4건(3/4 포스터 + 1/4 목록) + 서브 스토리 2건 + 번호 브리프 3건.
+  const { settings, rankingList, banners, sections, photos, videos, opinions } = d;
+  // v14.10 첫 화면 에디토리얼 8건 — 롤링 헤드라인 4건(3/4 포스터 + 1/4 목록) + 탑뉴스 카드 4건.
+  // 거대한 LATEST 최신 뉴스 카드 그리드는 없애고, 헤더 바로 아래 한 줄 최신뉴스 롤링 티커로 대신한다.
   const editorial = pickFeedEditorial(d);
-  const seen = new Set([...editorial.heroSlides, ...editorial.subs, ...editorial.briefs].map((a) => a.id));
-  const latest = ((d.latestPool && d.latestPool.length) ? d.latestPool : poolAll.filter((a) => !seen.has(a.id))).slice(0, 8);
   const topBanner = bannerSlot('top', banners);
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
   const pos = videoSectionPosition(settings);
 
-  const latestBlock = latest.length ? `<section class="feed-section feed-latest" data-section="feed-latest">
-      <header class="feed-head"><div><span class="feed-kicker">LATEST</span><h2>최신 뉴스</h2></div><a class="feed-more" href="/articles">전체 기사 ${ICON.arrow}</a></header>
-      <div class="feed-grid">${latest.map((a, i) => feedCard(a, { feature: i === 0 })).join('')}</div>
-    </section>` : '';
   const catSections = (sections || []).filter((s) => !(s.children && s.children.length));
   const catsBlock = catSections.length ? `<div class="feed-cats" data-section="feed-cats">${catSections.slice(0, 8).map(feedCatSection).join('')}</div>` : '';
   const regionBlock = feedRegionBlock(d.regionSections || []);
@@ -715,18 +731,17 @@ export function feedHome(d) {
 
   const parts = [
     feedHero(editorial.heroSlides),
-    feedBriefs(editorial.subs, editorial.briefs),
+    feedTopNews(editorial.topNews),
     topBanner ? `<div class="feed-top-ad">${topBanner}</div>` : '',
-    pos === 'after_hero' ? mediaBlock : '',
-    latestBlock,
+    (pos === 'after_hero' || pos === 'after_latest') ? mediaBlock : '',
     strip ? `<div class="strip-wrap feed-strip">${strip}</div>` : '',
-    pos === 'after_latest' ? mediaBlock : '',
     catsBlock,
     regionBlock,
     pos === 'bottom' ? mediaBlock : '',
     bottomBand,
   ];
   return `<main id="main" class="home home-feed">
+    ${feedTicker(d.tickerItems)}
     <div class="container">
       ${parts.filter(Boolean).join('\n      ')}
     </div>

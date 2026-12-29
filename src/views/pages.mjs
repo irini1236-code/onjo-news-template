@@ -20,14 +20,41 @@ function sideRail(settings, banners, rankingList) {
   </aside>`;
 }
 
-function listCards(articles) {
+// v14.10 목록 카드 요약 — 굿뉴스365처럼 깔끔한 본문 요약만. 사진 캡션(… / 사진=○○)과
+// 사이트 말머리([굿뉴스365]·[시사픽] 등)는 떼어내고, 부제가 있으면 부제를 우선한다.
+function listSummary(a, settings, max = 130) {
+  const raw = String((a && (a.subtitle || a.body)) || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return '';
+  const names = Array.from(new Set(['굿뉴스365', '시사픽', '온조데일리', (settings && settings.site_name) || ''].filter(Boolean)))
+    .map((n) => String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  let text = raw;
+  let cut = false;
+  if (names.length) {
+    const m = new RegExp('\\[(?:' + names.join('|') + ')\\]').exec(text.slice(0, 260));
+    if (m) { text = text.slice(m.index + m[0].length).trim(); cut = true; }
+  }
+  if (!cut) text = text.replace(/^.{0,120}?사진\s*=\s*[^\s\]]+\s*/, '').trim();
+  if (!text) text = raw;
+  return truncate(text, max);
+}
+
+// v14.10 목록 카드 메타줄 — 굿뉴스365처럼 요약 아래에 `카테고리 | 등록일시`.
+function listMeta(a) {
+  const cat = a.category_name ? `<span class="lc-cat">${esc(a.category_name)}</span>` : '';
+  const iso = a.effective_at || a.published_at || a.created_at || '';
+  const date = iso ? fmtDateTime(iso) : '';
+  if (!cat && !date) return '';
+  return `<div class="lc-meta">${cat}${cat && date ? '<span class="lc-sep" aria-hidden="true">|</span>' : ''}${date ? `<time class="lc-date" datetime="${esc(iso)}">${esc(date)}</time>` : ''}</div>`;
+}
+
+function listCards(articles, settings) {
   return `<ul class="list-cards">${articles.map((a) => `
     <li class="list-card">
       <a class="lc-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
       <div class="lc-body">
         <h3 class="lc-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
-        <p class="lc-sum">${esc(summaryOf(a, 110))}</p>
-        ${metaLine(a)}
+        <p class="lc-sum">${esc(listSummary(a, settings, 130))}</p>
+        ${listMeta(a)}
       </div>
     </li>`).join('')}</ul>`;
 }
@@ -61,7 +88,7 @@ export function renderCategoryPage(p) {
       </header>
       <div class="listing-layout">
         <div class="listing-main">
-          ${articles.length ? listCards(articles) : `<div class="empty-box"><h3>아직 ${esc(category.name)} 섹션에 등록된 기사가 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`}
+          ${articles.length ? listCards(articles, settings) : `<div class="empty-box"><h3>아직 ${esc(category.name)} 섹션에 등록된 기사가 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`}
           ${pagination({ basePath: `/category/${encodeURIComponent(category.slug)}`, query: {}, page, totalPages })}
         </div>
         ${sideRail(settings, banners, rankingList)}
@@ -89,7 +116,7 @@ export function renderAllArticlesPage(p) {
       </header>
       <div class="listing-layout">
         <div class="listing-main">
-          ${articles.length ? listCards(articles) : `<div class="empty-box"><h3>아직 등록된 기사가 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`}
+          ${articles.length ? listCards(articles, settings) : `<div class="empty-box"><h3>아직 등록된 기사가 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`}
           ${pagination({ basePath: '/articles', query: {}, page, totalPages })}
         </div>
         ${sideRail(settings, banners, rankingList)}
@@ -121,7 +148,7 @@ export function renderMediaListPage(p) {
       </header>
       <div class="listing-layout">
         <div class="listing-main">
-          ${articles.length ? listCards(articles) : `<div class="empty-box"><h3>아직 ${label} 섹션에 등록된 기사가 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`}
+          ${articles.length ? listCards(articles, settings) : `<div class="empty-box"><h3>아직 ${label} 섹션에 등록된 기사가 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`}
           ${pagination({ basePath, query: {}, page, totalPages })}
         </div>
         ${sideRail(settings, banners, rankingList)}
@@ -155,7 +182,7 @@ export function renderSearchPage(p) {
       </header>
       ${q ? `<div class="listing-layout">
         <div class="listing-main">
-          ${articles.length ? listCards(articles) : `<div class="empty-box"><h3>‘${esc(q)}’에 대한 검색 결과가 없습니다.</h3><p>다른 검색어로 다시 찾아보거나 <a href="/">메인으로</a> 이동해 주세요.</p></div>`}
+          ${articles.length ? listCards(articles, settings) : `<div class="empty-box"><h3>‘${esc(q)}’에 대한 검색 결과가 없습니다.</h3><p>다른 검색어로 다시 찾아보거나 <a href="/">메인으로</a> 이동해 주세요.</p></div>`}
           ${pagination({ basePath: '/search', query: { q }, page, totalPages })}
         </div>
         ${sideRail(settings, banners, rankingList)}

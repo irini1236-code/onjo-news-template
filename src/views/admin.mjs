@@ -227,7 +227,7 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
             <a class="td-thumb" href="/admin/articles/${a.id}/edit">${a.image ? `<img src="${esc(a.image)}" alt="">` : '<span class="td-thumb-ph">無</span>'}</a>
             <div class="td-article-body">
               <a class="td-article-title" href="/admin/articles/${a.id}/edit">${esc(truncate(a.title, 52))}</a>
-              <span class="td-sub">${esc(a.reporter || '기자 미지정')} · ${a.source === 'onjo-api' ? '온조 API 송고' : '관리자 작성'} · ${a.article_type === 'video' ? '영상' : (a.article_type === 'photo' ? '포토' : '기사')}${a.is_top ? ' · 톱기사' : ''}${a.is_breaking ? ' · 속보' : ''}</span>
+              <span class="td-sub">${esc(a.reporter || '기자 미지정')} · ${a.source === 'onjo-api' ? '온조 API 송고' : '관리자 작성'} · ${a.article_type === 'video' ? '영상' : (a.article_type === 'photo' ? '포토' : '기사')}${a.is_top ? ' · 헤드라인' : ''}${a.is_breaking ? ' · 속보' : ''}</span>
             </div>
           </td>
           <td><span class="cat-tag">${esc(a.category_name || '미분류')}</span></td>
@@ -352,8 +352,8 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
           <p class="adm-hint">영상은 유튜브·쇼츠 링크만 넣어 주세요. (예: https://youtube.com/watch?v=… · https://youtube.com/shorts/…)</p>
         </section>
         <section class="adm-card">
-          <header class="adm-card-head"><h2>노출 옵션</h2></header>
-          <label class="adm-check"><input type="checkbox" name="is_top" value="1" ${a.is_top ? 'checked' : ''}><span><strong>헤드라인 톱기사로 지정</strong> <small>체크된 기사들이 최신 발행순으로 메인 1~6위(1~3위 슬라이드 · 4~6위 가운데 카드)에 자동 배치됩니다. 새 톱기사를 체크하면 기존 톱기사는 순위가 밀려 내려옵니다.</small></span></label>
+          <header class="adm-card-head"><h2>노출 위치</h2></header>
+          <label class="adm-check"><input type="checkbox" name="is_top" value="1" ${a.is_top ? 'checked' : ''}><span><strong>헤드라인</strong> <small>표준 노출 위치 — 체크된 기사가 최신 발행순으로 메인 헤드라인에 자동 배치됩니다(타입 D 3/4 포스터+1/4 목록 · 타입 A·B·C 1~6순위). 새 헤드라인 기사를 체크하면 기존 기사는 순위가 밀려 내려옵니다. 메인 헤드라인 바로 아래의 표준 ‘탑뉴스’ 섹션은 헤드라인에 없는 톱기사 → 최신 주요 기사 순으로 자동 구성됩니다.</small></span></label>
           <label class="adm-check"><input type="checkbox" name="is_breaking" value="1" ${a.is_breaking ? 'checked' : ''}><span>속보 — 상단 속보 티커·타임라인 우선 노출</span></label>
           <label class="adm-check"><input type="checkbox" name="body_prefix" value="1" ${a.body_prefix ? 'checked' : ''}><span>본문 첫 문단에 [${esc(settings.site_name || '제호')}] 말머리 자동 표시</span></label>
         </section>
@@ -856,6 +856,9 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
       <label class="adm-check"><input type="checkbox" name="use_name_prefix" value="1" ${s.use_name_prefix !== '0' ? 'checked' : ''}><span>본문 첫 문단에 <strong>[${esc(s.site_name || '제호')}]</strong> 말머리 자동 표시 (기사별로 개별 해제 가능)</span></label>
       <label class="adm-check"><input type="checkbox" name="show_ai_summary" value="1" ${s.show_ai_summary === '1' ? 'checked' : ''}><span><strong>✨ AI 핵심 한 줄 요약 노출 (ON/OFF)</strong> — 기사에 ‘AI 핵심 한 줄 요약’이 있으면 상세 페이지 본문 맨 위에 요약 박스를 표시합니다 (끄면 숨김)</span></label>
       <label class="adm-check" id="comments-setting"><input type="checkbox" name="article_comments_enabled" value="1" ${s.article_comments_enabled !== '0' ? 'checked' : ''}><span><strong>기사 하단 ‘네티즌 의견’ (댓글) ON/OFF</strong> — ON이면 기사 상세 하단에 독자 의견 작성란(스팸방지 그림 문자 포함)과 의견 목록이 표시됩니다. 끄면 섹션이 완전히 숨겨지고 댓글 등록도 막힙니다.</span></label>
+      <label class="adm-field" id="ranking-days-setting"><span>많이 본 뉴스 집계 기간 (일) <small>기사 상세 등 서브면의 ‘많이 본 뉴스’에 최근 이 일수 이내 발행 기사만 노출합니다(기본 15일 · 1~365일). 최근 기간에 기사가 부족할 때만 오래된 기사로 부족분을 채웁니다.</small></span>
+        <input type="number" name="ranking_days" min="1" max="365" step="1" value="${esc(s.ranking_days || '15')}" style="max-width:140px">
+      </label>
     </section>
 
     <section class="adm-card">

@@ -116,7 +116,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=22">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=23">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -179,7 +179,7 @@ export function langSwitchHtml(settings) {
 
 // 최신 뉴스 라벨 오른쪽에서 기사 제목들이 왼쪽으로 끊김 없이 흘러간다.
 // 같은 목록을 두 번(원본 + 복제) 이어 붙이고 translateX(-50%)까지 선형 반복해 이음새 없는 마퀴를 만든다.
-function tickerHtml(items, { label = '최신 뉴스', variant = 'bar', limit = 8 } = {}) {
+export function tickerHtml(items, { label = '최신 뉴스', variant = 'bar', limit = 8 } = {}) {
   const list = (items || []).slice(0, limit);
   if (!list.length) return '';
   const item = (a, clone) => `<a class="ticker-item${clone ? ' is-clone' : ''}" href="/article/${a.id}" data-ticker-item${clone ? ' aria-hidden="true" tabindex="-1"' : ''}><span class="ticker-title">${esc(truncate(a.title, 70))}</span></a>`;
@@ -387,7 +387,7 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=10" defer></script>
+<script src="/assets/app.js?v=11" defer></script>
 </body>
 </html>`;
 }
