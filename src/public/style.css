@@ -322,7 +322,8 @@ iframe.VIpgJd-ZVi9od-xl07Ob-OEVmcd, .VIpgJd-ZVi9od-xl07Ob-OEVmcd,
 .ad-strip.is-3col .ad-item { width: 100%; }
 .ad-strip.ad-section .ad-item { display: flex; align-items: center; justify-content: center; width: 100%; height: 78px; }
 .ad-strip.ad-section .ad-link { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; line-height: 0; }
-.ad-strip.ad-section img, .ad-strip.ad-section video { display: block; width: auto; height: 78px; max-width: 100%; object-fit: contain; }
+/* v14.39: 섹션 띠배너 3열 — 746×156(2x 373×78) 통일 캔버스 GIF가 칸 폭(1440에서 373px)을 꽉 채우도록 width:100%. 비율이 달라도 object-fit:contain 이라 찌그러지지 않는다. */
+.ad-strip.ad-section img, .ad-strip.ad-section video { display: block; width: 100%; height: 78px; object-fit: contain; }
 /* v14.38: 모바일(≤680px)에서는 오른쪽 사이드바 광고 배너 열을 숨긴다 — 많이 본 뉴스·제보 등 콘텐츠는 그대로 유지 */
 @media (max-width: 680px) {
   .ad-side, .feed-side-ads, .home-side > .ad-slot, .brief-side > .ad-slot { display: none !important; }
