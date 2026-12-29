@@ -2530,7 +2530,7 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 }
 
 /* v14.44: 수동 Google AdSense 배너 — .ad-item.ad-adsense (고정 크기 · 반응형 · 노출 기기) */
-.ad-item.ad-adsense { display: block; width: auto; max-width: 100%; overflow: visible; border-radius: 0; background: transparent; }
+.ad-item.ad-adsense { display: block; width: auto; max-width: 100%; overflow: hidden; border-radius: 0; background: transparent; }
 .ad-item.ad-adsense .adsbygoogle { margin: 0 auto; }
 .ad-side .ad-item.ad-adsense { display: flex; justify-content: center; width: 100%; }
 .wing-banner .ad-item.ad-adsense { display: flex; justify-content: center; width: 100%; }
