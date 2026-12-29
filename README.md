@@ -18,6 +18,10 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.46 (메인 `main_mid` 구글 광고를 2단 밴드 왼쪽 본문 칼럼 맨 아래로 이동 · 좌우 칼럼 바닥선 일치 · 우측 사이드바 배너 규격 표시 300×80)**: `style.css?v=55` (시사픽 `style.css?v=49`)
+  - **`main_mid` 자리 이동**: D타입(피드) 홈에서 `main_mid` 를 `.home-band` 바깥 전체 폭 모듈이 아니라 **마지막 2단 밴드의 왼쪽 본문 칼럼(`.home-band-main`) 맨 아래**(현장n이슈 기사 아래 · ‘제보를 기다립니다’ 왼쪽 옆)에 렌더. 밴드가 없는 레이아웃에서만 `section_banner` 직전(그것도 없으면 끝) 폴백. `home_bottom` 은 맨 아래 그대로.
+  - **좌우 칼럼 바닥선 일치**: `.home-band { align-items: stretch }` · `.home-band-main > [data-home-module="main_mid"] { margin-top: auto }`(기사와 간격은 `.home-band-main` gap 40px 이상) · `.home-band-side > .home-module:has(.report-cta) { flex: 1 1 auto; display: flex; flex-direction: column; gap: 28px }` + `.report-cta { flex: 1 1 auto; align-content: center }` — ‘많이 본 뉴스’와 ‘제보를 기다립니다’ 사이 28px, 제보 박스가 늘어나며 내용은 상하 가운데 정렬, 왼쪽 광고 바닥과 정확히 일치. `.home-band-main .home-mid-ad` 는 가운데 정렬·아래 여백 0.
+  - **관리자 안내 문구**: `src/db.mjs`·`src/views/admin.mjs` 의 우측 사이드바 배너(`side`) 규격을 **표시 300×80 · 권장 제작 600×160(2배 고해상도)** 으로 갱신, `main_mid` 안내도 새 자리(2단 밴드 왼쪽 칼럼 맨 아래 728×90급)로 수정. 단위테스트 `test/home-mid-ad.test.mjs` 추가.
 - **v14.45 (PWA 앱 아이콘 고급 브랜드 개편 — 둥근 스쿼클 + maskable)**: `pwa/icon-512.png` · `pwa/icon-192.png` · `pwa/icon-maskable-512.png` · `pwa/apple-touch-icon.png` 교체 · 아이콘 URL `?v=2`
   - 온조 기본 앱 아이콘을 깊은 네이비 그라데이션(`#0A1733` → `#1A3165`)의 둥근 스쿼클(투명 바탕, 모서리 반지름 22%)로 새로 렌더 — 주황 펜촉 플레이 심볼, 상단 유광, 입체 그림자. `maskable`은 꽉 찬 사각형에 심볼을 중앙 66% 안전 영역 안에 배치.
   - `/manifest.webmanifest` 아이콘 주소 · 서비스워커 PRECACHE · `<link rel="apple-touch-icon">`에 `?v=2`를 붙여 기존 설치 기기의 서비스워커 캐시에도 새 아이콘이 바로 반영된다.

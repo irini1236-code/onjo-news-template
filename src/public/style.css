@@ -1833,15 +1833,19 @@ a.chip:hover { background: var(--brand-soft); }
 .home-modules .video-section, .home-modules .photo-section { margin-top: 0; }
 /* 2단 밴드 — 왼쪽 본문 모듈 스택 + 오른쪽 300px 사이드 칼럼(배너·많이 본 뉴스·제보).
    position:sticky 없이 일반 흐름이라 사이드 칼럼이 길어도 다음 전체 폭 모듈이 자동으로 아래로 밀리고 겹치지 않는다. */
-.home-band { display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 36px; align-items: start; }
+.home-band { display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 36px; align-items: stretch; } /* v14.46: 좌우 칼럼 바닥선 일치 — 두 칼럼을 같은 높이로 늘린다 */
 .home-band:not(.has-main) { grid-template-columns: minmax(0, 1fr) 300px; }
 .home-band:not(.has-main) .home-band-main { display: none; }
 .home-band-main { display: flex; flex-direction: column; gap: 40px; min-width: 0; }
 .home-band-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; position: static; top: auto; }
+/* v14.46: 사이드 칼럼의 ‘많이 본 뉴스 + 제보’ 모듈이 남는 높이를 채우고, 제보 박스(.report-cta)는 늘어나며 내용은 상하 가운데 — 왼쪽 칼럼 맨 아래 구글 광고 바닥과 일직선 */
+.home-band-side > .home-module { min-width: 0; }
+.home-band-side > .home-module:has(.report-cta) { flex: 1 1 auto; display: flex; flex-direction: column; gap: 28px; }
+.home-band-side > .home-module:has(.report-cta) .rank-box { flex: 0 0 auto; }
 .home-band-side .feed-side-ads { min-width: 0; }
 .home-band-side .feed-side-rank { min-width: 0; }
 /* 우측·하단 제보 칸 — 작고 컴팩트하게(사진·다른 모듈과 절대 겹치지 않도록 흐름 안에서 자기 자리만 차지) */
-.home-band-side .report-cta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; padding: 9px 12px; border-radius: 14px; }
+.home-band-side .report-cta { flex: 1 1 auto; display: flex; align-items: center; align-content: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; padding: 9px 12px; border-radius: 14px; }
 .home-band-side .report-cta p { display: none; }
 .home-band-side .report-cta-head { gap: 6px; }
 .home-band-side .report-cta h3 { font-size: 13px; }
@@ -2544,5 +2548,9 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 /* 메인 중간·하단 수동 광고 자리 여백 — 기사 읽기를 방해하지 않게 넉넉한 상하 여백 */
 .home-mid-ad { display: block; padding: 30px 0 4px; }
 .home-bottom-ad { display: block; padding: 34px 0 10px; }
+/* v14.46: 2단 밴드 왼쪽 칼럼 안의 main_mid(구글 광고) — 가운데 정렬 · 아래 여백 0(바닥선을 사이드 제보 박스와 맞춤) · 남는 높이는 위 여백으로(margin-top:auto, 기사와 간격은 .home-band-main gap 40px 이상 유지) */
+.home-band-main > [data-home-module="main_mid"] { margin-top: auto; }
+.home-band-main .home-mid-ad { display: flex; justify-content: center; width: 100%; max-width: 100%; margin: 0 auto; padding: 0; }
+.home-band-main .home-mid-ad .ad-slot { width: 100%; max-width: 100%; }
 .mag-mid-ad { display: block; padding: 26px 0 4px; }
 .mag-bottom-ad { display: block; padding: 30px 0 8px; }

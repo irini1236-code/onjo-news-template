@@ -1536,13 +1536,13 @@ def run_admin_tests(browser, reader):
     wire_top = pg.evaluate("(() => { const w = document.querySelector('#bannerGuide .bg-wire'); if (!w) return null; const hero = w.querySelector('.bg-hero'); const top = w.querySelector('.bg-slot-top'); if (!hero || !top) return null; const hb = hero.getBoundingClientRect(); const tb = top.getBoundingClientRect(); return { topAfterHero: tb.top >= hb.bottom - 1, domAfter: (hero.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 }; })()")
     check("미니 배치도(메인): 1 top 슬롯이 헤드라인(히어로) 아래에 배치", bool(wire_top) and wire_top["topAfterHero"] and wire_top["domAfter"], wire_top)
     check("안내표: 온조 배너 API 키 이름 10종 표기", all(k in gtxt for k in ["top", "header", "side", "strip", "section", "article_mid", "article_bottom", "popup", "wing_left", "wing_right"]))
-    check("안내표: 권장 제작 크기(레티나 2×) + 실제 표시 크기", all(k in gtxt for k in ["레티나 2×", "실제 표시 크기", "1200×150", "320×96", "600×150~180", "1120×160", "746×156", "1200×180", "480×600", "500×500", "160×600", "모바일에서는 표시 안 됨"]))
+    check("안내표: 권장 제작 크기(레티나 2×) + 실제 표시 크기", all(k in gtxt for k in ["레티나 2×", "실제 표시 크기", "1200×150", "320×96", "600×160", "1120×160", "746×156", "1200×180", "480×600", "500×500", "160×600", "모바일에서는 표시 안 됨"]))
     side_row = pg.locator('#bannerGuide .bg-row[data-pos="side"]').inner_text()
     strip_row = pg.locator('#bannerGuide .bg-row[data-pos="strip"]').inner_text()
     popup_row = pg.locator('#bannerGuide .bg-row[data-pos="popup"]').inner_text()
     wl_row = pg.locator('#bannerGuide .bg-row[data-pos="wing_left"]').inner_text()
     wr_row = pg.locator('#bannerGuide .bg-row[data-pos="wing_right"]').inner_text()
-    check("안내표 side: 600×150~180 · 표시 폭 300~320px · 높이 자동 · 우측 사이드바 상단", "600×150~180" in side_row and "300~320px" in side_row and "높이 자동" in side_row and "많이 본 뉴스" in side_row and "우측 사이드바 상단" in side_row, side_row)
+    check("안내표 side: 표시 300×80 · 권장 제작 600×160(2배 고해상도) · 우측 사이드바 상단", "600×160" in side_row and "300×80" in side_row and "2배 고해상도" in side_row and "많이 본 뉴스" in side_row and "우측 사이드바 상단" in side_row, side_row)
     check("안내표 strip: 1120×160 · 2열 각 1칸 · 표시 약 568×80", "1120×160" in strip_row and "2열 각 1칸" in strip_row and "568×80" in strip_row, strip_row)
     check("안내표 popup: 480×600·500×500 + 오늘 하루 보지 않기", "480×600" in popup_row and "500×500" in popup_row and "오늘 하루 보지 않기" in popup_row, popup_row)
     check("안내표 날개: wing_left·wing_right 160×600 + 1580px 이상 PC 전용", "160×600" in wl_row and "160×600" in wr_row and "1580" in wl_row and "PC 전용" in wl_row, (wl_row, wr_row))
@@ -1557,7 +1557,7 @@ def run_admin_tests(browser, reader):
     pg.goto(BASE + "/admin/banners/new", wait_until="networkidle")
     sel_txt = pg.locator('select[name="position"] option').all_inner_texts()
     check("배너 등록 화면: 위치·사이즈 안내 카드 표시", pg.locator("#bannerGuide").count() == 1 and pg.locator("#bannerGuide").evaluate("d => d.open") and pg.locator("#bannerGuide .bg-row").count() == 10, pg.locator("#bannerGuide .bg-row").count())
-    check("배너 등록 화면: 위치 선택지에 권장 제작 크기(2×) 표기", any("600×150~180" in t for t in sel_txt) and any("320×96" in t for t in sel_txt) and any("1120×160" in t for t in sel_txt) and any("746×156" in t for t in sel_txt) and any("1200×180" in t for t in sel_txt) and any("메인 팝업" in t and "480×600" in t for t in sel_txt) and any("좌측 날개" in t and "160×600" in t for t in sel_txt) and any("우측 날개" in t for t in sel_txt), sel_txt)
+    check("배너 등록 화면: 위치 선택지에 권장 제작 크기(2×) 표기", any("600×160" in t for t in sel_txt) and any("320×96" in t for t in sel_txt) and any("1120×160" in t for t in sel_txt) and any("746×156" in t for t in sel_txt) and any("1200×180" in t for t in sel_txt) and any("메인 팝업" in t and "480×600" in t for t in sel_txt) and any("좌측 날개" in t and "160×600" in t for t in sel_txt) and any("우측 날개" in t for t in sel_txt), sel_txt)
     check("배너 등록 화면: 권장 규격 안내문 갱신", "헤더 띠배너 320×96" in pg.inner_text(".editor-main") and "1120×160" in pg.inner_text(".editor-main"))
     pg.goto(BASE + "/admin/banners", wait_until="networkidle")
     edit_href = pg.locator(".adm-table tbody tr", has_text="헤드라인 아래 · 본문 상단").locator("a", has_text="수정").get_attribute("href") or ""
@@ -3741,7 +3741,7 @@ def run_translate_tests(browser):
     # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
     css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
     app_v = pg.evaluate("(document.querySelector('script[src*=\"app.js\"]') || {}).src || ''")
-    check("v14.39 스타일시트·스크립트 캐시 버전 갱신(style.css?v=54 · app.js?v=20)", css_v == "/assets/style.css?v=54" and app_v.endswith("/assets/app.js?v=20"), (css_v, app_v))
+    check("v14.39 스타일시트·스크립트 캐시 버전 갱신(style.css?v=55 · app.js?v=20)", css_v == "/assets/style.css?v=55" and app_v.endswith("/assets/app.js?v=20"), (css_v, app_v))
     sim = pg.evaluate("""(() => {
       const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
       const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';

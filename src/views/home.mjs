@@ -936,17 +936,19 @@ export function feedHome(d) {
     const label = b.m.type === 'cat_feed' ? `cat_feed:${b.m.slug || ''}` : b.m.type;
     return `class="home-module is-${b.kind}" data-home-module="${esc(b.m.type)}" data-module-id="${esc(label)}"`;
   };
-  const out = [];
-  // v14.44: 수동 AdSense 자리 — main_mid 는 section_banner 모듈 위(없으면 모듈 끝), home_bottom 은 맨 아래.
+  // v14.46: 수동 AdSense 자리 — main_mid 는 마지막 2단 밴드의 왼쪽 본문 칼럼(.home-band-main) 맨 아래(기사 아래 · 오른쪽 제보 박스 왼쪽 옆)에 넣는다.
+  //   밴드(본문 칼럼)가 없는 레이아웃이면 기존처럼 section_banner 모듈 직전, 그것도 없으면 모듈 끝. home_bottom 은 맨 아래 그대로.
   const midAd = bannerSlot('main_mid', d.banners || {});
   const bottomAd = bannerSlot('home_bottom', d.banners || {});
-  const midHtml = midAd ? `<div class="home-module is-full" data-home-module="main_mid"><div class="strip-wrap feed-strip home-mid-ad">${midAd}</div></div>` : '';
-  let midDone = !midHtml;
+  const midInner = midAd ? `<div class="strip-wrap feed-strip home-mid-ad">${midAd}</div>` : '';
+  const midHtmlFull = midAd ? `<div class="home-module is-full" data-home-module="main_mid">${midInner}</div>` : '';
+  const midHtmlMain = midAd ? `<div class="home-module is-main home-mid-module" data-home-module="main_mid">${midInner}</div>` : '';
+  let midDone = !midAd;
+  const out = []; // 문자열(일반 모듈) 또는 밴드 객체 — main_mid 를 마지막 밴드 안에 넣으려고 밴드는 나중에 문자열로 만든다.
   let i = 0;
   while (i < built.length) {
     const cur = built[i];
     if (cur.kind !== 'side') {
-      if (!midDone && cur.m && cur.m.type === 'section_banner') { out.push(midHtml); midDone = true; }
       out.push(`<div ${modAttrs(cur)}>${cur.html}</div>`);
       i += 1;
       continue;
@@ -955,19 +957,33 @@ export function feedHome(d) {
     while (i < built.length && built[i].kind === 'side') { sideList.push(built[i]); i += 1; }
     const mainList = [];
     while (i < built.length && built[i].kind === 'main') { mainList.push(built[i]); i += 1; }
-    out.push(`<section class="home-band${mainList.length ? ' has-main' : ''}" data-home-band>
-      <div class="home-band-main">${mainList.map((b) => `<div ${modAttrs(b)}>${b.html}</div>`).join('\n        ')}</div>
-      <aside class="home-band-side feed-side-col" aria-label="사이드바">${sideList.map((b) => `<div ${modAttrs(b)}>${b.html}</div>`).join('\n        ')}</aside>
-    </section>`);
+    out.push({ band: true, mainList, sideList });
   }
-
-  if (!midDone) out.push(midHtml);
+  // ① 마지막 home-band(본문 칼럼이 있는 밴드)의 .home-band-main 맨 아래 — 현장n이슈 기사 바로 아래 · 제보를 기다립니다 왼쪽 옆
+  if (!midDone) {
+    for (let k = out.length - 1; k >= 0; k -= 1) {
+      if (out[k] && out[k].band && out[k].mainList.length) { out[k].mainList.push({ mid: true }); midDone = true; break; }
+    }
+  }
+  const outHtml = out.map((b) => {
+    if (!b || !b.band) return b;
+    return `<section class="home-band${b.mainList.length ? ' has-main' : ''}" data-home-band>
+      <div class="home-band-main">${b.mainList.map((x) => (x.mid ? midHtmlMain : `<div ${modAttrs(x)}>${x.html}</div>`)).join('\n        ')}</div>
+      <aside class="home-band-side feed-side-col" aria-label="사이드바">${b.sideList.map((x) => `<div ${modAttrs(x)}>${x.html}</div>`).join('\n        ')}</aside>
+    </section>`;
+  });
+  // ② 폴백: 2단 밴드가 없는 레이아웃이면 section_banner 모듈 직전, 그것도 없으면 모듈 끝.
+  if (!midDone) {
+    const at = outHtml.findIndex((h) => typeof h === 'string' && h.includes('data-home-module="section_banner"'));
+    if (at >= 0) outHtml.splice(at, 0, midHtmlFull); else outHtml.push(midHtmlFull);
+    midDone = true;
+  }
   const bottomHtml = bottomAd ? `<div class="home-module is-full" data-home-module="home_bottom"><div class="strip-wrap feed-strip home-bottom-ad">${bottomAd}</div></div>` : '';
   return `<main id="main" class="home home-feed">
     ${feedTicker(d.tickerItems, settings)}
     <div class="container">
       <div class="home-modules" data-home-modules>
-      ${out.join('\n      ')}
+      ${outHtml.join('\n      ')}
       ${bottomHtml}
       </div>
     </div>

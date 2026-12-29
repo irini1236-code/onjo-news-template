@@ -590,7 +590,7 @@ function bannerMedia(b, cls = '') {
 const BANNER_GUIDE_ROWS = [
   { key: 'top', no: 1, zone: '헤드라인 아래 · 본문 상단 (메인은 헤드라인 바로 아래, 기사·목록은 본문 맨 위)', size: '1200×150', badge: '가로 꽉 참', sub: ['비율 8:1', '헤드라인 위 광고 없음'], disp: '가로 꽉 참 (최대 1,152px · 피드 816px)', mobile: '화면 폭에 맞춰 자동 축소' },
   { key: 'header', no: 2, zone: '헤더 우측 띠 — 제호(로고) 옆 같은 줄', size: '320×96', badge: '표시 높이 48px', sub: ['높이 최대 48px · 가로 자동', '로고·검색창과 한 줄'], disp: '높이 최대 48px · 가로 자동', mobile: '모바일에서는 표시 안 됨', mobileOff: true },
-  { key: 'side', no: 3, zone: '우측 사이드바 상단 · 많이 본 뉴스 바로 위 (메인·기사·목록)', size: '600×150~180', badge: '표시 폭 300~320px', sub: ['높이는 비율대로 자동', '여러 장이면 세로로 이어서 노출'], disp: '폭 300~320px · 높이 자동', mobile: '표시 안 됨 (≤680px)', mobileOff: true },
+  { key: 'side', no: 3, zone: '우측 사이드바 상단 · 많이 본 뉴스 바로 위 (메인·기사·목록)', size: '600×160', badge: '표시 300×80', sub: ['권장 제작 600×160(2배 고해상도)', '여러 장이면 세로로 이어서 노출'], disp: '300×80', mobile: '표시 안 됨 (≤680px)', mobileOff: true },
   { key: 'strip', no: 4, zone: '상단 2열 띠배너 — 헤드라인·섹션 사이 (가로 폭)', size: '1120×160', badge: '2열 각 1칸', sub: ['1개면 가로 전체 1칸(1200×160) 가운데', '2개면 한 줄 2열 나란히', 'PC 2열 / 모바일 1열'], disp: '약 568×80 (2열 · 1칸 568px)', mobile: '1열로 쌓임 · 화면 폭 자동', highlight: true },
   { key: 'section', no: 5, zone: '섹션 아래 띠배너 — 홈 섹션(현장n이슈 등) 바로 아래 2~3열 나란히', size: '746×156', badge: '3열 기준', sub: ['2열이면 같은 이미지가 568×78', '높이 78px 고정 · 원본 비율 유지'], disp: '373×78 고정 (3열) · 568×78 (2열)', mobile: '1열 · 높이 78px 고정', highlight: true },
   { key: 'article_mid', no: 6, zone: '기사 본문 2문단 뒤 삽입 (본문 폭)', size: '1200×180', badge: '가로 꽉 참', sub: ['본문 폭에 맞춰 비례 축소'], disp: '가로 꽉 참 (본문 804px)', mobile: '화면 폭에 맞춰 자동 축소' },
@@ -690,10 +690,10 @@ export function bannerGuideHtml() {
         <li><b>헤더 띠배너(header)</b> 320×96 → 헤더 오른쪽에 <b>높이 최대 48px</b>로 들어갑니다. 모바일에서는 표시되지 않습니다.</li>
         <li><b>상단 2열 띠배너(strip)</b> 1120×160 → 1개면 가로 전체 1칸, 2개 이상이면 PC에서 <b>2열 나란히</b>(각 568×80), 모바일은 1열로 쌓입니다.</li>
         <li><b>섹션 아래 띠배너(section)</b> 746×156 → 홈 섹션 바로 아래 2~3열 자동 배치. 높이 78px 고정이라 3열이면 373×78, 2열이면 568×78로 원본 비율을 지켜 가운데 표시됩니다(피드 D형 홈).</li>
-        <li><b>우측 사이드바 배너(side)</b> 600×150~180 → <b>표시 폭 300~320px</b>, 높이는 비율대로 자동입니다. 여러 장이면 세로로 이어서 노출되고 모바일(≤680px)에서는 숨겨집니다.</li>
+        <li><b>우측 사이드바 배너(side)</b> <b>표시 300×80</b> · 권장 제작 600×160(2배 고해상도)입니다. 여러 장이면 세로로 이어서 노출되고 모바일(≤680px)에서는 숨겨집니다.</li>
         <li><b>기사 본문 배너(article_mid·article_bottom)</b> 1200×180 → 기사 본문 2문단 뒤·하단에서 본문 폭(804px)에 <b>가로 꽉 차게</b> 비례 축소됩니다.</li>
         <li><b>메인 팝업</b>(popup) 480×600·500×500 → 폭 480px(2개 나란히면 420px), 높이 최대 640px. 방문자가 <b>오늘 하루 보지 않기</b>를 누르면 그 팝업의 하루 숨김 기록이 브라우저에 저장됩니다. <b>좌·우 날개 배너</b>(wing_left·wing_right) 160×600 → 넓은 PC 화면(1580px 이상)에서만 본문 양옆에 고정·스크롤 따라감.</li>
-        <li><b>Google AdSense 수동 단위</b> — ‘배너 종류’에서 <b>Google AdSense 수동 광고 단위</b>를 고르고 <code>data-ad-slot</code>·크기(px)·노출 기기를 넣으면 그 자리에만 광고가 나옵니다. ⚙ 설정에 게시자 ID(<code>adsense_client_id</code>)가 있어야 하며, 자동 광고는 켜지 않습니다. 새 자리 <code>main_mid</code>(메인 중간 970×90급)·<code>home_bottom</code>(메인 하단 728×90급)도 이제 쓸 수 있습니다.</li>
+        <li><b>Google AdSense 수동 단위</b> — ‘배너 종류’에서 <b>Google AdSense 수동 광고 단위</b>를 고르고 <code>data-ad-slot</code>·크기(px)·노출 기기를 넣으면 그 자리에만 광고가 나옵니다. ⚙ 설정에 게시자 ID(<code>adsense_client_id</code>)가 있어야 하며, 자동 광고는 켜지 않습니다. 새 자리 <code>main_mid</code>(2단 밴드 왼쪽 본문 칼럼 맨 아래·제보 박스 옆 728×90급)·<code>home_bottom</code>(메인 하단 728×90급)도 이제 쓸 수 있습니다.</li>
         <li><b>파일</b> — JPG·PNG·GIF·WebP·MP4, 20MB 이하. <b>온조 배너 API 연동 키</b> — <code>position</code> 값에 표의 영문 키(<code>top</code>·<code>header</code>·<code>side</code>·<code>strip</code>·<code>section</code>·<code>article_mid</code>·<code>article_bottom</code>·<code>popup</code>·<code>wing_left</code>·<code>wing_right</code>)를 그대로 보내면 됩니다 (<code>POST /api/onjo/banners</code>).</li>
       </ul>
     </div>
@@ -800,7 +800,7 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
               <label class="adm-field"><span>또는 이미지/영상 URL</span><input type="url" name="image_url" value="${/^https?:\/\//i.test(b.image || '') ? esc(b.image) : ''}" placeholder="https://..."></label>
             </div>
           </div>
-          <p class="adm-hint">권장 규격(제작 2× 기준) — 헤더 띠배너 320×96(표시 높이 48px), 상단 2열 띠배너 1120×160(표시 568×80), 섹션 아래 띠배너 746×156(3열 표시 373×78 고정), 우측 사이드바 600×150~180(표시 폭 300~320px·높이 자동), 기사 본문 배너 1200×180(가로 꽉 참), 상단 리더보드 1200×150, 메인 팝업 480×600. 모바일에서는 화면 폭에 맞춰 자동 축소됩니다. 온조 배너에서 만든 GIF·MP4를 그대로 올릴 수 있습니다.</p>
+          <p class="adm-hint">권장 규격(제작 2× 기준) — 헤더 띠배너 320×96(표시 높이 48px), 상단 2열 띠배너 1120×160(표시 568×80), 섹션 아래 띠배너 746×156(3열 표시 373×78 고정), 우측 사이드바(표시 300×80 · 권장 제작 600×160, 2배 고해상도), 기사 본문 배너 1200×180(가로 꽉 참), 상단 리더보드 1200×150, 메인 팝업 480×600. 모바일에서는 화면 폭에 맞춰 자동 축소됩니다. 온조 배너에서 만든 GIF·MP4를 그대로 올릴 수 있습니다.</p>
         </section>
       </div>
       <aside class="editor-side">
