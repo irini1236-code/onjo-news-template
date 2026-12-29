@@ -1891,17 +1891,17 @@ a.chip:hover { background: var(--brand-soft); }
 /* v14.22: D타입 중앙 로고 바(헤드칸)를 시사픽 v5처럼 넉넉하게 — 위아래 여백 28/22px · 로고 84→96px */
 /* v14.23: ㄱ 자 긴 획이 글자 위로 솟아 묻혀 보인다는 지시 — 바 전체 높이 146px·상하 여백은 그대로 두고 로고 그림만 96→78px(위 37·아래 31px 여유) */
 /* v14.29: 중앙 로고 바 높이(146px)·로고(78px)는 유지하고, 로고 우상단으로 솟은 ‘ㄱ’ 화살표 때문에 글자(굿뉴스365)가 아래로 내려앉아 메뉴줄에 붙어 보이던 것을 상하 패딩을 위 22px·아래 28px로 옮겨 로고를 6px 위로 띄워 시각적 정중앙으로 교정 */
-.feed-bar.feed-bar-center { display: flex; align-items: center; justify-content: center; height: auto; min-height: 146px; padding: 22px 0 28px; }
+.feed-bar.feed-bar-center { display: flex; align-items: center; justify-content: center; height: auto; min-height: 156px; padding: 24px 0 30px; } /* v14.37: 대문 로고 90→100px(+10px) — 칸 높이 146→156px 여유 */
 .feed-bar-center .feed-bar-left { justify-self: start; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 11px; }
 .feed-bar-center .feed-util { justify-self: end; }
 .feed-brand-center { display: flex; flex-direction: column; align-items: center; gap: 4px; line-height: 1; }
 .feed-tagline-top { font-size: 13px; font-weight: 700; letter-spacing: -0.01em; color: var(--brand); white-space: nowrap; }
-.feed-brand-center .brand-feed .logo-img { display: block; height: 90px; width: auto; max-width: 320px; } /* v14.35: 78→90px */
+.feed-brand-center .brand-feed .logo-img { display: block; height: 100px; width: auto; max-width: 360px; } /* v14.37: 90→100px */ /* v14.35: 78→90px */
 .feed-brand-center .brand-feed .logo-symbol { width: 74px; height: 74px; }
 .feed-brand-center .brand-feed .logo-text { font-size: 50px; }
 @media (max-width: 1120px) {
-  .feed-bar.feed-bar-center { min-height: 124px; padding: 16px 0 22px; }
-  .feed-brand-center .brand-feed .logo-img { height: 80px; max-width: 290px; } /* v14.35: 70→80px */
+  .feed-bar.feed-bar-center { min-height: 132px; padding: 16px 0 22px; } /* v14.37: 로고 80→88px */
+  .feed-brand-center .brand-feed .logo-img { height: 88px; max-width: 320px; } /* v14.37: 80→88px */ /* v14.35: 70→80px */
   .feed-brand-center .brand-feed .logo-symbol { width: 66px; height: 66px; }
   .feed-brand-center .brand-feed .logo-text { font-size: 46px; }
   /* 국기 7개가 중앙 로고 옆 좌측을 넘지 않도록 좁은 화면에서는 코드를 빼고 플래그만 */
@@ -1910,10 +1910,10 @@ a.chip:hover { background: var(--brand-soft); }
   .feed-bar-center .lang-flag { width: 18px; height: 12px; }
 }
 @media (max-width: 680px) {
-  .feed-bar.feed-bar-center { min-height: 96px; padding: 12px 0 16px; }
+  .feed-bar.feed-bar-center { min-height: 104px; padding: 14px 0 18px; } /* v14.37: 로고 62→68px */
   .feed-brand-center { justify-self: center; gap: 3px; }
   .feed-tagline-top { font-size: 10.5px; }
-  .feed-brand-center .brand-feed .logo-img { height: 62px; max-width: 220px; } /* v14.35: 56→62px */
+  .feed-brand-center .brand-feed .logo-img { height: 68px; max-width: 240px; } /* v14.37: 62→68px */ /* v14.35: 56→62px */
   .feed-brand-center .brand-feed .logo-symbol { width: 52px; height: 52px; }
   .feed-brand-center .brand-feed .logo-text { font-size: 37px; }
   .feed-bar-right .feed-edited { display: none; }
