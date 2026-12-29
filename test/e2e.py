@@ -2731,7 +2731,7 @@ def run_settings_tail_tests(pg, mpg, browser=None):
     })()""")
     _kst2 = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
     check("v14.21 D 중앙 로고 헤더: 맨 위 연한 회색 유틸리티 바(#f8fafc · 1px #e2e8f0 — 국기 7개 → 시계 한 줄 왼쪽 · 검색·제보·광고문의·로그인 오른쪽 한 줄) + 그 아래 중앙 로고 바 116~130px(상단 여백 > 하단 여백) · 로고·제호 정중앙(오차 ≤2px) · 심벌 64px·제호 44px · 가로 넘침 0",
-          bool(d_center) and 112 <= d_center["barH"] <= 130 and d_center["padTop"] >= d_center["padBottom"] and d_center["padTop"] >= 18 and d_center["brandTopGap"] >= 20 and d_center["brandCenterOffset"] <= 2 and d_center["symH"] == 64 and abs(d_center["symW"] - d_center["symH"]) <= 1 and d_center["txtFs"] >= 42
+          bool(d_center) and 140 <= d_center["barH"] <= 170 and d_center["padBottom"] >= d_center["padTop"] + 4 and d_center["padTop"] >= 18 and d_center["brandTopGap"] >= 20 and d_center["brandCenterOffset"] <= 2 and d_center["symH"] == 74 and abs(d_center["symW"] - d_center["symH"]) <= 1 and d_center["txtFs"] >= 42
           and d_center["utilbarAboveLogo"] and d_center["utilbarBg"] == "rgb(248, 250, 252)" and d_center["utilbarBorder"].startswith("rgb(226, 232, 240) 1px")
           and re.match(r"^최종편집: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", d_center["edText"]) is not None and d_center["edKst"] and d_center["edInUtilbar"] and d_center["flagsInUtilbar"] and d_center["flagsBeforeEd"] and d_center["edLeft"] <= 500
           and abs((datetime.datetime.strptime(d_center["edText"].replace("최종편집: ", ""), "%Y-%m-%d %H:%M") - datetime.datetime.strptime(_kst2, "%Y-%m-%d %H:%M")).total_seconds()) <= 120
@@ -2784,7 +2784,7 @@ def run_settings_tail_tests(pg, mpg, browser=None):
           bool(d_sns) and len(d_sns["tickerSns"]) == 3
           and [x["cls"].split(" ")[-1] for x in d_sns["tickerSns"]] == ["ticker-sns-x", "ticker-sns-facebook", "ticker-sns-youtube"]
           and [x["href"] for x in d_sns["tickerSns"]] == ["https://x.com/onjodaily", "https://www.facebook.com/onjodaily", "https://www.youtube.com/@onjodaily"]
-          and all(x["target"] == "_blank" and "noopener" in x["rel"] and x["svg"] and x["visible"] and x["w"] == 24 and x["h"] == 24 and x["radius"] == "50%" and x["text"] == "" for x in d_sns["tickerSns"])
+          and all(x["target"] == "_blank" and "noopener" in x["rel"] and x["svg"] and x["visible"] and x["w"] == 30 and x["h"] == 30 and x["radius"] == "50%" and x["text"] == "" for x in d_sns["tickerSns"])
           and d_sns["tickerSns"][0]["bg"] == "rgb(17, 17, 17)" and d_sns["tickerSns"][1]["bg"] == "rgb(24, 119, 242)" and d_sns["tickerSns"][2]["bg"] == "rgb(225, 29, 43)"
           and d_sns["tickerBox"]["visible"] and d_sns["tickerBox"]["afterVp"] and d_sns["tickerBox"]["centerDiff"] <= 4 and abs(d_sns["tickerBox"]["right"] - d_sns["tickerBox"]["contentRight"]) <= 2 and d_sns["tickerBox"]["rowSame"] and d_sns["overflow"] == 0, d_sns)
     mm.goto(BASE + "/", wait_until="networkidle")
@@ -3740,7 +3740,7 @@ def run_translate_tests(browser):
     # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
     css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
     app_v = pg.evaluate("(document.querySelector('script[src*=\"app.js\"]') || {}).src || ''")
-    check("v14.28 스타일시트·스크립트 캐시 버전 갱신(style.css?v=43 · app.js?v=18)", css_v == "/assets/style.css?v=43" and app_v.endswith("/assets/app.js?v=18"), (css_v, app_v))
+    check("v14.29 스타일시트·스크립트 캐시 버전 갱신(style.css?v=44 · app.js?v=18)", css_v == "/assets/style.css?v=44" and app_v.endswith("/assets/app.js?v=18"), (css_v, app_v))
     sim = pg.evaluate("""(() => {
       const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
       const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';

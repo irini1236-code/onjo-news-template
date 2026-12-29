@@ -27,8 +27,8 @@ assert.match(css, /\.container\.wide \{ max-width: 1440px;/);
 assert.equal(youtubeThumbUrl('dyaSHoljQjY'), 'https://i.ytimg.com/vi/dyaSHoljQjY/hqdefault.jpg');
 assert.equal(youtubeThumbUrl(''), '');
 // 스타일시트 캐시 버전 +1
-assert.ok(layoutSrc.includes('/assets/style.css?v=43'));
-assert.ok(!layoutSrc.includes('/assets/style.css?v=42'));
+assert.ok(layoutSrc.includes('/assets/style.css?v=44'));
+assert.ok(!layoutSrc.includes('/assets/style.css?v=43'));
 
 // 본문 iframe만 있는 옛 영상 기사도 ID를 뽑는다
 const bodyOnly = { id: 1, title: '본문 iframe 영상', body: '<p>소개</p><iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>', image: '' };
@@ -49,5 +49,12 @@ assert.ok(thumb.includes('https://i.ytimg.com/vi/ZZZZZZZZZZZ/hqdefault.jpg'));
 // 대표 사진이 있으면 그 사진 우선
 const photoThumb = thumbHtml({ id: 5, title: '사진 있는 영상', video_url: 'https://youtu.be/ZZZZZZZZZZZ', image: '/uploads/a.jpg', body: '' });
 assert.ok(photoThumb.includes('/uploads/a.jpg') && !photoThumb.includes('ytimg.com'));
+
+// 6) D타입 중앙 로고 패딩(위 22·아래 28 — 로고를 6px 위로), 최신뉴스 티커 40px·SNS 단추 30px
+assert.match(css, /\.feed-bar\.feed-bar-center \{[^}]*min-height: 146px; padding: 22px 0 28px;/);
+assert.match(css, /\.ticker-feed \.ticker-in \{ height: 40px;/);
+assert.match(css, /\.ticker-feed \.ticker-sns-link \{[^}]*width: 30px; height: 30px;/);
+assert.match(css, /\.ticker-feed \.ticker-sns-link svg \{[^}]*width: 15px; height: 15px;/);
+assert.match(css, /\.ticker-feed \.ticker-sns-youtube svg \{ width: 17px; height: 17px; \}/);
 
 console.log('menu-dropdown.test.mjs: all assertions passed');
