@@ -2,6 +2,7 @@
 
 import { esc, fmtDateTime, fmtShort, fmtDate, toKstInput, formatBytes, palette, truncate, composeCaption, parseKstInput } from '../util.mjs';
 import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, SUBMENU_STYLES, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
+import { HOME_MODULE_CATALOG, HOME_MODULE_BY_TYPE, resolveHomeModules, moduleLabel } from '../home-modules.mjs';
 
 export const BRAND_PRESETS = [
   { name: '딥네이비', hex: '#1E3A8A' },
@@ -53,7 +54,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=7">
+<link rel="stylesheet" href="/assets/admin.css?v=8">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -716,6 +717,32 @@ export function reportsPage({ settings, user, csrf, reports, query }) {
 
 /* ---------------------------------- settings ---------------------------------- */
 
+/* v14.20: D타입 홈 모듈 관리자 행 — 순서 이동(▲/▼) · 노출 ON/OFF · 개수/높이 옵션 */
+function homeModuleRow(m, categories, pos) {
+  const def = HOME_MODULE_BY_TYPE[m.type] || { label: m.type, desc: '', opts: [] };
+  const label = moduleLabel(m, categories);
+  const optsHtml = (def.opts || []).map((o) => {
+    const v = m.opts && m.opts[o.key] !== undefined ? m.opts[o.key] : o.def;
+    if (o.type === 'bool') {
+      return `<label class="hm-opt hm-opt-check"><input type="checkbox" data-hm-opt="${esc(o.key)}" ${v ? 'checked' : ''}><span>${esc(o.label)}</span></label>`;
+    }
+    return `<label class="hm-opt"><span>${esc(o.label)}</span><input type="number" data-hm-opt="${esc(o.key)}" min="${o.min}" max="${o.max}" step="${o.step || 1}" value="${esc(String(v))}"></label>`;
+  }).join('');
+  return `<li class="hm-item${m.on === false ? ' is-off' : ''}" data-hm-id="${esc(m.id)}" data-hm-type="${esc(m.type)}"${m.type === 'cat_feed' ? ` data-hm-slug="${esc(m.slug || '')}"` : ''}>
+        <span class="hm-pos" data-hm-pos>${pos}</span>
+        <div class="hm-info">
+          <strong class="hm-name">${esc(label)} <em class="hm-kind">${esc((HOME_MODULE_BY_TYPE[m.type] || {}).kind === 'side' ? '오른쪽 사이드' : ((HOME_MODULE_BY_TYPE[m.type] || {}).kind === 'full' ? '전체 폭' : '본문 칼럼'))}</em></strong>
+          <small class="hm-desc">${esc(def.desc || '')}</small>
+          ${optsHtml ? `<div class="hm-opts">${optsHtml}</div>` : ''}
+        </div>
+        <label class="hm-toggle"><input type="checkbox" data-hm-on ${m.on === false ? '' : 'checked'}><span>노출</span></label>
+        <span class="hm-move">
+          <button type="button" class="hm-btn" data-hm-up aria-label="위로 이동" title="위로 이동">▲</button>
+          <button type="button" class="hm-btn" data-hm-down aria-label="아래로 이동" title="아래로 이동">▼</button>
+        </span>
+      </li>`;
+}
+
 export function settingsPage({ settings, user, csrf, storage, categories = [], query }) {
   const s = settings;
   const heroCats = topCategories(categories);
@@ -774,7 +801,15 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
         </div>
       </div>
       <div class="adm-row-2">
-        <label class="adm-check"><input type="checkbox" name="header_logo_center" value="1" ${String(s.header_logo_center || '') === '1' ? 'checked' : ''}><span>1단 흰 바 정중앙에 큰 로고(명함식) — D타입</span></label>
+        <label class="adm-field" id="header-logo-pos"><span>헤더 로고 위치 <small>D타입(트렌디 피드) — 고객사가 가운데 · 왼쪽 · 오른쪽 중 선택합니다(어느 위치든 위아래 여백은 넉넉하게 유지)</small></span>
+          <select name="header_logo_pos">
+            <option value="" ${!['center', 'left', 'right'].includes(String(s.header_logo_pos || '')) ? 'selected' : ''}>자동 — 아래 ‘정중앙 큰 로고’ 체크에 따름</option>
+            <option value="center" ${String(s.header_logo_pos || '') === 'center' ? 'selected' : ''}>가운데 — 명함식 중앙 로고(위 얇은 유틸리티 바 + 넉넉한 상하 여백)</option>
+            <option value="left" ${String(s.header_logo_pos || '') === 'left' ? 'selected' : ''}>왼쪽 — 로고 왼쪽 · 유틸리티 오른쪽</option>
+            <option value="right" ${String(s.header_logo_pos || '') === 'right' ? 'selected' : ''}>오른쪽 — 로고 오른쪽 정렬 · 유틸리티 오른쪽</option>
+          </select>
+        </label>
+        <label class="adm-check"><input type="checkbox" name="header_logo_center" value="1" ${String(s.header_logo_center || '') === '1' ? 'checked' : ''}><span>1단 흰 바 정중앙에 큰 로고(명함식) — D타입 (위치 선택이 ‘자동’일 때 적용)</span></label>
         <label class="adm-check"><input type="checkbox" name="logo_has_tagline" value="1" ${String(s.logo_has_tagline || '') === '1' ? 'checked' : ''}><span>로고 이미지에 슬로건이 포함되어 있음 — 상단 슬로건을 따로 표시하지 않음</span></label>
       </div>
       <div class="adm-row-3">
@@ -979,6 +1014,52 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
     </section>
   </div>`;
   return adminShell({ settings, user, csrf, title: '언론사 설정', active: 'settings', body, query });
+}
+
+/* v14.20: 온조 본사 전용 — 홈 모듈(섹션) 순서·배치 관리 화면(/admin/layout).
+   일반 고객사 관리자(/admin/settings)에서는 보이지 않으며, 본사 마스터 키(ONJO_HQ_KEY)를 입력해야 열린다. */
+export function hqLayoutPage({ settings, user, csrf, categories = [], query, unlocked = false, configured = true }) {
+  const flash = flashHtml(query);
+  if (!unlocked) {
+    const body = `<div class="adm-page-head"><h1>홈 모듈 관리 <span class="adm-muted">온조 본사 전용</span></h1></div>
+    ${flash}
+    <section class="adm-card hq-lock">
+      <header class="adm-card-head"><h2>본사 전용 잠금</h2></header>
+      <p class="adm-hint">홈 화면 모듈(섹션)의 순서·노출·배치 구조는 <strong>온조 본사(운영자)</strong>만 변경할 수 있습니다. 일반 고객사 관리자 계정으로는 기사·헤드라인·배너·카테고리·매체정보를 운영할 수 있으며, 홈 모듈 배치는 이 화면에서만 수정됩니다.</p>
+      ${configured
+        ? `<form method="post" action="/admin/layout/unlock" class="hq-unlock-form">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <label class="adm-field"><span>본사 마스터 키</span><input type="password" name="hq_key" autocomplete="off" required placeholder="본사 마스터 키를 입력하세요"></label>
+        <button type="submit" class="btn-adm btn-adm-primary">잠금 해제</button>
+      </form>`
+        : '<p class="adm-hint"><strong>본사 마스터 키(환경변수 ONJO_HQ_KEY 또는 설정 hq_key_hash)가 설정되지 않아 잠겨 있습니다.</strong></p>'}
+    </section>`;
+    return adminShell({ settings, user, csrf, title: '홈 모듈 관리 (본사 전용)', active: 'settings', body, query });
+  }
+  const homeModules = resolveHomeModules(settings, categories);
+  const body = `<div class="adm-page-head"><h1>홈 모듈 관리 <span class="adm-muted">온조 본사 전용 · D타입(트렌디 피드) 홈</span></h1></div>
+    ${flash}
+    <form method="post" action="/admin/layout" class="adm-form">
+      <input type="hidden" name="_csrf" value="${esc(csrf)}">
+      <section class="adm-card" id="home-modules">
+        <header class="adm-card-head"><h2>홈 모듈 관리 <span class="adm-muted">순서 이동 · 노출 ON/OFF · 개수/높이</span></h2></header>
+        <p class="adm-hint">홈 화면을 이루는 <strong>독립 모듈</strong>입니다. <strong>▲ ▼</strong>로 순서를 바꾸고, <strong>[노출]</strong> 체크로 보이기/숨기기를 정한 뒤 <strong>저장</strong>을 누르면 홈에 바로 반영됩니다. 모듈 사이 간격은 어디에 두어도 균일하게 유지됩니다. <strong>오른쪽 사이드</strong> 모듈(오른쪽 기관 배너 · 많이 본 뉴스 + 제보하기)은 바로 뒤의 <strong>본문 칼럼</strong> 모듈들과 좌우 2단으로 나란히 놓이고, 다음 <strong>전체 폭</strong> 모듈(영상 템플릿 · 포토뉴스 슬라이더 등)을 만나면 그 위에서 끝납니다. 사이드 칼럼이 길어지면 아래 전체 폭 모듈이 자동으로 아래로 밀려 겹치거나 잘리지 않습니다.</p>
+        <ol class="hm-list" id="homeModulesList" data-home-modules-editor>
+          ${homeModules.map((m, i) => homeModuleRow(m, categories, i + 1)).join('\n          ')}
+        </ol>
+        <input type="hidden" name="home_modules" id="homeModulesInput" value="">
+        <p class="adm-hint">‘커버 스토리’는 신문사가 기사 편집에서 <strong>헤드라인</strong>으로 체크한 기사(is_top)만 보여 줍니다. 바꾼 순서·옵션은 <strong>저장</strong> 시 <code>home_modules</code> 설정으로 저장됩니다. (모듈을 모두 숨기면 홈이 비어 보입니다.)</p>
+      </section>
+      <div class="editor-actions sticky-save">
+        <span class="adm-hint">저장 즉시 고객사 홈 화면에 반영됩니다.</span>
+        <button type="submit" class="btn-adm btn-adm-primary btn-adm-lg">모듈 저장</button>
+      </div>
+    </form>
+    <form method="post" action="/admin/layout/lock" class="hq-lock-form">
+      <input type="hidden" name="_csrf" value="${esc(csrf)}">
+      <button type="submit" class="btn-adm btn-adm-ghost">잠금</button>
+    </form>`;
+  return adminShell({ settings, user, csrf, title: '홈 모듈 관리 (본사 전용)', active: 'settings', body, query });
 }
 
 function normalizeHexOr(v, fb) {

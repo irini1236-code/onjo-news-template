@@ -149,14 +149,31 @@ export function ranking(db, now, limit = 7, days = 15) {
   return out;
 }
 
-// v14.19: 최신뉴스 티커·헤드라인도 언제나 최신 발행순(published_at DESC, id DESC) — 속보·톱기사 체크로 순서를 바꾸지 않는다.
+// v14.19: 최신뉴스 티커는 언제나 최신 발행순(published_at DESC, id DESC) — 속보·톱기사 체크로 순서를 바꾸지 않는다.
 export function breakingItems(db, now, limit = 6) {
   return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
 }
 
-/** v14.19: 헤드라인 묶음 = 최신 발행순 상위 N건(팀기사 우선 없음). */
+// v14.20: 헤드라인 묶음 = 신문사가 관리자에서 ‘헤드라인’으로 직접 체크한 기사(is_top=1)만 최신 발행순으로.
+//   D타입 커버 스토리는 지정 기사만 쓰고(pickFeedEditorial), 타입 A·B·C 처럼 1~6순위가 필요한 곳의 부족분은
+//   ‘지역 보도자료(local 및 하위)’가 아닌 주요 기사로만 뒤에 채운다(_hlFill 표시). 지정 기사가 하나도 없을 때만 최신 기사로 폴백.
 export function headlineStories(db, now, limit = 4) {
-  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
+  const designated = fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.is_top = 1 ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
+  if (designated.length >= limit) return designated;
+  const seen = new Set(designated.map((a) => a.id));
+  const out = designated.slice();
+  const pool = fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, Math.max(90, limit * 25)));
+  for (const a of pool) {
+    if (out.length >= limit) break;
+    if (seen.has(a.id)) continue;
+    const slug = String(a.category_slug || '');
+    const pslug = String(a.parent_category_slug || '');
+    if (slug === 'local' || pslug === 'local') continue;
+    a._hlFill = true;
+    out.push(a); seen.add(a.id);
+  }
+  if (out.length) return out;
+  return pool.slice(0, limit);
 }
 
 export function lastEdited(db, now) {

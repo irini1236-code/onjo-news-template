@@ -154,6 +154,33 @@ export function relativeTime(iso, nowMs = Date.now()) {
   return fmtShort(iso);
 }
 
+/** v14.20: 한국어 조사 헬퍼 — 마지막 글자의 받침 유무로 ‘이/가’ ‘은/는’ ‘을/를’ 등을 고른다.
+ *   한글: (코드-0xAC00)%28 !== 0 이면 받침 있음.
+ *   숫자: 0·1·3·6·7·8(영/일/삼/육/칠/팔) 받침 있음 · 2·4·5·9(이/사/오/구) 받침 없음. (예: 굿뉴스365 → 5(오) → 받침 없음 → ‘가’)
+ *   영문: L·M·N·R(엘·엠·엔·알)만 받침 있음. 그 밖의 글자·기호는 받침 없음으로 본다.
+ *   사용: josa('굿뉴스365', '이/가') → '굿뉴스365가' */
+export function josa(word, pair = '이/가') {
+  const s = String(word ?? '').trim();
+  const parts = String(pair || '이/가').split('/');
+  const withB = parts[0] || '';
+  const withoutB = parts[1] || '';
+  if (!s) return s + withoutB;
+  // 끝의 공백·닫는 따옴표/괄호 등을 건너뛰고 마지막 글자를 본다.
+  let i = s.length - 1;
+  while (i > 0 && /[\s)\]}>」』”"']/.test(s[i])) i -= 1;
+  const ch = s[i];
+  let hasBatchim = false;
+  const code = ch.charCodeAt(0);
+  if (code >= 0xAC00 && code <= 0xD7A3) {
+    hasBatchim = (code - 0xAC00) % 28 !== 0;
+  } else if (ch >= '0' && ch <= '9') {
+    hasBatchim = '013678'.includes(ch);
+  } else if (/[A-Za-z]/.test(ch)) {
+    hasBatchim = 'lmnr'.includes(ch.toLowerCase());
+  }
+  return s + (hasBatchim ? withB : withoutB);
+}
+
 export function slugify(text) {
   return String(text ?? '').trim().toLowerCase()
     .replace(/['"]/g, '')

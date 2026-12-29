@@ -211,6 +211,7 @@ async function handle(req, res) {
       if (decoded === '/admin/categories') return admin.categoriesGet(ctx);
       if (decoded === '/admin/reports') return admin.reportsGet(ctx);
       if (decoded === '/admin/settings') return admin.settingsGet(ctx);
+      if (decoded === '/admin/layout') return admin.hqLayoutGet(ctx); // v14.20 본사 전용 홈 모듈 관리
       return sendHtml(res, 404, renderErrorPage('페이지를 찾을 수 없습니다', '요청하신 관리자 페이지가 없습니다.'));
     }
     if (method === 'POST') {
@@ -232,6 +233,9 @@ async function handle(req, res) {
       m = /^\/admin\/reports\/(\d+)\/delete$/.exec(decoded);
       if (m) return admin.reportDelete(ctx, Number(m[1]));
       if (decoded === '/admin/settings') return admin.settingsPost(ctx);
+      if (decoded === '/admin/layout') return admin.hqLayoutPost(ctx);
+      if (decoded === '/admin/layout/unlock') return admin.hqLayoutUnlock(ctx);
+      if (decoded === '/admin/layout/lock') return admin.hqLayoutLock(ctx);
       if (decoded === '/admin/type') return admin.typePost(ctx);
       if (decoded === '/admin/plan') return admin.planPost(ctx);
       if (decoded === '/admin/api-key/regenerate') return admin.apiKeyRegenerate(ctx);

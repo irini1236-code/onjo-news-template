@@ -1,4 +1,7 @@
 // Reader-facing route handlers.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { nowIso, fmtDateTime, fmtLongDate, articleYoutubeId } from '../util.mjs';
 import { getAllSettings, listCategories, topCategories, childCategories, categoryScopeIds } from '../db.mjs';
@@ -6,6 +9,7 @@ import * as store from '../store.mjs';
 import { issueCaptcha, svgFromToken } from '../captcha.mjs';
 import { getSessionUser } from '../auth.mjs';
 import { renderHomePage, pickFeedEditorial } from '../views/home.mjs';
+import { resolveHomeModules, editorialCounts, moduleOpts } from '../home-modules.mjs';
 import {
   renderCategoryPage, renderAllArticlesPage, renderSearchPage, renderMediaListPage, renderVideoListPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
   renderBannerNoticePage,
@@ -115,6 +119,16 @@ export function home(ctx, res) {
     || ctx.categories.find((c) => c.name.includes('칼럼') && c.parent_id == null)
     || ctx.categories.find((c) => c.name.includes('칼럼'));
   const siteType = ['classic', 'magazine', 'briefing', 'feed'].includes(ctx.settings.site_type) ? ctx.settings.site_type : 'classic';
+  // v14.20: D타입 홈 모듈(home_modules) — 모듈 순서·노출·개수 옵션은 reader 데이터 양(양)에도 반영한다.
+  const feedModules = siteType === 'feed' ? resolveHomeModules(ctx.settings, ctx.categories) : [];
+  const feedOpt = (type) => moduleOpts(feedModules, type) || {};
+  const feedCatCount = (slug) => {
+    const m = feedModules.find((x) => x.type === 'cat_feed' && x.slug === slug);
+    if (!m) return 5;
+    return Math.max(3, Math.min(8, Number(m.opts && m.opts.count) || 5));
+  };
+  const feedEdCounts = editorialCounts(feedModules);
+  let feedEditorial = null;
   // v6: 1면 상단 헤드라인(타입 A 3단 히어로 · 타입 B 롤링 · 타입 C 리드+헤드라인 목록 · 타입 D 커버스토리 2장)에 이미 노출된 기사 ID.
   //     바로 아래 최신 뉴스·카테고리별 뉴스에서는 빠지고, 기사가 모자라 빈 칸이 생길 때만 부족분을 되채운다.
   let leadIds;
@@ -130,7 +144,8 @@ export function home(ctx, res) {
     // v14.10 타입 D — 첫 화면 에디토리얼 8건(롤링 헤드라인 4건 + 탑뉴스 카드 4건)에
     // 노출된 기사는 아래 카테고리·지역 섹션에서 뺀다(1면 중복 제외).
     // feedHome()과 같은 pickFeedEditorial()로 뽑아야 순서·구성이 어긋나지 않는다.
-    const ed = pickFeedEditorial({ hero, top, rest, all });
+    const ed = pickFeedEditorial({ hero, top, rest, all }, feedEdCounts);
+    feedEditorial = ed;
     const coverList = [...ed.heroSlides, ...ed.topNews];
     leadIds = new Set(coverList.map((a) => a.id));
     backOrder = coverList.slice().reverse();
@@ -167,7 +182,9 @@ export function home(ctx, res) {
       if (children.length) return { cat: c, children, articles: [] };
       const pool = store.visibleArticles(db, now, { categoryId: c.id, limit: 40 });
       // v14.15: D타입의 오피니언 하위(기자수첩·칼럼)는 2열 블록(첫 기사 사진+제목, 아래 제목만 5개)이라 최신 6건을 뽑는다.
-      const need = (siteType === 'feed' && opinionCat && Number(c.parent_id) === Number(opinionCat.id)) ? 6 : sectionMin;
+      // v14.20: D타입 카테고리 피드 모듈의 '기사 수' 옵션만큼 뽑는다.
+      let need = (siteType === 'feed' && opinionCat && Number(c.parent_id) === Number(opinionCat.id)) ? 6 : sectionMin;
+      if (siteType === 'feed' && !(opinionCat && Number(c.parent_id) === Number(opinionCat.id))) need = Math.max(3, feedCatCount(c.slug));
       return { cat: c, children, articles: dedupe(pool, need) };
     })
     .filter((s) => s.articles.length || (s.children && s.children.length));
@@ -183,6 +200,7 @@ export function home(ctx, res) {
       })),
     }))
     .filter((r) => r.children.some((ch) => ch.articles.length));
+  const feedRegionCount = Math.max(3, Math.min(5, Number(feedOpt('region_grid').count) || 5));
   // v14.15: D타입 홈 4칸 멀티 칼럼 설정 —
   //   feed_news_cols: '뉴스' 블록 4칸의 칼럼 구성을 쉼표로 지정(예: 'politics,education,scope:local=지역뉴스,interview').
   //                   'scope:<slug>' 는 그 카테고리+하위 전체에서 최신순, '=표시명' 으로 칼럼 제목을 바꿀 수 있다.
@@ -202,7 +220,7 @@ export function home(ctx, res) {
         const pool = m
           ? store.visibleArticles(db, now, { categoryIds: categoryScopeIds(ctx.categories, c), limit: 15 })
           : store.visibleArticles(db, now, { categoryId: c.id, limit: 15 });
-        return { cat: label ? { ...c, name: label } : c, articles: dedupe(pool, 5) };
+        return { cat: label ? { ...c, name: label } : c, articles: dedupe(pool, feedRegionCount) };
       }).filter(Boolean);
       if (cols.length) {
         const newsCat = ctx.categories.find((x) => x.slug === 'news') || { slug: 'news', name: '뉴스' };
@@ -219,24 +237,33 @@ export function home(ctx, res) {
   const latestSource = (siteType === 'classic' && opinionCat) ? all.filter((a) => a.category_id !== opinionCat.id) : all;
   const latestPool = dedupe(latestSource, (siteType === 'magazine' || siteType === 'feed') ? 8 : 9);
   const videoCat = videoCategoryOf(ctx.settings, ctx.categories);
+  // v14.20: D타입 모듈 옵션(개수)에 맞춰 영상·포토·많이 본 뉴스 양을 조정한다.
+  const videoLimit = Math.max(10, Math.min(6, Number(feedOpt('video_theater').count) || 3) + 6);
+  const photoLimit = siteType === 'feed' ? Math.max(3, Math.min(10, Number(feedOpt('photo_showcase').count) || 10)) : 10;
+  const rankLimit = siteType === 'feed'
+    ? Math.max(3, Math.min(10, Math.max(Number(feedOpt('side_rank').count) || 7, Number(feedOpt('bottom_widgets').count) || 7)))
+    : 7;
   const data = {
     settings: ctx.settings,
     all, top, rest, hero,
     // v14.14: 홈 영상 템플릿 섹션의 제목·링크 기준 — 영상 카테고리(굿뉴스TV 등) { slug, name } 또는 null
     videoCat: videoCat ? { slug: videoCat.slug, name: videoCat.name } : null,
     heroSection: { cat: heroSectionCat, articles: heroSectionArticles },
-    rankingList: store.ranking(db, now, 7, ctx.settings.ranking_days),
+    rankingList: store.ranking(db, now, rankLimit, ctx.settings.ranking_days),
     breaking: ctx.ticker,
     sections,
     regionSections: regionView,
     latestPool,
-    photos: store.mediaArticles(db, now, { flag: 'is_main_photo', limit: 10 }),
+    photos: store.mediaArticles(db, now, { flag: 'is_main_photo', limit: photoLimit }),
+    // v14.20: D타입 홈 모듈 배열 + 미리 뽑은 에디토리얼(커버·탑뉴스) — feedHome()이 그대로 렌더한다.
+    modules: feedModules,
+    editorial: feedEditorial,
     // v14.14: 메인 검은 배경 영상 템플릿 섹션 목록 —
     //        ‘노출 위치 [✓] 영상’ 체크 기사(is_main_video)를 맨 앞에 두고, 영상 카테고리(굿뉴스TV 등) 기사
     //        (카테고리 미지정이면 article_type='video')로 채운다. 유튜브 iframe 뉴스도 썸네일을 뽑아 카드로 보여 준다.
     // v14.19: 모든 영상 기사(영상 카테고리 ∪ 동영상뉴스 article_type='video' ∪ video_url 보유 ∪ [✓] 영상)를
     //        최신 발행순으로 보여 준다 — 굿뉴스365처럼 새 영상이 주제 카테고리에 올라와도 굿뉴스TV 맨 앞에 온다.
-    videos: store.mediaArticles(db, now, { flag: 'is_main_video', categoryIds: videoCat ? categoryScopeIds(ctx.categories, videoCat) : null, limit: 10 }),
+    videos: store.mediaArticles(db, now, { flag: 'is_main_video', categoryIds: videoCat ? categoryScopeIds(ctx.categories, videoCat) : null, limit: videoLimit }),
     // v14.15: D타입은 기자수첩·칼럼을 2열 블록으로 따로 보여 주므로 하단 오피니언 박스는 오피니언 자체 기사만(중복 방지).
     opinions: opinionCat
       ? store.visibleArticles(db, now, siteType === 'feed'
@@ -462,6 +489,20 @@ export function rss(ctx, res) {
 }
 
 export function favicon(ctx, res) {
+  // v14.21: 커스텀 파비콘(설정 favicon_url) — /assets/*.svg|png|ico 파일이면 그 파일을 그대로 보낸다(없으면 생성형 SVG).
+  const fav = String((ctx.settings && ctx.settings.favicon_url) || '').trim();
+  const m = /^\/assets\/([A-Za-z0-9_\-./]+\.(?:svg|png|ico|webp))$/i.exec(fav);
+  if (m) {
+    try {
+      const base = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+      const fp = path.resolve(base, m[1]);
+      if (fp.startsWith(path.resolve(base) + path.sep) && fs.existsSync(fp)) {
+        const ext = path.extname(fp).slice(1).toLowerCase();
+        const mime = ext === 'svg' ? 'image/svg+xml; charset=utf-8' : (ext === 'png' ? 'image/png' : (ext === 'webp' ? 'image/webp' : 'image/x-icon'));
+        return send(res, 200, fs.readFileSync(fp), { 'Content-Type': mime, 'Cache-Control': 'public, max-age=3600' });
+      }
+    } catch { /* ignore → fallback */ }
+  }
   send(res, 200, faviconSvg(ctx.settings), { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
 }
 

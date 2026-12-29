@@ -8,6 +8,8 @@ NODE_BIN_DIR="${NODE_BIN_DIR:-/workspace/.local/node24/bin}"
 export PATH="$NODE_BIN_DIR:$PATH"
 export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-/workspace/scratch/onjo-web-deps/root/usr/lib/x86_64-linux-gnu}"
 PORT="${PORT:-3100}"
+# v14.20: 본사 전용 홈 모듈 관리(/admin/layout) 잠금 해제 키 — E2E 에서만 기본값을 둔다
+export ONJO_HQ_KEY="${ONJO_HQ_KEY:-onjo-hq-e2e}"
 
 TENANT=onjodaily PORT="$PORT" node --disable-warning=ExperimentalWarning server.mjs > .server-e2e.log 2>&1 &
 SPID=$!
