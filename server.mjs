@@ -197,7 +197,10 @@ async function handle(req, res) {
     }
     ctx.user = user;
     // v14.21: /admin/layout(온조 본사 전용 홈 모듈 관리)은 고객사도 열어 볼 수는 있으나(마스터 키 잠금 화면), 본사(hq) 계정이나 본사 마스터 키로 풀지 않으면 편집 불가.
-    if(user.role!=='hq'&&!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|\d+\/(?:edit|delete)))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|settings|password|layout(?:\/(?:unlock|lock))?)$)/.test(decoded))return sendHtml(res,403,'Forbidden');
+    // v14.32: role=admin 고객사 관리자도 표준 관리자 메뉴(기사·배너·카테고리·제보·네티즌 의견·설정·비밀번호)와
+    //   본사 전용 잠금 화면(/admin/layout)까지 모두 접근한다. 레이아웃 타입 전환(/admin/type)·플랜(/admin/plan)·
+    //   API 키 재발급은 온조 본사(hq) 전용으로 계속 잠근다.
+    if(user.role!=='hq'&&!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|\d+\/(?:edit|delete)))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|settings|password|layout(?:\/(?:unlock|lock))?))$/.test(decoded))return sendHtml(res,403,'Forbidden');
 
     if (method === 'GET') {
       if (decoded === '/admin') return admin.dashboard(ctx);

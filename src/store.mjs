@@ -158,8 +158,10 @@ export function breakingItems(db, now, limit = 6) {
 //   D타입 커버 스토리는 지정 기사만 쓰고(pickFeedEditorial), 타입 A·B·C 처럼 1~6순위가 필요한 곳의 부족분은
 //   ‘지역 보도자료(local 및 하위)’가 아닌 주요 기사로만 뒤에 채운다(_hlFill 표시). 지정 기사가 하나도 없을 때만 최신 기사로 폴백.
 export function headlineStories(db, now, limit = 4) {
-  // v14.30: 헤드라인(커버)·탑뉴스도 예외 없이 최신 발행순 — 최신 공개 기사부터 limit건.
-  //   (예전: 관리자가 예전에 체크한 is_top 기사가 먼저 와서, 오래된 기사가 최신 기사보다 앞에 오는 문제가 있었다.)
+  // v14.32: 헤드라인(커버)은 신문사가 관리자에서 ‘헤드라인’으로 직접 체크한 기사(is_top=1)만 발행순으로 노출한다.
+  //   지정 기사가 하나도 없을 때만 최신 공개 기사로 폴백한다. ‘최신 뉴스’·‘탑뉴스’는 전체 기사 최신순(visibleArticles) 그대로.
+  const designated = fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.is_top = 1 ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
+  if (designated.length) return designated;
   return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
 }
 

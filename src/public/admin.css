@@ -27,7 +27,13 @@ ul { list-style: none; margin: 0; padding: 0; }
   padding: 20px 14px 16px; background: linear-gradient(180deg, var(--brand-night) 0%, var(--brand-deep) 100%); color: #fff;
 }
 .adm-brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 14px; border-bottom: 1px solid rgba(255, 255, 255, .12); }
-.adm-brand-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--brand); color: #fff; font-weight: 800; font-size: 20px; }
+.adm-brand-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 5px; border-radius: 12px; background: #fff; color: var(--brand); font-weight: 800; font-size: 20px; overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
+.adm-brand-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.adm-nav-label { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.adm-ico { flex: none; width: 16px; height: 16px; }
+.adm-top h1.has-ico { display: inline-flex; align-items: center; gap: 8px; }
+.adm-top h1.has-ico .adm-ico { width: 22px; height: 22px; }
+.adm-logout-form { margin: 0; display: inline-flex; }
 .adm-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .adm-brand-text strong { font-size: 17px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .adm-brand-text span { font-size: 11.5px; color: rgba(255, 255, 255, .55); letter-spacing: .02em; }
@@ -468,3 +474,58 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .pet-opt input:checked + .pet-opt-box { border-color: var(--brand); background: var(--brand-tint); box-shadow: 0 0 0 3px var(--brand-tint); }
 .pet-opt input:focus-visible + .pet-opt-box { outline: 2px solid var(--brand); outline-offset: 2px; }
 @media (max-width: 700px) { .pet-pick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------------------------------- v14.32: compact article editor ---------------------------------- */
+.editor-compact .adm-card { padding: 16px 18px; }
+.editor-compact .adm-card-head { margin-bottom: 10px; }
+.editor-compact .adm-field { margin-bottom: 8px; gap: 4px; }
+.editor-compact .adm-field input[type="text"], .editor-compact .adm-field input[type="email"], .editor-compact .adm-field input[type="url"], .editor-compact .adm-field input[type="password"], .editor-compact .adm-field input[type="number"], .editor-compact .adm-field input[type="datetime-local"], .editor-compact .adm-field select, .editor-compact .adm-field textarea { padding: 8px 11px; border-radius: 10px; font-size: 13.5px; }
+.editor-compact .adm-field textarea[name="body"] { height: 190px; min-height: 120px; line-height: 1.6; }
+.editor-compact .editor-grid { grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; }
+.editor-compact .editor-side { gap: 14px; }
+.ed-inline-row { display: grid; grid-template-columns: minmax(120px, .85fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--line-2); }
+.ed-inline-row .adm-field { margin-bottom: 0; }
+.ed-img { grid-template-columns: 86px minmax(0, 1fr); gap: 10px; margin-bottom: 6px; align-items: stretch; }
+.editor-side .ed-img { grid-template-columns: 86px minmax(0, 1fr); gap: 10px; }
+.ed-img .img-preview { width: 86px; height: 86px; aspect-ratio: auto; border-radius: 10px; font-size: 11px; }
+.ed-img .img-fields { display: flex; flex-direction: column; gap: 0; }
+.ed-img .img-fields .adm-field { margin-bottom: 4px; }
+.ed-img .img-fields .adm-field:last-child { margin-bottom: 0; }
+.ed-img .adm-field > span { font-size: 11.5px; }
+.ed-img .adm-field input[type="file"] { padding: 5px 7px; font-size: 11.5px; }
+.ed-img-remove { margin: 0; font-size: 12px; white-space: nowrap; align-items: center; }
+.ed-img-remove input { margin-top: 0; width: 15px; height: 15px; }
+.editor-side .ed-2col, .editor-side .adm-row-2.ed-2col { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+.editor-side .ed-2col .adm-field { margin-bottom: 0; }
+.editor-side .ed-2col .adm-field > span { font-size: 11.5px; }
+.status-radios-compact { flex-direction: row; gap: 6px; margin-bottom: 10px; }
+.status-radios-compact .status-radio { flex: 1 1 0; align-items: center; justify-content: center; padding: 8px 6px; border-radius: 10px; text-align: center; }
+.status-radios-compact .status-radio input { margin-top: 0; }
+.status-radios-compact .status-radio strong { font-size: 13px; }
+.status-radios + .embargo-field { margin: -2px 0 10px; padding: 8px 10px; }
+.article-type-field { margin: 10px 0 0; }
+.article-type-field .adm-label, .ed-compact-block .adm-label { margin-bottom: 6px; font-size: 12.5px; }
+.article-type-radios { flex-direction: row; gap: 6px; margin-bottom: 0; }
+.article-type-radios .status-radio { flex: 1 1 0; justify-content: center; padding: 6px 4px; border-radius: 9px; text-align: center; }
+.article-type-radios .status-radio input { margin-top: 0; }
+.article-type-radios .status-radio strong { font-size: 12.5px; }
+.ed-compact-block { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-2); }
+.expo-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.expo-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1.5px solid var(--line); border-radius: 999px; background: #fff; font-size: 12px; font-weight: 600; color: var(--ink-2); cursor: pointer; user-select: none; transition: border-color .15s, background .15s; }
+.expo-chip input { width: 14px; height: 14px; margin: 0; accent-color: var(--brand); }
+.expo-chip:has(input:checked) { border-color: var(--brand); background: var(--brand-tint); color: var(--brand-dark); }
+.video-field { margin-top: 8px; padding: 9px 10px 2px; }
+.editor-compact .video-field .adm-field { margin-bottom: 6px; }
+@media (max-width: 1100px) {
+  .editor-compact .editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .editor-side .ed-img, .editor-compact .ed-img { grid-template-columns: 120px minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .ed-inline-row, .editor-side .ed-2col, .editor-compact .ed-2col { grid-template-columns: minmax(0, 1fr); }
+  .status-radios-compact, .article-type-radios { flex-wrap: wrap; }
+}
+/* v14.32: 설정 화면 맨 위 ‘관리자 비밀번호 변경’ 카드 — 3칸 가로 배치로 컴팩트하게 */
+.adm-pw-card .pw-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 0 12px; align-items: end; }
+.adm-pw-card .pw-form .adm-field { margin-bottom: 0; }
+.adm-pw-card .pw-form .btn-adm { height: 42px; margin-bottom: 1px; }
+@media (max-width: 860px) { .adm-pw-card .pw-form { grid-template-columns: minmax(0, 1fr); gap: 10px; } .adm-pw-card .pw-form .btn-adm { height: auto; } }

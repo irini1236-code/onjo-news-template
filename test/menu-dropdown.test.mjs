@@ -27,8 +27,8 @@ assert.match(css, /\.container\.wide \{ max-width: 1440px;/);
 assert.equal(youtubeThumbUrl('dyaSHoljQjY'), 'https://i.ytimg.com/vi/dyaSHoljQjY/hqdefault.jpg');
 assert.equal(youtubeThumbUrl(''), '');
 // 스타일시트 캐시 버전 +1
-assert.ok(layoutSrc.includes('/assets/style.css?v=45'));
-assert.ok(!layoutSrc.includes('/assets/style.css?v=43'));
+assert.ok(layoutSrc.includes('/assets/style.css?v=46'));
+assert.ok(!layoutSrc.includes('/assets/style.css?v=45'));
 
 // 본문 iframe만 있는 옛 영상 기사도 ID를 뽑는다
 const bodyOnly = { id: 1, title: '본문 iframe 영상', body: '<p>소개</p><iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>', image: '' };

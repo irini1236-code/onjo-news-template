@@ -499,7 +499,7 @@ export function renderArticlePage(p) {
     jsonLd: [jsonLd],
   });
   // v5: 기사 하단 순서 — ①본문 아래 구분선 안쪽 오른쪽 기자 전체기사 링크 ②구분선 아래 컬러 원형 SNS 공유·인쇄 줄
-  //     ③얇은 구분선 + 기사별 카피라이트 ④관련기사(실제 태그·키워드 겹침이 있을 때만) ⑤독자 응원(후원) 카드
+  //     ③얇은 구분선 + 기사별 카피라이트 ④관련기사(실제 태그·키워드 겹침이 있을 때만) ⑤네티즌 의견 ⑥독자 응원(후원) 카드(v14.32: 의견 아래로 내림)
   const copyrightYear = new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
   const copyrightText = `Copyright © ${copyrightYear} ${settings.site_name || ''}. All rights reserved. 무단 전재 및 재배포 금지`;
   const reporterDisplay = String(a.reporter || "").trim();
@@ -563,8 +563,8 @@ export function renderArticlePage(p) {
           </div>
           <p class="copyright-line">${esc(copyrightText)}</p>
           ${relatedHtml}
-          ${donationCard(settings)}
           ${comments ? renderCommentsSection({ article: a, comments, captcha, isAdmin: viewerIsAdmin, csrf: viewerCsrf }) : ''}
+          ${donationCard(settings)}
           ${bannerSlot('article_bottom', banners, 'ad-bottom')}
         </article>
         <aside class="article-side">

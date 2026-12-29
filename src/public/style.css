@@ -2465,3 +2465,15 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   .vt-nav-btn { height: 34px; padding: 0 13px; font-size: 12.5px; }
   .vb-btn { width: 30px; height: 30px; }
 }
+
+/* v14.32: 기사 상세 독자 후원 카드 — 네티즌 의견(댓글) 아래로 내리고 위 여유를 넉넉히 둔다 */
+.article-main > .donate-card, .article-main > .donate-card.gn-donate { margin-top: 44px; }
+@media (max-width: 620px) { .article-main > .donate-card, .article-main > .donate-card.gn-donate { margin-top: 28px; } }
+
+/* v14.33: 굿뉴스365 대문 헤더 로고 레이어를 메뉴줄 위로 — 로고(굿뉴스365)의 위아래·글자가 메뉴줄·유틸바에 한 픽셀도 가리지 않게 */
+.hdr-feed .feed-top { position: relative; z-index: 6; overflow: visible; }
+.feed-bar.feed-bar-center { overflow: visible; }
+.feed-brand-center, .brand-feed { position: relative; z-index: 7; overflow: visible; }
+.brand-feed .logo-img, .feed-brand-center .brand-feed .logo-img { position: relative; z-index: 7; display: block; overflow: visible; vertical-align: middle; }
+.hdr-feed .nav-feed { position: relative; z-index: 2; }
+.site-header.is-nav-pinned .nav-feed { z-index: 88; }
