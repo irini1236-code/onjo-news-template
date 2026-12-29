@@ -179,7 +179,7 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
         <header class="adm-card-head"><h2>적용 중인 레이아웃</h2>${user.role==="hq"?'<a class="adm-link" href="/admin/settings#type">변경 →</a>':''}</header>
         <div class="type-summary"><span class="type-pill">타입 ${t.code}</span><strong>${esc(t.name)}</strong><p>${esc(t.desc)}</p></div>
       </section>
-      <section class="adm-card">
+      ${user.role==='hq'?`<section class="adm-card">
         <header class="adm-card-head"><h2>온조 자동화 API</h2><a class="adm-link" href="/admin/settings#api">키 관리 →</a></header>
         <dl class="kv">
           <dt>기사 송고</dt><dd><code>POST /api/onjo/articles</code></dd>
@@ -187,13 +187,13 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
           <dt>배너 등록</dt><dd><code>POST /api/onjo/banners</code></dd>
           ${user.role==='hq'?`<dt>인증</dt><dd><code>X-API-Key: ${esc((settings.api_key || '').slice(0, 12))}…</code></dd>`:''}
         </dl>
-      </section>
+      </section>`:''}
       <section class="adm-card">
         <header class="adm-card-head"><h2>빠른 작업</h2></header>
         <div class="quick-actions">
           <a class="btn-adm btn-adm-primary" href="/admin/articles/new">기사 작성</a>
           <a class="btn-adm btn-adm-ghost" href="/admin/banners/new">배너 등록</a>
-          <a class="btn-adm btn-adm-ghost" href="/admin/reports">제보 확인</a>
+          ${user.role==="hq"?'<a class="btn-adm btn-adm-ghost" href="/admin/reports">제보 확인</a>':''}
           <a class="btn-adm btn-adm-ghost" href="/admin/settings">언론사 설정</a>
         </div>
       </section>
