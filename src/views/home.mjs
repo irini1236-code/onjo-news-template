@@ -9,6 +9,16 @@ import {
   cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml, categoryHref, tickerSnsHtml,
 } from './layout.mjs';
 
+// v14.22: 헤드라인 오른쪽 1/4 롤링 목록 카드 — 제목 아래에 부제(없으면 본문 1줄 요약)를 작고 연한 회색으로 함께 보여 준다.
+//        (큰 3/4 헤드라인 사진 오버레이는 제목만 유지)
+function heroSubText(a, max = 70) {
+  const raw = String((a && a.subtitle) || '').trim()
+    || String((a && a.body) || '').replace(/<[^>]*>/g, ' ').replace(/&[a-zA-Z#0-9]+;/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!raw) return '';
+  return raw.length > max ? `${raw.slice(0, max).trim()}…` : raw;
+}
+
+
 // v14.14: 메인 화면 ‘영상’ 섹션(검은 배경 영상 템플릿) 표시 여부 — 설정 `home_video_section`
 //   '0' 숨김 · 그 외(''/ '1') 표시(기본). 영상 카테고리(video_category_slug, 예: 굿뉴스TV)를 지정하면
 //   이 섹션의 제목이 그 카테고리명이 되고, 더보기·카테고리 링크는 그 카테고리(온조 영상 템플릿) 화면으로 연결된다.
@@ -338,7 +348,7 @@ function magazineRoll(roll) {
         </span>
       </a>`).join('');
   const tabs = items.map((a, i) => `<a class="roll-tab${i === 0 ? ' is-active' : ''}" href="/article/${a.id}" data-roll-tab data-index="${i}" role="tab" aria-selected="${i === 0 ? 'true' : 'false'}">
-        <span class="roll-tab-body"><span class="roll-tab-title">${esc(a.title)}</span></span>
+        <span class="roll-tab-body"><span class="roll-tab-title">${esc(a.title)}</span>${heroSubText(a, 72) ? `<span class="roll-tab-sub">${esc(heroSubText(a, 72))}</span>` : ''}</span>
       </a>`).join('');
   return `<section class="mag-roll" data-hero-roll data-roll-interval="5000" aria-label="헤드라인 롤링">
     <div class="container wide mag-roll-in">
@@ -575,16 +585,17 @@ function feedHero(leads, opts = {}) {
         </div>
       </div>`;
   }).join('');
-  const cards = list.map((a, i) => `<li class="fh-item${i === 0 ? ' is-active' : ''}" data-fh-tab="${i}">
+  const cards = list.map((a, i) => { const sub = heroSubText(a, 64); return `<li class="fh-item${i === 0 ? ' is-active' : ''}" data-fh-tab="${i}">
         <a class="fh-item-link" href="/article/${a.id}"${i === 0 ? ' aria-current="true"' : ''}>
           <span class="fh-item-thumb">${thumbHtml(a)}</span>
           <span class="fh-item-body">
             <span class="fh-item-meta"><span class="fh-item-no">${String(i + 1).padStart(2, '0')}</span></span>
-            <span class="fh-item-title">${esc(a.title)}</span>
+            <span class="fh-item-title">${esc(a.title)}</span>${sub ? `
+            <span class="fh-item-sub">${esc(sub)}</span>` : ''}
           </span>
           <span class="fh-item-bar" aria-hidden="true"></span>
         </a>
-      </li>`).join('');
+      </li>`; }).join('');
   return `<section class="feed-hero${list.length < 2 ? ' is-single' : ''}" data-section="feed-hero" data-feed-roll data-roll-interval="4800" data-index="0" aria-label="커버 스토리" style="--hero-h:${heroH}px">
       <div class="fh-main">${slides}</div>
       <aside class="fh-roll" aria-label="헤드라인 롤링 목록"><ol class="fh-list">${cards}</ol></aside>
@@ -622,6 +633,11 @@ export function pickFeedEditorial(d, { heroCount = 4, topCount = 8 } = {}) {
   //   reader 의 hero = store.headlineStories() = 헤드라인 지정 기사(최신 발행순). 체크된 기사가 하나도 없을 때만 최신 기사로 폴백한다.
   const designated = (hero && hero.length) ? hero.filter((a) => a && !a._hlFill).slice(0, heroCount) : [];
   let heroSlides = designated.slice();
+  // v14.22: 커버 첫 포스터 기사에 사진이 없으면(로고 자리표시 방지) 헤드라인 지정 기사 중 사진이 있는 기사를 첫 슬라이드로 올린다.
+  if (heroSlides.length > 1 && !(heroSlides[0] && heroSlides[0].image)) {
+    const pi = heroSlides.findIndex((a) => a && a.image);
+    if (pi > 0) heroSlides = [heroSlides[pi], ...heroSlides.filter((_, i) => i !== pi)];
+  }
   if (!heroSlides.length) {
     heroSlides.push(ordered[0]);
     const heroTakenFb = new Set([ordered[0].id]);

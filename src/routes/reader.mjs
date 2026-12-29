@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { nowIso, fmtDateTime, fmtLongDate, articleYoutubeId } from '../util.mjs';
+import { nowIso, fmtDateTime, fmtLongDate, articleYoutubeId, firstBodyImage } from '../util.mjs';
 import { getAllSettings, listCategories, topCategories, publicRootCategories, isPhantomRoot, childCategories, categoryScopeIds } from '../db.mjs';
 import * as store from '../store.mjs';
 import { issueCaptcha, svgFromToken } from '../captcha.mjs';
@@ -17,6 +17,26 @@ import {
 import { robotsTxt, sitemapXml, sitemapPagesXml, sitemapChunkXml, rssXml, faviconSvg } from '../views/seo.mjs';
 import { sendHtml, sendText, redirect, parseRequest, clientIp } from '../http.mjs';
 import { setThumbBrand, isVideoCategory, videoCategorySlug } from '../views/layout.mjs';
+
+// v14.22: 홈 카드(4단 카테고리 박스·카테고리 섹션)의 대표(썸네일) 자리에 사진이 없는 기사가 올라 로고 자리표시가 뜨지 않도록,
+//        대표 사진(image — 비어 있으면 저장소에서 본문 첫 <img> 로 채워진 값)이 있는 기사를 앞으로 올린다.
+//        사진 없는 기사는 지워지지 않고 아래 텍스트 목록 줄로 내려간다.
+function hasPhoto(a) {
+  return !!(a && (String(a.image || '').trim() || firstBodyImage(a.body)));
+}
+function leadWithPhoto(list, leadCount = 1) {
+  const arr = Array.isArray(list) ? list.slice() : [];
+  if (arr.length < 2) return arr;
+  const n = Math.max(1, Math.min(leadCount, arr.length));
+  for (let k = 0; k < n; k += 1) {
+    if (hasPhoto(arr[k])) continue;
+    const i = arr.findIndex((a, idx) => idx > k && hasPhoto(a));
+    if (i < 0) break;
+    const pick = arr.splice(i, 1)[0];
+    arr.splice(k, 0, pick);
+  }
+  return arr;
+}
 
 // v14.14: 영상 카테고리 — 설정 `video_category_slug` 에 해당하는 카테고리(없거나 비었으면 null).
 function videoCategoryOf(settings, categories) {
@@ -67,7 +87,8 @@ function sideSectionsFor(ctx) {
   }
   return picked.slice(0, 4).map((cat, idx) => {
     const scopeIds = categoryScopeIds(cats, cat);
-    const items = store.visibleArticles(ctx.db, ctx.now, { categoryIds: scopeIds, limit: idx === 0 ? 7 : 4 });
+    // v14.22: 사진 있는 기사를 앞에 세울 여유분까지 넉넉히 뽑는다(표시 개수는 뷰에서 5·4건).
+    const items = store.visibleArticles(ctx.db, ctx.now, { categoryIds: scopeIds, limit: idx === 0 ? 12 : 8 });
     return { slug: cat.slug, name: cat.name, items, idx };
   });
 }
@@ -185,7 +206,7 @@ export function home(ctx, res) {
       // v14.20: D타입 카테고리 피드 모듈의 '기사 수' 옵션만큼 뽑는다.
       let need = (siteType === 'feed' && opinionCat && Number(c.parent_id) === Number(opinionCat.id)) ? 6 : sectionMin;
       if (siteType === 'feed' && !(opinionCat && Number(c.parent_id) === Number(opinionCat.id))) need = Math.max(3, feedCatCount(c.slug));
-      return { cat: c, children, articles: dedupe(pool, need) };
+      return { cat: c, children, articles: leadWithPhoto(dedupe(pool, need), 1) };
     })
     .filter((s) => s.articles.length || (s.children && s.children.length));
   // 하위 카테고리가 있는 상위 카테고리(예: 지역 ▸ 세종·천안·아산·충남) — 메인의 4칸 멀티 칼럼용.
@@ -196,7 +217,7 @@ export function home(ctx, res) {
       cat: s.cat,
       children: s.children.map((ch) => ({
         cat: ch,
-        articles: dedupe(store.visibleArticles(db, now, { categoryId: ch.id, limit: 15 }), 5),
+        articles: leadWithPhoto(dedupe(store.visibleArticles(db, now, { categoryId: ch.id, limit: 15 }), 5), 2),
       })),
     }))
     .filter((r) => r.children.some((ch) => ch.articles.length));
@@ -220,7 +241,7 @@ export function home(ctx, res) {
         const pool = m
           ? store.visibleArticles(db, now, { categoryIds: categoryScopeIds(ctx.categories, c), limit: 15 })
           : store.visibleArticles(db, now, { categoryId: c.id, limit: 15 });
-        return { cat: label ? { ...c, name: label } : c, articles: dedupe(pool, feedRegionCount) };
+        return { cat: label ? { ...c, name: label } : c, articles: leadWithPhoto(dedupe(pool, feedRegionCount), 1) };
       }).filter(Boolean);
       if (cols.length) {
         const newsCat = ctx.categories.find((x) => x.slug === 'news') || { slug: 'news', name: '뉴스' };

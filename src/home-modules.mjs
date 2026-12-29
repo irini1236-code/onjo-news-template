@@ -208,8 +208,12 @@ export function defaultHomeModules({ settings = {}, categories = [] } = {}) {
 /** 설정 → 실제 사용할 모듈 배열(저장된 값 우선, 없으면 기본값). */
 export function resolveHomeModules(settings, categories) {
   const saved = parseHomeModules(settings && settings.home_modules);
-  if (saved) return saved;
-  return defaultHomeModules({ settings, categories });
+  const mods = saved || defaultHomeModules({ settings, categories });
+  // v14.22: 포토뉴스(cat:photo 카테고리 피드)와 맨 아래 ‘포토’(photo_showcase 슬라이더)가 같은 기사로 겹치지 않게 —
+  //        사진 슬라이더가 켜져 있으면 포토 카테고리 피드 모듈은 끈다(맨 아래 포토 하나만).
+  const hasPhotoShow = (mods || []).some((m) => m && m.type === 'photo_showcase' && m.on !== false && m.on !== 0 && m.on !== '0');
+  if (!hasPhotoShow) return mods;
+  return (mods || []).map((m) => (m && m.type === 'cat_feed' && String(m.slug || '') === 'photo' && m.on !== false && m.on !== 0 && m.on !== '0' ? { ...m, on: false } : m));
 }
 
 /* ---------------------------------- helpers ---------------------------------- */

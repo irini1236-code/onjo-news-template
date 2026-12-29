@@ -139,7 +139,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=36">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=37">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -488,7 +488,10 @@ export function renderSiteFooter({ settings, categories }) {
       ${settings.open_reporting ? `<p class="fl-open">${esc(settings.open_reporting)}</p>` : ''}
       <div class="footer-bottom-row">
         <p class="copyright">COPYRIGHT © ${esc(settings.copyright_year || year)} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
-        <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO · 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="17" height="17"><span class="pb-name">ONJO</span></a>
+        <div class="footer-end">
+          <button type="button" class="to-top" aria-label="맨 위로" title="맨 위로"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 14.5 12 8l6.5 6.5"/></svg></button>
+          <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO · 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="17" height="17"><span class="pb-name">ONJO</span></a>
+        </div>
       </div>
     </div>
   </footer>`;
@@ -511,7 +514,7 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=17" defer></script>
+<script src="/assets/app.js?v=18" defer></script>
 ${String(settings.donation_enabled ?? '1') === '1' && settings.donation_account ? '<script src="/assets/donation.js?v=1" defer></script>' : ''}
 </body>
 </html>`;
@@ -763,13 +766,17 @@ export function reportCtaBox(settings) {
 
 export function opinionBox(articles, { title = '오피니언 · 칼럼', cls = '' } = {}) {
   if (!articles || !articles.length) return '';
+  // v14.22: 위젯 첫 기사만 [왼쪽 사진 + 오른쪽 제목], 아래 2~5번째는 제목만 — 매체명/작성자 빨간 라벨(op-author)은 표시하지 않는다.
+  //        사진 있는 기사를 맨 위로(사진이 없으면 글자만).
+  const sorted = [...articles.filter((a) => a && a.image), ...articles.filter((a) => a && !a.image)];
+  const list = sorted.slice(0, 5);
+  const lead = list[0];
+  const rest = list.slice(1);
   return `<section class="side-box opinion-box ${cls}">
     <header class="side-box-head"><div class="sb-title"><h3>${esc(title)}</h3></div></header>
-    <ul class="opinion-list">${articles.slice(0, 5).map((a) => `
-      <li><a href="/article/${a.id}">
-        <span class="op-author">${esc(a.reporter || '칼럼')}</span>
-        <span class="op-title">${esc(a.title)}</span>
-      </a></li>`).join('')}</ul>
+    <ul class="opinion-list">${lead ? `
+      <li class="op-lead"><a href="/article/${lead.id}">${lead.image ? `<span class="op-thumb">${thumbHtml(lead)}</span>` : ''}<span class="op-title">${esc(lead.title)}</span></a></li>` : ''}${rest.map((a) => `
+      <li><a href="/article/${a.id}"><span class="op-title">${esc(a.title)}</span></a></li>`).join('')}</ul>
   </section>`;
 }
 
@@ -817,7 +824,7 @@ export function donationCard(settings) {
         <button type="button" class="donate-send" data-donation-send>토스로 송금</button>
         <p class="donate-custom-error" data-donation-error role="alert"></p>
       </div>
-      <p class="donate-transfer-note" data-donation-status role="status" aria-live="polite">토스에서 받는 분과 금액을 확인한 뒤 송금해 주세요.</p>
+      <p class="donate-transfer-note" data-donation-status role="status" aria-live="polite"></p>
       <dialog class="donate-qr" data-donation-qr aria-labelledby="donation-qr-title">
         <button type="button" class="donate-qr-x" data-donation-close aria-label="닫기">×</button>
         <div class="donate-kicker">토스 간편송금</div><h3 id="donation-qr-title" data-donation-qr-amount></h3>

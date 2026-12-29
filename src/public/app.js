@@ -1002,5 +1002,18 @@
     window.addEventListener('load', update);
     update();
   })();
+
+  /* ---------------------------------- v14.22 푸터 맨 위로(^) 버튼 — 누르면 맨 위로 부드럽게 올라간다 ---------------------------------- */
+  (function initToTop() {
+    var btns = document.querySelectorAll('.to-top');
+    if (!btns.length) return;
+    var toTop = function (ev) {
+      ev.preventDefault();
+      var reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      try { window.scrollTo({ top: 0, left: 0, behavior: reduce ? 'auto' : 'smooth' }); }
+      catch (e) { window.scrollTo(0, 0); }
+    };
+    for (var i = 0; i < btns.length; i += 1) btns[i].addEventListener('click', toTop);
+  })();
 })();
 

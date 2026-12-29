@@ -29,19 +29,20 @@ function sideCatSections(sections, settings = null) {
   if (!Array.isArray(sections) || !sections.length) return '';
   const thumb = (a) => `<span class="sc-thumb">${thumbHtml(a)}</span>`;
   return sections.map((sec, idx) => {
-    const items = sec.items || [];
-    if (!items.length) return '';
+    const raw = sec.items || [];
+    if (!raw.length) return '';
+    // v14.22: 사진(대표 사진 = 본문 첫 이미지 폴백 포함)이 있는 기사를 앞에 세운다 — 사진 없는 기사가 맨 위에 걸려 로고 자리표시가 뜨지 않게.
+    const items = raw.filter((a) => a && a.image).concat(raw.filter((a) => a && !a.image));
     const head = `<header class="side-box-head"><h3>${esc(sec.name)}</h3><a class="side-more" href="${categoryHref(settings, sec.slug)}">더보기 ${ICON.chevron}</a></header>`;
     let body = '';
     if (idx === 0) {
-      const photos = items.slice(0, 3);
-      const titles = items.slice(3, 7);
-      body = `<div class="sc-lead-photos">${photos.map((a) => `<article class="sc-photo-card"><a class="sc-photo-link" href="/article/${a.id}">${thumb(a)}<h4 class="sc-title">${esc(a.title)}</h4></a></article>`).join('')}</div>`
-        + (titles.length ? `<ol class="sc-titles">${titles.map((a) => `<li><a href="/article/${a.id}">${esc(a.title)}</a></li>`).join('')}</ol>` : '');
+      // v14.22: 첫 위젯(현장n이슈 등)도 지역 보도자료처럼 ‘왼쪽 사진 + 오른쪽 제목’ 가로 목록 — 사진은 조금 더 크게(112×72).
+      const list0 = items.slice(0, 5);
+      body = `<ul class="sc-list sc-list-lg">${list0.map((a) => `<li${a.image ? '' : ' class="sc-li-noimg"'}><a href="/article/${a.id}">${a.image ? `<span class="sc-thumb-lg">${thumbHtml(a)}</span>` : ''}<span class="sc-row-title">${esc(a.title)}</span></a></li>`).join('')}</ul>`;
     } else if (idx === 1) {
       body = `<div class="sc-grid2">${items.slice(0, 4).map((a) => `<article class="sc-card"><a href="/article/${a.id}">${thumb(a)}<h4 class="sc-title">${esc(a.title)}</h4></a></article>`).join('')}</div>`;
     } else if (idx === 2) {
-      body = `<ul class="sc-list">${items.slice(0, 4).map((a) => `<li><a href="/article/${a.id}"><span class="sc-thumb-sm">${thumbHtml(a)}</span><span class="sc-row-title">${esc(a.title)}</span></a></li>`).join('')}</ul>`;
+      body = `<ul class="sc-list">${items.slice(0, 4).map((a) => `<li${a.image ? '' : ' class="sc-li-noimg"'}><a href="/article/${a.id}">${a.image ? `<span class="sc-thumb-sm">${thumbHtml(a)}</span>` : ''}<span class="sc-row-title">${esc(a.title)}</span></a></li>`).join('')}</ul>`;
     } else {
       body = `<div class="sc-photo-grid">${items.slice(0, 4).map((a) => `<article class="sc-card"><a href="/article/${a.id}">${thumb(a)}<h4 class="sc-title">${esc(a.title)}</h4></a></article>`).join('')}</div>`;
     }
@@ -398,6 +399,17 @@ function renderCommentsSection({ article, comments = [], captcha, isAdmin = fals
       </section>`;
 }
 
+// v14.22: 오피니언·칼럼·기자수첩·특별기고·기고 카테고리이거나 제목에 [칼럼]·[기자수첩]·[기고]·[동정]·[신년사]·[송년사]가 붙은 기사는
+//        기사 상단 대표 사진을 왼쪽 정렬 200px(본문이 오른쪽으로 흐르는 방식)로 통일한다.
+function isColumn200Article(a) {
+  if (!a) return false;
+  if (/\[(칼럼|기자수첩|기고|특별기고|동정|신년사|송년사)\]/.test(String(a.title || ''))) return true;
+  const names = [a.category_name, a.parent_category_name, a.secondary_category_name].filter(Boolean).map((v) => String(v));
+  if (names.some((n) => /(오피니언|칼럼|기자수첩|특별기고|기고)/.test(n))) return true;
+  const slugs = [a.category_slug, a.parent_category_slug, a.secondary_category_slug].filter(Boolean).map((v) => String(v));
+  return slugs.some((s) => /^(opinion|column|columns|reporter-note|reporter_note|contribution|contribution-|special-contribution|special_contribution)/.test(s));
+}
+
 export function renderArticlePage(p) {
   const { settings, categories, article: a, related, rankingList, sideSections = [], banners, tickerItems, lastEdited, comments = null, captcha = null, viewerIsAdmin = false, viewerCsrf = '' } = p;
   const siteUrl = siteUrlOf(settings);
@@ -412,15 +424,18 @@ export function renderArticlePage(p) {
   let rawBody = greetingBox ? String(a.body || '') : String(a.body || '').replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '').replace(/<iframe\b[^>]*\/?>/gi, '').trim();
   const representativeImage=a.image||firstBodyImage(rawBody);
   // Keep stored article untouched; render the representative photo once, after the text if video exists.
-  if(videoHtml&&representativeImage&&!greetingBox)rawBody=rawBody.replace(/<img\b[^>]*>/gi,tag=>firstBodyImage(tag)===representativeImage?'':tag).trim();
+  if((videoHtml||isColumn200Article(a))&&representativeImage&&!greetingBox)rawBody=rawBody.replace(/<img\b[^>]*>/gi,tag=>firstBodyImage(tag)===representativeImage?'':tag).trim();
   const canonicalPrefix=`[${String(settings.site_name||'').trim()}]`;
   const prefixHtml=usePrefix&&canonicalPrefix!=='[]'&&!rawBody.trimStart().startsWith(canonicalPrefix)?esc(canonicalPrefix):'';
   const bodyHtml = bodyToHtml(rawBody, prefixHtml);
   const midBanner = greetingBox?bodyHtml:spliceMidBanner(bodyHtml, bannerSlot('article_mid', banners, 'ad-mid'));
   const caption = composeCaption(a.image_caption, a.image_credit);
-  const portraitLeft = representativeImage && ['left_200','left_420'].includes(a.image_layout);
-  const picture = representativeImage && (videoHtml||firstBodyImage(rawBody)!==representativeImage) ? `<figure class="art-figure${portraitLeft ? (a.image_layout==='left_200'?' art-portrait':' art-poster') : ''}">
-            <img src="${esc(representativeImage)}" alt="${esc(a.image_caption || a.title)}" ${portraitLeft ? (a.image_layout==='left_200'?'width="200"':'width="420"') : ''} fetchpriority="high">
+  // v14.22: 칼럼·기자수첩·기고·동정·신년사·송년사 기사 대표 사진은 왼쪽 200px 정렬로 통일
+  const col200 = isColumn200Article(a);
+  const imageLayout = ['left_200','left_420'].includes(a.image_layout) ? a.image_layout : (col200 ? 'left_200' : '');
+  const portraitLeft = representativeImage && !!imageLayout;
+  const picture = representativeImage && (videoHtml||col200||firstBodyImage(rawBody)!==representativeImage) ? `<figure class="art-figure${portraitLeft ? (imageLayout==='left_200'?' art-portrait':' art-poster') : ''}">
+            <img src="${esc(representativeImage)}" alt="${esc(a.image_caption || a.title)}" ${portraitLeft ? (imageLayout==='left_200'?'width="200"':'width="420"') : ''} fetchpriority="high">
             ${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}
           </figure>` : '';
   // ✨ AI 핵심 한 줄 요약 — shown at the top of the body when enabled in admin settings and present on the article.
