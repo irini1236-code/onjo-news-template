@@ -313,17 +313,28 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
     // v14.1 타입 D(해외 매거진형): 유틸바·티커 없이 슬림 헤더.
     // v14.15: 흰 로고·유틸 바(.feed-top)와 브랜드 색 메뉴 줄 띠(.nav-feed) 두 줄로 나눔 —
     //        로고 바는 흰색 유지, 메뉴 줄만 언론사 대표색(primary_color) 배경 + 흰 글씨, 활성 메뉴는 알약 배경 없이 밑줄·굵기 강조.
-    return `<header class="site-header hdr-feed">
-      <div class="feed-top">
-        <div class="container feed-bar">
-          <a class="brand brand-feed" href="/">${logoHtml(settings)}</a>
-          ${settings.tagline ? `<span class="feed-tagline">${esc(settings.tagline)}</span>` : ''}
-          <div class="feed-util">
+    // v14.15: header_logo_center='1' — 명함식 브랜드 배치: 1단 흰 바 정중앙에 큰 로고, 로고 바로 위에 작은 슬로건(꺾쇠 위), 유틸은 좌·우 균형.
+    const centerLogo = String(settings.header_logo_center || '') === '1';
+    const utilHtml = `<div class="feed-util">
             ${langSwitchHtml(settings)}
             <a class="feed-util-link feed-search" href="/search" aria-label="기사 검색" title="기사 검색">${ICON.search}</a>
             <a class="feed-util-link feed-report" href="/report">제보</a>
             <a class="feed-util-link feed-login" href="/admin/login">로그인</a>
+          </div>`;
+    const barInner = centerLogo
+      ? `<div class="feed-bar-left">${langSwitchHtml(settings)}</div>
+          <div class="feed-brand-center">
+            ${settings.tagline ? `<span class="feed-tagline-top">${esc(settings.tagline)}</span>` : ''}
+            <a class="brand brand-feed" href="/">${logoHtml(settings)}</a>
           </div>
+          ${utilHtml.replace(langSwitchHtml(settings), '')}`
+      : `<a class="brand brand-feed" href="/">${logoHtml(settings)}</a>
+          ${settings.tagline ? `<span class="feed-tagline">${esc(settings.tagline)}</span>` : ''}
+          ${utilHtml}`;
+    return `<header class="site-header hdr-feed">
+      <div class="feed-top">
+        <div class="container feed-bar${centerLogo ? ' feed-bar-center' : ''}">
+          ${barInner}
         </div>
       </div>
       <div class="nav-feed">
@@ -387,9 +398,10 @@ export function renderSiteFooter({ settings, categories }) {
       ${items1.length ? `<p class="fl-row">${items1.join('')}</p>` : ''}
       ${items2.length ? `<p class="fl-row">${items2.join('')}</p>` : ''}
       ${items3.length ? `<p class="fl-row">${items3.join('')}</p>` : ''}
+      ${settings.open_reporting ? `<p class="fl-open">${esc(settings.open_reporting)}</p>` : ''}
       <p class="fl-links"><a href="/about">매체소개</a><a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a><a href="/youth">청소년보호정책</a><a href="/ombudsman">고충처리인</a><a href="/ethics">윤리강령</a><a href="/copyright">저작권보호정책</a><a href="/email-policy">이메일무단수집거부</a><a href="/report">기사제보</a></p>
       <div class="footer-bottom-row">
-        <p class="copyright">COPYRIGHT © ${year} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
+        <p class="copyright">COPYRIGHT © ${esc(settings.copyright_year || year)} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
         <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO · 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="22" height="22"><span class="pb-name">ONJO</span></a>
       </div>
     </div>

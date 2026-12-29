@@ -108,7 +108,7 @@ def vt_theater_measure(page):
       const g = q('.vt-grid'); const cards = qa('.vt-card'); const tr = th ? th.getBoundingClientRect() : null; const sr = sc ? sc.getBoundingClientRect() : null; const gr = g ? g.getBoundingClientRect() : null;
       const titleA = q('.vt-theater-title a'); const metaEl = q('.vt-theater .lc-meta');
       return { type: document.body.getAttribute('data-type'), theater: th ? 1 : 0, side: qa('.listing-side').length,
-        thW: tr ? Math.round(tr.width) : 0, thL: tr ? Math.round(tr.left) : -1, scrW: sr ? Math.round(sr.width) : 0, scrH: sr ? Math.round(sr.height) : 0,
+        thW: tr ? Math.round(tr.width) : 0, thL: tr ? Math.round(tr.left) : -1, scrW: sr ? Math.round(sr.width) : 0, scrH: sr ? Math.round(sr.height) : 0, scrL: sr ? Math.round(sr.left) : -1,
         ratio: sr && sr.height ? +(sr.width / sr.height).toFixed(2) : 0, gridW: gr ? Math.round(gr.width) : 0, gridL: gr ? Math.round(gr.left) : -1,
         cols: g ? getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
         cards: cards.length, cardSums: qa('.vt-card .vt-card-sum').length, cardMetas: qa('.vt-card .lc-meta').length,
@@ -2179,7 +2179,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         tnCats, tnHrefs: tnItemHrefs, tnKicker: ((q('.feed-topnews .feed-kicker') || {}).innerText || '').trim(), tnH2: ((q('.feed-topnews h2') || {}).innerText || '').trim(),
         tnHasBrief: qa('.fb-num, .fb-item, .fb-briefs, .feed-briefs, .feed-latest, .feed-grid').length,
         ticker: tickerInfo,
-        heroIdCount: heroHrefs.size, briefIdCount: new Set(briefHrefs).size, allIdCount: allIds.length, idsOverlap: heroHrefs.size + new Set(briefHrefs).size - allIds.length,
+        badgeN: qa('.fh-item-on').length, heroIdCount: heroHrefs.size, briefIdCount: new Set(briefHrefs).size, allIdCount: allIds.length, idsOverlap: heroHrefs.size + new Set(briefHrefs).size - allIds.length,
         adAfterBriefs: !!(adr && br && adr.top >= br.bottom + 40), adBeforeLatest: !!(adr && catsR && adr.bottom <= catsR.top + 1), adImg: topAd ? topAd.querySelectorAll('.ad-top .ad-item img').length : 0,
         latestN: qa('.feed-latest').length,
         dupInLatest: gridHrefs.filter(h => heroHrefs.has(h)).length, dupGrid: gridHrefs.length - new Set(gridHrefs).size,
@@ -2192,8 +2192,8 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_hero["briefsW"] <= d_hero["heroW"] - 300 and d_hero["briefsW"] >= 760 and d_hero["heroW"] >= 1000
           and d_hero["heroKids"] == ["fh-main", "fh-roll"]
           and d_hero["mainW"] == d_hero["boxW"] and d_hero["rollW"] > 0
-          and 0.72 <= d_hero["mainRatio"] <= 0.77 and 0.23 <= d_hero["rollRatio"] <= 0.26 and 10 <= d_hero["mainRollGap"] <= 20
-          and d_hero["mainH"] == d_hero["rollH"] == d_hero["boxH"] and 400 <= d_hero["mainH"] <= 440
+          and 0.76 <= d_hero["mainRatio"] <= 0.80 and 0.20 <= d_hero["rollRatio"] <= 0.24 and 10 <= d_hero["mainRollGap"] <= 20
+          and d_hero["mainH"] == d_hero["rollH"] == d_hero["boxH"] and 445 <= d_hero["mainH"] <= 475
           and d_hero["mainPos"] == "relative" and d_hero["boxPos"] == "absolute" and d_hero["boxCoversMain"] and d_hero["boxOverflow"] == "hidden" and d_hero["boxRadius"] >= 24
           and d_hero["slideN"] == 4 and d_hero["activeSlideN"] == 1 and d_hero["activeSlideIdx"] == 0 and d_hero["heroH1"] == 1 and d_hero["heroH2"] == 3
           and d_hero["photoCovers"] and d_hero["photoImgOk"] and d_hero["imgFit"] == "cover" and d_hero["photoHref"].startswith("/article/")
@@ -2239,14 +2239,14 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_hero["firstItemTop"] == d_hero["listTop"] == d_hero["rollTop"] and d_hero["lastItemBottom"] == d_hero["listBottom"] == d_hero["rollBottom"]
           and d_hero["itemImgsOk"] and all(t["w"] >= 64 for t in d_hero["itemThumbs"])
           and set(d_hero["itemHrefs"]) == set(d_hero["heroHrefList"]), d_hero)
-    check("v14.6 D 활성 카드 표시: 지금 큰 화면에 뜬 기사(1번) 카드에만 브랜드색 2px 테두리(rgb(30,58,138)) · 왼쪽 6px 강조선 · 배경 하이라이트 · '▶ 노출중' 배지(브랜드 배경·흰 글씨) · 하단 3px 진행 바(4.8s linear) — 나머지 카드(회색 테두리·흰 배경·배지 숨김)와 확연히 구분",
+    check("v14.15 D 활성 카드 표시: 지금 큰 화면에 뜬 기사(1번) 카드에만 브랜드색 2px 테두리(rgb(30,58,138)) · 왼쪽 6px 강조선 · 배경 하이라이트 · 하단 3px 진행 띠(4.8s linear) — 나머지 카드(회색 테두리·흰 배경)와 확연히 구분 · ‘▶ 노출중’ 글자 배지 없음(요소 0)",
           bool(d_hero) and d_hero["actN"] == 1 and d_hero["actIdx"] == 0 and d_hero["actIdx"] == d_hero["activeSlideIdx"]
           and d_hero["actBorderColor"] == "rgb(30, 58, 138)" and d_hero["actBorderW"] == "2px" and d_hero["actBg"] == "rgb(239, 241, 247)" and d_hero["actBg"] != d_hero["inactBg"]
           and "rgb(30, 58, 138)" in d_hero["actShadow"]
           and d_hero["actBeforeW"] == "6px" and d_hero["actBeforeBg"] == "rgb(30, 58, 138)" and d_hero["actBeforeTransform"] == "matrix(1, 0, 0, 1, 0, 0)"
-          and d_hero["actBadgeText"] == "▶ 노출중" and d_hero["actBadgeVis"] == "visible" and d_hero["actBadgeOp"] == "1" and d_hero["actBadgeBg"] == "rgb(30, 58, 138)" and d_hero["actBadgeColor"] == "rgb(255, 255, 255)"
+          and d_hero["badgeN"] == 0
           and d_hero["actBarH"] == "3px" and d_hero["actBarBg"] == "rgb(30, 58, 138)" and d_hero["actBarAnim"] == "fh-bar" and d_hero["actBarDur"] == "4.8s"
-          and d_hero["inactBorderColor"] == "rgb(229, 231, 235)" and d_hero["inactBg"] == "rgb(255, 255, 255)" and d_hero["inactBadgeVis"] == "hidden" and d_hero["inactBadgeOp"] == "0"
+          and d_hero["inactBorderColor"] == "rgb(229, 231, 235)" and d_hero["inactBg"] == "rgb(255, 255, 255)"
           and d_hero["actHref"] == d_hero["titleHref"] == d_hero["photoHref"] and d_hero["ctaN"] == 0 and d_hero["actTitle"] == d_hero["slideTitle"]
           and d_hero["paused"] and d_hero["dataPaused"] == "true" and d_hero["dataIndex"] == "0" and d_hero["rolling"] == "true", d_hero)
     # --- v14.6 롤링 동작: 커버 hover 일시 정지 → 작은 카드 클릭 전환 → 자동 롤링 → hover 정지 → 재개
@@ -2271,15 +2271,14 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         title: titleA.innerText.trim(), href: titleA.getAttribute('href'), photoHref: photo.getAttribute('href'), ctaN: box.querySelectorAll('.fh-cta').length,
         photoSrc: (photo.querySelector('img') || {}).src || '', itemTitle: items[2] ? items[2].querySelector('.fh-item-title').innerText.trim() : '',
         itemHref: items[2] ? items[2].querySelector('a').getAttribute('href') : '', itemImg: items[2] ? ((items[2].querySelector('img') || {}).src || '') : '',
-        badge: act ? act.querySelector('.fh-item-on').innerText.trim() : '', badgeVis: act ? getComputedStyle(act.querySelector('.fh-item-on')).visibility : '',
-        inBadgeVis: items[0] ? getComputedStyle(items[0].querySelector('.fh-item-on')).visibility : '',
+        onN: document.querySelectorAll('.fh-item-on').length,
         inActiveN: document.querySelectorAll('.fh-item.is-active').length };
     })()""")
-    check("v14.6 D 롤링 클릭 전환: 3번째 작은 카드를 누르면 즉시 그 기사로 큰 화면이 바뀜(제목·사진·링크 연동 일치 · 활성 표시 이동 · 페이지 이동 없음)",
+    check("v14.15 D 롤링 클릭 전환: 3번째 작은 카드를 누르면 즉시 그 기사로 큰 화면이 바뀜(제목·사진·링크 연동 일치 · 활성 테두리 이동 · 노출중 글자 배지 0 · 페이지 이동 없음)",
           bool(d_click) and d_click["url"] == "/" and d_click["idx"] == "2" and d_click["actIdx"] == 2 and d_click["boxN"] == 1 and d_click["inActiveN"] == 1
           and d_click["href"] == d_click["itemHref"] == d_click["photoHref"] == d_click["actHref"] and d_click["href"].startswith("/article/") and d_click["ctaN"] == 0
           and d_click["title"] == d_click["itemTitle"] == d_click["actTitle"] and d_click["photoSrc"] == d_click["itemImg"] and d_click["photoSrc"] != ""
-          and d_click["badge"] == "▶ 노출중" and d_click["badgeVis"] == "visible" and d_click["inBadgeVis"] == "hidden", d_click)
+          and d_click["onN"] == 0, d_click)
     pg.mouse.move(5, 5)
     pg.wait_for_timeout(150)
     d_resume = pg.evaluate("""(() => { const hero = document.querySelector('.feed-hero'); const act = document.querySelector('.fh-item.is-active'); const bar = act ? act.querySelector('.fh-item-bar') : null; const cs = bar ? getComputedStyle(bar) : null; return { paused: hero.classList.contains('is-paused'), dataPaused: hero.getAttribute('data-paused'), barState: cs ? cs.animationPlayState : '', idx: hero.getAttribute('data-index') }; })()""")
@@ -2402,9 +2401,20 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         for aid in made_ids:
             try:
                 api("PATCH", "/api/onjo/articles/%s" % aid, {"status": "draft"})
-                api("DELETE", "/api/onjo/articles/%s" % aid)
             except Exception:
                 pass
+        try:
+            pg.set_viewport_size({"width": 1440, "height": 900})
+            for _q in ("E2E 오피니언 2열",):
+                pg.goto(BASE + "/admin/articles?q=" + _q, wait_until="networkidle")
+                for _ in range(30):
+                    row = pg.locator(".articles-table tbody tr", has_text="E2E 오피니언 2열")
+                    if not row.count():
+                        break
+                    row.first.locator("button", has_text="삭제").click()
+                    pg.wait_for_load_state("networkidle")
+        except Exception:
+            pass
         # 임시 하위 카테고리 삭제(관리자 화면 삭제 버튼)
         for slug in ("reporter-note", "column"):
             try:
@@ -2547,8 +2557,8 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
-    check("v14.10 D 모바일(390) 탑뉴스·티커: 탑뉴스 2열 카드 4장(커버→24px · 제목 2줄 clamp) · 최신뉴스 티커 1줄(높이 36~40px · nowrap·ellipsis · 활성 1건) · LATEST·THE BRIEF 없음 · 가로 넘침 0",
-          bool(d_tn_m) and d_tn_m["heroGap"] >= 24 and d_tn_m["cols"] == 2 and d_tn_m["n"] == 4 and d_tn_m["cardW"] >= 140 and d_tn_m["radius"] >= 12 and d_tn_m["titleClamp"] == "2"
+    check("v14.15 D 모바일(390) 탑뉴스·티커: 탑뉴스 2열 카드 8장(커버 아래 · 제목 2줄 clamp) · 최신뉴스 티커 1줄(높이 36~40px · nowrap·ellipsis · 활성 1건) · LATEST·THE BRIEF 없음 · 가로 넘침 0",
+          bool(d_tn_m) and d_tn_m["heroGap"] >= 24 and d_tn_m["cols"] == 2 and d_tn_m["n"] == 8 and d_tn_m["cardW"] >= 140 and d_tn_m["radius"] >= 12 and d_tn_m["titleClamp"] == "2"
           and 36 <= d_tn_m["tickerH"] <= 40 and d_tn_m["tickerLabel"] == "최신뉴스" and d_tn_m["tickerActive"] == 1
           and d_tn_m["tickerNowrap"] == "nowrap" and d_tn_m["tickerEllipsis"] == "ellipsis" and d_tn_m["tickerOverflow"] == "hidden"
           and d_tn_m["tickerAboveHero"] and d_tn_m["hasLatest"] == 0 and d_tn_m["hasBrief"] == 0 and d_tn_m["overflow"] == 0, d_tn_m)
@@ -2764,9 +2774,9 @@ def run_settings_tail_tests(pg, mpg):
     # v14.15 D타입(트렌디 피드 feed) 영상 템플릿 — 영화관 시어터 통판: 사이드바 없음 · 뷰포트 양옆 끝까지 차는 16:9 스크린 · 스크린 아래 제목(링크)+카테고리·날짜만 · 4열 그리드(요약·기사에서 보기 없음)
     pg.goto(BASE + "/category/culture", wait_until="networkidle")
     th_d = vt_theater_measure(pg)
-    check("v14.15 D타입(feed) /category/culture 영상 템플릿 = 영화관 시어터 통판 — 우측 사이드바 제거(1단 전체 폭) · 시어터 밴드·16:9 스크린 모두 뷰포트 양옆 끝(1440px) · 4열 그리드 · 카드 요약 0 · 제목 링크 → /article/대표 · ‘기사에서 보기’ 버튼·요약 설명·LATEST VIDEO 없음 · 가로 넘침 0",
+    check("v14.15 D타입(feed) /category/culture 영상 템플릿 = 영화관 시어터 통판 — 우측 사이드바 제거(1단 전체 폭) · 시어터 밴드는 1440px 풀폭, 16:9 스크린은 좌우 여백 190px 두고 가운데 1060px(높이 585~605) · 4열 그리드 · 카드 요약 0 · 제목 링크 → /article/대표 · ‘기사에서 보기’ 버튼·요약 설명·LATEST VIDEO 없음 · 가로 넘침 0",
           th_d["type"] == "feed" and th_d["theater"] == 1 and th_d["side"] == 0 and th_d["thW"] == th_d["vw"] == 1440 and th_d["thL"] == 0
-          and th_d["scrW"] == 1440 and 1.7 <= th_d["ratio"] <= 1.8 and th_d["embed"] == 1 and th_d["bar"] == 1
+          and th_d["scrW"] == 1060 and th_d["scrL"] == 190 and 1.7 <= th_d["ratio"] <= 1.8 and 585 <= th_d["scrH"] <= 605 and th_d["embed"] == 1 and th_d["bar"] == 1
           and th_d["gridW"] == 1400 and th_d["gridL"] == 20 and th_d["cols"] == 4 and th_d["cards"] == 3 and th_d["cardSums"] == 0 and th_d["cardMetas"] == 3
           and th_d["sum"] == 0 and th_d["more"] == 0 and th_d["kicker"] == 0 and (not th_d["latest"])
           and th_d["featId"] != "" and th_d["featId"] not in th_d["cardIds"] and th_d["titleHref"] == "/article/" + th_d["featId"] and bool(th_d["titleText"]) and "|" in th_d["meta"]
@@ -2813,7 +2823,7 @@ def run_settings_tail_tests(pg, mpg):
     th_b = vt_theater_measure(pg)
     check("v14.15 B타입(모던 와이드 magazine) /videos 영상 템플릿 = 영화관 시어터 통판 — 우측 사이드바 제거 · 시어터 밴드·16:9 스크린 뷰포트 양옆 끝(1440px) · 4열 그리드(1400px) · 카드 요약 0 · 제목 링크 → /article/대표 · ‘기사에서 보기’·LATEST VIDEO 없음 · 가로 넘침 0",
           th_b["type"] == "magazine" and th_b["theater"] == 1 and th_b["side"] == 0 and th_b["thW"] == th_b["vw"] == 1440 and th_b["thL"] == 0
-          and th_b["scrW"] == 1440 and 1.7 <= th_b["ratio"] <= 1.8 and th_b["embed"] == 1 and th_b["bar"] == 1
+          and th_b["scrW"] == 1060 and th_b["scrL"] == 190 and 1.7 <= th_b["ratio"] <= 1.8 and 585 <= th_b["scrH"] <= 605 and th_b["embed"] == 1 and th_b["bar"] == 1
           and th_b["gridW"] == 1400 and th_b["gridL"] == 20 and th_b["cols"] == 4 and th_b["cards"] == 3 and th_b["cardSums"] == 0 and th_b["cardMetas"] == 3
           and th_b["sum"] == 0 and th_b["more"] == 0 and th_b["kicker"] == 0 and (not th_b["latest"])
           and th_b["featId"] != "" and th_b["featId"] not in th_b["cardIds"] and th_b["titleHref"] == "/article/" + th_b["featId"] and "|" in th_b["meta"]

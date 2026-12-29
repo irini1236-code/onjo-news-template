@@ -557,7 +557,7 @@ function feedCard(a, { feature = false, lead = false } = {}) {
 // 포스터 하단에는 제목만 — v14.6에서 COVER STORY·카테고리 배지를 빼고 PC는 흰 굵은 제목 + 한 줄 요약, 모바일은 제목만 사진 안 하단에 올린다.
 // v14.15: 우측 하단 '기사 읽기 →' 버튼 제거 — 카드(사진·제목) 어디를 눌러도 기사로 이동한다.
 // 오른쪽 1/4(.fh-roll)에는 같은 4건이 사진 + 제목 카드로 세로로 꽉 차게 들어가고, 지금 큰 화면에 뜬 카드에만
-// 브랜드색 테두리 · 왼쪽 강조선 · 은은한 배경 · '▶ 노출중' 배지 · 하단 진행 바가 켜진다.
+// 브랜드색 테두리 · 왼쪽 강조선 · 은은한 배경 · 하단 4.8초 진행 띠가 켜진다(v14.15: '▶ 노출중' 글자 배지는 뺀다).
 function feedHero(leads) {
   const list = (leads || []).filter(Boolean).slice(0, 4);
   if (!list.length) return '';
@@ -577,7 +577,7 @@ function feedHero(leads) {
         <a class="fh-item-link" href="/article/${a.id}"${i === 0 ? ' aria-current="true"' : ''}>
           <span class="fh-item-thumb">${thumbHtml(a)}</span>
           <span class="fh-item-body">
-            <span class="fh-item-meta"><span class="fh-item-no">${String(i + 1).padStart(2, '0')}</span><span class="fh-item-on">▶ 노출중</span></span>
+            <span class="fh-item-meta"><span class="fh-item-no">${String(i + 1).padStart(2, '0')}</span></span>
             <span class="fh-item-title">${esc(a.title)}</span>
           </span>
           <span class="fh-item-bar" aria-hidden="true"></span>
@@ -762,7 +762,10 @@ export function feedHome(d) {
   // v14.14: 영상 카테고리(굿뉴스TV 등)는 검은 배경 영상 템플릿 섹션이 맡으므로 일반 카테고리 피드에서 뺀다(메인에 한 번만).
   // v14.15: 기자수첩·칼럼은 catsBlock에서 빼고 아래 2열 블록(feedOpinionCols)으로 따로 보여 준다(중복 없음).
   const FEED_OPINION_SLUGS = ['reporter-note', 'column'];
-  const opinionCols = feedOpinionCols((sections || []).filter((s) => FEED_OPINION_SLUGS.includes(s.cat && s.cat.slug)), settings);
+  // v14.15 설정 feed_opinion_cols='0' → 기자수첩·칼럼 2열 블록을 메인에서 뺀다(4칸의 '오피니언' 칼럼이 대신).
+  const opinionCols = String(settings.feed_opinion_cols ?? '1') === '0'
+    ? ''
+    : feedOpinionCols((sections || []).filter((s) => FEED_OPINION_SLUGS.includes(s.cat && s.cat.slug)), settings);
   const catSections = (sections || []).filter((s) => !FEED_OPINION_SLUGS.includes(s.cat && s.cat.slug) && !(s.children && s.children.length) && !(d.videoCat && s.cat.slug === d.videoCat.slug));
   const regionBlock = feedRegionBlock(d.regionSections || [], settings);
   // v14.15 설정: video_section_layout='grid3' → 영상 섹션에 영상 3개를 3열 그리드로(기본은 가로 스트립).
