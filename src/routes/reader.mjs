@@ -1,18 +1,38 @@
 // Reader-facing route handlers.
 
-import { nowIso, fmtDateTime, fmtLongDate } from '../util.mjs';
+import { nowIso, fmtDateTime, fmtLongDate, articleYoutubeId } from '../util.mjs';
 import { getAllSettings, listCategories, topCategories, childCategories, categoryScopeIds } from '../db.mjs';
 import * as store from '../store.mjs';
 import { issueCaptcha, svgFromToken } from '../captcha.mjs';
 import { getSessionUser } from '../auth.mjs';
 import { renderHomePage, pickFeedEditorial } from '../views/home.mjs';
 import {
-  renderCategoryPage, renderAllArticlesPage, renderSearchPage, renderMediaListPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
+  renderCategoryPage, renderAllArticlesPage, renderSearchPage, renderMediaListPage, renderVideoListPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
   renderBannerNoticePage,
 } from '../views/pages.mjs';
 import { robotsTxt, sitemapXml, sitemapPagesXml, sitemapChunkXml, rssXml, faviconSvg } from '../views/seo.mjs';
 import { sendHtml, sendText, redirect, parseRequest, clientIp } from '../http.mjs';
-import { setThumbBrand } from '../views/layout.mjs';
+import { setThumbBrand, isVideoCategory, videoCategorySlug } from '../views/layout.mjs';
+
+// v14.14: 영상 카테고리 — 설정 `video_category_slug` 에 해당하는 카테고리(없거나 비었으면 null).
+function videoCategoryOf(settings, categories) {
+  const slug = videoCategorySlug(settings);
+  if (!slug) return null;
+  return (categories || []).find((c) => c.slug === slug) || null;
+}
+
+// 재생 가능한 영상(유튜브 ID 또는 video_url)을 가진 기사인가 — 영상 템플릿 대표 플레이어 선정용.
+function isPlayableVideo(a) {
+  return !!(a && (articleYoutubeId(a) || String(a.video_url || '').trim()));
+}
+
+// v14.14: 메인 ‘포토’·‘영상’ 섹션 목록 — 관리자가 노출 위치에서 각각 체크한 기사(flagged)를 앞에 두고,
+//        부족한 자리는 기존 방식(article_type · 영상 카테고리)의 최신 기사로 채운다.
+function mergeMainFlagged(flagged, fallback, limit = 10) {
+  if (!flagged.length) return fallback;
+  const seen = new Set(flagged.map((a) => a.id));
+  return [...flagged, ...fallback.filter((a) => !seen.has(a.id))].slice(0, limit);
+}
 
 export function baseCtx(tenant) {
   const db = tenant.db;
@@ -167,17 +187,31 @@ export function home(ctx, res) {
   // 최신 뉴스 목록 — 헤드라인에 이미 나온 기사를 빼고 채운다(부족분만 fallback). 오피니언·칼럼은 오른쪽 칼럼 상자에 따로 보여 준다.
   const latestSource = (siteType === 'classic' && opinionCat) ? all.filter((a) => a.category_id !== opinionCat.id) : all;
   const latestPool = dedupe(latestSource, (siteType === 'magazine' || siteType === 'feed') ? 8 : 9);
+  const videoCat = videoCategoryOf(ctx.settings, ctx.categories);
   const data = {
     settings: ctx.settings,
     all, top, rest, hero,
+    // v14.14: 홈 영상 템플릿 섹션의 제목·링크 기준 — 영상 카테고리(굿뉴스TV 등) { slug, name } 또는 null
+    videoCat: videoCat ? { slug: videoCat.slug, name: videoCat.name } : null,
     heroSection: { cat: heroSectionCat, articles: heroSectionArticles },
     rankingList: store.ranking(db, now, 7, ctx.settings.ranking_days),
     breaking: ctx.ticker,
     sections,
     regionSections,
     latestPool,
-    photos: store.visibleArticles(db, now, { articleType: 'photo', limit: 10 }),
-    videos: store.visibleArticles(db, now, { articleType: 'video', limit: 10 }),
+    photos: mergeMainFlagged(
+      store.visibleArticles(db, now, { mainPhoto: true, limit: 10 }),
+      store.visibleArticles(db, now, { articleType: 'photo', limit: 10 }),
+    ),
+    // v14.14: 메인 검은 배경 영상 템플릿 섹션 목록 —
+    //        ‘노출 위치 [✓] 영상’ 체크 기사(is_main_video)를 맨 앞에 두고, 영상 카테고리(굿뉴스TV 등) 기사
+    //        (카테고리 미지정이면 article_type='video')로 채운다. 유튜브 iframe 뉴스도 썸네일을 뽑아 카드로 보여 준다.
+    videos: (() => {
+      const fallback = store.visibleArticles(db, now, videoCat
+        ? { categoryIds: categoryScopeIds(ctx.categories, videoCat), limit: 10 }
+        : { articleType: 'video', limit: 10 });
+      return mergeMainFlagged(store.visibleArticles(db, now, { mainVideo: true, limit: 10 }), fallback);
+    })(),
     opinions: opinionCat
       ? store.visibleArticles(db, now, { categoryIds: categoryScopeIds(ctx.categories, opinionCat), limit: 5 })
       : [],
@@ -190,6 +224,8 @@ export function category(ctx, res, slug, query) {
   const cat = store.categoryBySlug(ctx.db, slug);
   if (!cat) return notFound(ctx, res, '요청하신 카테고리를 찾을 수 없습니다.');
   const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
+  // v14.14: 영상 카테고리(굿뉴스TV 등)는 일반 목록이 아니라 온조 영상 템플릿 화면으로 렌더링한다.
+  if (isVideoCategory(ctx.settings, cat.slug)) return renderVideoTemplate(ctx, res, { vcat: cat, page });
   // v14.12 카테고리 목록도 전체기사와 같은 페이지당 15건 — 우측 사이드바 높이와 좌우 균형.
   const pageSize = 15;
   const children = childCategories(ctx.categories, cat.id);
@@ -223,13 +259,48 @@ export function allArticles(ctx, res, query) {
   sendHtml(res, 200, html);
 }
 
-// 영상(/videos) · 포토(/photos) 전체 목록 — 홈의 ‘영상’·‘포토’ 섹션 전체보기 링크.
+// v14.14: 온조 영상 템플릿 화면 — 영상 카테고리(/category/{videoSlug}, 예: 굿뉴스TV 922건)와 /videos 가 함께 쓴다.
+//  · 범위: 영상 카테고리가 있으면 그 카테고리 기사만(다른 카테고리의 유튜브 iframe 일반 기사는 섞지 않는다),
+//          없으면 article_type='video' 기사만.
+//  · ‘노출 위치 [✓] 영상’ 체크 기사(is_main_video)를 맨 위에 우선 노출.
+//  · 1페이지에는 최신 재생 가능 영상 1건을 대표 플레이어로 올리고 나머지는 16:9 영상 카드 그리드(페이지당 12건).
+function renderVideoTemplate(ctx, res, { vcat = null, page = 1 } = {}) {
+  const scope = vcat ? { categoryIds: categoryScopeIds(ctx.categories, vcat) } : { articleType: 'video' };
+  const pageSize = 12;
+  const total = store.countMediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope });
+  let featured = null;
+  if (total > 0) {
+    const probe = store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, limit: 20 });
+    featured = probe.find(isPlayableVideo) || null;
+  }
+  const gridTotal = Math.max(0, total - (featured ? 1 : 0));
+  const totalPages = Math.max(1, Math.ceil(gridTotal / pageSize));
+  const articles = store.mediaArticles(ctx.db, ctx.now, {
+    flag: 'is_main_video', ...scope, limit: pageSize, offset: (page - 1) * pageSize, excludeId: featured ? featured.id : null,
+  });
+  const html = renderVideoListPage({
+    ...docProps(ctx), activeSlug: vcat ? vcat.slug : '', category: vcat, articles,
+    featured: page === 1 ? featured : null, total, page, totalPages,
+    rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
+    sideSections: sideSectionsFor(ctx),
+  });
+  sendHtml(res, 200, html);
+}
+
+// 영상(/videos — 온조 영상 템플릿) · 포토(/photos) 전체 목록.
+//  · 영상: `video_category_slug` 가 지정돼 있으면 /videos 는 그 카테고리 화면(/category/{slug})으로 301 안내한다.
 export function mediaList(ctx, res, type, query) {
   const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
+  if (type === 'video') {
+    const vcat = videoCategoryOf(ctx.settings, ctx.categories);
+    if (vcat) return redirect(res, `/category/${encodeURIComponent(vcat.slug)}${page > 1 ? `?page=${page}` : ''}`, 301);
+    return renderVideoTemplate(ctx, res, { vcat: null, page });
+  }
+  // 포토(/photos) — 노출 위치 ‘포토’ 체크 기사(is_main_photo)를 위로 정렬해 포토 기사와 합친다.
   const pageSize = 12;
-  const total = store.countVisible(ctx.db, ctx.now, { articleType: type });
+  const total = store.countMediaArticles(ctx.db, ctx.now, { flag: 'is_main_photo', articleType: type });
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const articles = store.visibleArticles(ctx.db, ctx.now, { articleType: type, limit: pageSize, offset: (page - 1) * pageSize });
+  const articles = store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_photo', articleType: type, limit: pageSize, offset: (page - 1) * pageSize });
   const html = renderMediaListPage({
     ...docProps(ctx), type, articles, total, page, totalPages,
     rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),

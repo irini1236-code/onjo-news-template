@@ -97,4 +97,19 @@
     statusRadios.forEach(function (r) { r.addEventListener('change', syncEmbargo); });
     syncEmbargo();
   }
+
+  // v14.14: 동영상뉴스(article_type=video) 선택 시에만 동영상 iframe·유튜브 URL 입력 칸을 연다.
+  var videoField = document.getElementById('videoField');
+  var typeRadios = document.querySelectorAll('input[name="article_type"]');
+  function syncVideoField() {
+    if (!videoField) return;
+    var checked = document.querySelector('input[name="article_type"]:checked');
+    var on = !!(checked && checked.value === 'video');
+    videoField.hidden = !on;
+    videoField.style.display = on ? '' : 'none';
+  }
+  if (videoField && typeRadios.length) {
+    typeRadios.forEach(function (r) { r.addEventListener('change', syncVideoField); });
+    syncVideoField();
+  }
 })();

@@ -1,6 +1,6 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
-import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary } from '../util.mjs';
+import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation } from '../util.mjs';
 import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, topCategories } from '../db.mjs';
 import * as store from '../store.mjs';
 import {
@@ -139,7 +139,7 @@ export async function articleSave(ctx) {
   if (categoryId && !db.prepare('SELECT id FROM categories WHERE id = ?').get(categoryId)) categoryId = null;
 
   const articleType = ['news', 'photo', 'video'].includes(f.article_type) ? f.article_type : 'news';
-  const videoOrientation = ['shorts', 'wide'].includes(f.video_orientation) ? f.video_orientation : '';
+  let videoOrientation = ['shorts', 'wide'].includes(f.video_orientation) ? f.video_orientation : '';
 
   // Image handling
   let image = existing ? existing.image : '';
@@ -176,8 +176,10 @@ export async function articleSave(ctx) {
   const tags = str(f.tags, 300);
   const imageCaption = str(f.image_caption, 200);
   const imageCredit = str(f.image_credit, 80);
-  let videoUrl = str(f.video_url, 500);
-  if (videoUrl && !/^(https?:\/\/|\/uploads\/)/i.test(videoUrl)) videoUrl = existing ? (existing.video_url || '') : '';
+  // v14.14: 동영상뉴스 전용 칸 — 유튜브·쇼츠 URL 또는 `<iframe … src="…">` HTML 전체를 받아
+  //        저장용 video_url 하나로 정리한다(HTML 태그 자체는 저장·출력하지 않아 XSS 없음).
+  const videoRaw = String(f.video_url || '').trim();
+  let videoUrl = normalizeVideoInput(videoRaw);
   const videoFile = body.files && body.files.video;
   if (videoFile && videoFile.data && videoFile.data.length) {
     try {
@@ -188,19 +190,25 @@ export async function articleSave(ctx) {
       return back(res, backPath, `영상 업로드 실패: ${e.message}`, true);
     }
   }
+  if (!videoUrl && videoRaw && existing && existing.video_url && videoRaw === String(existing.video_url || '')) videoUrl = existing.video_url;
+  // 동영상뉴스인데 비율을 고르지 않았으면 입력값(iframe 크기·shorts 주소)으로 자동 판별
+  if (articleType === 'video' && videoUrl && !videoOrientation) videoOrientation = videoInputOrientation(videoRaw, videoUrl) || 'wide';
   const isTop = f.is_top === '1' ? 1 : 0;
   const isBreaking = f.is_breaking === '1' ? 1 : 0;
+  // v14.14: 노출 위치 — 포토(메인 포토 섹션) · 영상(메인 영상 섹션) 각각 분리 저장
+  const isMainPhoto = f.is_main_photo === '1' ? 1 : 0;
+  const isMainVideo = f.is_main_video === '1' ? 1 : 0;
   const bodyPrefix = f.body_prefix === '1' ? 1 : 0;
 
   let articleId;
   if (existing) {
-    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, is_top=?, is_breaking=?, body_prefix=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation, id);
+    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, is_top=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, id);
     articleId = id;
   } else {
-    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, body_prefix, article_type, video_url, video_orientation, views, source)
-      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation);
+    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, views, source)
+      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation);
     articleId = Number(info.lastInsertRowid);
   }
   // `헤드라인 톱기사`는 여러 기사를 동시에 체크할 수 있다 — 체크된 기사들이 최신순으로 1→2→3→4위로 자동 배치된다.
@@ -524,6 +532,13 @@ export async function settingsPost(ctx) {
     video_section_width: Object.hasOwn(VIDEO_SECTION_WIDTHS, String(f.video_section_width || ''))
       ? String(f.video_section_width)
       : (Object.hasOwn(VIDEO_SECTION_WIDTHS, String(cur.video_section_width || '')) ? cur.video_section_width : 'content'),
+    // v14.14: 영상 카테고리(카테고리 slug) · 메인 별도 ‘영상’ 섹션 표시(자동/표시/숨김)
+    video_category_slug: (() => {
+      const want = str(f.video_category_slug, 60);
+      if (!want) return '';
+      return ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(want) ? want : '';
+    })(),
+    home_video_section: ['0', '1'].includes(String(f.home_video_section || '')) ? String(f.home_video_section) : '',
     submenu_style: Object.hasOwn(SUBMENU_STYLES, String(f.submenu_style || ''))
       ? String(f.submenu_style)
       : (Object.hasOwn(SUBMENU_STYLES, String(cur.submenu_style || '')) ? cur.submenu_style : 'horizontal'),

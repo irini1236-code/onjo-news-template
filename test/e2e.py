@@ -1009,7 +1009,23 @@ def run_reader_tests(browser):
     pg.screenshot(path=os.path.join(SHOTS, "category.png"), full_page=True)
 
     pg.goto(BASE + "/videos", wait_until="networkidle")
-    check("영상 전체보기 /videos (제목 ‘영상’ · 영상 기사만 목록)", pg.locator(".page-head h1").inner_text().strip() == "영상" and pg.locator(".list-card").count() >= 4 and pg.locator(".list-card .tb-video").count() >= 4 and pg.locator(".list-card .tb-photo").count() == 0 and "총" in pg.inner_text(".page-desc"), pg.locator(".list-card").count())
+    vt_a = pg.evaluate("""(() => {
+      const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
+      const feat = q('.vt-feature'); const cards = qa('.vt-card');
+      const t = feat ? feat.querySelector('.video-embed') : null; const tr = t ? t.getBoundingClientRect() : null;
+      return { h1: q('.page-head h1') ? q('.page-head h1').innerText.trim() : '', desc: q('.page-desc') ? q('.page-desc').innerText.replace(/\\s+/g, ' ').trim() : '',
+        feat: feat ? 1 : 0, featId: feat ? feat.getAttribute('data-article-id') : '', featEmbeds: feat ? feat.querySelectorAll('.video-embed video, .video-embed iframe').length : 0,
+        featRatio: tr ? +(tr.width / tr.height).toFixed(2) : 0, cards: cards.length, cardMedia: cards.filter(c => c.querySelector('.vt-thumb img, .vt-thumb .thumb-ph')).length,
+        plays: cards.filter(c => c.querySelector('.vt-play')).length, badges: cards.map(c => (c.querySelector('.vt-badge') || {}).innerText || ''),
+        ratios: cards.map(c => { const r = c.querySelector('.vt-thumb').getBoundingClientRect(); return +(r.width / r.height).toFixed(2); }),
+        listCards: qa('.list-card').length, listImgs: qa('.vt-card .vt-thumb img').length,
+        titles: qa('.vt-card .vt-card-title a').map(a => a.getAttribute('href')), metas: qa('.vt-card .lc-meta').length,
+        over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    })()""")
+    check("v14.14 온조 영상 템플릿 /videos — 제목 ‘영상’ · 대표 플레이어 1(16:9 영상 재생) + 16:9 영상 카드 그리드 3장(재생 버튼·쇼츠/영상 배지·사진) · 일반 list-card 없음 · 가로 넘침 0",
+          vt_a["h1"] == "영상" and "총 4건" in vt_a["desc"] and vt_a["feat"] == 1 and vt_a["featEmbeds"] == 1 and 1.7 <= vt_a["featRatio"] <= 1.8
+          and vt_a["cards"] == 3 and vt_a["cardMedia"] == 3 and vt_a["plays"] == 3 and vt_a["listImgs"] == 3 and sorted(vt_a["badges"]) == ["쇼츠", "쇼츠", "영상"]
+          and all(1.7 <= r <= 1.8 for r in vt_a["ratios"]) and vt_a["listCards"] == 0 and vt_a["metas"] == 3 and vt_a["over"] == 0, vt_a)
     pg.goto(BASE + "/photos", wait_until="networkidle")
     check("포토 전체보기 /photos (제목 ‘포토’ · 포토 기사만 목록)", pg.locator(".page-head h1").inner_text().strip() == "포토" and pg.locator(".list-card").count() >= 2 and pg.locator(".list-card .tb-photo").count() >= 2 and pg.locator(".list-card .tb-video").count() == 0, pg.locator(".list-card").count())
     d_ph = public_date_hits(pg)
@@ -1282,7 +1298,27 @@ def run_admin_tests(browser, reader):
     check("새 기사 기자명·이메일 자동 기본값(로그인 사용자·settings.email)", pg.input_value("input[name=reporter]") == inst["admin"].get("name") and pg.input_value("input[name=reporter_email]") == "news@onjodaily.kr", (pg.input_value("input[name=reporter]"), pg.input_value("input[name=reporter_email]")))
     dl_opts = pg.evaluate("Array.from(document.querySelectorAll('#reporterNameList option')).map(o => o.value)")
     check("기자명 datalist: 사용자 + 기존 기사 기자명(중복 제거)", inst["admin"].get("name") in dl_opts and "김도윤 기자" in dl_opts and "이서연 기자" in dl_opts and len(dl_opts) == len(set(dl_opts)) and len(dl_opts) >= 7, dl_opts)
-    check("영상 MP4 파일 업로드 UI 제거 · 유튜브/쇼츠 URL 전용", pg.locator("#editorForm input[type=file][name=video]").count() == 0 and pg.locator("select[name=article_type] option[value=video]").inner_text().strip() == "영상 (유튜브·쇼츠)" and "YouTube / Shorts URL" in (pg.get_attribute("input[name=video_url]", "placeholder") or ""), pg.get_attribute("input[name=video_url]", "placeholder"))
+    ed_type = pg.evaluate("""(() => {
+      const radios = Array.from(document.querySelectorAll('input[type=radio][name=article_type]'));
+      const vf = document.getElementById('videoField'); const ta = document.querySelector('#editorForm textarea[name=video_url]');
+      return { n: radios.length, vals: radios.map(r => r.value), labels: radios.map(r => r.closest('label').querySelector('strong').innerText.trim()),
+        checked: (document.querySelector('input[name=article_type]:checked') || {}).value || '', vfHidden: vf ? (vf.hidden || getComputedStyle(vf).display === 'none') : null,
+        taPh: ta ? (ta.getAttribute('placeholder') || '') : '', fileVideo: document.querySelectorAll('#editorForm input[type=file][name=video]').length,
+        photoCb: document.querySelectorAll('#editorForm input[type=checkbox][name=is_main_photo]').length, videoCb: document.querySelectorAll('#editorForm input[type=checkbox][name=is_main_video]').length,
+        photoCk: !!document.querySelector('input[name=is_main_photo]:checked'), videoCk: !!document.querySelector('input[name=is_main_video]:checked') };
+    })()""")
+    check("v14.14 기사 유형 라디오 3종(일반뉴스/포토뉴스/동영상뉴스) · 동영상뉴스 선택 전에는 영상 입력 칸 숨김 · MP4 파일 업로드 UI 없음",
+          ed_type["n"] == 3 and ed_type["vals"] == ["news", "photo", "video"] and ed_type["labels"] == ["일반뉴스", "포토뉴스", "동영상뉴스"]
+          and ed_type["checked"] == "news" and ed_type["vfHidden"] is True and "iframe" in ed_type["taPh"] and "youtube" in ed_type["taPh"].lower() and ed_type["fileVideo"] == 0, ed_type)
+    check("v14.14 노출 위치 체크박스 — 헤드라인·속보와 별도로 ‘포토’·‘영상’ 각각 분리(신규 기사 기본 미체크)",
+          ed_type["photoCb"] == 1 and ed_type["videoCb"] == 1 and (not ed_type["photoCk"]) and (not ed_type["videoCk"]), ed_type)
+    pg.check("input[name=article_type][value=video]")
+    pg.wait_for_timeout(150)
+    check("동영상뉴스 라디오 선택 → 동영상 <iframe>·유튜브 URL 입력 칸과 영상 비율 칸 열림",
+          pg.locator("#videoField").is_visible() and pg.locator("#videoField textarea[name=video_url]").is_visible() and pg.locator("#videoField select[name=video_orientation]").is_visible())
+    pg.check("input[name=article_type][value=news]")
+    pg.wait_for_timeout(150)
+    check("일반뉴스로 되돌리면 영상 입력 칸 다시 숨김", not pg.locator("#videoField").is_visible())
     pg.check("input[name=status][value=published]")
     pg.fill("input[name=title]", "e2e 편집기 검증 기사: 세종시 도서관 주말 연장 운영")
     pg.fill("textarea[name=subtitle]", "내년 1월부터 주말 밤 10시까지…시민 이용 편의 높여")
@@ -1335,6 +1371,48 @@ def run_admin_tests(browser, reader):
     check("기사 삭제 플래시", "삭제했습니다" in flash_text(pg), flash_text(pg))
     st, _, _ = http_get("/article/%s" % new_id)
     check("삭제 후 독자 화면 404", st == 404, st)
+
+    section("v14.14 Admin — 동영상뉴스(iframe 입력) · 노출 위치 포토/영상 분리")
+    pg.goto(BASE + "/admin/articles/new", wait_until="networkidle")
+    pg.fill("input[name=title]", "v1414 동영상뉴스 iframe 테스트: 세종시의회 본회의 현장")
+    pg.fill("textarea[name=body]", "세종시의회 본회의 현장을 영상으로 담았다.\n\n예산안 심의가 이어지고 있다.")
+    pg.select_option("select[name=category_id]", label="문화")
+    pg.check("input[name=article_type][value=video]")
+    pg.wait_for_timeout(150)
+    pg.fill("#videoField textarea[name=video_url]", "<iframe width='640' height='360' src='https://www.youtube.com/embed/Qqgp8ermPPQ' allowfullscreen></iframe>")
+    pg.check("input[name=is_main_video]")
+    pg.check("input[name=is_main_photo]")
+    check("동영상뉴스 작성: 영상 입력 칸·영상 비율 자동→가로(iframe 640×360) 표시 + 노출 위치 영상·포토 체크",
+          pg.locator("#videoField").is_visible() and pg.locator("input[name=is_main_video]").is_checked() and pg.locator("input[name=is_main_photo]").is_checked())
+    unstick(pg)
+    pg.screenshot(path=os.path.join(SHOTS, "admin_editor_video.png"), full_page=True)
+    pg.click("#editorForm button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    pg.goto(BASE + "/admin/articles?q=" + urllib.parse.quote("v1414 동영상뉴스"), wait_until="networkidle")
+    h_first = pg.locator(".td-article-title").first.get_attribute("href") or ""
+    mm = re.search(r"/admin/articles/(\d+)/edit", h_first)
+    vid_id = int(mm.group(1)) if mm else None
+    list_txt = pg.inner_text(".articles-table") if vid_id else ""
+    check("동영상뉴스 저장 → 목록에 동영상뉴스 · 메인 포토 · 메인 영상 표시", vid_id is not None and "동영상뉴스" in list_txt and "메인 포토" in list_txt and "메인 영상" in list_txt, list_txt[:150])
+    if vid_id:
+        st, art_html, _ = http_get("/article/%s" % vid_id)
+        check("iframe HTML 입력 → 유튜브 ID만 추출해 영상 임베드(상세 상단 재생) · 입력한 iframe 원문 태그(width='640') 미출력(XSS 없음)",
+              st == 200 and 'class="video-embed' in art_html and 'src="https://www.youtube.com/embed/Qqgp8ermPPQ"' in art_html
+              and "width='640'" not in art_html and "&lt;iframe" not in art_html and "&lt;/iframe" not in art_html, "")
+        s2, vh, _ = http_get("/videos")
+        vfeat = re.search(r'data-video-feature data-article-id="(\d+)" data-youtube-id="([A-Za-z0-9_-]+)"', vh)
+        check("노출 위치 [✓] 영상 기사가 /videos 영상 템플릿 맨 위(대표 플레이어)에 유튜브 임베드로 우선 노출",
+              s2 == 200 and bool(vfeat) and vfeat.group(1) == str(vid_id) and vfeat.group(2) == "Qqgp8ermPPQ" and "youtube.com/embed/Qqgp8ermPPQ" in vh, vfeat.group(0) if vfeat else None)
+        pg.goto(BASE + "/admin/articles/%s/edit" % vid_id, wait_until="networkidle")
+        check("동영상뉴스 수정 화면: 동영상뉴스 라디오 선택·영상 입력 칸 열림·저장된 유튜브 주소(정규화) 표시·노출 위치 유지",
+              pg.locator("input[name=article_type][value=video]").is_checked() and pg.locator("#videoField").is_visible()
+              and pg.input_value("#editorForm textarea[name=video_url]") == "https://www.youtube.com/watch?v=Qqgp8ermPPQ"
+              and pg.locator("input[name=is_main_video]").is_checked() and pg.locator("input[name=is_main_photo]").is_checked(),
+              pg.input_value("#editorForm textarea[name=video_url]"))
+        pg.click(".editor-delete button")
+        pg.wait_for_load_state("networkidle")
+        st, _, _ = http_get("/article/%s" % vid_id)
+        check("동영상뉴스 테스트 기사 삭제 후 404", st == 404, st)
 
     section("Admin — banners")
     pg.goto(BASE + "/admin/banners", wait_until="networkidle")
@@ -2467,6 +2545,124 @@ def run_settings_tail_tests(pg, mpg):
     vw_back = pg.evaluate("(() => { const sec = document.querySelector('.home-main .video-section'); const main = document.querySelector('.home-main').getBoundingClientRect(); return { inMain: !!sec, w: sec ? Math.round(sec.getBoundingClientRect().width) : 0, mainW: Math.round(main.width) }; })()")
     check("v5 영상 섹션 폭 = content 복원: 영상이 본문 칼럼 안으로 돌아옴(칼럼 폭과 일치)", vw_back["inMain"] and vw_back["w"] == vw_back["mainW"] and vw_back["w"] >= 600, vw_back)
 
+
+    # --- v14.14: 영상 카테고리(video_category_slug) · 온조 영상 템플릿(/category/{slug}) · 메인 영상 템플릿 섹션 · 노출 위치 포토/영상
+    section("v14.14 Admin — 영상 카테고리(video_category_slug) · 온조 영상 템플릿 · 메인 영상 템플릿 섹션")
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    vc_vals = pg.eval_on_selector_all("select[name=video_category_slug] option", "els => els.map(e => e.value)")
+    hv_opts = pg.locator("select[name=home_video_section] option").all_inner_texts()
+    check("설정 화면: 영상 카테고리 선택칸(지정 안 함 + 카테고리) · 메인 ‘영상’ 섹션 선택칸(자동/항상 표시/숨김)",
+          pg.locator("select[name=video_category_slug]").input_value() == "" and "culture" in vc_vals and len(vc_vals) >= 7
+          and pg.locator("select[name=home_video_section] option").count() == 3 and pg.locator("select[name=home_video_section]").input_value() == ""
+          and any("자동" in t for t in hv_opts) and any("숨김" in t for t in hv_opts) and any("표시" in t for t in hv_opts), (vc_vals[:4], hv_opts))
+    # 기준(영상 카테고리 미지정): /videos 는 article_type='video' 기사 4건
+    st, v0, _ = http_get("/videos")
+    base_video_ids = set(re.findall(r'data-video-(?:feature|card) data-article-id="(\d+)"', v0))
+    check("v14.14 기준: 영상 카테고리 미지정 /videos — 대표 플레이어 + 영상 카드(데모 영상 4건: 8·9·10·11)",
+          st == 200 and base_video_ids == {"8", "9", "10", "11"}, base_video_ids)
+    # 영상 카테고리 = 문화 지정
+    pg.select_option("select[name=video_category_slug]", "culture")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    pg.goto(BASE + "/", wait_until="networkidle")
+    a_vc = pg.evaluate("""(() => {
+      const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
+      const sec = q('.video-section'); const h2 = sec ? sec.querySelector('h2') : null; const more = sec ? sec.querySelector('.sec-more') : null;
+      const cards = sec ? Array.from(sec.querySelectorAll('.media-track > *')) : [];
+      const nav = qa('.nav-item').find(a => a.innerText.trim() === '문화');
+      return { title: h2 ? h2.innerText.trim() : '', more: more ? more.getAttribute('href') : '', vcat: sec ? sec.getAttribute('data-video-category') : '',
+        cards: cards.length, ids: cards.map(c => (c.getAttribute('href') || '').replace('/article/', '')), vidCards: cards.filter(c => c.classList.contains('video-card')).length, shortCards: cards.filter(c => c.classList.contains('shorts-card')).length,
+        catBlock: qa('.cat-block').filter(b => (b.querySelector('h2') || {}).innerText && b.querySelector('h2').innerText.trim() === '문화').length,
+        navHref: nav ? nav.getAttribute('href') : '', photo: qa('.photo-section').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    })()""")
+    check("v14.14 영상 카테고리(문화) 지정 → 메인: 검은 배경 영상 템플릿 섹션 유지 · 제목=카테고리명 ‘문화’ · 전체보기 → /category/culture · 그 카테고리 기사로 채움(8 포함) · 일반 카테고리 목록에서 ‘문화’ 중복 제거 · 메뉴 문화 → /category/culture",
+          a_vc["vcat"] == "culture" and a_vc["title"] == "문화" and a_vc["more"] == "/category/culture" and a_vc["cards"] >= 2 and "8" in a_vc["ids"]
+          and a_vc["photo"] == 1 and a_vc["catBlock"] == 0 and a_vc["navHref"] == "/category/culture" and a_vc["over"] == 0, a_vc)
+    pg.goto(BASE + "/category/culture", wait_until="networkidle")
+    vc = pg.evaluate("""(() => {
+      const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
+      const feat = q('.vt-feature'); const cards = qa('.vt-card');
+      return { path: location.pathname, h1: q('.page-head h1') ? q('.page-head h1').innerText.trim() : '', active: qa('.nav-item.is-active').map(a => a.innerText.trim()),
+        desc: q('.page-desc') ? q('.page-desc').innerText.replace(/\\s+/g, ' ').trim() : '', pageMedia: qa('.page-media').length, vtPage: qa('.video-template-page').length,
+        featId: feat ? feat.getAttribute('data-article-id') : '', featEmbeds: feat ? feat.querySelectorAll('.video-embed video, .video-embed iframe').length : 0,
+        cardIds: cards.map(c => c.getAttribute('data-article-id')), cardPlays: cards.filter(c => c.querySelector('.vt-play')).length,
+        allIds: qa('.vt-feature, .vt-card').map(c => c.getAttribute('data-article-id')), canonical: (q('link[rel=canonical]') || {}).href || '',
+        listCards: qa('.list-card').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    })()""")
+    check("v14.14 /category/culture → 온조 영상 템플릿 화면(굿뉴스TV 방식): 제목 ‘문화’ · 활성 메뉴 문화 · canonical /category/culture · 문화 기사 4건만(다른 카테고리 영상 9·10·11 미포함) · 대표 플레이어 + 영상 카드 · 가로 넘침 0",
+          vc["path"] == "/category/culture" and vc["h1"] == "문화" and "문화" in vc["active"] and vc["pageMedia"] == 1 and vc["vtPage"] == 1 and vc["canonical"].endswith("/category/culture")
+          and "총 4건" in vc["desc"] and len(vc["allIds"]) == 4 and len(set(vc["allIds"])) == 4
+          and vc["featId"] != "" and vc["featId"] not in vc["cardIds"] and vc["featEmbeds"] == 1 and vc["cardPlays"] == len(vc["cardIds"])
+          and not ({"9", "10", "11"} & set(vc["allIds"])) and vc["listCards"] == 0 and vc["over"] == 0, vc)
+    s_red, h_red, _b = http_raw(API, "/videos")
+    check("v14.14 영상 카테고리 지정 시 /videos → 301 /category/culture", s_red == 301 and hloc(h_red) == "/category/culture", (s_red, hloc(h_red)))
+    # 노출 위치 [✓] 영상 기사 — 다른 카테고리 일반 기사에 본문 유튜브 iframe + is_main_video
+    st_c, created = api("POST", "/api/onjo/articles", {"title": "v1414 노출 위치 영상 우선 테스트", "body": "본문 첫 문단.<iframe src=\"https://www.youtube.com/embed/Qqgp8ermPPQ\"></iframe>\n\n본문 둘째 문단이다.", "article_type": "news", "category": "society", "is_main_video": True, "status": "published"})
+    fv_id = created.get("id")
+    check("v14.14 API: 본문 유튜브 iframe 만 있는 일반 기사를 노출 위치 영상(is_main_video)으로 등록", st_c == 201 and bool(fv_id) and created.get("article", {}).get("is_main_video") is True and created.get("article", {}).get("article_type") == "news", created)
+    if fv_id:
+        st_f, fv_html, _ = http_get("/article/%s" % fv_id)
+        check("본문 유튜브 <iframe> 만 있는 기사: 상세 상단 video-embed 로 자동 재생 + 본문에 iframe 태그 원문 미노출",
+              st_f == 200 and 'class="video-embed' in fv_html and 'src="https://www.youtube.com/embed/Qqgp8ermPPQ"' in fv_html and "&lt;iframe" not in fv_html and "&lt;/iframe" not in fv_html, "")
+        pg.goto(BASE + "/", wait_until="networkidle")
+        hv = pg.evaluate("""(() => { const sec = document.querySelector('.video-section'); const cards = sec ? Array.from(sec.querySelectorAll('.media-track > *')) : [];
+          const first = cards[0]; const img = first ? first.querySelector('.shorts-thumb img') : null;
+          return { n: cards.length, ids: cards.map(c => (c.getAttribute('href') || '').replace('/article/', '')), yts: cards.map(c => c.getAttribute('data-youtube-id') || ''),
+            firstImg: img ? img.getAttribute('src') : '', firstPlay: first ? first.querySelectorAll('.shorts-play').length : 0, firstClass: first ? first.className : '' }; })()""")
+        check("메인 영상 템플릿 섹션: 노출 위치 [✓] 영상 기사(fv_id)가 맨 앞 카드 · 유튜브 썸네일(i.ytimg.com maxresdefault) + 재생 아이콘 · 가로 영상 카드",
+              hv["ids"] and hv["ids"][0] == str(fv_id) and hv["yts"][0] == "Qqgp8ermPPQ" and "i.ytimg.com/vi/Qqgp8ermPPQ/maxresdefault.jpg" in hv["firstImg"]
+              and hv["firstPlay"] == 1 and "video-card" in hv["firstClass"], hv)
+        pg.goto(BASE + "/category/culture", wait_until="networkidle")
+        fv = pg.evaluate("""(() => { const q = (s) => document.querySelector(s); const feat = q('.vt-feature'); const cards = Array.from(document.querySelectorAll('.vt-card'));
+          const env = cards.map(c => { const im = c.querySelector('.vt-thumb img'); return { id: c.getAttribute('data-article-id'), yt: c.getAttribute('data-youtube-id') || '', src: im ? im.getAttribute('src') : '', badge: (c.querySelector('.vt-badge') || {}).innerText || '' }; });
+          return { featId: feat ? feat.getAttribute('data-article-id') : '', featYt: feat ? feat.getAttribute('data-youtube-id') : '', featEmbed: feat ? feat.querySelectorAll('.video-embed iframe').length : 0, featIframeSrc: feat && feat.querySelector('.video-embed iframe') ? feat.querySelector('.video-embed iframe').getAttribute('src') : '', cards: env }; })()""")
+        check("온조 영상 템플릿: 노출 위치 [✓] 영상 기사가 대표 플레이어로 맨 위 우선 노출(유튜브 임베드) · 나머지 문화 기사는 영상 카드(재생 버튼·배지)",
+              fv["featId"] == str(fv_id) and fv["featYt"] == "Qqgp8ermPPQ" and fv["featEmbed"] == 1 and "youtube.com/embed/Qqgp8ermPPQ" in (fv["featIframeSrc"] or "")
+              and len(fv["cards"]) == 4 and all(c["src"] for c in fv["cards"]) and any(c["badge"] in ("영상", "쇼츠") for c in fv["cards"]), fv)
+        # 정리: 테스트 기사 삭제(관리자 화면)
+        pg.goto(BASE + "/admin/articles/%s/edit" % fv_id, wait_until="networkidle")
+        pg.click(".editor-delete button")
+        pg.wait_for_load_state("networkidle")
+    # home_video_section='0' → 영상 템플릿 섹션 숨김
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    pg.select_option("select[name=home_video_section]", "0")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    pg.goto(BASE + "/", wait_until="networkidle")
+    check("설정 home_video_section='0' → 메인 영상 템플릿 섹션 숨김(포토 섹션은 유지)", pg.locator(".video-section").count() == 0 and pg.locator(".photo-section").count() == 1)
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    pg.select_option("select[name=home_video_section]", "")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    # D타입(트렌디 피드): 검은 배경 영상 템플릿 섹션 제목=영상 카테고리명 · 일반 카테고리 피드에 영상 카테고리 없음 · 전체보기 → /category/culture
+    pg.click("form.type-switch button[name=site_type][value=feed]")
+    pg.wait_for_load_state("networkidle")
+    pg.goto(BASE + "/", wait_until="networkidle")
+    d_vc = pg.evaluate("""(() => { const q = (s) => document.querySelector(s); const qa = (s) => Array.from(document.querySelectorAll(s));
+      const v = q('.feed-media.video-section'); const h2 = v ? v.querySelector('h2') : null; const more = v ? v.querySelector('.feed-more') : null; const st = v ? getComputedStyle(v) : null;
+      const cats = qa('.feed-cat').map(c => c.getAttribute('data-cat'));
+      return { video: v ? 1 : 0, h2: h2 ? h2.innerText.trim() : '', more: more ? more.getAttribute('href') : '', vcat: v ? v.getAttribute('data-video-category') : '',
+        bg: st ? st.backgroundColor : '', radius: st ? parseFloat(st.borderTopLeftRadius) : 0, cards: v ? v.querySelectorAll('.media-track > *').length : 0,
+        vidCards: v ? v.querySelectorAll('.media-track .video-card').length : 0, shorts: v ? v.querySelectorAll('.media-track .shorts-card').length : 0,
+        cats, cultureFeedCat: qa('.feed-cat[data-cat="culture"]').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
+    check("v14.14 D타입(트렌디 피드): 검은 배경 영상 템플릿 섹션 그대로 유지 · 제목=굿뉴스TV식 카테고리명 ‘문화’ · 전체보기 → /category/culture · 그 카테고리 기사 카드 · 일반 카테고리 피드에 ‘문화’ 없음(중복 제거)",
+          d_vc["video"] == 1 and d_vc["h2"] == "문화" and d_vc["more"] == "/category/culture" and d_vc["vcat"] == "culture" and d_vc["bg"] == "rgb(18, 24, 38)" and d_vc["radius"] >= 24
+          and d_vc["cards"] >= 2 and d_vc["cultureFeedCat"] == 0 and "culture" not in d_vc["cats"] and "politics" in d_vc["cats"] and d_vc["over"] == 0, d_vc)
+    pg.screenshot(path=os.path.join(SHOTS, "type_D_video_category.png"), full_page=True)
+    # 타입 A 복귀 + 영상 카테고리 해제 → 기본 상태 복원
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    pg.click("form.type-switch button[name=site_type][value=classic]")
+    pg.wait_for_load_state("networkidle")
+    pg.select_option("select[name=video_category_slug]", "")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    pg.goto(BASE + "/", wait_until="networkidle")
+    rst = pg.evaluate("""(() => { const q = (s) => document.querySelector(s); const v = q('.video-section'); const nav = Array.from(document.querySelectorAll('.nav-item')).find(a => a.innerText.trim() === '문화'); return { video: v ? 1 : 0, h2: v && v.querySelector('h2') ? v.querySelector('h2').innerText.trim() : '', more: v && v.querySelector('.sec-more') ? v.querySelector('.sec-more').getAttribute('href') : '', vcat: v ? v.getAttribute('data-video-category') : '', navHref: nav ? nav.getAttribute('href') : '', catBlock: Array.from(document.querySelectorAll('.cat-block h2')).filter(h => h.innerText.trim() === '문화').length }; })()""")
+    check("v14.14 영상 카테고리 해제 → 타입 A 메인 ‘영상’ 섹션 제목 ‘영상’·전체보기 /videos 복원 · 문화 일반 카테고리 블록 복원 · 메뉴 문화 → /category/culture",
+          rst["video"] == 1 and rst["h2"] == "영상" and rst["more"] == "/videos" and rst["vcat"] == "" and rst["catBlock"] == 1 and rst["navHref"] == "/category/culture", rst)
+    st, v1, _ = http_get("/videos")
+    check("v14.14 영상 카테고리 해제 후 /videos 복원(200 · 영상 템플릿)", st == 200 and "video-template-page" in v1)
+
     # --- v3: 2차 메뉴 펼침 방식(드로다운 ↔ 가로) · 다국어 번역 ON/OFF · 타입 A 우측 섹션
     section("Admin — v3 설정(2차 메뉴 방식 · 다국어 번역 · 타입A 우측 섹션)")
     # (1) 2차 메뉴: 세로 드로다운
@@ -3074,7 +3270,7 @@ def run_translate_tests(browser):
     # v14.9: 구글 번역 상단 바(신형 iframe.VIpgJd-ZVi9od-ORHb-OEVmcd · 구형 .goog-te-banner-frame)를 0px로 숨기고
     # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
     css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
-    check("v14.9 스타일시트 캐시 버전 갱신(style.css?v=25)", css_v == "/assets/style.css?v=25", css_v)
+    check("v14.9 스타일시트 캐시 버전 갱신(style.css?v=26)", css_v == "/assets/style.css?v=26", css_v)
     sim = pg.evaluate("""(() => {
       const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
       const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';

@@ -2,7 +2,7 @@
 // ticker, footer (legal notices) and shared UI components.
 
 import {
-  esc, truncate, fmtDateTime, fmtLongDate, fmtDateWithDay, palette, composeCaption,
+  esc, truncate, fmtDateTime, fmtLongDate, fmtDateWithDay, palette, composeCaption, articleYoutubeId, youtubeThumbUrl,
 } from '../util.mjs';
 
 export const ICON = {
@@ -35,6 +35,22 @@ export function siteUrlOf(settings) {
   if (/^https?:\/\//i.test(raw)) return raw;
   const dom = String(settings.domain || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
   return dom ? `https://${dom}` : '';
+}
+
+/** v14.14: 영상 카테고리 — 관리자 설정 `video_category_slug`(예: 굿뉴스TV → 'video')
+ *  이 카테고리의 메뉴·링크는 /category/{slug} 대신 온조 영상 템플릿(/videos)으로 연결된다. */
+export function videoCategorySlug(settings) {
+  return String((settings && settings.video_category_slug) || '').trim();
+}
+
+export function isVideoCategory(settings, slug) {
+  const vs = videoCategorySlug(settings);
+  return !!vs && !!slug && String(slug) === vs;
+}
+
+/** 카테고리 링크 — 영상 카테고리(video_category_slug)도 같은 주소(/category/{slug})를 쓰고, 그 화면이 온조 영상 템플릿으로 렌더링된다. */
+export function categoryHref(settings, slug) {
+  return `/category/${encodeURIComponent(slug)}`;
 }
 
 export function absUrl(settings, pathOrUrl) {
@@ -116,7 +132,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=25">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=26">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -223,11 +239,11 @@ function navBlock(categories, activeSlug, extraClass, settings) {
     const kids = kidsOf(c.id);
     const active = activeRootSlug === c.slug;
     if (!kids.length) {
-      items.push(`<a class="nav-item${active ? ' is-active' : ''}" href="/category/${encodeURIComponent(c.slug)}">${esc(c.name)}</a>`);
+      items.push(`<a class="nav-item${active ? ' is-active' : ''}" href="${categoryHref(settings, c.slug)}">${esc(c.name)}</a>`);
       continue;
     }
-    items.push(`<div class="nav-li has-sub${active ? ' is-active' : ''}" data-submenu-item="${esc(c.slug)}"><a class="nav-item has-sub-link${active ? ' is-active' : ''}" href="/category/${encodeURIComponent(c.slug)}" data-submenu-trigger="${esc(c.slug)}" aria-haspopup="true" aria-expanded="false" aria-controls="submenu-${esc(c.slug)}">${esc(c.name)}<span class="nav-sub-ind" aria-hidden="true">▾</span></a></div>`);
-    const links = kids.map((k) => `<a class="submenu-link${activeSlug === k.slug ? ' is-active' : ''}" href="/category/${encodeURIComponent(k.slug)}" data-submenu-link>${esc(k.name)}</a>`).join('');
+    items.push(`<div class="nav-li has-sub${active ? ' is-active' : ''}" data-submenu-item="${esc(c.slug)}"><a class="nav-item has-sub-link${active ? ' is-active' : ''}" href="${categoryHref(settings, c.slug)}" data-submenu-trigger="${esc(c.slug)}" aria-haspopup="true" aria-expanded="false" aria-controls="submenu-${esc(c.slug)}">${esc(c.name)}<span class="nav-sub-ind" aria-hidden="true">▾</span></a></div>`);
+    const links = kids.map((k) => `<a class="submenu-link${activeSlug === k.slug ? ' is-active' : ''}" href="${categoryHref(settings, k.slug)}" data-submenu-link>${esc(k.name)}</a>`).join('');
     panels.push(`<div class="submenu submenu-${style}" id="submenu-${esc(c.slug)}" data-submenu-panel="${esc(c.slug)}" data-submenu-parent="${esc(c.slug)}" hidden><div class="submenu-in">${links}</div></div>`);
   }
   return `<div class="nav-wrap" data-submenu-style="${style}">
@@ -344,7 +360,7 @@ export function renderSiteFooter({ settings, categories }) {
   if (settings.address) items3.push(`<span class="fl-item"><b>주소</b> ${esc(settings.address)}</span>`);
   if (settings.phone) items3.push(`<span class="fl-item"><b>전화</b> <a href="tel:${esc(settings.phone.replace(/[^0-9+]/g, ''))}">${esc(settings.phone)}</a></span>`);
   if (settings.email) items3.push(`<span class="fl-item"><b>이메일</b> <a href="mailto:${esc(settings.email)}">${esc(settings.email)}</a></span>`);
-  const catLinks = categories.filter((c) => c.parent_id == null).map((c) => `<a href="/category/${encodeURIComponent(c.slug)}">${esc(c.name)}</a>`).join('');
+  const catLinks = categories.filter((c) => c.parent_id == null).map((c) => `<a href="${categoryHref(settings, c.slug)}">${esc(c.name)}</a>`).join('');
   return `<footer class="site-footer">
     <div class="container footer-top">
       <div class="footer-brand">
@@ -453,9 +469,9 @@ export function renderWingBanners(banners) {
   return `${one('wing_left', 'left')}${one('wing_right', 'right')}`;
 }
 
-export function categoryChip(article, { cls = '' } = {}) {
+export function categoryChip(article, { cls = '', settings = null } = {}) {
   if (!article.category_name || !article.category_slug) return '';
-  return `<a class="chip ${cls}" href="/category/${encodeURIComponent(article.category_slug)}">${esc(article.category_name)}</a>`;
+  return `<a class="chip ${cls}" href="${categoryHref(settings, article.category_slug)}">${esc(article.category_name)}</a>`;
 }
 
 /**
@@ -476,6 +492,32 @@ export function videoIsWide(article) {
   if (/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/)|youtu\.be\/)/i.test(url)) return true;
   if (/wide|landscape|16x9/i.test(url)) return true;
   return false;
+}
+
+// v14.14: 온조 영상 템플릿 카드 — 유튜브 썸네일(없으면 기사 사진·언론사 로고) + 재생 버튼 + 제목.
+//   홈의 영상 카테고리(굿뉴스TV) 섹션과 /videos 영상 템플릿 페이지에서 같이 쓴다.
+export function videoTemplateBadge(article, ytId) {
+  if (article.article_type === 'video') return videoIsWide(article) ? '영상' : '쇼츠';
+  return ytId ? '영상' : '';
+}
+
+export function videoTemplateCard(article, { metaHtml = '', summary = '', summaryMax = 84, showSummary = false, eager = false, cls = '' } = {}) {
+  const a = article;
+  const yt = articleYoutubeId(a);
+  const thumb = yt
+    ? `<img class="vt-img" src="${esc(youtubeThumbUrl(yt))}" alt="${esc(a.image_caption || a.title)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(yt)}/hqdefault.jpg'">`
+    : thumbHtml(a, { cls: 'vt-img', eager });
+  const badge = videoTemplateBadge(a, yt);
+  const sum = showSummary && summary ? `<p class="vt-card-sum">${esc(truncate(summary, summaryMax))}</p>` : '';
+  return `<article class="vt-card${yt ? ' has-video' : ''}${cls ? ' ' + cls : ''}" data-video-card data-article-id="${Number(a.id) || 0}"${yt ? ` data-youtube-id="${esc(yt)}"` : ''}>
+      <a class="vt-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 50))}">${thumb}
+        <span class="vt-play" aria-hidden="true">${ICON.play}</span>${badge ? `<span class="vt-badge">${esc(badge)}</span>` : ''}
+      </a>
+      <div class="vt-card-body">
+        <h3 class="vt-card-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
+        ${sum}${metaHtml || ''}
+      </div>
+    </article>`;
 }
 
 export function typeBadge(article) {

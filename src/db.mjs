@@ -94,6 +94,10 @@ export const DEFAULT_SETTINGS = {
   default_status: 'published',
   video_section_position: 'after_latest',
   video_section_width: 'content',
+  // v14.14: 영상 카테고리 slug(예: 굿뉴스TV → 'video') — 그 카테고리 메뉴·목록은 /videos 온조 영상 템플릿으로 연결된다.
+  video_category_slug: '',
+  // v14.14: 메인 화면 별도 ‘영상’ 섹션 — '' 자동(영상 카테고리를 지정하면 숨김) · '1' 표시 · '0' 숨김
+  home_video_section: '',
   submenu_style: 'horizontal',
   nav_hidden_slugs: '',
   nav_all_label: '전체',
@@ -152,6 +156,8 @@ CREATE TABLE IF NOT EXISTS articles (
   image_layout TEXT NOT NULL DEFAULT '',
   is_top INTEGER NOT NULL DEFAULT 0,
   is_breaking INTEGER NOT NULL DEFAULT 0,
+  is_main_photo INTEGER NOT NULL DEFAULT 0,
+  is_main_video INTEGER NOT NULL DEFAULT 0,
   body_prefix INTEGER NOT NULL DEFAULT 1,
   article_type TEXT NOT NULL DEFAULT 'news',
   video_url TEXT NOT NULL DEFAULT '',
@@ -222,6 +228,9 @@ const ARTICLE_MIGRATIONS = [
   ['image_layout', "TEXT NOT NULL DEFAULT ''"],
   // v13: 굿뉴스365 구 CMS 기사번호(/news/articleView.html?idxno=N) → 기사 id 매핑 (없으면 NULL)
   ['legacy_idxno', 'INTEGER DEFAULT NULL'],
+  // v14.14: 메인 화면 ‘포토’·‘영상’ 섹션 전용 노출 플래그
+  ['is_main_photo', 'INTEGER NOT NULL DEFAULT 0'],
+  ['is_main_video', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 const CATEGORY_MIGRATIONS = [
   ['parent_id', 'INTEGER DEFAULT NULL'],
@@ -249,6 +258,9 @@ export function initSchema(db) {
   }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id)'); } catch { /* ignore */ }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_legacy_idxno ON articles(legacy_idxno) WHERE legacy_idxno IS NOT NULL'); } catch { /* ignore */ }
+  // v14.14: 메인 ‘포토’·‘영상’ 노출 위치 체크 기사 — 부분 인덱스(체크된 소수 행만 색인)
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_main_photo ON articles(is_main_photo) WHERE is_main_photo = 1'); } catch { /* ignore */ }
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_main_video ON articles(is_main_video) WHERE is_main_video = 1'); } catch { /* ignore */ }
   initFts(db);
 }
 

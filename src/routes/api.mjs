@@ -2,7 +2,7 @@
 // Auth: X-API-Key: <key>  or  Authorization: Bearer <key>.  /api/health is public.
 
 import crypto from 'node:crypto';
-import { nowIso, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary } from '../util.mjs';
+import { nowIso, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation } from '../util.mjs';
 import { parseRequest, sendJson, redirect, clientIp } from '../http.mjs';
 import { checkApiKey } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
@@ -85,6 +85,8 @@ function articlePublic(settings, a) {
     image: a.image || null, image_layout: a.image_layout || "",
     is_top: !!a.is_top,
     is_breaking: !!a.is_breaking,
+    is_main_photo: !!a.is_main_photo,
+    is_main_video: !!a.is_main_video,
     published_at: a.published_at,
     embargo_at: a.embargo_at,
     effective_at: a.effective_at,
@@ -173,11 +175,8 @@ function extractVideoData(f, files) {
 }
 
 function cleanVideoUrl(v) {
-  const s = String(v || '').trim();
-  if (!s) return '';
-  if (/^https?:\/\/[^\s]+$/i.test(s)) return s.slice(0, 500);
-  if (/^\/uploads\/[A-Za-z0-9_\-./]+\.(mp4|webm)(\?.*)?$/i.test(s)) return s.slice(0, 500);
-  return '';
+  // v14.14: 유튜브·쇼츠 URL · /uploads/ mp4 · `<iframe … src="…">` HTML 전체를 video_url 하나로 정리
+  return normalizeVideoInput(v).slice(0, 500);
 }
 
 function extractMediaUrl(f) {
@@ -251,7 +250,8 @@ export async function createArticle(ctx, res) {
   if (catRaw) catId = resolveCategory(ctx.db, catRaw, { create: parseBool(f.category_create, true) }).id;
 
   let articleType = hasField(f, ['article_type', 'articleType', 'kind', 'media_type']) ? (normArticleType(pick(f, ['article_type', 'articleType', 'kind', 'media_type'], 20)) || 'news') : 'news';
-  let videoUrl = cleanVideoUrl(pick(f, ['video_url', 'videoUrl', 'video'], 600));
+  const videoRaw = pick(f, ['video_url', 'videoUrl', 'video', 'video_iframe', 'videoIframe', 'video_embed', 'videoEmbed'], 2000);
+  let videoUrl = cleanVideoUrl(videoRaw);
 
   const { caption, credit } = parseCaptionCredit(f, {});
   const imageLayout = pick(f, ['image_layout'], 20);
@@ -286,11 +286,14 @@ export async function createArticle(ctx, res) {
   if (articleType === 'news' && videoUrl) articleType = 'video';
   let videoOrientation = pick(f, ['video_orientation', 'videoOrientation'], 20).toLowerCase();
   if (!videoOrientation) videoOrientation = ratioToOrientation(f);
-  if (articleType === 'video' && !videoOrientation) videoOrientation = /shorts/i.test(videoUrl) ? 'shorts' : 'wide';
+  if (articleType === 'video' && !videoOrientation) videoOrientation = videoInputOrientation(videoRaw, videoUrl) || (/shorts/i.test(videoUrl) ? 'shorts' : 'wide');
   if (!['shorts', 'wide'].includes(videoOrientation)) videoOrientation = '';
 
   const isTop = parseBool(pick(f, ['is_top', 'isTop', 'featured', 'top'], 10), false) ? 1 : 0;
   const isBreaking = parseBool(pick(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'], 10), false) ? 1 : 0;
+  // v14.14: 노출 위치 — 포토(메인 포토 섹션) · 영상(메인 영상 섹션·영상 템플릿) 각각 분리
+  const isMainPhoto = parseBool(pick(f, ['is_main_photo', 'isMainPhoto', 'main_photo', 'mainPhoto'], 10), false) ? 1 : 0;
+  const isMainVideo = parseBool(pick(f, ['is_main_video', 'isMainVideo', 'main_video', 'mainVideo'], 10), false) ? 1 : 0;
   const bodyPrefix = hasField(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'])
     ? (parseBool(pick(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'], 10), true) ? 1 : 0)
     : (ctx.settings.use_name_prefix !== '0' ? 1 : 0);
@@ -308,9 +311,9 @@ export async function createArticle(ctx, res) {
   const tags = pick(f, ['tags', 'tag', 'keywords'], 300);
   const legacyIdxno = parseLegacyIdxno(f);
 
-  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_layout, is_top, is_breaking, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
-    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageLayout, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
+  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_layout, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
+    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageLayout, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
   const id = Number(info.lastInsertRowid);
   // 헤드라인 톱기사는 여러 기사를 동시에 지정할 수 있다(최신순 1→2→3→4위 자동 배치).
 
@@ -360,7 +363,7 @@ export async function patchArticle(ctx, res, id) {
     if (!t) return apiError(res, 400, 'invalid_article_type', 'article_type 값이 올바르지 않습니다.');
     setVal('article_type', t);
   }
-  if (hasField(f, ['video_url', 'videoUrl', 'video'])) setVal('video_url', cleanVideoUrl(pick(f, ['video_url', 'videoUrl', 'video'], 600)));
+  if (hasField(f, ['video_url', 'videoUrl', 'video', 'video_iframe', 'videoIframe', 'video_embed', 'videoEmbed'])) setVal('video_url', cleanVideoUrl(pick(f, ['video_url', 'videoUrl', 'video', 'video_iframe', 'videoIframe', 'video_embed', 'videoEmbed'], 2000)));
   const vmediaPatch = extractVideoData(f, files);
   if (vmediaPatch) {
     try {
@@ -378,6 +381,8 @@ export async function patchArticle(ctx, res, id) {
   }
   if (hasField(f, ['is_top', 'isTop', 'featured', 'top'])) setVal('is_top', parseBool(pick(f, ['is_top', 'isTop', 'featured', 'top'], 10), false) ? 1 : 0);
   if (hasField(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'])) setVal('is_breaking', parseBool(pick(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'], 10), false) ? 1 : 0);
+  if (hasField(f, ['is_main_photo', 'isMainPhoto', 'main_photo', 'mainPhoto'])) setVal('is_main_photo', parseBool(pick(f, ['is_main_photo', 'isMainPhoto', 'main_photo', 'mainPhoto'], 10), false) ? 1 : 0);
+  if (hasField(f, ['is_main_video', 'isMainVideo', 'main_video', 'mainVideo'])) setVal('is_main_video', parseBool(pick(f, ['is_main_video', 'isMainVideo', 'main_video', 'mainVideo'], 10), false) ? 1 : 0);
   if (hasField(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'])) setVal('body_prefix', parseBool(pick(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'], 10), true) ? 1 : 0);
   if (hasField(f, ['legacy_idxno', 'legacyIdxno', 'idxno', 'wr_4'])) {
     const lv = parseLegacyIdxno(f);

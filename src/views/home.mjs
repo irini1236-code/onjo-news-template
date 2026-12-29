@@ -1,12 +1,30 @@
 // Home page renderers for the four layout types:
 //  classic (A 정통 종합형) / magazine (B 모던 와이드형) / briefing (C 속보 브리핑형) / feed (D 트렌디 피드형)
 
-import { esc, truncate } from '../util.mjs';
+import { esc, truncate, articleYoutubeId, youtubeThumbUrl } from '../util.mjs';
 import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
 import {
   ICON, bannerSlot, typeBadge, thumbHtml, summaryOf,
-  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml,
+  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml, categoryHref,
 } from './layout.mjs';
+
+// v14.14: 메인 화면 ‘영상’ 섹션(검은 배경 영상 템플릿) 표시 여부 — 설정 `home_video_section`
+//   '0' 숨김 · 그 외(''/ '1') 표시(기본). 영상 카테고리(video_category_slug, 예: 굿뉴스TV)를 지정하면
+//   이 섹션의 제목이 그 카테고리명이 되고, 더보기·카테고리 링크는 그 카테고리(온조 영상 템플릿) 화면으로 연결된다.
+export function showHomeVideoSection(settings) {
+  return String((settings && settings.home_video_section) ?? '').trim() !== '0';
+}
+
+// 홈 영상 섹션 제목 — 영상 카테고리를 지정했으면 고객사 카테고리명(굿뉴스TV 등), 아니면 ‘영상’.
+function videoSectionTitle(d, fallback = '영상') {
+  return d && d.videoCat && d.videoCat.name ? d.videoCat.name : fallback;
+}
+
+// 홈 영상 섹션 ‘전체보기/더보기’ 링크 — 영상 카테고리 화면(온조 영상 템플릿) 또는 /videos.
+function videoSectionHref(settings, d) {
+  if (d && d.videoCat && d.videoCat.slug) return categoryHref(settings, d.videoCat.slug);
+  return '/videos';
+}
 
 // Where the photo·video section sits on the home page (admin setting, shared by types A·B·C).
 // after_hero (헤드라인 바로 아래) · after_latest (최신 뉴스 아래, 기본) · bottom (카테고리 아래)
@@ -37,10 +55,18 @@ function shortNewsList(articles, { numbered = false, cls = '' } = {}) {
     </li>`).join('')}</ol>`;
 }
 
+// v14.14: 영상 카드 썸네일 — article.video_url 또는 본문 유튜브 <iframe> 에서 뽑은 유튜브 ID가 있으면
+//        i.ytimg.com 썸네일(maxresdefault → hqdefault 폴백)을 쓰고, 없으면 기사 대표 사진(thumbHtml).
+export function videoThumbHtml(a) {
+  const yt = articleYoutubeId(a);
+  if (yt) return `<img src="${esc(youtubeThumbUrl(yt))}" alt="${esc(a.image_caption || a.title)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(yt)}/hqdefault.jpg'">`;
+  return thumbHtml(a);
+}
+
 // 세로 쇼츠(9:16) 카드 — 짧은 세로 영상 전용.
 export function shortsCard(a) {
-  return `<a class="shorts-card" href="/article/${a.id}" data-video-shape="9:16">
-    <span class="shorts-thumb">${thumbHtml(a)}<span class="shorts-play">${ICON.play}</span><span class="shorts-tag">SHORTS</span></span>
+  return `<a class="shorts-card" href="/article/${a.id}" data-video-shape="9:16"${articleYoutubeId(a) ? ` data-youtube-id="${esc(articleYoutubeId(a))}"` : ''}>
+    <span class="shorts-thumb">${videoThumbHtml(a)}<span class="shorts-play">${ICON.play}</span><span class="shorts-tag">SHORTS</span></span>
     <span class="shorts-title">${esc(a.title)}</span>
     <span class="shorts-meta">${a.category_name ? esc(a.category_name) : ''}</span>
   </a>`;
@@ -48,8 +74,8 @@ export function shortsCard(a) {
 
 // 가로 영상(16:9) 카드 — 일반 유튜브·와이드 영상 전용. 쇼츠 카드와 썸네일 높이를 맞춘다.
 export function videoCard(a) {
-  return `<a class="video-card is-wide" href="/article/${a.id}" data-video-shape="16:9">
-    <span class="shorts-thumb video-thumb">${thumbHtml(a)}<span class="shorts-play">${ICON.play}</span><span class="shorts-tag video-tag">VIDEO</span></span>
+  return `<a class="video-card is-wide" href="/article/${a.id}" data-video-shape="16:9"${articleYoutubeId(a) ? ` data-youtube-id="${esc(articleYoutubeId(a))}"` : ''}>
+    <span class="shorts-thumb video-thumb">${videoThumbHtml(a)}<span class="shorts-play">${ICON.play}</span><span class="shorts-tag video-tag">VIDEO</span></span>
     <span class="shorts-title">${esc(a.title)}</span>
     <span class="shorts-meta">${a.category_name ? esc(a.category_name) : ''}</span>
   </a>`;
@@ -65,7 +91,8 @@ export function photoCard(a, { tall = false } = {}) {
 
 function videoGallery({ videos = [], variant = 'classic', kind = 'video' } = {}) {
   // 영상은 16:9 가로 카드(.video-card.is-wide)와 9:16 세로 쇼츠(.shorts-card)를 구분해 렌더링한다.
-  const cards = videos.map((a) => (videoIsWide(a) ? videoCard(a) : shortsCard(a))).join('');
+  // v14.14: 유튜브 ID가 있는 기사(유튜브 iframe 뉴스 포함)는 가로 영상 카드로 보여 준다.
+  const cards = videos.map((a) => (videoIsWide(a) || articleYoutubeId(a) ? videoCard(a) : shortsCard(a))).join('');
   if (!cards) return '';
   return `<div class="media-strip" data-media-strip data-media-kind="${esc(kind)}">
       <div class="media-track media-${variant}" data-drag-scroll data-media-track>${cards}</div>
@@ -104,7 +131,7 @@ function photoShowcase(photos) {
  * v5 지역 멀티 칼럼 — 하위 카테고리가 있는 상위 카테고리(예: 지역 ▸ 세종·천안·아산·충남)를
  * 가로 4칸(태블릿 2칸·모바일 1칸)으로 배치. 각 칸: 위 2개 [작은 사진 + 제목], 아래 최대 3개 [• 제목].
  */
-function regionSections(blocks) {
+function regionSections(blocks, settings = null) {
   if (!blocks || !blocks.length) return '';
   return blocks.map((block) => {
     const parent = block.cat || {};
@@ -112,11 +139,11 @@ function regionSections(blocks) {
       const list = child.articles || [];
       const leads = list.slice(0, 2);
       const rest = list.slice(2, 5);
-      const slug = encodeURIComponent(child.cat.slug);
+      const href = categoryHref(settings, child.cat.slug);
       return `<section class="region-col" data-region="${esc(child.cat.slug)}">
           <header class="region-head">
-            <h3><a href="/category/${slug}">${esc(child.cat.name)}</a></h3>
-            <a class="region-more" href="/category/${slug}" aria-label="${esc(child.cat.name)} 더보기">더보기 ${ICON.chevron}</a>
+            <h3><a href="${href}">${esc(child.cat.name)}</a></h3>
+            <a class="region-more" href="${href}" aria-label="${esc(child.cat.name)} 더보기">더보기 ${ICON.chevron}</a>
           </header>
           <div class="region-leads">${leads.map((a) => `<article class="region-lead">
             <a class="region-thumb" href="/article/${a.id}">${thumbHtml(a)}${typeBadge(a)}</a>
@@ -125,9 +152,9 @@ function regionSections(blocks) {
           ${rest.length ? `<ul class="region-list">${rest.map((a) => `<li class="region-li"><span class="rg-dot" aria-hidden="true"></span><a href="/article/${a.id}">${esc(a.title)}</a></li>`).join('')}</ul>` : ''}
         </section>`;
     }).join('');
-    const parentSlug = encodeURIComponent(parent.slug || '');
+    const parentHref = categoryHref(settings, parent.slug || '');
     return `<section class="section region-section" data-section="region-columns" data-parent="${esc(parent.slug || '')}">
-      <header class="sec-head"><div class="sec-title"><span class="sec-kicker">REGION</span><h2>${esc(parent.name || '지역')}</h2></div><a class="sec-more" href="/category/${parentSlug}">더보기 ${ICON.chevron}</a></header>
+      <header class="sec-head"><div class="sec-title"><span class="sec-kicker">REGION</span><h2>${esc(parent.name || '지역')}</h2></div><a class="sec-more" href="${parentHref}">더보기 ${ICON.chevron}</a></header>
       <div class="region-grid">${cols}</div>
     </section>`;
   }).join('');
@@ -146,14 +173,15 @@ function briefFeedItem(a) {
     </article>`;
 }
 
-function catBlockClassic(section) {
+function catBlockClassic(section, settings = null) {
   const { cat, articles } = section;
   const lead = articles[0];
   const rest = articles.slice(1, 5);
+  const catHref = categoryHref(settings, cat.slug);
   return `<section class="cat-block">
     <header class="sec-head sm">
-      <div class="sec-title"><span class="sec-kicker">${esc(String(cat.slug || '').toUpperCase())}</span><h2><a href="/category/${encodeURIComponent(cat.slug)}">${esc(cat.name)}</a></h2></div>
-      <a class="sec-more" href="/category/${encodeURIComponent(cat.slug)}">더보기 ${ICON.chevron}</a>
+      <div class="sec-title"><span class="sec-kicker">${esc(String(cat.slug || '').toUpperCase())}</span><h2><a href="${catHref}">${esc(cat.name)}</a></h2></div>
+      <a class="sec-more" href="${catHref}">더보기 ${ICON.chevron}</a>
     </header>
     <article class="cat-lead">
       <a class="cat-lead-thumb" href="/article/${lead.id}">${thumbHtml(lead)}${typeBadge(lead)}</a>
@@ -192,9 +220,10 @@ export function classicHome(d) {
   const sideBanner = bannerSlot('side', banners);
   const pos = videoSectionPosition(settings);
   const videoFull = videoSectionWidth(settings) === 'full';
+  const videoOn = showHomeVideoSection(settings);
 
-  const videoBlock = videos.length ? `<section class="section media-section video-section" data-media-section="video">
-          <header class="sec-head"><div class="sec-title"><span class="sec-kicker">VIDEO</span><h2>영상</h2></div><a class="sec-more" href="/videos">전체보기 ${ICON.chevron}</a></header>
+  const videoBlock = (videoOn && videos.length) ? `<section class="section media-section video-section" data-media-section="video" data-video-category="${esc((d.videoCat && d.videoCat.slug) || '')}">
+          <header class="sec-head"><div class="sec-title"><span class="sec-kicker">VIDEO</span><h2>${esc(videoSectionTitle(d, '영상'))}</h2></div><a class="sec-more" href="${videoSectionHref(settings, d)}">전체보기 ${ICON.chevron}</a></header>
           ${videoGallery({ videos, variant: 'classic' })}
         </section>` : '';
   const photoBlock = photos.length ? `<section class="section media-section photo-section" data-media-section="photo">
@@ -208,12 +237,13 @@ export function classicHome(d) {
         </section>` : '';
   // v5: 카테고리별 뉴스는 .home-shell 왼쪽 칼럼에 가두지 않고 본문 아래 전체 폭 3열로 뺀다.
   //     하위 카테고리가 있는 상위 카테고리(예: 지역)는 별도의 4칸 멀티 칼럼 섹션으로 배치한다.
-  const catSections = (sections || []).filter((s) => !(s.children && s.children.length));
+  // v14.14: 영상 카테고리(굿뉴스TV 등)는 위의 검은 배경 영상 템플릿 섹션이 맡으므로 일반 카테고리 목록에서 뺀다(중복 방지).
+  const catSections = (sections || []).filter((s) => !(s.children && s.children.length) && !(d.videoCat && s.cat.slug === d.videoCat.slug));
   const catsBlock = catSections.length ? `<section class="section cats-section">
           <header class="sec-head"><div class="sec-title"><span class="sec-kicker">SECTIONS</span><h2>카테고리별 뉴스</h2></div></header>
-          <div class="cat3col">${catSections.slice(0, 9).map(catBlockClassic).join('')}</div>
+          <div class="cat3col">${catSections.slice(0, 9).map((s) => catBlockClassic(s, settings)).join('')}</div>
         </section>` : '';
-  const regionBlock = regionSections(d.regionSections || []);
+  const regionBlock = regionSections(d.regionSections || [], settings);
   // 본문 칼럼(.home-main) 안 + 전체 폭 본문 아래(.full-sections) 배치
   const topMedia = pos === 'after_hero' ? (videoFull ? `${videoBlock}${photoBlock}` : mediaBlock) : '';
   const mainInner = pos === 'after_latest' ? `${latestBlock}${videoFull ? photoBlock : mediaBlock}` : latestBlock;
@@ -248,7 +278,7 @@ export function classicHome(d) {
   // v14.10 규격화: 고정 이름 대신 고객사 DB 카테고리명을 쓰고, 카테고리가 없을 때의 기본 라벨은 표준 섹션명 '탑뉴스'.
   const railLabel = railCat ? railCat.name : '탑뉴스';
   const heroRailBlock = `<aside class="hero-rail hero-section-rail" aria-label="${esc(railLabel)} 최신 기사" data-hero-section="${esc(railCat ? railCat.slug : '')}">
-          <header class="rail-head"><h3>${esc(railLabel)}</h3>${railCat ? `<a class="sec-more" href="/category/${encodeURIComponent(railCat.slug)}">더보기 ${ICON.chevron}</a>` : ''}</header>
+          <header class="rail-head"><h3>${esc(railLabel)}</h3>${railCat ? `<a class="sec-more" href="${categoryHref(settings, railCat.slug)}">더보기 ${ICON.chevron}</a>` : ''}</header>
           ${heroSection.articles.length ? `<ol class="rail-list major-list">${heroSection.articles.map((a) => `<li class="rail-item">
             <a class="rail-link" href="/article/${a.id}">
               <span class="rail-body"><span class="rail-title">${esc(a.title)}</span></span>
@@ -328,17 +358,19 @@ export function magazineHome(d) {
   const sideBanner = bannerSlot('side', banners);
   const pos = videoSectionPosition(settings);
   const videoFull = videoSectionWidth(settings) === 'full';
+  const videoOn = showHomeVideoSection(settings);
 
   // 타입 B 카테고리 섹션: 타입 A처럼 2열 그리드로 촘촘하게(대표사진 1장 + 제목 리스트 3건).
   // 하위 카테고리가 있는 상위 카테고리(예: 지역)는 아래의 별도 4칸 멀티 칼럼 섹션으로 배치한다.
-  const catSections = (sections || []).filter((s) => !(s.children && s.children.length));
+  // v14.14: 영상 카테고리(굿뉴스TV 등)는 영상 템플릿 섹션이 맡으므로 일반 카테고리 목록에서 뺀다(중복 방지).
+  const catSections = (sections || []).filter((s) => !(s.children && s.children.length) && !(d.videoCat && s.cat.slug === d.videoCat.slug));
   const catBlocks = catSections.slice(0, 8).map((s) => {
     const lead = s.articles[0];
     const more = s.articles.slice(1, 4);
     return `<section class="cat-block mag-cat-block">
       <header class="mag-head sm">
         <div><span class="mag-kicker">${esc(s.cat.slug.toUpperCase())}</span><h2>${esc(s.cat.name)}</h2></div>
-        <a href="/category/${encodeURIComponent(s.cat.slug)}" class="mag-more">더보기 ${ICON.arrow}</a>
+        <a href="${categoryHref(settings, s.cat.slug)}" class="mag-more">더보기 ${ICON.arrow}</a>
       </header>
       <article class="cat-lead">
         <a class="cat-lead-thumb" href="/article/${lead.id}">${thumbHtml(lead)}${typeBadge(lead)}</a>
@@ -358,10 +390,10 @@ export function magazineHome(d) {
         </header>
         ${cardGrid(latest, { cols: 4, cls: 'mag-cards' })}
       </section>` : '';
-  const videoBlock = videos.length ? `<div class="mag-gallery-block video-section" data-media-section="video">
+  const videoBlock = (videoOn && videos.length) ? `<div class="mag-gallery-block video-section" data-media-section="video" data-video-category="${esc((d.videoCat && d.videoCat.slug) || '')}">
           <header class="mag-head">
-            <div><span class="mag-kicker">VIDEO</span><h2>영상</h2></div>
-            <a class="mag-more" href="/videos">전체보기 ${ICON.arrow}</a>
+            <div><span class="mag-kicker">VIDEO</span><h2>${esc(videoSectionTitle(d, '영상'))}</h2></div>
+            <a class="mag-more" href="${videoSectionHref(settings, d)}">전체보기 ${ICON.arrow}</a>
           </header>
           ${videoGallery({ videos, variant: 'magazine', kind: 'video' })}
         </div>` : '';
@@ -379,7 +411,7 @@ export function magazineHome(d) {
     </div>` : '';
   const stripBlock = strip ? `<div class="strip-wrap mag-strip">${strip}</div>` : '';
   const catsBlock = catBlocks ? `<div class="cats-wrap mag-cats"><div class="cat2col mag-cat2col">${catBlocks}</div></div>` : '';
-  const regionBlock = regionSections(d.regionSections || []);
+  const regionBlock = regionSections(d.regionSections || [], settings);
   const mainOrder = pos === 'after_hero'
     ? [galleryBlock, latestBlock, stripBlock, catsBlock]
     : (pos === 'bottom' ? [latestBlock, stripBlock, catsBlock, galleryBlock] : [latestBlock, galleryBlock, stripBlock, catsBlock]);
@@ -426,8 +458,9 @@ export function briefingHome(d) {
   const sideBanner = bannerSlot('side', banners);
   const pos = videoSectionPosition(settings);
   const videoFull = videoSectionWidth(settings) === 'full';
-  const videoBlock = videos.length ? `<section class="brief-media media-section video-section" data-media-section="video">
-            <header class="brief-sec-head"><div class="sec-title"><span class="sec-kicker">VIDEO</span><h2>영상</h2></div><a href="/videos">전체보기</a></header>
+  const videoOn = showHomeVideoSection(settings);
+  const videoBlock = (videoOn && videos.length) ? `<section class="brief-media media-section video-section" data-media-section="video" data-video-category="${esc((d.videoCat && d.videoCat.slug) || '')}">
+            <header class="brief-sec-head"><div class="sec-title"><span class="sec-kicker">VIDEO</span><h2>${esc(videoSectionTitle(d, '영상'))}</h2></div><a href="${videoSectionHref(settings, d)}">전체보기</a></header>
             ${videoGallery({ videos, variant: 'briefing', kind: 'video' })}
           </section>` : '';
   const photoBlock = photos.length ? `<section class="brief-media media-section photo-section" data-media-section="photo">
@@ -438,8 +471,9 @@ export function briefingHome(d) {
   const inMainVideo = videoFull ? '' : videoBlock;
   const inMainMedia = `${inMainVideo}${photoBlock}`;
   // 하위 카테고리가 있는 상위 카테고리(예: 지역)는 별도 4칸 멀티 칼럼으로, 나머지는 컴팩트 2열로
-  const catSections = (sections || []).filter((s) => !(s.children && s.children.length));
-  const regionBlock = regionSections(d.regionSections || []);
+  // v14.14: 영상 카테고리(굿뉴스TV 등)는 영상 템플릿 섹션이 맡으므로 일반 카테고리 목록에서 뺀다(중복 방지).
+  const catSections = (sections || []).filter((s) => !(s.children && s.children.length) && !(d.videoCat && s.cat.slug === d.videoCat.slug));
+  const regionBlock = regionSections(d.regionSections || [], settings);
   const fullVideoBlock = videoFull && videoBlock ? `<div class="brief-full-video full-video-wrap">${videoBlock}</div>` : '';
 
   const body = `<main id="main" class="home home-briefing">
@@ -477,7 +511,7 @@ export function briefingHome(d) {
           ${catSections.length ? `<section class="brief-cats">
             <div class="brief-cat-grid">
               ${catSections.slice(0, 8).map((s) => `<div class="brief-cat">
-                <header class="brief-sec-head sm"><div class="sec-title"><span class="sec-kicker">${esc(String(s.cat.slug || '').toUpperCase())}</span><h2>${esc(s.cat.name)}</h2></div><a href="/category/${encodeURIComponent(s.cat.slug)}">더보기</a></header>
+                <header class="brief-sec-head sm"><div class="sec-title"><span class="sec-kicker">${esc(String(s.cat.slug || '').toUpperCase())}</span><h2>${esc(s.cat.name)}</h2></div><a href="${categoryHref(settings, s.cat.slug)}">더보기</a></header>
                 <ul class="brief-cat-list">${s.articles.slice(0, 5).map((a) => `<li><a href="/article/${a.id}"><span>${esc(a.title)}</span></a></li>`).join('')}</ul>
               </div>`).join('')}
             </div>
@@ -651,22 +685,22 @@ function feedTopNews(items = []) {
 }
 
 // D타입 카테고리 피드 — 3열 그리드에 대표 카드 1장(2열) + 일반 카드 4장.
-function feedCatSection(section) {
+function feedCatSection(section, settings = null) {
   const { cat, articles } = section;
   if (!articles || !articles.length) return '';
-  const slug = encodeURIComponent(cat.slug);
+  const href = categoryHref(settings, cat.slug);
   const cards = articles.slice(0, 5).map((a, i) => feedCard(a, { lead: i === 0 && articles.length >= 4 })).join('');
   return `<section class="feed-cat" data-section="feed-cat" data-cat="${esc(cat.slug)}">
         <header class="feed-head sm">
-          <div><span class="feed-kicker">${esc(String(cat.slug || '').toUpperCase())}</span><h2><a href="/category/${slug}">${esc(cat.name)}</a></h2></div>
-          <a class="feed-more" href="/category/${slug}">더보기 ${ICON.chevron}</a>
+          <div><span class="feed-kicker">${esc(String(cat.slug || '').toUpperCase())}</span><h2><a href="${href}">${esc(cat.name)}</a></h2></div>
+          <a class="feed-more" href="${href}">더보기 ${ICON.chevron}</a>
         </header>
         <div class="feed-cat-grid">${cards}</div>
       </section>`;
 }
 
 // D타입 지역 블록 — 하위 카테고리(세종·천안·아산·충남)를 4칸 둥근 카드 칼럼으로.
-function feedRegionBlock(blocks) {
+function feedRegionBlock(blocks, settings = null) {
   if (!blocks || !blocks.length) return '';
   return blocks.map((block) => {
     const parent = block.cat || {};
@@ -674,11 +708,11 @@ function feedRegionBlock(blocks) {
       const list = child.articles || [];
       const lead = list[0];
       const more = list.slice(1, 4);
-      const slug = encodeURIComponent(child.cat.slug);
+      const href = categoryHref(settings, child.cat.slug);
       return `<section class="feed-local-col" data-region="${esc(child.cat.slug)}">
           <header class="feed-local-head">
-            <h3><a href="/category/${slug}">${esc(child.cat.name)}</a></h3>
-            <a class="feed-local-more" href="/category/${slug}" aria-label="${esc(child.cat.name)} 더보기">더보기 ${ICON.chevron}</a>
+            <h3><a href="${href}">${esc(child.cat.name)}</a></h3>
+            <a class="feed-local-more" href="${href}" aria-label="${esc(child.cat.name)} 더보기">더보기 ${ICON.chevron}</a>
           </header>
           ${lead ? `<article class="feed-card feed-local-lead">
             <a class="feed-card-thumb" href="/article/${lead.id}" aria-label="${esc(truncate(lead.title, 40))}">${thumbHtml(lead)}${typeBadge(lead)}</a>
@@ -687,9 +721,9 @@ function feedRegionBlock(blocks) {
           ${more.length ? `<ul class="feed-local-list">${more.map((a) => `<li><a href="/article/${a.id}"><span class="feed-dot" aria-hidden="true"></span><span class="feed-local-title">${esc(a.title)}</span></a></li>`).join('')}</ul>` : ''}
         </section>`;
     }).join('');
-    const parentSlug = encodeURIComponent(parent.slug || '');
+    const parentHref = categoryHref(settings, parent.slug || '');
     return `<section class="feed-section feed-local" data-section="feed-local" data-parent="${esc(parent.slug || '')}">
-      <header class="feed-head"><div><span class="feed-kicker">LOCAL</span><h2>${esc(parent.name || '지역')}</h2></div><a class="feed-more" href="/category/${parentSlug}">더보기 ${ICON.chevron}</a></header>
+      <header class="feed-head"><div><span class="feed-kicker">LOCAL</span><h2>${esc(parent.name || '지역')}</h2></div><a class="feed-more" href="${parentHref}">더보기 ${ICON.chevron}</a></header>
       <div class="feed-local-grid">${cols}</div>
     </section>`;
   }).join('');
@@ -704,12 +738,14 @@ export function feedHome(d) {
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
   const pos = videoSectionPosition(settings);
+  const videoOn = showHomeVideoSection(settings);
 
-  const catSections = (sections || []).filter((s) => !(s.children && s.children.length));
-  const catsBlock = catSections.length ? `<div class="feed-cats" data-section="feed-cats">${catSections.slice(0, 8).map(feedCatSection).join('')}</div>` : '';
-  const regionBlock = feedRegionBlock(d.regionSections || []);
-  const videoBlock = videos.length ? `<section class="feed-section feed-media video-section" data-media-section="video">
-      <header class="feed-head"><div><span class="feed-kicker">VIDEO</span><h2>영상 · 쇼츠</h2></div><a class="feed-more" href="/videos">전체보기 ${ICON.chevron}</a></header>
+  // v14.14: 영상 카테고리(굿뉴스TV 등)는 검은 배경 영상 템플릿 섹션이 맡으므로 일반 카테고리 피드에서 뺀다(메인에 한 번만).
+  const catSections = (sections || []).filter((s) => !(s.children && s.children.length) && !(d.videoCat && s.cat.slug === d.videoCat.slug));
+  const catsBlock = catSections.length ? `<div class="feed-cats" data-section="feed-cats">${catSections.slice(0, 8).map((s) => feedCatSection(s, settings)).join('')}</div>` : '';
+  const regionBlock = feedRegionBlock(d.regionSections || [], settings);
+  const videoBlock = (videoOn && videos.length) ? `<section class="feed-section feed-media video-section" data-media-section="video" data-video-category="${esc((d.videoCat && d.videoCat.slug) || '')}">
+      <header class="feed-head"><div><span class="feed-kicker">VIDEO</span><h2>${esc(videoSectionTitle(d, '영상 · 쇼츠'))}</h2></div><a class="feed-more" href="${videoSectionHref(settings, d)}">전체보기 ${ICON.chevron}</a></header>
       ${videoGallery({ videos, variant: 'feed', kind: 'video' })}
     </section>` : '';
   const photoBlock = photos.length ? `<section class="feed-section feed-media feed-photo photo-section" data-media-section="photo">

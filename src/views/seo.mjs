@@ -76,11 +76,15 @@ function staticSitemapUrls(tenant, settings, now) {
   const iso = (t) => new Date(t || now).toISOString();
   const urls = [{ loc: `${base}/`, lastmod: iso(now), freq: 'hourly', prio: '1.0' }];
   const cats = listCategories(tenant.db);
+  // v14.14: 영상 카테고리(video_category_slug)가 지정되면 그 카테고리(/category/{slug})가 온조 영상 템플릿 화면이고,
+  //        /videos 는 그리로 301 되므로 /videos 는 넣지 않는다.
+  const videoSlug = String((settings && settings.video_category_slug) || '').trim();
+  const hasVideoCat = !!videoSlug && cats.some((c) => c.slug === videoSlug);
   for (const c of cats) {
     urls.push({ loc: `${base}/category/${encodeURIComponent(c.slug)}`, lastmod: iso(now), freq: 'daily', prio: '0.7' });
   }
   urls.push({ loc: `${base}/articles`, lastmod: iso(now), freq: 'hourly', prio: '0.8' });
-  urls.push({ loc: `${base}/videos`, lastmod: iso(now), freq: 'daily', prio: '0.6' });
+  if (!hasVideoCat) urls.push({ loc: `${base}/videos`, lastmod: iso(now), freq: 'daily', prio: '0.6' });
   urls.push({ loc: `${base}/photos`, lastmod: iso(now), freq: 'daily', prio: '0.6' });
   return urls;
 }

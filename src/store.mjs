@@ -14,7 +14,7 @@ function likePattern(q) {
   return `%${String(q).replace(/[\\%_]/g, '\\$&')}%`;
 }
 
-export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = null, categoryIds = null, articleType = null, excludeId = null } = {}) {
+export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = null, categoryIds = null, articleType = null, excludeId = null, mainPhoto = false, mainVideo = false } = {}) {
   const where = [VISIBLE_SQL];
   const params = [now];
   if (categoryId != null) { where.push('a.category_id = ?'); params.push(categoryId); }
@@ -24,6 +24,9 @@ export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = 
   }
   if (articleType) { where.push('a.article_type = ?'); params.push(articleType); }
   if (excludeId != null) { where.push('a.id != ?'); params.push(excludeId); }
+  // v14.14: 관리자 ‘노출 위치’에서 포토·영상 각각 체크한 기사(is_main_photo · is_main_video)
+  if (mainPhoto) where.push('a.is_main_photo = 1');
+  if (mainVideo) where.push('a.is_main_video = 1');
   params.push(limit, offset);
   return db.prepare(`${BASE_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(...params);
 }
@@ -54,6 +57,61 @@ export function countVisible(db, now, { categoryId = null, categoryIds = null, a
     }
   } catch { /* ignore */ }
   return Number(pub ? pub.n : 0) + embCount;
+}
+
+// v14.14: 메인 ‘영상’·‘포토’ 템플릿 목록 — 지정 범위(영상 카테고리 또는 article_type) 기사에
+// 관리자 ‘노출 위치’에서 체크한 기사(flag=1)를 더하고, 체크한 기사를 맨 위에(우선 노출) 정렬한다.
+export function mediaArticles(db, now, { flag = 'is_main_video', articleType = null, categoryIds = null, limit = 12, offset = 0, excludeId = null } = {}) {
+  const flagCol = flag === 'is_main_photo' ? 'is_main_photo' : 'is_main_video';
+  const cols = `a.*, c.name AS category_name, c.slug AS category_slug, c.parent_id AS category_parent_id,
+    cp.name AS parent_category_name, cp.slug AS parent_category_slug, ${EFFECTIVE_TIME_SQL} AS effective_at`;
+  const joins = 'FROM articles a LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id';
+  const exclude = excludeId != null ? ' AND a.id != ?' : '';
+  const exParams = excludeId != null ? [excludeId] : [];
+  let scopeSql = '';
+  let scopeParams = [];
+  if (Array.isArray(categoryIds) && categoryIds.length) {
+    scopeSql = `a.category_id IN (${categoryIds.map(() => '?').join(',')})`;
+    scopeParams = [...categoryIds];
+  } else if (articleType) {
+    scopeSql = 'a.article_type = ?';
+    scopeParams = [articleType];
+  }
+  const parts = [`SELECT ${cols}, 1 AS main_rank ${joins} WHERE ${VISIBLE_SQL} AND a.${flagCol} = 1${exclude}`];
+  const params = [now, ...exParams];
+  if (scopeSql) {
+    parts.push(`SELECT ${cols}, 0 AS main_rank ${joins} WHERE ${VISIBLE_SQL} AND ${scopeSql} AND a.${flagCol} = 0${exclude}`);
+    params.push(now, ...scopeParams, ...exParams);
+  }
+  params.push(limit, offset);
+  return db.prepare(`SELECT * FROM (${parts.join(' UNION ALL ')}) ORDER BY main_rank DESC, effective_at DESC, id DESC LIMIT ? OFFSET ?`).all(...params);
+}
+
+/** v14.14: mediaArticles 와 같은 범위의 공개 기사 수 (published + 공개된 embargo). */
+export function countMediaArticles(db, now, { flag = 'is_main_video', articleType = null, categoryIds = null } = {}) {
+  const flagName = flag === 'is_main_photo' ? 'is_main_photo' : 'is_main_video';
+  const hasCats = Array.isArray(categoryIds) && categoryIds.length;
+  let scopeSql = '';
+  let scopeParams = [];
+  if (hasCats) {
+    scopeSql = `category_id IN (${categoryIds.map(() => '?').join(',')})`;
+    scopeParams = [...categoryIds];
+  } else if (articleType) {
+    scopeSql = 'article_type = ?';
+    scopeParams = [articleType];
+  }
+  const countOne = (where, params) => Number(db.prepare(`SELECT COUNT(*) AS n FROM articles WHERE status = 'published' AND ${where}`).get(...params).n || 0);
+  let n = countOne(`${flagName} = 1`, []);
+  if (scopeSql) n += countOne(`${scopeSql} AND ${flagName} = 0`, scopeParams);
+  try {
+    const rows = db.prepare(`SELECT embargo_at, category_id, article_type, ${flagName} AS f FROM articles WHERE status = 'embargo'`).all();
+    for (const r of rows) {
+      if (!r.embargo_at || r.embargo_at > now) continue;
+      const inScope = hasCats ? categoryIds.some((id) => Number(id) === Number(r.category_id)) : (articleType ? r.article_type === articleType : false);
+      if (Number(r.f) === 1 || inScope) n += 1;
+    }
+  } catch { /* ignore */ }
+  return n;
 }
 
 export function getVisibleArticle(db, id, now) {

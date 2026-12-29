@@ -83,7 +83,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=4" defer></script>
+<script src="/assets/admin.js?v=5" defer></script>
 </body>
 </html>`;
 }
@@ -227,7 +227,7 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
             <a class="td-thumb" href="/admin/articles/${a.id}/edit">${a.image ? `<img src="${esc(a.image)}" alt="">` : '<span class="td-thumb-ph">無</span>'}</a>
             <div class="td-article-body">
               <a class="td-article-title" href="/admin/articles/${a.id}/edit">${esc(truncate(a.title, 52))}</a>
-              <span class="td-sub">${esc(a.reporter || '기자 미지정')} · ${a.source === 'onjo-api' ? '온조 API 송고' : '관리자 작성'} · ${a.article_type === 'video' ? '영상' : (a.article_type === 'photo' ? '포토' : '기사')}${a.is_top ? ' · 헤드라인' : ''}${a.is_breaking ? ' · 속보' : ''}</span>
+              <span class="td-sub">${esc(a.reporter || '기자 미지정')} · ${a.source === 'onjo-api' ? '온조 API 송고' : '관리자 작성'} · ${a.article_type === 'video' ? '동영상뉴스' : (a.article_type === 'photo' ? '포토뉴스' : '일반뉴스')}${a.is_top ? ' · 헤드라인' : ''}${a.is_breaking ? ' · 속보' : ''}${a.is_main_photo ? ' · 메인 포토' : ''}${a.is_main_video ? ' · 메인 영상' : ''}</span>
             </div>
           </td>
           <td><span class="cat-tag">${esc(a.category_name || '미분류')}</span></td>
@@ -274,7 +274,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const a = article || {
     id: 0, title: '', subtitle: '', body: '', ai_summary: '', tags: '', category_id: categories[0] ? categories[0].id : '', reporter: defaultReporter, reporter_email: defaultReporterEmail,
     status: 'published', embargo_at: '', published_at: '', created_at: '', updated_at: '',
-    image: '', image_caption: '', image_credit: '', is_top: 0, is_breaking: 0, body_prefix: 1,
+    image: '', image_caption: '', image_credit: '', is_top: 0, is_breaking: 0, is_main_photo: 0, is_main_video: 0, body_prefix: 1,
     article_type: 'news', video_url: '', video_orientation: '', views: 0,
   };
   const status = a.status || 'published';
@@ -336,25 +336,32 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
             <label class="adm-field"><span>사진 출처 (기관명)</span><input type="text" name="image_credit" value="${esc(a.image_credit)}" maxlength="80" placeholder="예: 세종시"></label>
           </div>
           <p class="adm-hint">기사 화면에는 <strong>“${esc(composeCaption(a.image_caption || '설명', a.image_credit || '기관명'))}”</strong> 형식으로 표시됩니다.</p>
-          <div class="adm-row-3">
-            <label class="adm-field"><span>기사 유형</span><select name="article_type">
-              <option value="news" ${a.article_type === 'news' ? 'selected' : ''}>일반 기사</option>
-              <option value="photo" ${a.article_type === 'photo' ? 'selected' : ''}>포토뉴스</option>
-              <option value="video" ${a.article_type === 'video' ? 'selected' : ''}>영상 (유튜브·쇼츠)</option>
-            </select></label>
-            <label class="adm-field"><span>유튜브 · 쇼츠 URL</span><input type="text" name="video_url" value="${esc(a.video_url)}" placeholder="YouTube / Shorts URL (예: https://youtube.com/watch?v=... 또는 /shorts/...)"></label>
-            <label class="adm-field"><span>영상 비율</span><select name="video_orientation">
-              <option value="" ${!a.video_orientation ? 'selected' : ''}>선택 안 함</option>
+          <div class="article-type-field" id="articleTypeField">
+            <span class="adm-label">기사 유형</span>
+            <div class="status-radios article-type-radios" role="radiogroup" aria-label="기사 유형">
+              <label class="status-radio"><input type="radio" name="article_type" value="news" ${(a.article_type || 'news') === 'news' ? 'checked' : ''}><span><strong>일반뉴스</strong><small>제목·본문 중심의 일반 기사</small></span></label>
+              <label class="status-radio"><input type="radio" name="article_type" value="photo" ${a.article_type === 'photo' ? 'checked' : ''}><span><strong>포토뉴스</strong><small>사진 중심 기사 — 메인 ‘포토’ 섹션·/photos 에 모입니다</small></span></label>
+              <label class="status-radio"><input type="radio" name="article_type" value="video" ${a.article_type === 'video' ? 'checked' : ''}><span><strong>동영상뉴스</strong><small>유튜브·쇼츠 영상 기사 — 선택하면 아래 영상 입력 칸이 열립니다</small></span></label>
+            </div>
+          </div>
+          <div id="videoField" class="video-field"${a.article_type === 'video' ? '' : ' hidden style="display:none"'}>
+            <label class="adm-field"><span>동영상 &lt;iframe&gt; 태그 또는 유튜브 URL <small>동영상뉴스일 때만 입력 — 유튜브·쇼츠 주소나 iframe HTML 전체를 붙여 넣으면 서버가 주소·유튜브 ID만 추출해 저장합니다(HTML 태그는 저장·출력하지 않습니다).</small></span>
+              <textarea name="video_url" rows="3" maxlength="2000" placeholder="ex) &lt;iframe width='640' height='360' src='https://www.youtube.com/embed/...' allowfullscreen&gt;&lt;/iframe&gt;&#10;또는 https://www.youtube.com/watch?v=... · https://youtube.com/shorts/...">${esc(a.video_url)}</textarea>
+            </label>
+            <label class="adm-field"><span>영상 비율 <small>비우면 입력값(iframe 크기·shorts 주소)으로 자동 판별</small></span><select name="video_orientation">
+              <option value="" ${!a.video_orientation ? 'selected' : ''}>자동</option>
               <option value="shorts" ${a.video_orientation === 'shorts' ? 'selected' : ''}>쇼츠 (9:16 세로)</option>
               <option value="wide" ${a.video_orientation === 'wide' ? 'selected' : ''}>가로 (16:9)</option>
             </select></label>
+            <p class="adm-hint">입력한 영상은 기사 상세 맨 위와 온조 영상 템플릿(<code>/videos</code> · 굿뉴스TV)의 대표 플레이어·영상 카드에서 바로 재생됩니다. 본문에 유튜브 &lt;iframe&gt; 만 넣은 기사도 자동으로 영상으로 잡힙니다.</p>
           </div>
-          <p class="adm-hint">영상은 유튜브·쇼츠 링크만 넣어 주세요. (예: https://youtube.com/watch?v=… · https://youtube.com/shorts/…)</p>
         </section>
         <section class="adm-card">
           <header class="adm-card-head"><h2>노출 위치</h2></header>
           <label class="adm-check"><input type="checkbox" name="is_top" value="1" ${a.is_top ? 'checked' : ''}><span><strong>헤드라인</strong> <small>표준 노출 위치 — 체크된 기사가 최신 발행순으로 메인 헤드라인에 자동 배치됩니다(타입 D 3/4 포스터+1/4 목록 · 타입 A·B·C 1~6순위). 새 헤드라인 기사를 체크하면 기존 기사는 순위가 밀려 내려옵니다. 메인 헤드라인 바로 아래의 표준 ‘탑뉴스’ 섹션은 헤드라인에 없는 톱기사 → 최신 주요 기사 순으로 자동 구성됩니다.</small></span></label>
           <label class="adm-check"><input type="checkbox" name="is_breaking" value="1" ${a.is_breaking ? 'checked' : ''}><span>속보 — 상단 속보 티커·타임라인 우선 노출</span></label>
+          <label class="adm-check"><input type="checkbox" name="is_main_photo" value="1" ${a.is_main_photo ? 'checked' : ''}><span><strong>포토</strong> <small>표준 노출 위치 — 메인 화면 ‘포토’ 섹션과 <code>/photos</code> 에 우선 노출됩니다(여러 건이면 최신순으로 맨 앞에).</small></span></label>
+          <label class="adm-check"><input type="checkbox" name="is_main_video" value="1" ${a.is_main_video ? 'checked' : ''}><span><strong>영상</strong> <small>표준 노출 위치 — 메인 화면 ‘영상’ 섹션(영상 섹션이 있는 타입 A·B·C)과 온조 영상 템플릿(<code>/videos</code> · 굿뉴스TV) 맨 위에 우선 노출됩니다.</small></span></label>
           <label class="adm-check"><input type="checkbox" name="body_prefix" value="1" ${a.body_prefix ? 'checked' : ''}><span>본문 첫 문단에 [${esc(settings.site_name || '제호')}] 말머리 자동 표시</span></label>
         </section>
       </aside>
@@ -835,7 +842,20 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
           ${Object.entries(VIDEO_SECTION_WIDTHS).map(([key, w]) => `<option value="${key}" ${(s.video_section_width || 'content') === key ? 'selected' : ''}>${esc(w.name)} — ${esc(w.desc)}</option>`).join('')}
         </select>
       </label>
-      <p class="adm-hint">선택 후 아래 <strong>설정 저장</strong>을 누르면 홈페이지 메인에 바로 반영됩니다. 영상(쇼츠)과 포토 섹션은 ‘영상 → 포토’ 순서로 나란히 배치되며, 해당 기사가 없으면 섹션은 표시되지 않습니다. <strong>양옆 전체 폭</strong>을 고르면 영상 섹션이 본문·사이드바 아래에서 카테고리별 뉴스·지역 4칸처럼 100% 폭으로 꽉 차게 펼쳐집니다.</p>
+      <label class="adm-field" id="video-category"><span>영상 카테고리 <small>지정하면 메인 검은 배경 영상 템플릿 섹션의 제목이 그 카테고리명(예: 굿뉴스TV)이 되고, 그 카테고리 화면(/category/{slug})이 온조 영상 템플릿(대표 플레이어 + 영상 카드 그리드)으로 렌더링됩니다</small></span>
+        <select name="video_category_slug">
+          <option value="">지정 안 함 — /videos 는 영상(article_type=video) 기사만</option>
+          ${(categories || []).map((c) => `<option value="${esc(c.slug)}" ${String(s.video_category_slug || '') === c.slug ? 'selected' : ''}>${c.parent_id != null ? '↳ ' : ''}${esc(c.name)} (${esc(c.slug)})</option>`).join('')}
+        </select>
+      </label>
+      <label class="adm-field" id="home-video-section"><span>메인 화면 ‘영상’ 섹션 <small>메인의 검은 배경 영상 템플릿 섹션(노출 위치 [✓] 영상 기사 + 영상 카테고리 기사) 표시 여부</small></span>
+        <select name="home_video_section">
+          <option value="" ${String(s.home_video_section || '') === '' ? 'selected' : ''}>자동 — 표시 (영상 카테고리를 지정하면 그 카테고리명·링크로) (기본)</option>
+          <option value="1" ${String(s.home_video_section || '') === '1' ? 'selected' : ''}>항상 표시</option>
+          <option value="0" ${String(s.home_video_section || '') === '0' ? 'selected' : ''}>숨김</option>
+        </select>
+      </label>
+      <p class="adm-hint">선택 후 아래 <strong>설정 저장</strong>을 누르면 홈페이지 메인에 바로 반영됩니다. 영상(쇼츠)과 포토 섹션은 ‘영상 → 포토’ 순서로 나란히 배치되며, 해당 기사가 없으면 섹션은 표시되지 않습니다. <strong>양옆 전체 폭</strong>을 고르면 영상 섹션이 본문·사이드바 아래에서 카테고리별 뉴스·지역 4칸처럼 100% 폭으로 꽉 차게 펼쳐집니다. <strong>영상 카테고리</strong>를 지정하면 메인 영상 템플릿 섹션의 제목·전체보기가 그 카테고리(예: 굿뉴스TV)로 바뀌고, 그 카테고리 화면 <code>/category/{slug}</code> 이 온조 영상 템플릿(유튜브 썸네일·재생 카드)으로 렌더링됩니다. 일반 카테고리 피드에서는 그 카테고리가 빠져 메인에 한 번만 나오고, <code>/videos</code> 는 그 카테고리 화면으로 301 안내됩니다.</p>
       <label class="adm-field" id="hero-right-category"><span>타입 A 헤드라인 3단 — 맨 오른쪽 칼럼 섹션 <small>정통 종합형(타입 A) 3단 히어로의 맨 오른쪽에 그 섹션 최신 기사 5~6건을 보여줍니다</small></span>
         <select name="hero_right_category_slug">${heroCatOptions}</select>
       </label>

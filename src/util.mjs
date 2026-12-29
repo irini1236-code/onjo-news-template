@@ -270,9 +270,90 @@ export function normalizeAiSummary(raw, max = 1000) {
 }
 
 export function youtubeEmbed(url) {
-  const raw = String(url ?? '').trim();
+  const id = youtubeIdFrom(url);
+  return id ? `https://www.youtube.com/embed/${id}` : '';
+}
+
+/**
+ * 유튜브 영상 ID 추출 — youtube.com/watch?v= · youtu.be/ · /embed/ · /shorts/ · /live/ · youtube-nocookie.com · ID 단독.
+ */
+export function youtubeIdFrom(value) {
+  const raw = String(value ?? '').trim();
   if (!raw) return '';
-  const m = /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/.exec(raw);
-  if (m) return `https://www.youtube.com/embed/${m[1]}`;
+  if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
+  let m = /(?:youtube(?:-nocookie)?\.com\/(?:embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/i.exec(raw);
+  if (m) return m[1];
+  m = /youtube(?:-nocookie)?\.com\/watch\?([^"'\s<>]+)/i.exec(raw);
+  if (m) {
+    const v = /(?:^|&)v=([A-Za-z0-9_-]{6,})/.exec(m[1].replace(/&amp;/g, '&'));
+    if (v) return v[1];
+  }
+  return '';
+}
+
+/**
+ * 기사에 담긴 유튜브 영상 ID — video_url 우선, 없으면 본문 HTML의 <iframe src="…youtube…"> 또는 본문 속 유튜브 주소에서 찾는다.
+ * (굿뉴스365 옛 DB처럼 본문 HTML에 유튜브 <iframe>만 들어 있는 영상 기사도 재생·썸네일을 만들 수 있게.)
+ */
+export function articleYoutubeId(article) {
+  if (!article) return '';
+  const direct = youtubeIdFrom(article.video_url);
+  if (direct) return direct;
+  const body = String(article.body || '');
+  if (!/youtu/i.test(body)) return '';
+  const iframe = /<iframe[^>]+src\s*=\s*["']([^"']+)["']/gi;
+  let m;
+  while ((m = iframe.exec(body))) {
+    const id = youtubeIdFrom(m[1]);
+    if (id) return id;
+  }
+  return youtubeIdFrom(body.replace(/&amp;/g, '&'));
+}
+
+/** 유튜브 영상 썸네일 URL — maxresdefault(고화질, 없으면 img onerror로 hqdefault 폴백). */
+export function youtubeThumbUrl(id) {
+  return id ? `https://i.ytimg.com/vi/${encodeURIComponent(id)}/maxresdefault.jpg` : '';
+}
+
+/**
+ * v14.14: 동영상 입력값 정리 — 유튜브·쇼츠 URL, 유튜브 ID, /uploads/ mp4, 또는
+ * `<iframe … src="…">` HTML 전체를 받아 저장용 video_url 하나로 줄인다(HTML 자체는 저장·출력하지 않는다 → XSS 없음).
+ */
+export function normalizeVideoInput(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  let s = raw;
+  if (/<iframe/i.test(s)) {
+    const m = /<iframe[^>]*\bsrc\s*=\s*["']([^"']+)["']/i.exec(s);
+    if (!m) return '';
+    s = m[1].trim();
+  }
+  s = s.replace(/&amp;/g, '&').trim();
+  if (s.startsWith('//')) s = `https:${s}`;
+  // 마크업·공백이 섞인 입력이면 그 안의 첫 http(s) 주소만 꺼낸다.
+  if (/[\s<>"']/.test(s)) {
+    const u = /https?:\/\/[^\s<>"']+/.exec(s);
+    if (!u) return '';
+    s = u[0];
+  }
+  if (/^(?:www\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(s)) s = `https://${s}`;
+  if (/^https?:\/\/[^\s<>"']+$/i.test(s)) {
+    const id = youtubeIdFrom(s);
+    if (id) {
+      const shorts = /\/shorts\//i.test(s);
+      return `https://www.youtube.com/${shorts ? `shorts/${id}` : `watch?v=${id}`}`;
+    }
+    return s.slice(0, 500);
+  }
+  if (/^\/uploads\/[A-Za-z0-9_\-./]+\.(mp4|webm)(\?.*)?$/i.test(s)) return s.slice(0, 500);
+  return '';
+}
+
+/** 동영상 입력값(iframe width/height · shorts 주소)으로 세로 쇼츠(9:16) 여부를 감지한다. */
+export function videoInputOrientation(raw, url = '') {
+  const v = String(raw || '');
+  const dims = /<iframe[^>]*\bwidth\s*=\s*["']?(\d+)[^>]*\bheight\s*=\s*["']?(\d+)/i.exec(v);
+  if (dims && Number(dims[2]) > Number(dims[1])) return 'shorts';
+  if (/shorts/i.test(v) || /\/shorts\//i.test(String(url || ''))) return 'shorts';
   return '';
 }

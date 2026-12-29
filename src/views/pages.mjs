@@ -2,11 +2,12 @@
 
 import {
   esc, truncate, fmtDateTime, fmtDate, bodyToHtml, composeCaption, youtubeEmbed, parseAiSummary,
+  articleYoutubeId, youtubeThumbUrl,
 } from '../util.mjs';
 import {
   ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf, metaLine, cardGrid,
   rankList, reportCtaBox, donationCard, spliceMidBanner, pagination, shareButtons,
-  renderDocument, renderHead, absUrl, siteUrlOf,
+  renderDocument, renderHead, absUrl, siteUrlOf, videoIsWide, categoryHref, videoTemplateCard,
 } from './layout.mjs';
 
 function sideRail(settings, banners, rankingList, sideSections = []) {
@@ -17,20 +18,20 @@ function sideRail(settings, banners, rankingList, sideSections = []) {
       ${rankList(rankingList, { limit: 7 })}
     </section>
     ${reportCtaBox(settings)}
-    ${sideCatSections(sideSections)}
+    ${sideCatSections(sideSections, settings)}
   </aside>`;
 }
 
 // v14.12 서브면(기사 상세·목록) 우측 사이드바 — ‘많이 본 뉴스 → 제보하기’ 아래 카테고리 섹션 4종.
 // ① 사진 카드 3건 + 제목만 4건(총 7건) ② 2×2 카드(4건) ③ 목록형(4건) ④ 2열 포토 썸네일(4건).
 // 고객사별 카테고리는 관리자 설정 side_cat_1~4(또는 상위 카테고리 자동)로 정해지고, 제목·링크는 DB 카테고리명을 그대로 쓴다.
-function sideCatSections(sections) {
+function sideCatSections(sections, settings = null) {
   if (!Array.isArray(sections) || !sections.length) return '';
   const thumb = (a) => `<span class="sc-thumb">${thumbHtml(a)}</span>`;
   return sections.map((sec, idx) => {
     const items = sec.items || [];
     if (!items.length) return '';
-    const head = `<header class="side-box-head"><h3>${esc(sec.name)}</h3><a class="side-more" href="/category/${encodeURIComponent(sec.slug)}">더보기 ${ICON.chevron}</a></header>`;
+    const head = `<header class="side-box-head"><h3>${esc(sec.name)}</h3><a class="side-more" href="${categoryHref(settings, sec.slug)}">더보기 ${ICON.chevron}</a></header>`;
     let body = '';
     if (idx === 0) {
       const photos = items.slice(0, 3);
@@ -188,6 +189,60 @@ export function renderMediaListPage(p) {
   });
 }
 
+/* ---------------------------------- video template (온조 영상 템플릿) ---------------------------------- */
+// v14.14: 영상 뉴스 전용 페이지(/videos).
+//  · 영상 카테고리(video_category_slug, 예: 굿뉴스TV) 기사 — 또는 article_type='video' 기사 — 를
+//    대표 플레이어 1건 + 16:9 영상 카드 그리드로 모아 보여 준다.
+//  · 카드 썸네일·재생 아이콘은 article.video_url 또는 본문 HTML의 유튜브 <iframe>/youtu.be 주소에서
+//    유튜브 ID를 추출해 i.ytimg.com 썸네일(maxresdefault → hqdefault 폴백)로 보여 준다.
+//  · 카드 마크업은 layout.mjs 의 videoTemplateCard (홈 굿뉴스TV 섹션과 공용).
+function videoTemplateFeature(a, settings) {
+  const yt = articleYoutubeId(a);
+  const embed = videoEmbed(settings, a) || (a.image ? `<div class="vt-feature-poster"><img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}"></div>` : '');
+  const sum = listSummary(a, settings, 140);
+  return `<section class="vt-feature" data-video-feature data-article-id="${Number(a.id) || 0}"${yt ? ` data-youtube-id="${esc(yt)}"` : ''}>
+      <div class="vt-feature-player">${embed}</div>
+      <div class="vt-feature-body">
+        <span class="vt-feature-kicker">LATEST VIDEO</span>
+        <h2 class="vt-feature-title"><a href="/article/${a.id}">${esc(a.title)}</a></h2>
+        ${sum ? `<p class="vt-feature-sum">${esc(sum)}</p>` : ''}
+        ${listMeta(a)}
+        <a class="vt-feature-more" href="/article/${a.id}">기사에서 보기 ${ICON.chevron}</a>
+      </div>
+    </section>`;
+}
+
+export function renderVideoListPage(p) {
+  const { settings, categories, category = null, articles = [], featured = null, total = 0, page = 1, totalPages = 1, rankingList, sideSections = [], banners, tickerItems, lastEdited } = p;
+  const label = category ? category.name : '영상';
+  // 영상 카테고리(굿뉴스TV 등) 화면은 /category/{slug}, 카테고리 미지정이면 /videos 가 자기 주소다.
+  const basePath = category ? `/category/${encodeURIComponent(category.slug)}` : '/videos';
+  const canonicalPath = `${basePath}${page > 1 ? `?page=${page}` : ''}`;
+  const inner = `<main id="main" class="listing-page media-list-page video-list-page video-template-page">
+    <div class="container">
+      ${bannerSlot('top', banners, 'ad-top')}
+      <header class="page-head">
+        <h1>${esc(label)}</h1>
+        <p class="page-desc">총 <strong>${Number(total) || 0}</strong>건의 영상 뉴스</p>
+      </header>
+      ${featured ? videoTemplateFeature(featured, settings) : ''}
+      <div class="listing-layout">
+        <div class="listing-main">
+          ${articles.length ? `<div class="vt-grid">${articles.map((a) => videoTemplateCard(a, { metaHtml: listMeta(a), summary: listSummary(a, settings, 90), showSummary: true })).join('')}</div>` : (featured ? '' : `<div class="empty-box"><h3>아직 ${esc(label)}에 등록된 영상이 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`)}
+          ${pagination({ basePath, query: {}, page, totalPages })}
+        </div>
+        ${sideRail(settings, banners, rankingList, sideSections)}
+      </div>
+    </div>
+  </main>`;
+  return listingFrame({
+    settings, categories, banners, rankingList, tickerItems, lastEdited, activeSlug: category ? category.slug : '',
+    head: { title: category ? `${category.name}` : '영상 뉴스', description: `${settings.site_name} ${label} — 영상 뉴스 모음`, canonicalPath, og: { type: 'website' } },
+    bodyClass: `page-media page-media-video video-template${category ? ' has-video-category' : ''}`,
+    inner,
+  });
+}
+
 /* ---------------------------------- search ---------------------------------- */
 
 export function renderSearchPage(p) {
@@ -225,18 +280,21 @@ export function renderSearchPage(p) {
 
 function videoEmbed(settings, a) {
   const url = a.video_url || '';
-  if (!url) return '';
+  const ytId = articleYoutubeId(a);
+  const isFile = /\.(mp4|webm|ogg)(\?|$)/i.test(url);
+  if (!url && !ytId) return '';
   const shorts = a.video_orientation === 'shorts';
   const cls = `video-embed${shorts ? ' is-shorts' : ''}`;
-  const yt = youtubeEmbed(url);
+  const yt = ytId ? `https://www.youtube.com/embed/${ytId}` : (isFile ? '' : youtubeEmbed(url));
   if (yt) {
     return `<div class="${cls}"><iframe src="${esc(yt)}" title="${esc(a.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen loading="lazy"></iframe></div>`;
   }
-  if (/\.(mp4|webm|ogg)(\?|$)/i.test(url)) {
+  if (isFile) {
     // Relative /uploads/... paths stay relative so the page works on any host/port (local, staging, prod).
     const poster = a.image ? ` poster="${esc(a.image)}"` : '';
     return `<div class="${cls}"><video controls playsinline preload="metadata" src="${esc(url)}"${poster}></video></div>`;
   }
+  if (!url) return '';
   return `<div class="video-link-card"><a class="btn btn-brand" href="${esc(url)}" target="_blank" rel="noopener">${ICON.play} 영상 보기</a></div>`;
 }
 
@@ -302,7 +360,9 @@ export function renderArticlePage(p) {
   const abs = absUrl(settings, canonicalPath);
   const publishedTime = a.effective_at || a.published_at || a.created_at;
   const usePrefix = a.body_prefix && settings.use_name_prefix !== '0';
-  const rawBody = String(a.body || '');
+  // v14.14: 본문에 섞인 <iframe> 태그(옛 굿뉴스365 영상 기사)는 본문 글자로 내보내지 않는다 —
+  //        유튜브 영상은 위의 videoEmbed(articleYoutubeId)가 안전한 임베드로 재생한다.
+  const rawBody = String(a.body || '').replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '').replace(/<iframe\b[^>]*\/?>/gi, '').trim();
   const prefixHtml = usePrefix && !/^\s*\[/.test(rawBody) ? `[${esc(settings.site_name || '')}]` : '';
   const bodyHtml = bodyToHtml(rawBody, prefixHtml);
   const midBanner = spliceMidBanner(bodyHtml, bannerSlot('article_mid', banners, 'ad-mid'));
@@ -382,10 +442,10 @@ export function renderArticlePage(p) {
       <div class="article-layout">
         <article class="article article-main" itemscope itemtype="https://schema.org/NewsArticle">
           <nav class="breadcrumb" aria-label="위치">
-            <a href="/">홈</a>${a.parent_category_slug ? `<span>${ICON.chevron}</span><a href="/category/${encodeURIComponent(a.parent_category_slug)}">${esc(a.parent_category_name)}</a>` : ''}${a.category_name ? `<span>${ICON.chevron}</span><a href="/category/${encodeURIComponent(a.category_slug)}">${esc(a.category_name)}</a>` : ''}
+            <a href="/">홈</a>${a.parent_category_slug ? `<span>${ICON.chevron}</span><a href="${categoryHref(settings, a.parent_category_slug)}">${esc(a.parent_category_name)}</a>` : ''}${a.category_name ? `<span>${ICON.chevron}</span><a href="${categoryHref(settings, a.category_slug)}">${esc(a.category_name)}</a>` : ''}
           </nav>
           <header class="art-head">
-            <div class="art-tags">${categoryChip(a, { cls: 'chip-lg' })}${typeBadge(a)}</div>
+            <div class="art-tags">${categoryChip(a, { cls: 'chip-lg', settings })}${typeBadge(a)}</div>
             <h1 class="art-title" itemprop="headline">${esc(a.title)}</h1>
             ${a.subtitle ? `<p class="art-sub" itemprop="description">${esc(a.subtitle)}</p>` : ''}
             <div class="art-meta">
@@ -405,7 +465,7 @@ export function renderArticlePage(p) {
               </div>
             </div>
           </div>
-          ${a.article_type === 'video' ? videoEmbed(settings, a) : ''}
+          ${videoEmbed(settings, a)}
           ${portraitLeft ? '' : picture}
           ${aiSummaryHtml}<div class="art-body" itemprop="articleBody">
             ${portraitLeft ? picture : ''}${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}
