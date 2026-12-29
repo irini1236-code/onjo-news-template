@@ -602,7 +602,7 @@ function cleanHomeSummary(a, max = 96) {
 
 // v14.6 D타입 첫 화면 에디토리얼 선정 — 3/4 메인 포스터 + 1/4 롤링 목록(헤드라인 후보 4건)을 맨 앞에,
 // v14.10: 그 아래 'THE BRIEF 주요 뉴스 01·02·03' 3단 브리핑을 없애고 탑뉴스 카드 그리드 4건으로 바꾼다.
-// 탑뉴스 카드 = 톱기사(is_top) 중 아직 커버에 안 나온 기사 → 사진 있는 최신 일반기사 → 사진 있는 기사 → 최신 기사 순으로 채운다.
+// 탑뉴스 카드 = 커버에 안 나온 기사 중 사진 있는 최신 일반기사 → 사진 있는 기사 → 최신 기사 순으로 채운다(v14.19: 톱기사 체크 우선 없이 최신 발행순).
 // reader.mjs(1면 기사 제외 목록)도 같은 함수를 써서 카테고리 섹션과 겹치지 않게 한다.
 export function pickFeedEditorial(d) {
   const { top, rest, hero } = d;
@@ -639,12 +639,11 @@ export function pickFeedEditorial(d) {
     }
     return out;
   };
-  // v14.15 탑뉴스 4열×2줄 = 8장 — 톱기사(is_top, 노출 위치 '헤드라인') 우선(커버 4건과 겹치지 않게), 부족분은 새로 올라오는 최신 기사로 자동으로 채운다.
+  // v14.15 탑뉴스 4열×2줄 = 8장 — 커버 4건과 겹치지 않게, 새로 올라오는 최신 기사 순으로 자동으로 채운다.
+  // v14.19: 톱기사(is_top) 체크 우선 선택을 없앤다 — 페이지의 모든 목록은 최신 발행순 하나(커버 다음으로 최신인 사진 있는 기사부터).
   const TOP_NEWS_N = 8;
-  const topNews = [...takeNext((a) => !!a.is_top && isNews(a), TOP_NEWS_N)];
-  if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext((a) => !!a.is_top, TOP_NEWS_N - topNews.length));
-  if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext((a) => isNews(a) && !!a.image, TOP_NEWS_N - topNews.length));
-  if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext((a) => !!a.image, TOP_NEWS_N - topNews.length));
+  const topNews = [...takeNext((a) => isNews(a) && !!a.image, TOP_NEWS_N)];
+  if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext(() => !!a.image, TOP_NEWS_N - topNews.length));
   if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext(() => true, TOP_NEWS_N - topNews.length));
   return { heroSlides, topNews };
 }
