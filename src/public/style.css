@@ -530,6 +530,14 @@ a.chip:hover { background: var(--brand-soft); }
 .ps-track { display: flex; transition: transform .55s var(--ease); will-change: transform; }
 .ps-slide { flex: 0 0 100%; min-width: 0; }
 .ps-slide img { filter: contrast(1.03) saturate(1.03); image-rendering: -webkit-optimize-contrast; }
+/* v14.15: 온조 전체 타입(A·B·C·D) 공통 — 헤드라인·포토·기사 대표 이미지 미세 선명 보정(아주 은은한 대비·선명, 저장 용량 증가 0) */
+.hc-slide img, .roll-slide img, .mag-lead-thumb img, .brief-lead-thumb img, .bf-thumb img, .card-thumb img,
+.art-figure img, .vt-feature-poster img, .vt-theater-poster img, .lc-thumb img,
+.ps-slide img, .fh-photo img, .fh-item-thumb img, .fb-story-thumb img, .tn-card-thumb img, .feed-card-thumb img,
+.photo-thumb img, .shorts-thumb img, .video-thumb img, .region-thumb img, .cat-lead-thumb img, .mag-lead-thumb img, .hero-sub-thumb img, .sc-thumb img, .fv3-thumb img, .feed-op-thumb img {
+  filter: contrast(1.03) saturate(1.03);
+  image-rendering: -webkit-optimize-contrast;
+}
 .ps-link { position: relative; display: block; width: 100%; aspect-ratio: 16/9; height: auto; line-height: 0; }
 .ps-link img { width: 100%; height: 100%; object-fit: cover; }
 .ps-link .thumb-ph { height: 100%; }
