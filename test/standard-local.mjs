@@ -13,6 +13,10 @@ async function api(method,path,data){return fetch(base+path,{method,headers:{'x-
 try {
  let r=await api('POST','/api/onjo/articles',{title:'검증 원고',body:'본문입니다.',category:cat.name+' > 검증지역',is_top:true,status:'published',image_url:'https://example.invalid/photo.jpg',image_layout:'left_420'});
  assert.equal(r.status,201);let x=await r.json();assert.equal(x.article.category.slug,'region-test');assert.equal(x.article.is_top,false);assert.equal(x.article.image_layout,'left_420');
+ db.prepare('UPDATE articles SET is_top=1 WHERE id=?').run(x.id);
+ let patched=await api('PATCH','/api/onjo/articles/'+x.id,{is_top:false});
+ assert.equal((await patched.json()).article.is_top,true);
+ db.prepare('UPDATE articles SET is_top=0 WHERE id=?').run(x.id);
  let invalid=await api('POST','/api/onjo/articles',{title:'금지',body:'본문',category:'없는 > 추가',category_create:true});assert.equal(invalid.status,400);
  assert.equal(db.prepare("SELECT COUNT(*) n FROM categories WHERE name LIKE '%>%'").get().n,0);
  let bodyPic=await api('POST','/api/onjo/articles',{title:'본문사진',body:'<img src="https://example.invalid/body.jpg" onerror="alert(1)">\n\n본문입니다.',category:cat.slug,status:'published'});
@@ -23,6 +27,7 @@ try {
  assert.equal((await fetch(base+'/admin/categories',{headers:{cookie:hq}})).status,200);
  const settingsHtml=await(await fetch(base+'/admin/settings',{headers:{cookie:customer}})).text();assert(!settingsHtml.includes('name="home_video_section"'));assert(!settingsHtml.includes('/admin/type'));
  const csrf=customer.split('=')[1];const old=db.prepare("SELECT value FROM settings WHERE key='home_video_section'").get()?.value;
+ for(const path of ['/admin/type','/admin/plan','/admin/api-key/regenerate','/admin/categories/save'])assert.equal((await fetch(base+path,{method:'POST',headers:{cookie:customer,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({_csrf:csrf,site_type:'feed'}),redirect:'manual'})).status,403);
  const save=await fetch(base+'/admin/settings',{method:'POST',headers:{cookie:customer,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({_csrf:csrf,site_name:'온조테스트',home_video_section:'0',hero_right_category_slug:'fake'}),redirect:'manual'});assert.equal(save.status,302);assert.equal(db.prepare("SELECT value FROM settings WHERE key='home_video_section'").get()?.value,old);
  for(const type of ['classic','magazine','briefing','feed']){db.prepare("UPDATE settings SET value=? WHERE key='site_type'").run(type);const page=await fetch(base+'/');assert.equal(page.status,200);const html=await page.text();assert(html.includes('검증 원고')||html.includes('본문사진'));}
  const pol=await(await fetch(base+'/terms')).text();assert(!pol.includes('시행일:'));assert(pol.includes('온조테스트가 제공'));
