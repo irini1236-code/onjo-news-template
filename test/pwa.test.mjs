@@ -71,7 +71,7 @@ assert.equal(r404.status, 404);
 // 5) 레이아웃 — 독자 페이지 <head> 와 푸터에 PWA 연결이 들어간다
 const layout = fs.readFileSync(path.join(here, '..', 'src', 'views', 'layout.mjs'), 'utf8');
 assert.ok(layout.includes('<link rel="manifest" href="/manifest.webmanifest">'));
-assert.ok(layout.includes('rel="apple-touch-icon" href="/pwa-icon/apple-touch-icon.png"'));
+assert.ok(layout.includes('rel="apple-touch-icon" href="/pwa-icon/apple-touch-icon.png?v=2"'));
 assert.ok(layout.includes('/assets/pwa.css?v=1'));
 assert.ok(layout.includes('/assets/pwa.js?v=1'));
 assert.ok(layout.includes('footer-pwa-install'));

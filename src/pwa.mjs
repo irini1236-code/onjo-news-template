@@ -55,14 +55,14 @@ export function pwaManifest(settings) {
     background_color: '#ffffff',
     theme_color: theme,
     icons: [
-      icon('/pwa-icon/192.png', '192x192', 'any'),
-      icon('/pwa-icon/512.png', '512x512', 'any'),
-      icon('/pwa-icon/maskable-512.png', '512x512', 'maskable'),
+      icon('/pwa-icon/192.png?v=2', '192x192', 'any'),
+      icon('/pwa-icon/512.png?v=2', '512x512', 'any'),
+      icon('/pwa-icon/maskable-512.png?v=2', '512x512', 'maskable'),
     ],
     shortcuts: [
-      { name: '최신뉴스', short_name: '뉴스', url: '/articles', icons: [icon('/pwa-icon/192.png', '192x192', 'any')] },
-      { name: '영상', short_name: '영상', url: '/videos', icons: [icon('/pwa-icon/192.png', '192x192', 'any')] },
-      { name: '기사제보', short_name: '제보', url: '/report', icons: [icon('/pwa-icon/192.png', '192x192', 'any')] },
+      { name: '최신뉴스', short_name: '뉴스', url: '/articles', icons: [icon('/pwa-icon/192.png?v=2', '192x192', 'any')] },
+      { name: '영상', short_name: '영상', url: '/videos', icons: [icon('/pwa-icon/192.png?v=2', '192x192', 'any')] },
+      { name: '기사제보', short_name: '제보', url: '/report', icons: [icon('/pwa-icon/192.png?v=2', '192x192', 'any')] },
     ],
     prefer_related_applications: false,
   };
@@ -95,8 +95,8 @@ const CACHE = ${JSON.stringify(PWA_CACHE)};
 const PRECACHE = [
   '/assets/pwa.css?v=${PWA_VERSION}',
   '/assets/pwa.js?v=${PWA_VERSION}',
-  '/pwa-icon/192.png',
-  '/pwa-icon/512.png',
+  '/pwa-icon/192.png?v=2',
+  '/pwa-icon/512.png?v=2',
   '/manifest.webmanifest',
 ];
 const OFFLINE_HTML = ${JSON.stringify(off)};

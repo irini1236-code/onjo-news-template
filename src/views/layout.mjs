@@ -142,7 +142,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<meta name="apple-mobile-web-app-capable" content="yes">`);
   parts.push(`<meta name="apple-mobile-web-app-title" content="${esc(siteName)}">`);
   parts.push(`<meta name="apple-mobile-web-app-status-bar-style" content="default">`);
-  parts.push(`<link rel="apple-touch-icon" href="/pwa-icon/apple-touch-icon.png">`);
+  parts.push(`<link rel="apple-touch-icon" href="/pwa-icon/apple-touch-icon.png?v=2">`);
   parts.push(`<link rel="stylesheet" href="/assets/pwa.css?v=1">`);
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);

@@ -18,6 +18,9 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.45 (PWA 앱 아이콘 고급 브랜드 개편 — 둥근 스쿼클 + maskable)**: `pwa/icon-512.png` · `pwa/icon-192.png` · `pwa/icon-maskable-512.png` · `pwa/apple-touch-icon.png` 교체 · 아이콘 URL `?v=2`
+  - 온조 기본 앱 아이콘을 깊은 네이비 그라데이션(`#0A1733` → `#1A3165`)의 둥근 스쿼클(투명 바탕, 모서리 반지름 22%)로 새로 렌더 — 주황 펜촉 플레이 심볼, 상단 유광, 입체 그림자. `maskable`은 꽉 찬 사각형에 심볼을 중앙 66% 안전 영역 안에 배치.
+  - `/manifest.webmanifest` 아이콘 주소 · 서비스워커 PRECACHE · `<link rel="apple-touch-icon">`에 `?v=2`를 붙여 기존 설치 기기의 서비스워커 캐시에도 새 아이콘이 바로 반영된다.
 - **v14.44 (수동 Google AdSense 배너 — 배너 관리에서 광고 단위 등록·배치)**: `style.css?v=54` · `admin.css?v=16` (시사픽 `style.css?v=48`)
   - **DB `banners` 새 컬럼**: `ad_type`(`image` 기본 | `adsense`) · `ad_slot`(data-ad-slot) · `ad_width` · `ad_height` · `ad_format`(빈 값 고정 크기 | `auto` 반응형) · `device`(`all` | `pc` | `mobile`) — 기존 DB에도 자동 `ALTER TABLE`.
   - **관리자 `/admin/banners`**: 배너 등록/수정 화면에 **배너 종류(이미지·GIF·영상 / Google AdSense 수동 광고 단위)** 선택과 AdSense 카드(광고 단위 번호·형식·가로/세로 px·노출 기기) 추가. 목록에 `AdSense 수동 단위 · 720×90 · PC 전용 · slot …` 표시.
