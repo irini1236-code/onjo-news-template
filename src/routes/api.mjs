@@ -13,7 +13,7 @@ import { siteUrlOf } from '../views/layout.mjs';
 import {
   AI_SOURCE_MIN_CHARS, AI_SOURCE_MAX_CHARS, AI_NOT_CONFIGURED_MESSAGE,
   normalizeDraftType, getAiQuota, publicUsage, recordAiUsage, generateArticleDraft,
-  aiConfigured, licenseConfig, reportLicenseUsage, clearAiQuotaCache,
+  aiConfigured, licenseConfig, generateLicensedDraft, clearAiQuotaCache,
 } from '../ai.mjs';
 
 function str(v, max = 500) {
@@ -725,6 +725,13 @@ export async function createComment(ctx, res, articleId) {
  *  · 로그인 세션 + CSRF 토큰(헤더 X-CSRF-Token 또는 본문 _csrf) 필수 — AI API 키는 서버 환경변수만 사용한다.
  *  · 서버에서 월 한도(기본 300건)를 먼저 검사하고, 생성이 성공한 경우에만 +1건 기록한다.
  */
+export async function adminAiUsage(ctx,res){
+ const {req,db}=ctx;
+ if(!getSessionUser(db,req))return sendJson(res,401,{ok:false,error:'unauthorized'});
+ if(!isSameOrigin(req))return sendJson(res,403,{ok:false,error:'forbidden'});
+ const q=await getAiQuota(db,getAllSettings(db),{tenantSlug:ctx.tenant?.slug||'',useCache:false});
+ return sendJson(res,q.source==='license_unavailable'?503:200,{ok:q.source!=='license_unavailable',usage:publicUsage(q)});
+}
 export async function adminAiDraft(ctx, res) {
   const { req, db } = ctx;
   const user = getSessionUser(db, req);
@@ -747,7 +754,16 @@ export async function adminAiDraft(ctx, res) {
   const settings = getAllSettings(db);
   const tenantSlug = (ctx.tenant && ctx.tenant.slug) || '';
   const quota = await getAiQuota(db, settings, { tenantSlug });
+  const cfg = licenseConfig(process.env, tenantSlug);
   const usage = publicUsage(quota);
+  if(cfg.configured){
+    if(!aiConfigured(process.env))return sendJson(res,503,{ok:false,error:'ai_not_configured',message:AI_NOT_CONFIGURED_MESSAGE,usage});
+    if(!cfg.writeReady)return sendJson(res,503,{ok:false,error:'license_not_configured',message:'온조 상용 라이선스 연결을 확인해 주세요.',usage});
+    const result=await generateLicensedDraft(db,cfg,{source,type,siteName:settings.site_name||''});
+    if(result.status!==200)return sendJson(res,result.status,{ok:false,error:result.error,message:'온조 AI 사용량 또는 작성 상태를 확인해 주세요.',usage});
+    const gen=result.gen;
+    return sendJson(res,200,{ok:true,...gen.draft,draft:gen.draft,usage:result.usage,provider:gen.provider,model:gen.model,type:gen.type});
+  }
   if (quota.used >= quota.limit) {
     return sendJson(res, 429, { ok: false, error: 'quota_exceeded', message: `이번 달 AI 기사 작성 한도(${quota.limit}건)를 모두 사용했습니다. 다음 달에 다시 이용해 주세요.`, usage });
   }
@@ -774,8 +790,6 @@ export async function adminAiDraft(ctx, res) {
   if (!rec.ok) {
     return sendJson(res, 429, { ok: false, error: 'quota_exceeded', message: `이번 달 AI 기사 작성 한도(${rec.limit}건)를 모두 사용했습니다. 다음 달에 다시 이용해 주세요.`, usage: { month: quota.month, limit: rec.limit, used: rec.used, remaining: rec.remaining, source: quota.source } });
   }
-  const cfg = licenseConfig(process.env, tenantSlug);
-  if (cfg.configured) await reportLicenseUsage(cfg, quota.month);
   clearAiQuotaCache();
   const nextUsage = { month: quota.month, limit: rec.limit, used: rec.used, remaining: rec.remaining, source: quota.source };
   return sendJson(res, 200, {

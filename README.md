@@ -41,7 +41,7 @@
   - **한곳에서 로그아웃하면 양쪽 다 로그아웃**: 독자 화면·관리자 화면의 `로그아웃` 이 같은 서버 세션을 파기하고 쿠키를 `Max-Age=0` + `Expires=1970`으로 완전 삭제한다. 독자 화면 로그아웃은 홈(`/`)으로, 관리자 화면 로그아웃은 `/admin/login`으로 돌아가며 이후 `/admin` 접근은 로그인으로 이동한다.
   - **기사 수정/새 작성 화면 상단 `기사 저장`**: 관리자 상단 우측 `사이트 보기` 옆에 `기사 저장` 단추(`form="editorForm"`) — 스크롤 없이 바로 저장하며 하단 고정 저장 단추도 유지된다.
 - **v14.33 (AI 기사 작성 월 한도·✨ AI 기사 자동 작성 · 비밀번호 눈 버튼 · 기사 상세 기자/인쇄 공통 · 관리자 숫자 쉼표)**: `style.css?v=47` · `admin.css?v=11` · `admin.js?v=7`
-  - **구독사 대시보드 AI 월 한도 카드**: `/admin` 맨 위에 `이번 달 사용 / 월 한도(기본 300건) / 잔여 건수` 상태 카드(`#aiQuotaCard`) + 진행 바. 한도·사용량은 서버(`src/ai.mjs`)에서만 계산 — 테넌트 DB `ai_usage_logs` 월별 카운트(설정 `ai_monthly_limit`, 기본 300건), `onjo.kr` 라이선스 연동(`ONJO_LICENSE_URL`·`ONJO_LICENSE_KEY`·`ONJO_LICENSE_SITE_ID`)이 설정되면 서버 간 통신으로 사용량·한도를 동기화(실패 시 로컬 자동 폴백). AI API 키·라이선스 키는 HTML·클라이언트 JS에 절대 내려가지 않는다.
+  - **구독사 대시보드 AI 월 한도 카드**: `/admin` 맨 위에 `이번 달 사용 / 월 한도(기본 300건) / 잔여 건수` 상태 카드(`#aiQuotaCard`) + 진행 바. 한도·사용량은 서버(`src/ai.mjs`)에서만 계산 — 테넌트 DB `ai_usage_logs` 월별 카운트(설정 `ai_monthly_limit`, 기본 300건), `onjo.kr` 라이선스 연동(`ONJO_LICENSE_URL`·`ONJO_LICENSE_KEY`·`ONJO_LICENSE_SITE_ID`)이 설정되면 서버 간 통신으로 사용량·한도를 동기화(실패 시 상용 AI 작성 중지). AI API 키·라이선스 키는 HTML·클라이언트 JS에 절대 내려가지 않는다.
   - **새 기사 작성 ✨ AI 기사 자동 작성 패널**: `/admin/articles/new` 제목 위에 접을 수 있는 카드 — 원문 입력란, 기사 유형 칩 5종(`스트레이트 보도자료` · `동정([동정] 이름 직함)` · `신년사·송년사` · `인터뷰·대담` · `기획·해설`), `✨ AI 기사 작성` 버튼. `POST /api/admin/ai-draft`(로그인 세션 + CSRF 필수, 교차 출처 차단)가 서버 환경변수 **`OPENAI_API_KEY` 우선 → `GEMINI_API_KEY` 폴백**으로 온조 기본지침(제목 공백 포함 최대 27자 · 부제 1줄 최대 40자 · AI 핵심 한 줄 요약 · 기사체 본문 · 원문 팩트 엄수 · 임의 추정·날조 금지)에 맞춰 제목·부제·AI 요약·본문·**태그(3~5개)·사진 설명(캡션)·사진 출처(기관명)** 를 JSON으로 돌려주고 폼을 자동으로 채운다. 월 한도 초과는 429, API 키 미설정은 503(0건 차감), AI 실패는 502(0건 차감), **성공한 1건만** +1 기록.
   - **비밀번호 입력칸 눈 버튼**: `/admin/login` 비밀번호·`/admin/settings` 관리자 비밀번호 변경 3칸(현재·새·확인) 등 모든 `type="password"` 입력칸 오른쪽에 `👁`(SVG) 버튼(`data-pw-toggle`, `aria-label`·`aria-pressed`) — 클릭하면 `text ↔ password` 전환. 로그인 화면에도 `admin.js` 로드.
   - **기사 상세 공통(기자 표시·인쇄 단추)**: 공통 헬퍼 `reporterLabel()` — 기자 이름 앞 `/` 제거 + 뒤에 `기자` 자동 붙임(이미 `기자`로 끝나거나 `편집국`·`취재팀`·`특별취재팀`·`기자단` 등 부서/팀명은 중복으로 붙이지 않음). 메타 바이라인·`○○○ 기자의 전체기사 보기`·JSON-LD author 공통 적용.
@@ -588,3 +588,16 @@ Set the three private Railway variables `ONJO_HQ_BOOTSTRAP_TENANT` (the exact ex
 Historical accidental root category names containing > remain in the database and retain direct category URLs, but are excluded from public menu, footer, side section and home section construction. Known PC News umbrella paths resolve only to existing canonical news category slugs; regional paths resolve only to actual children under the existing local category. No new categories are created.
 
 Secondary category: `category_secondary` / `secondary_category` / `secondary_category_slug` accepts an existing category only; empty or NONE is no secondary. Articles are listed in either mapped category (and its parent scope) without duplicate counts. Onjo API returns `secondary_category` and advertises support in health. Existing records preserve their original primary category and start with NULL secondary. Guarded text-only PATCH does not modify either category.
+
+### Formal commercial AI usage (onjo.kr)
+Configure the rental service's private Railway Variables with
+ONJO_LICENSE_URL=https://onjo.kr, ONJO_LICENSE_KEY, ONJO_LICENSE_SITE_ID,
+ONJO_LICENSE_HOST, ONJO_LICENSE_MACHINE_ID, and ONJO_LICENSE_TENANT_SLUG
+(the rental tenant slug, or an already-selected TENANT matching it).
+The host/machine binding must be authorized in the commercial license registry.
+Do not reuse a preview token. The dashboard queries the formal ledger server-side
+every 10 seconds. Before AI generation reserve one unit; on failure release it,
+on success settle it exactly once. Stored drafts are reused when settlement is
+retried. The one-line summary does not consume another unit. Configured licensed
+or Railway production sites fail closed if the formal quota service is unavailable;
+ONJO_AI_LOCAL_DEMO=1 is for an explicitly noncommercial demo only.

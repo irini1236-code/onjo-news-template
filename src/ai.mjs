@@ -1,20 +1,10 @@
-// v14.33: AI 기사 자동 작성 + 월간 사용 한도 (서버 전용).
-//
-//  · 구독사(테넌트)별 ‘AI 기사 작성’ 월 한도(기본 300건)를 서버에서만 조회·검증·기록한다.
-//  · 사용 기록은 테넌트 DB 의 ai_usage_logs 테이블(월별 카운트)에 남긴다.
-//  · onjo.kr 라이선스 서버(ONJO_LICENSE_URL · ONJO_LICENSE_KEY · ONJO_LICENSE_SITE_ID)가
-//    설정된 테넌트는 월 사용량/한도를 라이선스 서버와 동기화한다(서버 간 통신만, 실패 시 로컬 집계로 자동 폴백).
-//  · AI API 키(OPENAI_API_KEY 우선, 없으면 GEMINI_API_KEY)와 라이선스 키는 절대 HTML·클라이언트 JS로 내보내지 않는다.
-//
-// onjo.kr 라이선스 사용량 API(선택 계약 — 서버 간 통신 전용)
-//   GET  {ONJO_LICENSE_URL}/api/onjo-license/ai-usage?siteId={siteId}&month=YYYY-MM&kind=article
-//        헤더: X-Onjo-License-Key: {ONJO_LICENSE_KEY}
-//        응답(200 JSON): { ok:true, used:<이번 달 사용 건수>, limit:<월 한도>|null }
-//   POST {ONJO_LICENSE_URL}/api/onjo-license/ai-usage
-//        본문: { siteId, month, kind:'article', delta:1 }
-//   엔드포인트가 없거나(404) 오류·타임아웃이면 로컬 ai_usage_logs 집계만으로 안전하게 동작한다.
-
+// Commercial article quotas: formal onjo.kr usage endpoint only.
+// Server-side license key + registered site/host/machine are needed for writes.
+// Local-only quota logging is allowed outside production or explicit demo mode.
+// A licensed production request must reserve before AI and settle only success.
+// Stored results are reused if settlement or CMS retries fail; no duplicate AI.
 import { nowIso } from './util.mjs';
+import { createHash, randomBytes } from 'node:crypto';
 
 export const AI_ARTICLE_MONTHLY_LIMIT = 300;
 export const AI_USAGE_KIND = 'article';
@@ -109,113 +99,118 @@ export function countLocalUsage(db, month = kstMonthKey(), kind = AI_USAGE_KIND)
 /* ---------------------------------- onjo.kr 라이선스 동기화 (선택) ---------------------------------- */
 
 export function licenseConfig(env = process.env, tenantSlug = '') {
-  const url = String((env && env.ONJO_LICENSE_URL) || '').trim().replace(/\/+$/, '');
-  const key = String((env && env.ONJO_LICENSE_KEY) || '').trim();
-  const siteId = String((env && env.ONJO_LICENSE_SITE_ID) || tenantSlug || '').trim();
-  if (!url || !key || !siteId) return { configured: false, url: '', key: '', siteId: '' };
-  return { configured: true, url, key, siteId };
+  const url = String(env?.ONJO_LICENSE_URL || '').trim().replace(/\/+$/, '');
+  const key = String(env?.ONJO_LICENSE_KEY || '').trim();
+  const siteId = String(env?.ONJO_LICENSE_SITE_ID || tenantSlug || '').trim();
+  const host = String(env?.ONJO_LICENSE_HOST || '').trim();
+  const machineId = String(env?.ONJO_LICENSE_MACHINE_ID || '').trim();
+  const requiresLicense=Boolean(env?.RAILWAY_ENVIRONMENT||env?.NODE_ENV==='production')&&env?.ONJO_AI_LOCAL_DEMO!=='1';
+
+  const configured = requiresLicense || Boolean(url || key || env?.ONJO_LICENSE_SITE_ID || host || machineId);
+  const boundTenant=String(env?.ONJO_LICENSE_TENANT_SLUG||env?.TENANT||siteId).trim();
+  const readReady = boundTenant!==''&&tenantSlug===boundTenant&&url === 'https://onjo.kr' && /^ONJO-[A-F0-9]{48}$/.test(key) && /^[a-z0-9][a-z0-9_-]{1,31}$/.test(siteId);
+  const writeReady = readReady && /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(host) && host.includes('.') && !host.includes('..') && /^[A-Za-z0-9_-]{8,128}$/.test(machineId);
+  return { configured, readReady, writeReady, url, key, siteId, host, machineId };
 }
 
 function usageEndpoint(cfg, month) {
-  const u = new URL(`${cfg.url}/api/onjo-license/ai-usage`);
+  const u = new URL(cfg.url+'/api/onjo-license/ai-usage');
   u.searchParams.set('siteId', cfg.siteId);
   u.searchParams.set('month', month);
   u.searchParams.set('kind', AI_USAGE_KIND);
   return u.toString();
 }
 
-function licenseHeaders(cfg) {
-  return { 'Accept': 'application/json', 'X-Onjo-License-Key': cfg.key, 'Authorization': `Bearer ${cfg.key}` };
+function toCount(v) { return Number.isSafeInteger(v) && v>=0 ? v:null; }
+function parseUsage(data,month) {
+  const a=data?.article??data;
+  if(data?.ok!==true || (data.period??data.month)!==month) return null;
+  const used=toCount(a.used),limit=toCount(a.limit),reserved=toCount(a.reserved),remaining=toCount(a.remaining);
+  if([used,limit,reserved,remaining].some(x=>x===null)||remaining!==Math.max(0,limit-used-reserved))return null;
+  return {used,limit,reserved,remaining};
 }
 
-function toCount(v) {
-  if (v === null || v === undefined || v === '') return null;
-  const n = Number(v);
-  if (!Number.isFinite(n) || n < 0) return null;
-  return Math.trunc(n);
+export async function fetchLicenseUsage(cfg, month, { fetchImpl = globalThis.fetch, timeoutMs = 6000 } = {}) {
+  if(!cfg?.readReady)return null;
+  try{
+    const res=await fetchImpl(usageEndpoint(cfg,month),{method:'GET',headers:{Accept:'application/json','X-Onjo-License-Key':cfg.key},redirect:'error',signal:AbortSignal.timeout(timeoutMs)});
+    if(!res.ok)return null;
+    return parseUsage(await res.json(),month);
+  }catch{return null;}
 }
 
-function toLimit(v) {
-  const n = toCount(v);
-  return n != null && n >= 1 ? n : null;
+async function formalPost(cfg,route,body,fetchImpl,timeoutMs){
+  try{
+    const res=await fetchImpl(cfg.url+'/api/onjo-license/'+route,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(timeoutMs)});
+    const data=await res.json();
+    return {status:res.status,data,ok:res.ok};
+  }catch{return {status:503,ok:false,data:null};}
+}
+export async function licenseAction(cfg,action,requestId,success,{fetchImpl=globalThis.fetch,timeoutMs=6000}={}){
+  if(!cfg?.writeReady)return {ok:false,status:503,error:'license_not_configured'};
+  const proof=await formalPost(cfg,'verify',{siteId:cfg.siteId,host:cfg.host,licenseKey:cfg.key,machineId:cfg.machineId,nonce:randomBytes(32).toString('base64url')},fetchImpl,timeoutMs);
+  const e=proof.data;
+  if(!proof.ok||e?.algorithm!=='RS256'||e.kid!=='onjo-license-v1'||typeof e.payload!=='string'||typeof e.signature!=='string')return {ok:false,status:proof.status===403?403:503,error:'license_verification_failed'};
+  const payload={siteId:cfg.siteId,machineId:cfg.machineId,licenseEnvelope:{algorithm:e.algorithm,kid:e.kid,payload:e.payload,signature:e.signature},action,requestId};
+  if(action==='settle')payload.success=success;
+  const r=await formalPost(cfg,'ai-usage',payload,fetchImpl,timeoutMs);
+  if(!r.ok)return {ok:false,status:r.status,error:r.data?.error||'license_unavailable'};
+  const u=parseUsage({ok:true,...r.data?.usage},r.data?.usage?.period);
+  const state=r.data?.state;
+  if(r.data?.ok!==true||!u||!['reserved','completed','released'].includes(state))return {ok:false,status:503,error:'license_invalid_response'};
+  return {ok:true,status:200,state,usage:{month:r.data.usage.period,limit:u.limit,used:u.used,remaining:u.remaining,source:'license'}};
 }
 
-// 라이선스 서버에서 이번 달 사용량/한도를 읽는다. 실패하면 null(→ 로컬 집계만 사용).
-export async function fetchLicenseUsage(cfg, month, { fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {
-  if (!cfg || !cfg.configured || typeof fetchImpl !== 'function') return null;
-  try {
-    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined;
-    const res = await fetchImpl(usageEndpoint(cfg, month), { method: 'GET', headers: licenseHeaders(cfg), signal });
-    if (!res || !res.ok) return null;
-    const data = await res.json();
-    if (!data || typeof data !== 'object') return null;
-    const used = toCount(data.used ?? data.count ?? null);
-    const limit = toLimit(data.limit ?? data.quota ?? data.monthlyLimit ?? null);
-    if (used == null && limit == null) return null;
-    return { used, limit };
-  } catch {
-    return null;
+const licenseCache=new Map();
+export function clearAiQuotaCache(){licenseCache.clear();}
+export async function getAiQuota(db,settings,{tenantSlug='',env=process.env,now=new Date(),fetchImpl=globalThis.fetch,useCache=true}={}){
+ const month=kstMonthKey(now),localUsed=countLocalUsage(db,month),localLimit=settingMonthlyLimit(settings),cfg=licenseConfig(env,tenantSlug);
+ if(!cfg.configured)return {month,kind:AI_USAGE_KIND,limit:localLimit,used:localUsed,remaining:Math.max(0,localLimit-localUsed),source:'local',localUsed,localLimit};
+ const cacheKey=tenantSlug+'|'+cfg.siteId+'|'+createHash('sha256').update(cfg.key).digest('hex')+'|'+month;
+ let remote=null;
+ const hit=useCache&&licenseCache.get(cacheKey);
+ if(hit&&Date.now()-hit.at<10000)remote=hit.value;
+ else {remote=await fetchLicenseUsage(cfg,month,{fetchImpl});if(remote&&useCache)licenseCache.set(cacheKey,{at:Date.now(),value:remote});}
+ if(!remote)return {month,kind:AI_USAGE_KIND,limit:localLimit,used:0,remaining:0,source:'license_unavailable',localUsed,localLimit};
+ return {month,kind:AI_USAGE_KIND,...remote,source:'license',localUsed,localLimit};
+}
+
+
+const licensedBusy=new WeakMap();
+export async function generateLicensedDraft(db,cfg,{source,type,siteName,generate=generateArticleDraft,fetchImpl=globalThis.fetch}){
+ const requestId='article-'+createHash('sha256').update(cfg.siteId+'\n'+String(type)+'\n'+source).digest('hex');
+ db.exec("CREATE TABLE IF NOT EXISTS licensed_ai_request (request_id TEXT PRIMARY KEY, state TEXT NOT NULL, result TEXT)");
+ let busy=licensedBusy.get(db);if(!busy){busy=new Set();licensedBusy.set(db,busy);}
+ if(busy.has(requestId))return {status:409,error:'generation_in_progress'};
+ busy.add(requestId);
+ const get=()=>db.prepare('SELECT state,result FROM licensed_ai_request WHERE request_id=?').get(requestId);
+ const set=(state,result=null)=>db.prepare('INSERT INTO licensed_ai_request VALUES(?,?,?) ON CONFLICT(request_id) DO UPDATE SET state=excluded.state,result=excluded.result').run(requestId,state,result?JSON.stringify(result):null);
+ const action=(a,success)=>licenseAction(cfg,a,requestId,success,{fetchImpl});
+ try{
+  let row=get();
+  if(row?.state==='generating')return {status:409,error:'generation_uncertain'};
+  if(row?.state==='done'){const result=JSON.parse(row.result),month=kstMonthKey(),u=await fetchLicenseUsage(cfg,month,{fetchImpl});return u?{status:200,...result,usage:{month,limit:u.limit,used:u.used,remaining:u.remaining,source:'license'}}:{status:503,error:'license_unavailable'};}
+  if(row?.state==='failed'){await action('settle',false);return {status:502,error:'ai_failed'};}
+  if(!row||row.state==='pending'){
+   set('pending');
+   const reserve=await action('reserve');
+   if(!reserve.ok)return {status:reserve.status,error:reserve.error};
+   if(reserve.state!=='reserved')return {status:409,error:'generation_uncertain'};
+   if(db.prepare("UPDATE licensed_ai_request SET state='generating' WHERE request_id=? AND state='pending'").run(requestId).changes!==1)return {status:409,error:'generation_in_progress'};
+   let gen;try{gen=await generate({source,type,siteName,env:process.env,oneCall:true});}catch{gen={ok:false};}
+   if(!gen.ok){set('failed');await action('settle',false);return {status:502,error:'ai_failed'};}
+   set('ready',gen);
+   row=get();
   }
-}
-
-// 생성 성공 1건을 라이선스 서버에 알린다(베스트 에포트 — 실패해도 로컬 기록이 기준).
-export async function reportLicenseUsage(cfg, month, { fetchImpl = globalThis.fetch, timeoutMs = 1500 } = {}) {
-  if (!cfg || !cfg.configured || typeof fetchImpl !== 'function') return false;
-  try {
-    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined;
-    const res = await fetchImpl(`${cfg.url}/api/onjo-license/ai-usage`, {
-      method: 'POST',
-      headers: { ...licenseHeaders(cfg), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ siteId: cfg.siteId, month, kind: AI_USAGE_KIND, delta: 1 }),
-      signal,
-    });
-    return !!(res && res.ok);
-  } catch {
-    return false;
-  }
-}
-
-// 라이선스 조회 결과 짧은 캐시(대시보드 연속 새로고침 때 라이선스 서버 지연이 화면을 늦추지 않게).
-const licenseCache = new Map();
-const LICENSE_CACHE_TTL_MS = 30000;
-
-export function clearAiQuotaCache() {
-  licenseCache.clear();
-}
-
-/**
- * 이번 달 AI 기사 작성 한도/사용량 — 서버 전용 계산.
- *   로컬: ai_usage_logs 월별 COUNT + 설정 한도(기본 300)
- *   라이선스 연동 시: 원격 limit 이 있으면 우선, 사용량은 max(로컬, 원격)
- */
-export async function getAiQuota(db, settings, { tenantSlug = '', env = process.env, now = new Date(), fetchImpl = globalThis.fetch, useCache = true } = {}) {
-  const month = kstMonthKey(now);
-  const localUsed = countLocalUsage(db, month, AI_USAGE_KIND);
-  const localLimit = settingMonthlyLimit(settings);
-  let limit = localLimit;
-  let used = localUsed;
-  let source = 'local';
-  const cfg = licenseConfig(env, tenantSlug);
-  if (cfg.configured) {
-    const cacheKey = `${cfg.url}|${cfg.siteId}|${month}`;
-    let remote = null;
-    let cached = false;
-    if (useCache) {
-      const hit = licenseCache.get(cacheKey);
-      if (hit && Date.now() - hit.at < LICENSE_CACHE_TTL_MS) { remote = hit.value; cached = true; }
-    }
-    if (!cached) {
-      remote = await fetchLicenseUsage(cfg, month, { fetchImpl });
-      if (useCache) licenseCache.set(cacheKey, { at: Date.now(), value: remote });
-    }
-    if (remote) {
-      source = 'license';
-      if (remote.limit != null) limit = remote.limit;
-      if (remote.used != null) used = Math.max(localUsed, remote.used);
-    }
-  }
-  const remaining = Math.max(0, limit - used);
-  return { month, kind: AI_USAGE_KIND, limit, used, remaining, source, localUsed, localLimit };
+  if(row?.state!=='ready')return {status:409,error:'generation_uncertain'};
+  const gen=JSON.parse(row.result);
+  const settled=await action('settle',true);
+  if(!settled.ok||settled.state!=='completed')return {status:503,error:'settlement_pending'};
+  const result={gen,usage:settled.usage};
+  set('done',result);
+  clearAiQuotaCache();
+  return {status:200,...result};
+ }finally{busy.delete(requestId);}
 }
 
 // 응답(JSON)·HTML에 내보내도 되는 부분만 추린다(키·URL 등은 절대 포함하지 않는다).
@@ -468,7 +463,7 @@ export function parseDraftJson(text) {
  * AI 기사 초안 생성 — OPENAI_API_KEY 우선, 실패(또는 미설정) 시 GEMINI_API_KEY 폴백.
  * 반환: { ok:true, provider, model, type, draft } | { ok:false, error, message, detail }
  */
-export async function generateArticleDraft({ source, type = 'straight', siteName = '', env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 45000 } = {}) {
+export async function generateArticleDraft({ source, type = 'straight', siteName = '', env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 45000, oneCall = false } = {}) {
   const keys = aiProviderKeys(env);
   const prompt = buildArticlePrompt({ source, type, siteName });
   const attempts = [];
@@ -476,7 +471,7 @@ export async function generateArticleDraft({ source, type = 'straight', siteName
   if (keys.gemini) attempts.push({ provider: 'gemini', run: () => callGemini(keys.gemini, prompt, env, fetchImpl, timeoutMs) });
   if (!attempts.length) return { ok: false, error: 'ai_not_configured', message: AI_NOT_CONFIGURED_MESSAGE, detail: '' };
   const details = [];
-  for (const a of attempts) {
+  for (const a of (oneCall ? attempts.slice(0,1) : attempts)) {
     try {
       const r = await a.run();
       const parsed = parseDraftJson(r.text);

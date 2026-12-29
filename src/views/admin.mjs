@@ -110,7 +110,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=8" defer></script>
+<script src="/assets/admin.js?v=9" defer></script>
 </body>
 </html>`;
 }
@@ -150,7 +150,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=8" defer></script>
+<script src="/assets/admin.js?v=9" defer></script>
 </body>
 </html>`;
 }
@@ -176,7 +176,7 @@ export function storageBar(settings, storage) {
 export function aiQuotaCard(aiQuota) {
   const limit = Math.max(1, Number(aiQuota && aiQuota.limit) || AI_ARTICLE_MONTHLY_LIMIT);
   const used = Math.max(0, Number(aiQuota && aiQuota.used) || 0);
-  const remaining = Math.max(0, limit - used);
+  const remaining = Math.max(0, Number(aiQuota?.remaining ?? (limit-used)));
   const pct = Math.min(100, (used / limit) * 100);
   const barW = used > 0 ? Math.max(pct, 1.5) : 0;
   const state = remaining === 0 ? 'is-empty' : (pct >= 80 ? 'is-low' : '');
@@ -196,7 +196,7 @@ export function aiQuotaCard(aiQuota) {
     <div class="bar ai-quota-bar" role="progressbar" aria-label="AI 기사 작성 월 사용량" aria-valuemin="0" aria-valuemax="${limit}" aria-valuenow="${used}"><i style="width:${barW.toFixed(2)}%"></i></div>
     <div class="ai-quota-meta"><span>이번 달 사용 <strong>${nfmt(used)}건</strong></span><span>월 한도 <strong>${nfmt(limit)}건</strong></span><span>잔여 <strong>${nfmt(remaining)}건</strong></span></div>
     <div class="ai-quota-foot">
-      <p class="adm-hint">매월 1일에 새로 시작합니다. AI 기사 작성이 <strong>성공한 만큼 1건씩</strong> 차감되고, 실패한 요청은 차감되지 않습니다. <span class="ai-quota-source">${synced ? '라이선스 서버 동기화' : '서버 자체 집계'}</span></p>
+      <p class="adm-hint">매월 1일에 새로 시작합니다. AI 기사 작성이 <strong>성공한 만큼 1건씩</strong> 차감되고, 실패한 요청은 차감되지 않습니다. <span class="ai-quota-source">${synced ? '라이선스 서버 동기화' : aiQuota?.source==='license_unavailable' ? '라이선스 연결 필요 (AI 작성 중지)' : '서버 자체 집계'}</span></p>
       <a class="adm-link" href="/admin/articles/new">✨ AI 기사 작성하러 가기 →</a>
     </div>
   </section>`;

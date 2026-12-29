@@ -8,7 +8,7 @@ import { hashPassword, createSession } from '../src/auth.mjs';
 import {
   AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_TITLE_MAX_CHARS, AI_SUBTITLE_MAX_CHARS,
   kstMonthKey, settingMonthlyLimit, countLocalUsage, getAiQuota, publicUsage, recordAiUsage,
-  licenseConfig, fetchLicenseUsage, reportLicenseUsage, clearAiQuotaCache,
+  licenseConfig, fetchLicenseUsage, generateLicensedDraft, clearAiQuotaCache,
   buildArticlePrompt, normalizeDraftType, normalizeDraft, parseDraftJson, generateArticleDraft,
   clampTitle, clampSubtitle, cleanBody, normalizeTags, aiConfigured,
 } from '../src/ai.mjs';
@@ -68,65 +68,39 @@ const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
   assert.deepEqual(Object.keys(publicUsage(q)).sort(), ['limit', 'month', 'remaining', 'source', 'used']);
 }
 
-/* ---------------------------------- 2) onjo.kr 라이선스 동기화 (선택 계약) ---------------------------------- */
 {
-  const db = new DatabaseSync(':memory:');
-  initSchema(db);
-  const st = getAllSettings(db);
-  recordAiUsage(db, { month: '2026-12', limit: 300, usedBase: 0 });
-  recordAiUsage(db, { month: '2026-12', limit: 300, usedBase: 1 });
-  const env = { ONJO_LICENSE_URL: 'https://lic.example.test/', ONJO_LICENSE_KEY: 'ONJO-TESTKEY', ONJO_LICENSE_SITE_ID: 'site-a' };
-  const cfg = licenseConfig(env, 'tenant-slug');
-  assert.equal(cfg.configured, true);
-  assert.equal(cfg.url, 'https://lic.example.test');
-
-  const calls = [];
-  const okFetch = async (url, opts) => {
-    calls.push({ url: String(url), opts });
-    if (opts.method === 'GET') return { ok: true, status: 200, json: async () => ({ ok: true, used: 10, limit: 100 }) };
-    return { ok: true, status: 200, json: async () => ({ ok: true }) };
-  };
-  clearAiQuotaCache();
-  let q = await getAiQuota(db, st, { tenantSlug: 'tenant-slug', env, now: new Date('2026-12-15T00:00:00.000Z'), fetchImpl: okFetch, useCache: false });
-  assert.equal(q.source, 'license');
-  assert.equal(q.limit, 100);
-  assert.equal(q.used, 10);
-  assert.equal(q.remaining, 90);
-  assert.equal(q.localUsed, 2);
-  assert.ok(calls[0].url.startsWith('https://lic.example.test/api/onjo-license/ai-usage?'));
-  assert.ok(calls[0].url.includes('siteId=site-a') && calls[0].url.includes('month=2026-12') && calls[0].url.includes('kind=article'));
-  assert.equal(calls[0].opts.headers['X-Onjo-License-Key'], 'ONJO-TESTKEY');
-
-  // 로컬 사용량이 원격보다 많으면 큰 값을 쓴다
-  const localMore = await fetchLicenseUsage(cfg, '2026-12', { fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ ok: true, used: 1, limit: 100 }) }) });
-  assert.deepEqual(localMore, { used: 1, limit: 100 });
-  q = await getAiQuota(db, st, { tenantSlug: 'tenant-slug', env, now: new Date('2026-12-15T00:00:00.000Z'), fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ ok: true, used: 1, limit: 100 }) }), useCache: false });
-  assert.equal(q.used, 2, 'max(localUsed=2, remote used=1)');
-
-  // 라이선스 서버 404·오류·타임아웃 → 로컬 집계로 자동 폴백 (source local, 한도 300)
-  for (const badFetch of [async () => ({ ok: false, status: 404, json: async () => ({}) }), async () => { throw new Error('boom'); }]) {
-    q = await getAiQuota(db, st, { tenantSlug: 'tenant-slug', env, now: new Date('2026-12-15T00:00:00.000Z'), fetchImpl: badFetch, useCache: false });
-    assert.equal(q.source, 'local');
-    assert.equal(q.limit, 300);
-    assert.equal(q.used, 2);
-    assert.equal(q.remaining, 298);
-  }
-  // 라이선스 키가 없으면 외부 요청 자체를 하지 않는다
-  let touched = false;
-  q = await getAiQuota(db, st, { tenantSlug: 'tenant-slug', env: {}, now: new Date('2026-12-15T00:00:00.000Z'), fetchImpl: async () => { touched = true; return { ok: true, json: async () => ({}) }; } });
-  assert.equal(touched, false);
-  assert.equal(q.source, 'local');
-
-  // 성공 보고(베스트 에포트) — POST delta 1
-  let posted = null;
-  const okReport = await reportLicenseUsage(cfg, '2026-12', { fetchImpl: async (url, opts) => { posted = { url: String(url), opts }; return { ok: true, status: 200 }; } });
-  assert.equal(okReport, true);
-  assert.equal(posted.opts.method, 'POST');
-  assert.equal(posted.url, 'https://lic.example.test/api/onjo-license/ai-usage');
-  assert.deepEqual(JSON.parse(posted.opts.body), { siteId: 'site-a', month: '2026-12', kind: 'article', delta: 1 });
-  assert.equal(posted.opts.headers['X-Onjo-License-Key'], 'ONJO-TESTKEY');
-  const failReport = await reportLicenseUsage(cfg, '2026-12', { fetchImpl: async () => { throw new Error('down'); } });
-  assert.equal(failReport, false);
+ const db=new DatabaseSync(':memory:');initSchema(db);const settings=getAllSettings(db);
+ const env={ONJO_LICENSE_URL:'https://onjo.kr',ONJO_LICENSE_KEY:'ONJO-'+'A'.repeat(48),ONJO_LICENSE_SITE_ID:'site-a',ONJO_LICENSE_HOST:'news.example.kr',ONJO_LICENSE_MACHINE_ID:'fixture-device-1'};
+ const cfg=licenseConfig(env,'site-a');assert.equal(cfg.configured,true);assert.equal(cfg.writeReady,true);assert.equal(licenseConfig(env,'other-tenant').readReady,false);assert.equal(licenseConfig({RAILWAY_ENVIRONMENT:'production'},'site-a').configured,true);assert.equal(licenseConfig({RAILWAY_ENVIRONMENT:'production',ONJO_AI_LOCAL_DEMO:'1'},'site-a').configured,false);
+ const month=kstMonthKey(),calls=[],entries=new Map();let generated=0,failSettle=true;
+ const usage=()=>({period:month,article:{limit:300,used:[...entries.values()].filter(s=>s==='completed').length,reserved:[...entries.values()].filter(s=>s==='reserved').length,remaining:300-[...entries.values()].filter(s=>s!=='released').length}});
+ const reply=(data,status=200)=>new Response(JSON.stringify(data),{status});
+ const fake=async(url,opts)=>{
+  assert.ok(url.startsWith('https://onjo.kr/api/onjo-license/'));assert.equal(opts.redirect,'error');
+  const b=opts.body?JSON.parse(opts.body):null;calls.push({url,b,method:opts.method});
+  if(opts.method==='GET'){assert.equal(opts.headers['X-Onjo-License-Key'],env.ONJO_LICENSE_KEY);return reply({ok:true,...usage()});}
+  if(url.endsWith('/verify')){assert.equal(b.siteId,'site-a');assert.equal(b.host,'news.example.kr');assert.equal(b.machineId,'fixture-device-1');return reply({algorithm:'RS256',kid:'onjo-license-v1',payload:'fixture',signature:'fixture'});}
+  assert.equal(b.licenseEnvelope.kid,'onjo-license-v1');assert.equal(b.machineId,'fixture-device-1');
+  if(b.action==='reserve'){assert.ok(!('delta'in b));if(!entries.has(b.requestId))entries.set(b.requestId,'reserved');}
+  if(b.action==='settle'){if(b.success&&failSettle){failSettle=false;throw Error('test network failure');}entries.set(b.requestId,b.success?'completed':'released');}
+  return reply({ok:true,state:entries.get(b.requestId),usage:usage()});
+ };
+ let q=await getAiQuota(db,settings,{tenantSlug:'site-a',env,fetchImpl:fake,useCache:false});assert.equal(q.source,'license');assert.equal(q.remaining,300);
+ q=await getAiQuota(db,settings,{tenantSlug:'site-a',env,fetchImpl:async()=>{throw Error('offline')},useCache:false});assert.equal(q.source,'license_unavailable');assert.equal(q.remaining,0);
+ const input={source:'fixture release article 1',type:'straight',siteName:'fixture',fetchImpl:fake,generate:async()=>{generated++;return {ok:true,provider:'fixture',draft:{title:'fixture',body:'fixture'}}}};
+ let r=await generateLicensedDraft(db,cfg,input);assert.equal(r.status,503);assert.equal(r.error,'settlement_pending');assert.equal(generated,1);
+ r=await generateLicensedDraft(db,cfg,input);assert.equal(r.status,200);assert.equal(r.usage.used,1);assert.equal(generated,1);
+ r=await generateLicensedDraft(db,cfg,input);assert.equal(r.status,200);assert.equal(generated,1);assert.equal(r.usage.used,1);
+ assert.equal(calls.filter(x=>x.b?.action==='reserve').length,1);
+ const failure={...input,source:'fixture release article 2',generate:async()=>{generated++;return {ok:false}}};
+ r=await generateLicensedDraft(db,cfg,failure);assert.equal(r.status,502);assert.equal(generated,2);assert.equal([...entries.values()].filter(s=>s==='released').length,1);
+ r=await generateLicensedDraft(db,cfg,failure);assert.equal(r.status,502);assert.equal(generated,2);
+ assert.equal(countLocalUsage(db,month),0);
+ const partial=licenseConfig({ONJO_LICENSE_KEY:env.ONJO_LICENSE_KEY},'site-a');assert.equal(partial.configured,true);assert.equal(partial.writeReady,false);
+ q=await getAiQuota(db,settings,{env:{ONJO_LICENSE_KEY:env.ONJO_LICENSE_KEY},fetchImpl:()=>{throw Error('must not call')},useCache:false});assert.equal(q.source,'license_unavailable');assert.equal(q.remaining,0);
+ let requestCount=0;
+ r=await generateLicensedDraft(db,cfg,{...input,source:'fixture release article 3',generate:async()=>{throw Error('must not generate')},fetchImpl:async(url,opts)=>{if(url.endsWith('/verify'))return fake(url,opts);requestCount++;return reply({ok:false,error:'quota_exceeded'},429);}});assert.equal(r.status,429);assert.equal(requestCount,1);
+ db.close();
 }
 
 /* ---------------------------------- 3) 온조 기본지침 프롬프트 · 유형 · 정규화 ---------------------------------- */
@@ -426,7 +400,7 @@ function mockReq({ headers = {}, body = '' } = {}) {
   const loginHtml = loginPage({ settings: st });
   assert.equal((loginHtml.match(/data-pw-toggle/g) || []).length, 1);
   assert.ok(loginHtml.includes('aria-label="비밀번호 표시"') && loginHtml.includes('aria-pressed="false"'));
-  assert.ok(loginHtml.includes('/assets/admin.js?v=8'));
+  assert.ok(loginHtml.includes('/assets/admin.js?v=9'));
   const settingsHtml = settingsPage({ settings: st, user, csrf: user.token, storage, categories: cats, query: q });
   assert.equal((settingsHtml.match(/data-pw-toggle/g) || []).length, 3);
   for (const n of ['current', 'next', 'confirm']) assert.ok(settingsHtml.includes(`name="${n}"`));
@@ -474,7 +448,7 @@ function mockReq({ headers = {}, body = '' } = {}) {
   const api = read('src/routes/api.mjs');
   assert.ok(api.includes('export async function adminAiDraft') && api.includes('getSessionUser(db, req)') && api.includes('checkCsrf(user,'));
   const views = read('src/views/admin.mjs');
-  assert.ok(views.includes("admin.css?v=12") && views.includes("admin.js?v=8"));
+  assert.ok(views.includes("admin.css?v=12") && views.includes("admin.js?v=9"));
 }
 
 console.log('PASS ai-draft');

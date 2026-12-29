@@ -1,6 +1,26 @@
 /* Admin CMS interactions: confirm dialogs, copy buttons, color picker, image preview, embargo toggle. */
 (function () {
   'use strict';
+  var quotaCard=document.getElementById('aiQuotaCard'),quotaBusy=false;
+  async function pollAiQuota(){
+    if(!quotaCard||quotaBusy||document.hidden)return;
+    quotaBusy=true;
+    try{
+      const res=await fetch('/api/admin/ai-usage',{credentials:'same-origin',cache:'no-store'}),j=await res.json(),u=j.usage;
+      if(!u||!Number.isSafeInteger(u.limit)||!Number.isSafeInteger(u.used)||!Number.isSafeInteger(u.remaining))return;
+      const fmt=n=>n.toLocaleString('ko-KR');
+      quotaCard.dataset.month=u.month;quotaCard.dataset.limit=u.limit;quotaCard.dataset.used=u.used;quotaCard.dataset.remaining=u.remaining;
+      quotaCard.classList.toggle('is-empty',u.remaining===0);quotaCard.classList.toggle('is-low',u.remaining>0&&u.used>=u.limit*.8);
+      const used=quotaCard.querySelector('.ai-quota-used strong'),usedLabel=quotaCard.querySelector('.ai-quota-used span'),pill=quotaCard.querySelector('.ai-quota-pill strong'),bar=quotaCard.querySelector('.ai-quota-bar'),meta=quotaCard.querySelectorAll('.ai-quota-meta strong'),note=quotaCard.querySelector('.ai-quota-source');
+      const month=quotaCard.querySelector('.ai-quota-month'),parts=String(u.month).split('-');
+      if(month)month.textContent=parts[0]+'년 '+Number(parts[1])+'월 · 월 한도 '+fmt(u.limit)+'건';
+      if(used)used.textContent=fmt(u.used);if(usedLabel)usedLabel.textContent='건 사용 / 월 한도 '+fmt(u.limit)+'건';if(pill)pill.textContent=fmt(u.remaining);
+      if(bar){bar.setAttribute('aria-valuenow',u.used);bar.setAttribute('aria-valuemax',u.limit);bar.querySelector('i').style.width=Math.min(100,u.limit?100*u.used/u.limit:100)+'%';}
+      if(meta.length===3){meta[0].textContent=fmt(u.used)+'건';meta[1].textContent=fmt(u.limit)+'건';meta[2].textContent=fmt(u.remaining)+'건';}
+      if(note)note.textContent=u.source==='license'?'라이선스 서버 동기화':u.source==='license_unavailable'?'라이선스 연결 필요 (AI 작성 중지)':'서버 자체 집계';
+    }catch{}finally{quotaBusy=false;}
+  }
+  if(quotaCard)setInterval(pollAiQuota,10000);
 
   document.querySelectorAll('form[data-confirm]').forEach(function (form) {
     form.addEventListener('submit', function (ev) {
