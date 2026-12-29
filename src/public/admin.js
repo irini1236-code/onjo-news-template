@@ -122,4 +122,66 @@
     typeRadios.forEach(function (r) { r.addEventListener('change', syncVideoField); });
     syncVideoField();
   }
+  if (videoField && typeRadios.length) {
+    typeRadios.forEach(function (r) { r.addEventListener('change', syncVideoField); });
+    syncVideoField();
+  }
+
+  // v14.20: D타입 홈 모듈 관리 — 순서 이동(▲/▼)·노출 ON/OFF·개수/높이 옵션을 hidden input(home_modules JSON)으로 직렬화
+  var hmList = document.getElementById('homeModulesList');
+  var hmInput = document.getElementById('homeModulesInput');
+  if (hmList && hmInput) {
+    var hmRenumber = function () {
+      Array.prototype.forEach.call(hmList.children, function (li, i) {
+        var p = li.querySelector('[data-hm-pos]');
+        if (p) p.textContent = String(i + 1);
+      });
+    };
+    var hmSerialize = function () {
+      var out = [];
+      Array.prototype.forEach.call(hmList.children, function (li) {
+        var item = {
+          id: li.getAttribute('data-hm-id') || '',
+          type: li.getAttribute('data-hm-type') || '',
+          on: !!(li.querySelector('[data-hm-on]') && li.querySelector('[data-hm-on]').checked),
+          opts: {},
+        };
+        var slug = li.getAttribute('data-hm-slug');
+        if (slug) item.slug = slug;
+        Array.prototype.forEach.call(li.querySelectorAll('[data-hm-opt]'), function (el) {
+          var k = el.getAttribute('data-hm-opt');
+          if (el.type === 'checkbox') item.opts[k] = !!el.checked;
+          else if (el.type === 'number') { var n = parseInt(el.value, 10); if (isFinite(n)) item.opts[k] = n; }
+          else item.opts[k] = el.value;
+        });
+        out.push(item);
+      });
+      hmInput.value = JSON.stringify(out);
+    };
+    hmList.addEventListener('click', function (ev) {
+      var btn = ev.target.closest('[data-hm-up], [data-hm-down]');
+      if (!btn) return;
+      var li = btn.closest('.hm-item');
+      if (!li) return;
+      if (btn.hasAttribute('data-hm-up')) {
+        var prev = li.previousElementSibling;
+        if (prev) hmList.insertBefore(li, prev);
+      } else {
+        var next = li.nextElementSibling;
+        if (next) hmList.insertBefore(next, li);
+      }
+      hmRenumber();
+      hmSerialize();
+    });
+    hmList.addEventListener('change', function (ev) {
+      var li = ev.target.closest('.hm-item');
+      if (li && ev.target.hasAttribute('data-hm-on')) li.classList.toggle('is-off', !ev.target.checked);
+      hmSerialize();
+    });
+    hmList.addEventListener('input', hmSerialize);
+    var hmForm = hmInput.closest('form');
+    if (hmForm) hmForm.addEventListener('submit', hmSerialize, true);
+    hmRenumber();
+    hmSerialize();
+  }
 })();

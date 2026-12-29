@@ -77,6 +77,8 @@ export const DEFAULT_SETTINGS = {
   copyright_year: '',
   open_reporting: '',
   header_logo_center: '',
+  header_logo_pos: '',
+  favicon_url: '',
   brand_color: '#1E3A8A',
   accent_color: '#F97316',
   site_type: 'classic',
@@ -134,6 +136,8 @@ export const DEFAULT_SETTINGS = {
   api_key: '',
   adsense_client_id: '',
   adsense_txt: '',
+  // v14.20: D타입 홈 모듈 배열(JSON) — 비어 있으면 기본 모듈 순서 사용
+  home_modules: '',
 };
 
 export const SCHEMA_SQL = `

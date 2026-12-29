@@ -33,5 +33,6 @@ const db = new DatabaseSync('data/tenants/onjodaily/site.db');
 db.exec(\"UPDATE articles SET updated_at = published_at WHERE status = 'published'\");
 db.prepare('UPDATE articles SET updated_at = ? WHERE id = 4').run(new Date(Date.now() - 5 * 60000).toISOString());
 db.prepare(\"INSERT INTO settings (key, value) VALUES ('show_ai_summary', '1') ON CONFLICT(key) DO UPDATE SET value = '1'\").run();
+db.prepare(\"UPDATE users SET role = 'hq' WHERE username = 'admin'\").run(); /* v14.21: 데모 언론사 관리자 = 온조 본사 계정(role hq) — E2E 전체 관리자 기능 검증용 */
 console.log('[reset-demo] timestamps polished · show_ai_summary=1');
 "

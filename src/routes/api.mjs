@@ -118,31 +118,54 @@ function normArticleType(v) {
   return null;
 }
 
-function resolveCategory(db, raw) {
- const norm=v=>String(v||'').trim().replace(/\s+/g,'').toLowerCase();
- const rows=db.prepare('SELECT * FROM categories').all().filter(c=>!isPhantomRoot(c));
- const parts=String(raw||'').split(/\s*>\s*/).filter(Boolean);
- if(!parts.length||parts.length>2)return {id:null};
- const choose=(xs,v)=>{const exact=xs.find(x=>x.slug===v);if(exact)return exact;const matches=xs.filter(x=>norm(x.name)===norm(v));return matches.length===1?matches[0]:null;};
- let row=parts.length===1?choose(rows,parts[0]):choose(rows.filter(x=>x.parent_id==null),parts[0]);
- if(parts.length===2){
-    const parent=row;
-    row=parent?choose(rows.filter(x=>x.parent_id===parent.id),parts[1]):null;
-    const umbrella=norm(parts[0]), leaf=norm(parts[1]);
-    // Only the standard PC '뉴스' umbrella may resolve a known, existing canonical root.
-    const newsMap={'교육':'education','사회':'society','사회일반':'society','정치':'politics','정치일반':'politics','정치행정':'politics','정치·행정':'politics','경제':'economy','문화':'culture','스포츠':'sports','국제':'world'};
-    if(!row&&['뉴스','news'].includes(umbrella)&&Object.hasOwn(newsMap,leaf)){
-      const approved=rows.filter(x=>x.parent_id==null&&x.slug===newsMap[leaf]);
-      if(approved.length===1)row=approved[0];
+function resolveCategory(db, raw, { create = true } = {}) {
+  const v = str(raw, 60);
+  if (!v) return { id: null, created: false };
+  const row = db.prepare('SELECT * FROM categories WHERE slug = ?').get(v)
+    || db.prepare('SELECT * FROM categories WHERE lower(name) = lower(?)').get(v);
+  if (row) return { id: row.id, created: false };
+  // v14.20: ‘지역보도자료 > 충남도’처럼 ‘상위 > 하위’ 이름이 오면 새 1차 카테고리를 만들지 않고
+  //         기존 상위 카테고리(지역 보도자료 등)의 하위 카테고리로 잇는다(메뉴에 ‘ > ’ 1차 카테고리가 생기지 않게).
+  const norm = (x) => String(x || '').replace(/\s+/g, '').toLowerCase();
+  const parts = v.split(/\s*[>›»]\s*/).map((x) => x.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    const all = db.prepare('SELECT * FROM categories ORDER BY sort, id').all();
+    const parentName = parts[0];
+    const childName = parts[parts.length - 1];
+    const parent = all.find((c) => c.parent_id == null && norm(c.name) === norm(parentName))
+      || all.find((c) => norm(c.name) === norm(parentName))
+      || all.find((c) => c.parent_id == null && norm(c.slug) === norm(parentName));
+    if (parent) {
+      const child = all.find((c) => Number(c.parent_id) === Number(parent.id) && norm(c.name) === norm(childName))
+        || all.find((c) => norm(c.name) === norm(childName)); // 다른 상위에 이미 있는 같은 이름의 하위 카테고리
+      if (child) return { id: child.id, created: false };
+      if (!create) return { id: null, created: false };
+      let slug = slugify(`${parent.slug}-${childName}`) || `cat-${Date.now().toString(36)}`;
+      if (db.prepare('SELECT id FROM categories WHERE slug = ?').get(slug)) slug = `${slug}-${Math.floor(Date.now() / 1000) % 1000}`;
+      const sortRow = db.prepare('SELECT COALESCE(MAX(sort), -1) AS m FROM categories WHERE parent_id = ?').get(parent.id);
+      const info = db.prepare('INSERT INTO categories (slug, name, sort, parent_id, created_at) VALUES (?, ?, ?, ?, ?)').run(slug, childName.slice(0, 20) || '기타', Number(sortRow.m) + 1, parent.id, nowIso());
+      return { id: Number(info.lastInsertRowid), created: true };
     }
-    // Regional aliases are limited to children of an existing canonical local category.
-    const regionMap={'세종':'sejong','세종시':'sejong','천안':'cheonan','천안시':'cheonan','아산':'asan','아산시':'asan','충남':'chungnam','충남도':'chungnam','충청남도':'chungnam','대전':'daejeon','대전시':'daejeon','대전광역시':'daejeon'};
-    if(!row&&['지역','지역보도자료'].includes(umbrella)){
-      const local=rows.find(x=>x.parent_id==null&&x.slug==='local');
-      if(local){const kids=rows.filter(x=>x.parent_id===local.id);row=choose(kids,parts[1]);if(!row&&Object.hasOwn(regionMap,leaf))row=kids.find(x=>x.slug===regionMap[leaf])||null;}
-    }
+    const byChild = all.find((c) => norm(c.name) === norm(childName));
+    if (byChild) return { id: byChild.id, created: false };
+    // 상위를 못 찾으면 하위 이름으로 새 카테고리(1차)로 만든다
+    const created = (() => {
+      const name = childName.slice(0, 20) || '기타';
+      let slug = slugify(name) || `cat-${Date.now().toString(36)}`;
+      if (db.prepare('SELECT id FROM categories WHERE slug = ?').get(slug)) slug = `${slug}-${Math.floor(Date.now() / 1000) % 1000}`;
+      const sortRow = db.prepare('SELECT COALESCE(MAX(sort), -1) AS m FROM categories').get();
+      const info = db.prepare('INSERT INTO categories (slug, name, sort, created_at) VALUES (?, ?, ?, ?)').run(slug, name, Number(sortRow.m) + 1, nowIso());
+      return { id: Number(info.lastInsertRowid), created: true };
+    })();
+    return created;
   }
- return {id:row?.id??null};
+  if (!create) return { id: null, created: false };
+  let name = v.replace(/^[>\s]+/, '').slice(0, 20) || '기타';
+  let slug = slugify(name) || `cat-${Date.now().toString(36)}`;
+  if (db.prepare('SELECT id FROM categories WHERE slug = ?').get(slug)) slug = `${slug}-${Math.floor(Date.now() / 1000) % 1000}`;
+  const sortRow = db.prepare('SELECT COALESCE(MAX(sort), -1) AS m FROM categories').get();
+  const info = db.prepare('INSERT INTO categories (slug, name, sort, created_at) VALUES (?, ?, ?, ?)').run(slug, name, Number(sortRow.m) + 1, nowIso());
+  return { id: Number(info.lastInsertRowid), created: true };
 }
 
 function parseCaptionCredit(f, existing = {}) {

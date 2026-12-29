@@ -2,6 +2,8 @@
 
 import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage } from '../util.mjs';
 import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, topCategories } from '../db.mjs';
+import { stringifyHomeModules } from '../home-modules.mjs';
+import crypto from 'node:crypto';
 import * as store from '../store.mjs';
 import {
   sendHtml, redirect, parseRequest, isSameOrigin, withQuery, clientIp,
@@ -11,7 +13,7 @@ import {
   checkCsrf, generateApiKey,
 } from '../auth.mjs';
 import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
-import { loginPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage } from '../views/admin.mjs';
+import { loginPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage } from '../views/admin.mjs';
 
 function str(v, max = 500) {
   return String(v ?? '').trim().slice(0, max);
@@ -554,6 +556,7 @@ export async function settingsPost(ctx) {
     sns_facebook_url: /^https?:\/\/[^\s]+$/i.test(str(f.sns_facebook_url, 500)) ? str(f.sns_facebook_url, 500) : '',
     sns_youtube_url: /^https?:\/\/[^\s]+$/i.test(str(f.sns_youtube_url, 500)) ? str(f.sns_youtube_url, 500) : '',
     header_logo_center: f.header_logo_center === '1' ? '1' : '0',
+    header_logo_pos: ['center', 'left', 'right'].includes(String(f.header_logo_pos || '')) ? String(f.header_logo_pos) : '',
     logo_has_tagline: f.logo_has_tagline === '1' ? '1' : '0',
     og_image: ogInput,
     site_verification_naver: str(f.site_verification_naver, 120),
@@ -603,6 +606,7 @@ export async function settingsPost(ctx) {
     donation_holder: str(f.donation_holder, 40),
     donation_note: str(f.donation_note, 140),
   };
+  // v14.20: 홈 모듈(home_modules)은 일반 고객사 설정 저장으로는 바꿀 수 없다 — 온조 본사 전용 /admin/layout 에서만 수정한다.
   setSettings(db, update);
   return back(res, '/admin/settings', '언론사 설정이 저장되었습니다.');
 }
@@ -650,4 +654,78 @@ export async function passwordPost(ctx) {
   if (next !== String(f.confirm || '')) return back(ctx.res, '/admin/settings', '새 비밀번호 확인이 일치하지 않습니다.', true);
   ctx.db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(next), row.id);
   return back(ctx.res, '/admin/settings', '관리자 비밀번호가 변경되었습니다.');
+}
+
+
+/* ---------------------------------- v14.20 HQ-only home module layout (/admin/layout) ---------------------------------- */
+
+function sha256Hex(v) {
+  return crypto.createHash('sha256').update(String(v)).digest('hex');
+}
+
+// 본사 마스터 키 — 환경변수 ONJO_HQ_KEY(원문) 또는 설정 hq_key_hash(sha256) 중 하나로 설정한다.
+function hqExpectedToken(settings) {
+  const envKey = String(process.env.ONJO_HQ_KEY || '').trim();
+  if (envKey) return sha256Hex(envKey);
+  const hash = String((settings && settings.hq_key_hash) || '').trim().toLowerCase();
+  return /^[0-9a-f]{64}$/.test(hash) ? hash : '';
+}
+
+function hqCookie(ctx) {
+  const raw = String(ctx.req.headers.cookie || '');
+  const m = /(?:^|;\s*)onjo_hq=([0-9a-f]{64})/.exec(raw);
+  return m ? m[1] : '';
+}
+
+function isHqUnlocked(ctx) {
+  // v14.21: 온조 본사 계정(role='hq', create-hq.mjs / 원격 부트스트랩으로만 생성)으로 로그인했거나,
+  //         본사 마스터 키(ONJO_HQ_KEY / hq_key_hash)로 잠금을 풀었을 때만 홈 모듈 관리 허용.
+  if (ctx.user && ctx.user.role === 'hq') return true;
+  const want = hqExpectedToken(ctx.settings);
+  return !!want && hqCookie(ctx) === want;
+}
+
+export function hqLayoutGet(ctx) {
+  const configured = !!hqExpectedToken(ctx.settings);
+  const unlocked = isHqUnlocked(ctx);
+  const html = hqLayoutPage({ settings: ctx.settings, user: ctx.user, csrf: ctx.user.token, categories: ctx.categories, query: ctx.query, unlocked, configured });
+  sendHtml(ctx.res, 200, html);
+}
+
+export async function hqLayoutUnlock(ctx) {
+  const { req, res } = ctx;
+  if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(res, '/admin/layout', '보안 토큰이 확인되지 않았습니다.', true);
+  const want = hqExpectedToken(ctx.settings);
+  if (!want) return back(res, '/admin/layout', '본사 마스터 키가 설정되지 않았습니다.', true);
+  if (sha256Hex(String(f.hq_key || '').trim()) !== want) return back(res, '/admin/layout', '본사 마스터 키가 올바르지 않습니다.', true);
+  res.setHeader('Set-Cookie', `onjo_hq=${want}; Path=/admin; HttpOnly; SameSite=Lax; Max-Age=43200`);
+  return redirect(res, '/admin/layout');
+}
+
+export async function hqLayoutLock(ctx) {
+  const { req, res } = ctx;
+  if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(res, '/admin/layout', '보안 토큰이 확인되지 않았습니다.', true);
+  res.setHeader('Set-Cookie', 'onjo_hq=; Path=/admin; HttpOnly; SameSite=Lax; Max-Age=0');
+  return redirect(res, '/admin/layout');
+}
+
+export async function hqLayoutPost(ctx) {
+  const { req, res, db } = ctx;
+  if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
+  const body = await readForm(ctx, 256 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(res, '/admin/layout', '보안 토큰이 확인되지 않았습니다.', true);
+  if (!isHqUnlocked(ctx)) return back(res, '/admin/layout', '본사 전용입니다. 마스터 키로 잠금을 해제해 주세요.', true);
+  let parsed = null;
+  try { parsed = JSON.parse(String(f.home_modules || '')); } catch { parsed = null; }
+  const json = stringifyHomeModules(parsed);
+  if (!json) return back(res, '/admin/layout', '모듈 목록이 비어 있거나 형식이 올바르지 않습니다.', true);
+  setSetting(db, 'home_modules', json);
+  return back(res, '/admin/layout', '홈 모듈이 저장되었습니다. 고객사 홈 화면에 바로 반영됩니다.');
 }

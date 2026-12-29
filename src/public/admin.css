@@ -433,3 +433,25 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
   .td-article-title { max-width: 200px; }
   .adm-search input { width: 140px; }
 }
+
+/* v14.20: 홈 모듈 관리(hm-*) */
+.hm-list { list-style: none; margin: 12px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hm-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; background: #fff; }
+.hm-item.is-off { background: #f8fafc; opacity: .72; }
+.hm-pos { flex: none; width: 26px; height: 26px; display: inline-grid; place-items: center; border-radius: 8px; background: var(--brand-tint, #eef2ff); color: var(--brand, #1E3A8A); font-size: 12.5px; font-weight: 700; }
+.hm-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hm-name { font-size: 14px; font-weight: 700; color: #111827; }
+.hm-kind { margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600; font-style: normal; }
+.hm-desc { font-size: 12px; color: #64748b; }
+.hm-opts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+.hm-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #334155; }
+.hm-opt input[type="number"] { width: 72px; height: 28px; padding: 0 6px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 12.5px; }
+.hm-opt-check input { width: 15px; height: 15px; }
+.hm-toggle { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; color: #334155; white-space: nowrap; cursor: pointer; }
+.hm-move { flex: none; display: inline-flex; gap: 4px; }
+.hm-btn { width: 30px; height: 30px; display: inline-grid; place-items: center; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; font-size: 12px; cursor: pointer; }
+.hm-btn:hover { background: var(--brand-tint, #eef2ff); color: var(--brand, #1E3A8A); border-color: var(--brand-mid, #93c5fd); }
+@media (max-width: 680px) {
+  .hm-item { flex-wrap: wrap; }
+  .hm-info { flex-basis: 70%; }
+}

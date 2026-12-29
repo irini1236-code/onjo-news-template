@@ -86,7 +86,8 @@ export function normalizeAdsenseClientId(raw) {
 export function renderHead({ settings, title, description, canonicalPath = '/', og = {}, jsonLd = [], noindex = false }) {
   const siteName = settings.site_name || '뉴스';
   const siteUrl = siteUrlOf(settings);
-  const fullTitle = title ? `${title} : ${siteName}` : `${siteName}${settings.tagline ? ` | ${settings.tagline}` : ''}`;
+  // v14.21: 홈 탭 제목은 파비콘 옆에 매체명만 깔끔하게(슬로건·부제 접미사 없음)
+  const fullTitle = title ? `${title} : ${siteName}` : siteName;
   const desc = truncate(description || settings.tagline || `${siteName} 최신 뉴스`, 200);
   const canonical = siteUrl ? absUrl(settings, canonicalPath) : '';
   const ogImage = absUrl(settings, og.image || settings.og_image || settings.logo_url || '');
@@ -132,26 +133,46 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
     if (og.author) parts.push(`<meta name="twitter:data1" content="${esc(og.author)}">`);
   }
   parts.push(`<link rel="alternate" type="application/rss+xml" title="${esc(siteName)} RSS" href="/rss.xml">`);
-  parts.push(`<link rel="icon" type="image/svg+xml" href="/favicon.svg">`);
+  // v14.21: 사이트별 커스텀 파비콘(설정 favicon_url, /assets/*.svg 또는 http 주소) — 없으면 생성형 /favicon.svg
+  const favHref = (() => { const v = String((settings && settings.favicon_url) || '').trim(); return /^https?:\/\/[^\s]+$/i.test(v) || /^\/assets\/[A-Za-z0-9_\-./]+\.(?:svg|png|ico|webp)$/i.test(v) ? v : '/favicon.svg'; })();
+  parts.push(`<link rel="icon" type="image/svg+xml" href="${esc(favHref)}${favHref === '/favicon.svg' ? '' : '?v=3'}">`);
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=35">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=36">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
+}
+
+// v14.21: 메뉴 줄 아래 입체 포인트 테두리 색 온조 공통 규격 —
+//   메뉴 배경이 빨강·주황·따뜻한 계열이면 온조 네이비(#10214B), 파랑·네이비·청록·기타 계열이면 온조 오렌지(#F97316).
+export function navAccentFor(brandColor) {
+  const hex = normalizeHex(brandColor, '#1E3A8A').replace('#', '');
+  const r = parseInt(hex.slice(0, 2), 16) / 255; const g = parseInt(hex.slice(2, 4), 16) / 255; const b = parseInt(hex.slice(4, 6), 16) / 255;
+  const mx = Math.max(r, g, b); const mn = Math.min(r, g, b); const d = mx - mn;
+  let h = 0;
+  if (d > 0) {
+    if (mx === r) h = ((g - b) / d) % 6;
+    else if (mx === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60; if (h < 0) h += 360;
+  }
+  const warm = mx === mn ? false : (h <= 55 || h >= 330);
+  return warm ? '#10214B' : '#F97316';
 }
 
 export function paletteStyle(settings) {
   const p = palette(settings.brand_color);
   // v14.15: 강조 색(accent_color) — 메뉴 줄 아래 가는 포인트 라인 등에 쓴다. 비어 있으면 온조 오렌지 기본값.
   const accent = normalizeHex(settings.accent_color, '#F97316');
-  return `--brand:${p.brand};--brand-dark:${p.dark};--brand-deep:${p.deep};--brand-night:${p.night};--brand-tint:${p.tint};--brand-soft:${p.soft};--brand-mid:${p.mid};--on-brand:${p.onBrand};--brand-contrast:${p.onBrand};--brand-accent:${p.accent};--accent:${accent};`;
+  const navAccent = navAccentFor(settings.brand_color);
+  return `--brand:${p.brand};--brand-dark:${p.dark};--brand-deep:${p.deep};--brand-night:${p.night};--brand-tint:${p.tint};--brand-soft:${p.soft};--brand-mid:${p.mid};--on-brand:${p.onBrand};--brand-contrast:${p.onBrand};--brand-accent:${p.accent};--accent:${accent};--nav-accent:${navAccent};`;
 }
 
 // v7: 제호 바로 앞에 붙는 기본 심벌 — 공식 온조 펜촉 로고(딥네이비 둥근 배지 + 오렌지 펜촉, 순수 벡터)
 export const ONJO_PEN_MARK = '/assets/onjo-logo.svg';
 
-function logoHtml(settings, { light = false } = {}) {
+export function logoHtml(settings, { light = false } = {}) {
   const name = settings.site_name || '뉴스';
   // v14.15: 다크 푸터(light)용 화이트 로고 설정 logo_light_url — 있으면 푸터에서 화이트 로고를 쓴다(없으면 logo_url 그대로).
   if (light && String(settings.logo_light_url || '').trim()) {
@@ -241,8 +262,10 @@ export function footerSnsHtml(settings) {
 
 // v14.16: 상단 ‘최종편집: YYYY-MM-DD HH:mm’ — 서버가 현재 KST 시각을 초기 렌더하고,
 //         app.js가 1초마다 Asia/Seoul 기준으로 다시 써서 시계처럼 흐르게 한다([data-kst-now]).
+// v14.20: 번역 시 시계 깜빡임 수정 — '최종편집:' 라벨(번역 대상)과 시각 숫자(notranslate)를 분리한다.
+//         시각 숫자는 번역기가 건드리지 않고, app.js는 분(HH:MM)이 바뀔 때만 숫자를 갱신한다.
 export function editedHtml(className = 'topbar-edit') {
-  return `<span class="${esc(className)}"><span>최종편집: </span><time data-kst-now translate="no" class="notranslate">${esc(kstNowStamp())}</time></span>`;
+  return `<span class="${esc(className)}"><span class="kst-label">최종편집: </span><span class="kst-time notranslate" translate="no" data-kst-now>${esc(kstNowStamp())}</span></span>`;
 }
 
 // 최신 뉴스 라벨 오른쪽에서 기사 제목들이 왼쪽으로 끊김 없이 흘러간다.
@@ -360,7 +383,11 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
     //        로고 바는 흰색 유지, 메뉴 줄만 언론사 대표색(primary_color) 배경 + 흰 글씨, 활성 메뉴는 알약 배경 없이 밑줄·굵기 강조.
     // v14.15: header_logo_center='1' — 명함식 브랜드 배치: 1단 흰 바 정중앙에 큰 로고, 로고 바로 위에 작은 슬로건(꺾쇠 위), 유틸은 좌·우 균형.
     // v14.16: 왼쪽에 ‘최종편집: YYYY-MM-DD HH:mm’(KST 실시간). logo_has_tagline='1'이면 슬로건이 로고 안에 들어가 있어 따로 그리지 않는다.
-    const centerLogo = String(settings.header_logo_center || '') === '1';
+    // v14.21: 고객사가 고르는 헤더 로고 위치 — 설정 header_logo_pos(center|left|right), 비어 있으면 기존 header_logo_center 체크 따름.
+    const logoPos = ['center', 'left', 'right'].includes(String(settings.header_logo_pos || ''))
+      ? String(settings.header_logo_pos)
+      : (String(settings.header_logo_center || '') === '1' ? 'center' : 'left');
+    const centerLogo = logoPos === 'center';
     const showTaglineTop = !!settings.tagline && String(settings.logo_has_tagline || '') !== '1';
     // v14.17: 우측 상단 유틸 한 줄 — 검색 · 제보 · 광고문의 · 로그인
     const utilHtml = `<div class="feed-util">
@@ -371,19 +398,30 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
             <a class="feed-util-link feed-login" href="/admin/login">로그인</a>
           </div>`;
     // v14.17: PC 왼쪽은 위쪽에 국기 7개, 아래쪽에 ‘최종편집: YYYY-MM-DD HH:mm’(둘 사이 10px 간격). 모바일은 grid-area로 배치.
+    // v14.21: 중앙 로고형(D) — B타입(시사픽)처럼 맨 위에 연한 회색 유틸리티 바(국기·최종편집 | 검색·제보·광고문의·로그인)를
+    //         따로 두고, 그 아래 중앙 로고 영역은 상하 여백을 넉넉·균형 있게 잡는다(규격화된 공통 헤더 모듈).
+    const utilBar = `<div class="feed-utilbar">
+        <div class="container feed-utilbar-in">
+          <div class="feed-utilbar-left">${langSwitchHtml(settings)}${editedHtml('feed-edited')}</div>
+          ${utilHtml.replace(langSwitchHtml(settings), '')}
+        </div>
+      </div>`;
     const barInner = centerLogo
-      ? `<div class="feed-bar-left">${langSwitchHtml(settings)}${editedHtml('feed-edited')}</div>
-          <div class="feed-brand-center">
+      ? `<div class="feed-brand-center">
             ${showTaglineTop ? `<span class="feed-tagline-top">${esc(settings.tagline)}</span>` : ''}
             <a class="brand brand-feed" href="/">${logoHtml(settings)}</a>
-          </div>
-          ${utilHtml.replace(langSwitchHtml(settings), '')}`
-      : `<a class="brand brand-feed" href="/">${logoHtml(settings)}</a>
+          </div>`
+      : logoPos === 'right'
+        ? `<span class="feed-bar-spacer" aria-hidden="true"></span>
+          <a class="brand brand-feed" href="/">${logoHtml(settings)}</a>
+          <div class="feed-bar-right">${editedHtml('feed-edited')}${utilHtml}</div>`
+        : `<a class="brand brand-feed" href="/">${logoHtml(settings)}</a>
           ${settings.tagline ? `<span class="feed-tagline">${esc(settings.tagline)}</span>` : ''}
           <div class="feed-bar-right">${editedHtml('feed-edited')}${utilHtml}</div>`;
     return `<header class="site-header hdr-feed">
-      <div class="feed-top">
-        <div class="container feed-bar${centerLogo ? ' feed-bar-center' : ''}">
+      ${centerLogo ? utilBar : ''}
+      <div class="feed-top${centerLogo ? ' feed-top-center' : ''}">
+        <div class="container feed-bar${centerLogo ? ' feed-bar-center' : ''}${logoPos === 'right' ? ' feed-bar-logo-right' : ''}" data-logo-pos="${esc(logoPos)}">
           ${barInner}
         </div>
       </div>
@@ -431,18 +469,16 @@ export function renderSiteFooter({ settings, categories }) {
   if (settings.address) items3.push(`<span class="fl-item"><b>주소</b> ${esc(settings.address)}</span>`);
   if (settings.phone) items3.push(`<span class="fl-item"><b>전화</b> <a href="tel:${esc(settings.phone.replace(/[^0-9+]/g, ''))}">${esc(settings.phone)}</a></span>`);
   if (settings.email) items3.push(`<span class="fl-item"><b>이메일</b> <a href="mailto:${esc(settings.email)}">${esc(settings.email)}</a></span>`);
-  const catLinks = publicRootCategories(categories).map((c) => `<a href="${categoryHref(settings, c.slug)}">${esc(c.name)}</a>`).join('');
+  // v14.20: 푸터 정리 — 상단(로고 옆·SNS 단추 왼쪽)에 매체 안내 링크 줄(매체소개·찾아오시는 길·이용약관 …),
+  //         하단에는 법적 표기 · 열린보도원칙 · 저작권 줄만 남긴다(카테고리 메뉴·하단 중복 링크 줄 제거).
+  const policyLinks = `<nav class="fl-links footer-links" aria-label="매체 안내"><a href="/about">매체소개</a><a href="/location">찾아오시는 길</a><a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a><a href="/youth">청소년보호정책</a><a href="/ombudsman">고충처리인</a><a href="/ethics">윤리강령</a><a href="/copyright">저작권보호정책</a><a href="/email-policy">이메일무단수집거부</a><a href="/report">기사제보</a></nav>`;
   return `<footer class="site-footer">
     <div class="container footer-top">
       <div class="footer-brand">
         <a class="brand brand-footer" href="/">${logoHtml(settings, { light: true })}</a>
         ${settings.tagline ? `<p class="footer-tagline">${esc(settings.tagline)}</p>` : ''}
       </div>
-      <nav class="footer-nav" aria-label="푸터 메뉴">
-        ${catLinks}
-        <a href="/report">제보</a>
-        <a href="/rss.xml">RSS</a>
-      </nav>
+      ${policyLinks}
       ${footerSnsHtml(settings)}
     </div>
     <div class="container footer-legal">
@@ -450,7 +486,6 @@ export function renderSiteFooter({ settings, categories }) {
       ${items2.length ? `<p class="fl-row">${items2.join('')}</p>` : ''}
       ${items3.length ? `<p class="fl-row">${items3.join('')}</p>` : ''}
       ${settings.open_reporting ? `<p class="fl-open">${esc(settings.open_reporting)}</p>` : ''}
-      <p class="fl-links"><a href="/about">매체소개</a><a href="/location">찾아오시는 길</a><a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a><a href="/youth">청소년보호정책</a><a href="/ombudsman">고충처리인</a><a href="/ethics">윤리강령</a><a href="/copyright">저작권보호정책</a><a href="/email-policy">이메일무단수집거부</a><a href="/report">기사제보</a></p>
       <div class="footer-bottom-row">
         <p class="copyright">COPYRIGHT © ${esc(settings.copyright_year || year)} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
         <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO · 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="17" height="17"><span class="pb-name">ONJO</span></a>
@@ -476,7 +511,7 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=16" defer></script>
+<script src="/assets/app.js?v=17" defer></script>
 ${String(settings.donation_enabled ?? '1') === '1' && settings.donation_account ? '<script src="/assets/donation.js?v=1" defer></script>' : ''}
 </body>
 </html>`;
