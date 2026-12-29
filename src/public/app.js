@@ -161,6 +161,96 @@
     sync();
   });
 
+  /* ---------------------------------- v14.30: 메인 영상판 ‹ › 3개씩 넘기기 ---------------------------------- */
+  document.querySelectorAll('[data-video-board]').forEach(function (board) {
+    var cards = Array.prototype.slice.call(board.querySelectorAll('[data-vb-card]'));
+    var sec = board.closest('.video-theater') || board.parentNode;
+    var prev = sec.querySelector('[data-vb-prev]');
+    var next = sec.querySelector('[data-vb-next]');
+    if (!cards.length || !prev || !next) return;
+    var per = Math.max(1, parseInt(board.getAttribute('data-vb-per') || '3', 10) || 3);
+    var pages = Math.ceil(cards.length / per);
+    if (pages <= 1) { var nav = sec.querySelector('[data-vb-nav]'); if (nav) nav.hidden = true; return; }
+    var page = 0;
+    var go = function (p, dir) {
+      page = ((p % pages) + pages) % pages;
+      cards.forEach(function (c, i) {
+        if (Math.floor(i / per) === page) c.removeAttribute('hidden'); else c.setAttribute('hidden', '');
+      });
+      board.classList.remove('vb-next', 'vb-prev');
+      void board.offsetWidth;
+      board.classList.add(dir < 0 ? 'vb-prev' : 'vb-next');
+    };
+    prev.addEventListener('click', function () { go(page - 1, -1); });
+    next.addEventListener('click', function () { go(page + 1, 1); });
+  });
+
+  /* ---------------------------------- v14.30: 영상 시어터 ‹ 이전 / 다음 › 전환 (같은 페이지에서 대표 iframe·제목·메타 즉시 교체) ---------------------------------- */
+  document.querySelectorAll('.vt-theater [data-vt-nav]').forEach(function (nav) {
+    var theater = nav.closest('.vt-theater');
+    var screen = theater ? theater.querySelector('[data-vt-screen]') : null;
+    var titleBox = theater ? theater.querySelector('[data-vt-title]') : null;
+    var metaBox = theater ? theater.querySelector('[data-vt-meta]') : null;
+    var countEl = nav.querySelector('[data-vt-count]');
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.video-theater-page [data-video-card]'));
+    if (!theater || !screen || !titleBox || !cards.length) return;
+    var titleLink = titleBox.querySelector('a');
+    var featPoster = screen.querySelector('.vt-theater-poster img');
+    var items = [{
+      id: theater.getAttribute('data-article-id') || '',
+      yt: theater.getAttribute('data-youtube-id') || '',
+      title: titleLink ? titleLink.textContent.trim() : '',
+      href: titleLink ? titleLink.getAttribute('href') : '#',
+      metaHtml: metaBox ? metaBox.innerHTML : '',
+      poster: featPoster ? featPoster.getAttribute('src') : '',
+      el: null
+    }];
+    cards.forEach(function (c) {
+      var link = c.querySelector('.vt-card-title a');
+      var img = c.querySelector('.vt-img');
+      var meta = c.querySelector('.vt-card-body .lc-meta');
+      items.push({
+        id: c.getAttribute('data-article-id') || '',
+        yt: c.getAttribute('data-youtube-id') || '',
+        title: link ? link.textContent.trim() : '',
+        href: link ? link.getAttribute('href') : '#',
+        metaHtml: meta ? meta.outerHTML : '',
+        poster: img ? img.getAttribute('src') : '',
+        el: c
+      });
+    });
+    var cur = 0;
+    var show = function (i) {
+      cur = ((i % items.length) + items.length) % items.length;
+      var it = items[cur];
+      screen.innerHTML = '';
+      if (it.yt) {
+        var wrap = document.createElement('div');
+        wrap.className = 'video-embed';
+        var ifr = document.createElement('iframe');
+        ifr.src = 'https://www.youtube.com/embed/' + encodeURIComponent(it.yt) + '?autoplay=1&rel=0';
+        ifr.title = it.title;
+        ifr.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+        ifr.setAttribute('allowfullscreen', '');
+        wrap.appendChild(ifr);
+        screen.appendChild(wrap);
+      } else {
+        var pdiv = document.createElement('div');
+        pdiv.className = 'vt-theater-poster';
+        if (it.poster) { var pim = document.createElement('img'); pim.src = it.poster; pim.alt = it.title; pdiv.appendChild(pim); }
+        screen.appendChild(pdiv);
+      }
+      if (titleLink) { titleLink.textContent = it.title; titleLink.setAttribute('href', it.href); }
+      if (metaBox) metaBox.innerHTML = it.metaHtml;
+      theater.setAttribute('data-article-id', it.id);
+      if (it.yt) theater.setAttribute('data-youtube-id', it.yt); else theater.removeAttribute('data-youtube-id');
+      items.forEach(function (x, k) { if (x.el) x.el.classList.toggle('is-playing', k === cur); });
+      if (countEl) countEl.textContent = (cur + 1) + ' / ' + items.length;
+    };
+    nav.querySelector('[data-vt-prev]').addEventListener('click', function () { show(cur - 1); });
+    nav.querySelector('[data-vt-next]').addEventListener('click', function () { show(cur + 1); });
+  });
+
   /* ---------------------------------- v5 포토 1장 쇼케이스 (4.5초 자동 롤링 · 호버·포커스·터치 정지) ---------------------------------- */
   document.querySelectorAll('[data-photo-showcase]').forEach(function (root) {
     var track = root.querySelector('[data-ps-track]');

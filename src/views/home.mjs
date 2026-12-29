@@ -620,23 +620,37 @@ function cleanHomeSummary(a, max = 96) {
 export function pickFeedEditorial(d, { heroCount = 4, topCount = 8 } = {}) {
   const { top, rest, hero } = d;
   const poolAll = d.all && d.all.length ? d.all : [top, ...rest].filter(Boolean);
-  const ordered = [];
+  // v14.30: 후보 풀도 예외 없이 최신 발행순(발행·엠바고 해제 시각 DESC, id DESC)으로 정렬 — 헤드라인 후보(hero)가 앞에 끼어 구 기사가 먼저 오지 않게.
+  const tOf = (a) => Date.parse(a.effective_at || a.published_at || a.created_at || 0) || 0;
   const seen = new Set();
+  const collected = [];
   for (const a of [...((hero && hero.length) ? hero : [top, ...rest]), ...poolAll]) {
-    if (!a) continue;
-    if (!seen.has(a.id)) { ordered.push(a); seen.add(a.id); }
-    if (ordered.length >= Math.max(90, topCount + heroCount + 6)) break; // 탑뉴스 카드와 커버가 사진 있는 기사를 찾을 수 있게 후보 풀
+    if (!a || seen.has(a.id)) continue;
+    seen.add(a.id); collected.push(a);
   }
+  const ordered = collected.sort((x, y) => tOf(y) - tOf(x) || (Number(y.id) || 0) - (Number(x.id) || 0)).slice(0, Math.max(90, topCount + heroCount + 6));
   if (!ordered.length) return { heroSlides: [], topNews: [] };
   const isNews = (a) => (a.article_type || 'news') === 'news';
-  // v14.20: 커버 스토리(3/4 포스터 + 1/4 롤링)는 신문사가 관리자에서 ‘헤드라인’으로 직접 체크한 기사(is_top)만 최신 발행순으로 올린다.
-  //   reader 의 hero = store.headlineStories() = 헤드라인 지정 기사(최신 발행순). 체크된 기사가 하나도 없을 때만 최신 기사로 폴백한다.
-  const designated = (hero && hero.length) ? hero.filter((a) => a && !a._hlFill).slice(0, heroCount) : [];
-  let heroSlides = designated.slice();
-  // v14.22: 커버 첫 포스터 기사에 사진이 없으면(로고 자리표시 방지) 헤드라인 지정 기사 중 사진이 있는 기사를 첫 슬라이드로 올린다.
-  if (heroSlides.length > 1 && !(heroSlides[0] && heroSlides[0].image)) {
-    const pi = heroSlides.findIndex((a) => a && a.image);
-    if (pi > 0) heroSlides = [heroSlides[pi], ...heroSlides.filter((_, i) => i !== pi)];
+  // v14.30: 헤드라인은 최신 발행순(store.headlineStories) — 그 중 사진 있는 기사를 먼저 커버·롤링 목록에 올리고
+  //   자리가 남으면 최신 후보 중 사진 있는 기사 → 나머지 최신 기사 순으로 채워 사진 없는 기사(로고 자리표시)를 맨 앞에 두지 않는다.
+  const designated = (hero && hero.length) ? hero.filter((a) => a && !a._hlFill) : [];
+  const hasImg = (a) => !!(a && (a.image || articleYoutubeId(a)));
+  let heroSlides = [];
+  for (const a of designated) {
+    if (heroSlides.length >= heroCount) break;
+    if (hasImg(a)) heroSlides.push(a);
+  }
+  const heroPicked = new Set(heroSlides.map((a) => a.id));
+  const designatedIds = new Set(designated.map((a) => a.id));
+  for (const a of ordered) {
+    if (heroSlides.length >= heroCount) break;
+    if (heroPicked.has(a.id) || designatedIds.has(a.id) || !hasImg(a)) continue;
+    heroSlides.push(a); heroPicked.add(a.id);
+  }
+  for (const a of designated) {
+    if (heroSlides.length >= heroCount) break;
+    if (heroPicked.has(a.id)) continue;
+    heroSlides.push(a); heroPicked.add(a.id);
   }
   if (!heroSlides.length) {
     heroSlides.push(ordered[0]);
@@ -840,19 +854,21 @@ function renderFeedModule(m, d) {
       const count = Math.max(3, Math.min(6, Number(opts.count) || 3));
       const h = Math.max(200, Math.min(460, Number(opts.height) || 260));
       const grid = opts.grid === true;
-      const list = videos.slice(0, count);
+      // v14.30: 메인 영상판 3열 그리드 — 최신 영상을 넉넉히(최대 15개 = 5쪽) 불러와 3개씩 보여 주고 헤더의 ‹ / › 단추로 다음·이전 3개를 페이지 전환한다(app.js [data-video-board]).
+      const list = grid ? videos.slice(0, Math.min(15, count * 5)) : videos.slice(0, count);
       let inner;
       if (grid) {
-        const cards = list.map((a) => `<article class="fv3-card" data-article-id="${a.id}">
+        const cards = list.map((a, i) => `<article class="fv3-card" data-article-id="${a.id}" data-vb-card${i >= count ? ' hidden' : ''}>
         <a class="fv3-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}" draggable="false">${videoThumbHtml(a)}<span class="shorts-play">${ICON.play}</span></a>
         <h3 class="fv3-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
       </article>`).join('');
-        inner = `<div class="feed-video-grid3${count <= 3 ? ' is-fixed' : ''}">${cards}</div>`;
+        inner = `<div class="feed-video-grid3${count <= 3 ? ' is-fixed' : ''}" data-video-board data-vb-per="${count}">${cards}</div>`;
       } else {
         inner = videoGallery({ videos, variant: 'feed', kind: 'video' });
       }
+      const boardNav = (grid && list.length > count) ? `<div class="vb-nav" data-vb-nav><button type="button" class="vb-btn" data-vb-prev aria-label="이전 영상 3개"><span class="vb-ico" aria-hidden="true">‹</span></button><button type="button" class="vb-btn" data-vb-next aria-label="다음 영상 3개"><span class="vb-ico" aria-hidden="true">›</span></button></div>` : '';
       const html = `<section class="feed-section feed-media video-section video-theater${grid ? '' : ' is-strip'}" data-media-section="video" data-video-category="${esc((d.videoCat && d.videoCat.slug) || '')}" style="--vt-h:${h}px;--vt-cols:${Math.min(3, count)}">
-      <header class="feed-head"><div><h2>${esc(videoSectionTitle(d, '영상 · 쇼츠'))}</h2></div><a class="feed-more" href="${videoSectionHref(settings, d)}">더보기 ${ICON.chevron}</a></header>
+      <header class="feed-head"><div><h2>${esc(videoSectionTitle(d, '영상 · 쇼츠'))}</h2></div><div class="feed-tools">${boardNav}<a class="feed-more" href="${videoSectionHref(settings, d)}">더보기 ${ICON.chevron}</a></div></header>
       ${inner}
     </section>`;
       return { kind, html };

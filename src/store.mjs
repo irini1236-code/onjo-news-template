@@ -158,22 +158,9 @@ export function breakingItems(db, now, limit = 6) {
 //   D타입 커버 스토리는 지정 기사만 쓰고(pickFeedEditorial), 타입 A·B·C 처럼 1~6순위가 필요한 곳의 부족분은
 //   ‘지역 보도자료(local 및 하위)’가 아닌 주요 기사로만 뒤에 채운다(_hlFill 표시). 지정 기사가 하나도 없을 때만 최신 기사로 폴백.
 export function headlineStories(db, now, limit = 4) {
-  const designated = fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.is_top = 1 ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
-  if (designated.length >= limit) return designated;
-  const seen = new Set(designated.map((a) => a.id));
-  const out = designated.slice();
-  const pool = fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, Math.max(90, limit * 25)));
-  for (const a of pool) {
-    if (out.length >= limit) break;
-    if (seen.has(a.id)) continue;
-    const slug = String(a.category_slug || '');
-    const pslug = String(a.parent_category_slug || '');
-    if (slug === 'local' || pslug === 'local') continue;
-    a._hlFill = true;
-    out.push(a); seen.add(a.id);
-  }
-  if (out.length) return out;
-  return pool.slice(0, limit);
+  // v14.30: 헤드라인(커버)·탑뉴스도 예외 없이 최신 발행순 — 최신 공개 기사부터 limit건.
+  //   (예전: 관리자가 예전에 체크한 is_top 기사가 먼저 와서, 오래된 기사가 최신 기사보다 앞에 오는 문제가 있었다.)
+  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
 }
 
 export function lastEdited(db, now) {

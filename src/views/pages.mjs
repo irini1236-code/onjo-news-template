@@ -225,16 +225,24 @@ function videoTemplateFeature(a, settings) {
 
 // B·D 타입 — 영화관 스크린처럼 양옆 끝까지 차는 통판 시어터 밴드(어두운 극장 배경 + 16:9 대형 스크린 + 정보 바).
 // v14.15 사용자 지시: 스크린 아래 자잘한 설명(요약)과 ‘기사에서 보기’ 버튼은 빼고, 제목(클릭 → 기사)과 날짜·카테고리만 간단히.
-function videoTheaterFeature(a, settings, pageHeadHtml = '') {
+// v14.30: 큰 시어터 스크린에 ‹ 이전 / 다음 › 영상 넘기기 단추 추가 — app.js가 iframe·제목·메타를 즉시 전환하고 재생 중 카드(.is-playing)를 표시한다.
+function videoTheaterFeature(a, settings, pageHeadHtml = '', navCount = 1) {
   const yt = articleYoutubeId(a);
   const embed = videoEmbed(settings, a) || (a.image ? `<div class="vt-theater-poster"><img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}"></div>` : '');
   return `<section class="vt-theater" data-video-feature data-article-id="${Number(a.id) || 0}"${yt ? ` data-youtube-id="${esc(yt)}"` : ''}>
       <div class="vt-theater-head"><div class="container wide">${pageHeadHtml}</div></div>
-      <div class="vt-theater-screen">${embed}</div>
+      <div class="vt-theater-screen" data-vt-screen>${embed}</div>
       <div class="vt-theater-bar">
         <div class="container wide vt-theater-info">
-          <h2 class="vt-theater-title"><a href="/article/${a.id}">${esc(a.title)}</a></h2>
-          ${listMeta(a)}
+          <div class="vt-theater-copy">
+            <h2 class="vt-theater-title" data-vt-title><a href="/article/${a.id}">${esc(a.title)}</a></h2>
+            <div class="vt-theater-meta" data-vt-meta>${listMeta(a)}</div>
+          </div>
+          <div class="vt-theater-nav" data-vt-nav>
+            <button type="button" class="vt-nav-btn" data-vt-prev aria-label="이전 영상"><span class="vt-nav-ico" aria-hidden="true">‹</span> 이전</button>
+            <span class="vt-nav-count" data-vt-count aria-live="polite">1 / ${Number(navCount) || 1}</span>
+            <button type="button" class="vt-nav-btn" data-vt-next aria-label="다음 영상">다음 <span class="vt-nav-ico" aria-hidden="true">›</span></button>
+          </div>
         </div>
       </div>
     </section>`;
@@ -260,7 +268,7 @@ export function renderVideoListPage(p) {
     <div class="container wide vt-top">
       ${bannerSlot('top', banners, 'ad-top')}
     </div>
-    ${featured ? videoTheaterFeature(featured, settings, pageHead) : `<div class="container wide">${pageHead}</div>`}
+    ${featured ? videoTheaterFeature(featured, settings, pageHead, 1 + articles.length) : `<div class="container wide">${pageHead}</div>`}
     <div class="container wide vt-theater-body">
       ${cardGrid('vt-grid-theater', false)}
       ${pagination({ basePath, query: {}, page, totalPages })}

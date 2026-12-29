@@ -259,7 +259,8 @@ export function home(ctx, res) {
   const latestPool = dedupe(latestSource, (siteType === 'magazine' || siteType === 'feed') ? 8 : 9);
   const videoCat = videoCategoryOf(ctx.settings, ctx.categories);
   // v14.20: D타입 모듈 옵션(개수)에 맞춰 영상·포토·많이 본 뉴스 양을 조정한다.
-  const videoLimit = Math.max(10, Math.min(6, Number(feedOpt('video_theater').count) || 3) + 6);
+  // v14.30: D타입 메인 영상판 3개씩 넘기기(최대 15개 = 5쪽)를 위해 최신 영상을 15건까지 불러온다.
+  const videoLimit = siteType === 'feed' ? 15 : Math.max(10, Math.min(6, Number(feedOpt('video_theater').count) || 3) + 6);
   const photoLimit = siteType === 'feed' ? Math.max(3, Math.min(10, Number(feedOpt('photo_showcase').count) || 10)) : 10;
   const rankLimit = siteType === 'feed'
     ? Math.max(3, Math.min(10, Math.max(Number(feedOpt('side_rank').count) || 7, Number(feedOpt('bottom_widgets').count) || 7)))
