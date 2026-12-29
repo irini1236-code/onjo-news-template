@@ -83,7 +83,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=13">
+<link rel="stylesheet" href="/assets/admin.css?v=14">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -110,7 +110,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=9" defer></script>
+<script src="/assets/admin.js?v=10" defer></script>
 </body>
 </html>`;
 }
@@ -130,7 +130,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=13">
+<link rel="stylesheet" href="/assets/admin.css?v=14">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -150,7 +150,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=9" defer></script>
+<script src="/assets/admin.js?v=10" defer></script>
 </body>
 </html>`;
 }
@@ -174,15 +174,33 @@ export function storageBar(settings, storage) {
 // 대시보드 맨 위 ‘이번 달 AI 기사 사용량 / 월 한도 / 잔여 건수’ 상태 카드.
 // 한도·사용량 값은 서버(routes/admin.mjs → ai.mjs getAiQuota)에서만 계산해 숫자만 넘겨 받는다.
 export function aiQuotaCard(aiQuota) {
-  const limit = Math.max(1, Number(aiQuota && aiQuota.limit) || AI_ARTICLE_MONTHLY_LIMIT);
   const used = Math.max(0, Number(aiQuota && aiQuota.used) || 0);
+  const month = String((aiQuota && aiQuota.month) || '');
+  const mm = /^(\d{4})-(\d{2})$/.exec(month);
+  const monthText = mm ? `${mm[1]}년 ${Number(mm[2])}월` : '';
+  // v14.42: 본사(무제한) 매체 — 한도·잔여 없이 ‘이번 달 N건 사용 · 본사 무제한’으로 표시한다.
+  if (aiQuota && aiQuota.unlimited) {
+    return `<section class="adm-card ai-quota-card is-unlimited" id="aiQuotaCard" data-month="${esc(month)}" data-limit="unlimited" data-used="${used}" data-remaining="unlimited" data-unlimited="1">
+    <div class="ai-quota-head">
+      <h2>✨ AI 기사 작성 · 이번 달 한도</h2>
+      <span class="ai-quota-month">${monthText ? `${esc(monthText)} · ` : ''}본사 무제한</span>
+    </div>
+    <div class="ai-quota-row">
+      <div class="ai-quota-used"><strong>${nfmt(used)}</strong><span>건 사용 · 본사 무제한</span></div>
+      <span class="ai-quota-pill is-unlimited">무제한</span>
+    </div>
+    <div class="ai-quota-meta"><span>이번 달 사용 <strong>${nfmt(used)}건</strong></span><span>월 한도 <strong>무제한</strong></span><span>잔여 <strong>무제한</strong></span></div>
+    <div class="ai-quota-foot">
+      <p class="adm-hint">본사 매체로 <strong>월 한도 없이</strong> AI 기사 작성을 사용할 수 있습니다. 사용한 건수는 이번 달 사용량에 계속 기록됩니다. <span class="ai-quota-source">본사 무제한</span></p>
+      <a class="adm-link" href="/admin/articles/new">✨ AI 기사 작성하러 가기 →</a>
+    </div>
+  </section>`;
+  }
+  const limit = Math.max(1, Number(aiQuota && aiQuota.limit) || AI_ARTICLE_MONTHLY_LIMIT);
   const remaining = Math.max(0, Number(aiQuota?.remaining ?? (limit-used)));
   const pct = Math.min(100, (used / limit) * 100);
   const barW = used > 0 ? Math.max(pct, 1.5) : 0;
   const state = remaining === 0 ? 'is-empty' : (pct >= 80 ? 'is-low' : '');
-  const month = String((aiQuota && aiQuota.month) || '');
-  const mm = /^(\d{4})-(\d{2})$/.exec(month);
-  const monthText = mm ? `${mm[1]}년 ${Number(mm[2])}월` : '';
   const synced = !!(aiQuota && aiQuota.source === 'license');
   return `<section class="adm-card ai-quota-card ${state}" id="aiQuotaCard" data-month="${esc(month)}" data-limit="${limit}" data-used="${used}" data-remaining="${remaining}">
     <div class="ai-quota-head">
@@ -205,13 +223,15 @@ export function aiQuotaCard(aiQuota) {
 // 새 기사 작성 화면 맨 위 ‘✨ AI 기사 자동 작성’ 패널(접을 수 있는 콤팩트 카드).
 // 버튼은 admin.js 가 POST /api/admin/ai-draft 를 호출(세션 + CSRF)해 폼에 자동으로 채운다.
 function aiDraftPanel({ csrf, aiQuota }) {
+  const unlimited = !!(aiQuota && aiQuota.unlimited);
+  const used = Math.max(0, Number(aiQuota && aiQuota.used) || 0);
   const limit = Math.max(1, Number(aiQuota && aiQuota.limit) || AI_ARTICLE_MONTHLY_LIMIT);
-  const remaining = Math.max(0, Number(aiQuota && aiQuota.remaining) || 0);
+  const remaining = unlimited ? 0 : Math.max(0, Number(aiQuota && aiQuota.remaining) || 0);
   const chips = AI_DRAFT_TYPES.map((t, i) => `<label class="ai-draft-chip"><input type="radio" name="ai_type" value="${esc(t.key)}"${i === 0 ? ' checked' : ''}><span>${esc(t.label)}</span></label>`).join('');
   return `<details class="adm-card ai-draft-card" id="aiDraftPanel" open data-csrf="${esc(csrf)}" data-endpoint="/api/admin/ai-draft">
     <summary class="ai-draft-summary">
       <span class="ai-draft-title">✨ AI 기사 자동 작성</span>
-      <span class="ai-draft-quota${remaining === 0 ? ' is-empty' : ''}" id="aiDraftQuota">이번 달 잔여 <strong>${nfmt(remaining)}</strong>건 <small>/ 한도 ${nfmt(limit)}건</small></span>
+      <span class="ai-draft-quota${unlimited ? ' is-unlimited' : (remaining === 0 ? ' is-empty' : '')}" id="aiDraftQuota">${unlimited ? `이번 달 <strong>${nfmt(used)}</strong>건 사용 · 본사 무제한` : `이번 달 잔여 <strong>${nfmt(remaining)}</strong>건 <small>/ 한도 ${nfmt(limit)}건</small>`}</span>
     </summary>
     <div class="ai-draft-body">
       <label class="adm-field"><span>원문 <small>보도자료 · 메모 · 신년사 원문을 그대로 붙여넣으세요</small></span>

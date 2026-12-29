@@ -42,7 +42,7 @@ for (const page of [sa, sh]) {
   for (const k of ['언론사 기본 정보', 'header_logo_pos', 'cursor_pet_enabled', '관리자 비밀번호 변경']) assert.ok(page.includes(k), k);
   const pw = page.indexOf('id="password"'), basic = page.indexOf('언론사 기본 정보');
   assert.ok(pw > 0 && pw < basic, 'password card at top');
-  assert.ok(page.includes('admin.css?v=13'));
+  assert.ok(page.includes('admin.css?v=14'));
 }
 assert.ok(!sa.includes('id="type"') && !sa.includes('type-switch'));
 assert.ok(sh.includes('id="type"') && sh.includes('type-switch'));

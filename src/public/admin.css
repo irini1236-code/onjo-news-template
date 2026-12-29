@@ -556,6 +556,13 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .ai-quota-card.is-empty .ai-quota-pill { background: #dc2626; box-shadow: none; }
 .ai-quota-card.is-empty .ai-quota-bar i { background: linear-gradient(90deg, #dc2626 0%, #f87171 100%); }
 .ai-quota-card.is-empty .ai-quota-used strong { color: #b91c1c; }
+.ai-quota-card.is-unlimited { background: linear-gradient(135deg, #ffffff 0%, #eef7ee 100%); border-color: #d3e8d3; }
+.ai-quota-card.is-unlimited::before { background: linear-gradient(180deg, #1f8a4c 0%, var(--accent, #F97316) 100%); }
+.ai-quota-card.is-unlimited .ai-quota-used strong { color: #145c33; }
+.ai-quota-card.is-unlimited .ai-quota-month { border-color: #d3e8d3; color: #145c33; }
+.ai-quota-pill.is-unlimited { background: #1f8a4c; box-shadow: none; font-size: 13px; font-weight: 800; padding: 6px 14px; }
+.ai-draft-quota.is-unlimited { color: #145c33; border-color: #d3e8d3; background: #f1f8f2; }
+.ai-draft-quota.is-unlimited strong { color: #145c33; }
 
 /* 새 기사 작성 상단 ‘✨ AI 기사 자동 작성’ 패널 */
 .ai-draft-card { margin-bottom: 0; padding: 0; overflow: hidden; border-color: var(--brand-tint); background: linear-gradient(135deg, #ffffff 0%, #f5f8ff 100%); }

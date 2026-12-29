@@ -756,7 +756,9 @@ export async function adminAiDraft(ctx, res) {
   const quota = await getAiQuota(db, settings, { tenantSlug });
   const cfg = licenseConfig(process.env, tenantSlug);
   const usage = publicUsage(quota);
-  if(cfg.configured){
+  // v14.42: 본사 무제한(ONJO_AI_UNLIMITED=1·한도 0/unlimited) — 한도 차단·라이선스 게이트 없이 작성하고 사용 건수만 기록한다.
+  const unlimited = !!quota.unlimited;
+  if(cfg.configured && !unlimited){
     if(!aiConfigured(process.env))return sendJson(res,503,{ok:false,error:'ai_not_configured',message:AI_NOT_CONFIGURED_MESSAGE,usage});
     if(!cfg.writeReady)return sendJson(res,503,{ok:false,error:'license_not_configured',message:'온조 상용 라이선스 연결을 확인해 주세요.',usage});
     const result=await generateLicensedDraft(db,cfg,{source,type,siteName:settings.site_name||''});
@@ -764,7 +766,7 @@ export async function adminAiDraft(ctx, res) {
     const gen=result.gen;
     return sendJson(res,200,{ok:true,...gen.draft,draft:gen.draft,usage:result.usage,provider:gen.provider,model:gen.model,type:gen.type});
   }
-  if (quota.used >= quota.limit) {
+  if (!unlimited && quota.used >= quota.limit) {
     return sendJson(res, 429, { ok: false, error: 'quota_exceeded', message: `이번 달 AI 기사 작성 한도(${quota.limit}건)를 모두 사용했습니다. 다음 달에 다시 이용해 주세요.`, usage });
   }
 
@@ -783,15 +785,17 @@ export async function adminAiDraft(ctx, res) {
 
   // 4) 성공한 경우에만 +1건 기록(재검증 포함 — 동시 요청으로 한도를 넘지 않게)
   const rec = recordAiUsage(db, {
-    month: quota.month, limit: quota.limit, usedBase: quota.used,
+    month: quota.month, limit: quota.limit ?? 0, usedBase: quota.used, unlimited,
     provider: gen.provider, model: gen.model, userId: user.id, username: user.username,
     inputChars: source.length, title: gen.draft.title,
   });
-  if (!rec.ok) {
+  if (!rec.ok && !unlimited) {
     return sendJson(res, 429, { ok: false, error: 'quota_exceeded', message: `이번 달 AI 기사 작성 한도(${rec.limit}건)를 모두 사용했습니다. 다음 달에 다시 이용해 주세요.`, usage: { month: quota.month, limit: rec.limit, used: rec.used, remaining: rec.remaining, source: quota.source } });
   }
   clearAiQuotaCache();
-  const nextUsage = { month: quota.month, limit: rec.limit, used: rec.used, remaining: rec.remaining, source: quota.source };
+  const nextUsage = unlimited
+    ? { month: quota.month, limit: null, used: rec.used, remaining: null, source: 'unlimited', unlimited: true }
+    : { month: quota.month, limit: rec.limit, used: rec.used, remaining: rec.remaining, source: quota.source };
   return sendJson(res, 200, {
     ok: true,
     title: gen.draft.title, subtitle: gen.draft.subtitle, ai_summary: gen.draft.ai_summary, body: gen.draft.body, tags: gen.draft.tags,

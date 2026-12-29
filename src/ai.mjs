@@ -91,6 +91,16 @@ export function settingMonthlyLimit(settings) {
   return AI_ARTICLE_MONTHLY_LIMIT;
 }
 
+// v14.42: 본사(무제한) 매체 — 환경변수 ONJO_AI_UNLIMITED=1 또는 설정 ai_monthly_limit 이 0·음수·'unlimited' 면 월 한도 없이 사용한다.
+export function aiUnlimited(settings, env = process.env) {
+  const flag = String((env && env.ONJO_AI_UNLIMITED) ?? '').trim().toLowerCase();
+  if (['1', 'true', 'yes', 'on', 'unlimited'].includes(flag)) return true;
+  const raw = String((settings && settings.ai_monthly_limit) ?? '').trim().toLowerCase();
+  if (raw === 'unlimited' || raw === '무제한') return true;
+  if (/^-?\d+$/.test(raw)) { const n = parseInt(raw, 10); if (n <= 0) return true; }
+  return false;
+}
+
 export function countLocalUsage(db, month = kstMonthKey(), kind = AI_USAGE_KIND) {
   const row = db.prepare('SELECT COUNT(*) AS n FROM ai_usage_logs WHERE month = ? AND kind = ?').get(month, kind);
   return Number(row && row.n ? row.n : 0);
@@ -165,6 +175,8 @@ const licenseCache=new Map();
 export function clearAiQuotaCache(){licenseCache.clear();}
 export async function getAiQuota(db,settings,{tenantSlug='',env=process.env,now=new Date(),fetchImpl=globalThis.fetch,useCache=true}={}){
  const month=kstMonthKey(now),localUsed=countLocalUsage(db,month),localLimit=settingMonthlyLimit(settings),cfg=licenseConfig(env,tenantSlug);
+ // v14.42: 본사 무제한(ONJO_AI_UNLIMITED=1·한도 0/unlimited) — 라이선스 게이트 없이 사용량만 로컬에 기록한다.
+ if(aiUnlimited(settings,env))return {month,kind:AI_USAGE_KIND,unlimited:true,limit:null,used:localUsed,remaining:null,source:'unlimited',localUsed,localLimit};
  if(!cfg.configured)return {month,kind:AI_USAGE_KIND,limit:localLimit,used:localUsed,remaining:Math.max(0,localLimit-localUsed),source:'local',localUsed,localLimit};
  const cacheKey=tenantSlug+'|'+cfg.siteId+'|'+createHash('sha256').update(cfg.key).digest('hex')+'|'+month;
  let remote=null;
@@ -215,13 +227,15 @@ export async function generateLicensedDraft(db,cfg,{source,type,siteName,generat
 
 // 응답(JSON)·HTML에 내보내도 되는 부분만 추린다(키·URL 등은 절대 포함하지 않는다).
 export function publicUsage(q) {
-  return {
+  const u = {
     month: q && q.month,
     limit: q && q.limit,
     used: q && q.used,
     remaining: q && q.remaining,
     source: q && q.source,
   };
+  if (q && q.unlimited) u.unlimited = true; // v14.42: 본사 무제한
+  return u;
 }
 
 /**
@@ -229,14 +243,14 @@ export function publicUsage(q) {
  * usedBase 는 사전 검사에서 계산한 실효 사용량(라이선스 원격 사용량 포함) — 로컬 COUNT 와 함께 다시 검증해 초과를 막는다.
  */
 export function recordAiUsage(db, entry) {
-  const { month, limit, usedBase = 0, kind = AI_USAGE_KIND, provider = '', model = '', userId = null, username = '', inputChars = 0, title = '', createdAt = nowIso() } = entry;
-  const lim = Math.max(1, Number(limit) || AI_ARTICLE_MONTHLY_LIMIT);
+  const { month, limit, usedBase = 0, kind = AI_USAGE_KIND, provider = '', model = '', userId = null, username = '', inputChars = 0, title = '', createdAt = nowIso(), unlimited = false } = entry;
+  const lim = unlimited ? 0 : Math.max(1, Number(limit) || AI_ARTICLE_MONTHLY_LIMIT);
   const base = Math.max(0, Number(usedBase) || 0);
   db.exec('BEGIN IMMEDIATE');
   try {
     const localUsed = countLocalUsage(db, month, kind);
     const effective = Math.max(localUsed, base);
-    if (effective >= lim) {
+    if (!unlimited && effective >= lim) {
       db.exec('ROLLBACK');
       return { ok: false, used: effective, limit: lim, remaining: 0 };
     }
@@ -244,6 +258,7 @@ export function recordAiUsage(db, entry) {
       .run(month, kind, String(provider || '').slice(0, 30), String(model || '').slice(0, 80), userId == null ? null : Number(userId), String(username || '').slice(0, 60), Math.max(0, Math.trunc(Number(inputChars) || 0)), String(title || '').slice(0, 200), String(createdAt || nowIso()));
     db.exec('COMMIT');
     const next = Math.max(localUsed + 1, base + 1);
+    if (unlimited) return { ok: true, used: next, limit: null, remaining: null, unlimited: true };
     return { ok: true, used: next, limit: lim, remaining: Math.max(0, lim - next) };
   } catch (err) {
     try { db.exec('ROLLBACK'); } catch { /* ignore */ }

@@ -7,14 +7,25 @@
     quotaBusy=true;
     try{
       const res=await fetch('/api/admin/ai-usage',{credentials:'same-origin',cache:'no-store'}),j=await res.json(),u=j.usage;
-      if(!u||!Number.isSafeInteger(u.limit)||!Number.isSafeInteger(u.used)||!Number.isSafeInteger(u.remaining))return;
-      const fmt=n=>n.toLocaleString('ko-KR');
+      const fmt=n=>Number(n||0).toLocaleString('ko-KR');
+      if(!u||!Number.isSafeInteger(u.used))return;
+      const used=quotaCard.querySelector('.ai-quota-used strong'),usedLabel=quotaCard.querySelector('.ai-quota-used span'),pill=quotaCard.querySelector('.ai-quota-pill'),pillStrong=quotaCard.querySelector('.ai-quota-pill strong'),bar=quotaCard.querySelector('.ai-quota-bar'),meta=quotaCard.querySelectorAll('.ai-quota-meta strong'),note=quotaCard.querySelector('.ai-quota-source'),month=quotaCard.querySelector('.ai-quota-month'),parts=String(u.month||'').split('-');
+      // v14.42: 본사 무제한 — 이번 달 N건 사용 · 본사 무제한
+      if(u.unlimited){
+        quotaCard.dataset.month=u.month;quotaCard.dataset.limit='unlimited';quotaCard.dataset.used=u.used;quotaCard.dataset.remaining='unlimited';quotaCard.dataset.unlimited='1';
+        quotaCard.classList.add('is-unlimited');quotaCard.classList.remove('is-empty','is-low');
+        if(month)month.textContent=parts[0]+'년 '+Number(parts[1])+'월 · 본사 무제한';
+        if(used)used.textContent=fmt(u.used);if(usedLabel)usedLabel.textContent='건 사용 · 본사 무제한';
+        if(pill){pill.classList.add('is-unlimited');pill.textContent='무제한';}
+        if(meta.length===3){meta[0].textContent=fmt(u.used)+'건';meta[1].textContent='무제한';meta[2].textContent='무제한';}
+        if(note)note.textContent='본사 무제한';
+        return;
+      }
+      if(!Number.isSafeInteger(u.limit)||!Number.isSafeInteger(u.remaining))return;
       quotaCard.dataset.month=u.month;quotaCard.dataset.limit=u.limit;quotaCard.dataset.used=u.used;quotaCard.dataset.remaining=u.remaining;
       quotaCard.classList.toggle('is-empty',u.remaining===0);quotaCard.classList.toggle('is-low',u.remaining>0&&u.used>=u.limit*.8);
-      const used=quotaCard.querySelector('.ai-quota-used strong'),usedLabel=quotaCard.querySelector('.ai-quota-used span'),pill=quotaCard.querySelector('.ai-quota-pill strong'),bar=quotaCard.querySelector('.ai-quota-bar'),meta=quotaCard.querySelectorAll('.ai-quota-meta strong'),note=quotaCard.querySelector('.ai-quota-source');
-      const month=quotaCard.querySelector('.ai-quota-month'),parts=String(u.month).split('-');
       if(month)month.textContent=parts[0]+'년 '+Number(parts[1])+'월 · 월 한도 '+fmt(u.limit)+'건';
-      if(used)used.textContent=fmt(u.used);if(usedLabel)usedLabel.textContent='건 사용 / 월 한도 '+fmt(u.limit)+'건';if(pill)pill.textContent=fmt(u.remaining);
+      if(used)used.textContent=fmt(u.used);if(usedLabel)usedLabel.textContent='건 사용 / 월 한도 '+fmt(u.limit)+'건';if(pillStrong)pillStrong.textContent=fmt(u.remaining);
       if(bar){bar.setAttribute('aria-valuenow',u.used);bar.setAttribute('aria-valuemax',u.limit);bar.querySelector('i').style.width=Math.min(100,u.limit?100*u.used/u.limit:100)+'%';}
       if(meta.length===3){meta[0].textContent=fmt(u.used)+'건';meta[1].textContent=fmt(u.limit)+'건';meta[2].textContent=fmt(u.remaining)+'건';}
       if(note)note.textContent=u.source==='license'?'라이선스 서버 동기화':u.source==='license_unavailable'?'라이선스 연결 필요 (AI 작성 중지)':'서버 자체 집계';
@@ -227,6 +238,13 @@
     };
     var aiUpdateQuota = function (u) {
       if (!u || !aiQuotaEl) return;
+      // v14.42: 본사 무제한 — 이번 달 N건 사용 · 본사 무제한
+      if (u.unlimited) {
+        aiQuotaEl.innerHTML = '이번 달 <strong>' + (Number(u.used) || 0).toLocaleString('ko-KR') + '</strong>건 사용 · 본사 무제한';
+        aiQuotaEl.className = 'ai-draft-quota is-unlimited';
+        aiQuotaEl.setAttribute('data-unlimited', '1');
+        return;
+      }
       var remaining = Math.max(0, Number(u.remaining) || 0);
       var limit = Math.max(1, Number(u.limit) || 0);
       aiQuotaEl.innerHTML = '이번 달 잔여 <strong>' + remaining.toLocaleString('ko-KR') + '</strong>건 <small>/ 한도 ' + limit.toLocaleString('ko-KR') + '건</small>';

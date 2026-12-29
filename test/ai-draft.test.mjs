@@ -7,7 +7,7 @@ import { initSchema, getAllSettings, setSetting } from '../src/db.mjs';
 import { hashPassword, createSession } from '../src/auth.mjs';
 import {
   AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_TITLE_MAX_CHARS, AI_SUBTITLE_MAX_CHARS,
-  kstMonthKey, settingMonthlyLimit, countLocalUsage, getAiQuota, publicUsage, recordAiUsage,
+  kstMonthKey, settingMonthlyLimit, aiUnlimited, countLocalUsage, getAiQuota, publicUsage, recordAiUsage,
   licenseConfig, fetchLicenseUsage, generateLicensedDraft, clearAiQuotaCache,
   buildArticlePrompt, normalizeDraftType, normalizeDraft, parseDraftJson, generateArticleDraft,
   clampTitle, clampSubtitle, cleanBody, normalizeTags, aiConfigured,
@@ -400,7 +400,7 @@ function mockReq({ headers = {}, body = '' } = {}) {
   const loginHtml = loginPage({ settings: st });
   assert.equal((loginHtml.match(/data-pw-toggle/g) || []).length, 1);
   assert.ok(loginHtml.includes('aria-label="비밀번호 표시"') && loginHtml.includes('aria-pressed="false"'));
-  assert.ok(loginHtml.includes('/assets/admin.js?v=9'));
+  assert.ok(loginHtml.includes('/assets/admin.js?v=10'));
   const settingsHtml = settingsPage({ settings: st, user, csrf: user.token, storage, categories: cats, query: q });
   assert.equal((settingsHtml.match(/data-pw-toggle/g) || []).length, 3);
   for (const n of ['current', 'next', 'confirm']) assert.ok(settingsHtml.includes(`name="${n}"`));
@@ -448,7 +448,110 @@ function mockReq({ headers = {}, body = '' } = {}) {
   const api = read('src/routes/api.mjs');
   assert.ok(api.includes('export async function adminAiDraft') && api.includes('getSessionUser(db, req)') && api.includes('checkCsrf(user,'));
   const views = read('src/views/admin.mjs');
-  assert.ok(views.includes("admin.css?v=13") && views.includes("admin.js?v=9"));
+  assert.ok(views.includes("admin.css?v=14") && views.includes("admin.js?v=10"));
+}
+
+
+/* ---------------------------------- 8) v14.42 본사(무제한) 매체 ---------------------------------- */
+{
+  // aiUnlimited 판별 — 환경변수 ONJO_AI_UNLIMITED=1 또는 설정 ai_monthly_limit 0·음수·'unlimited'
+  assert.equal(aiUnlimited({}, {}), false);
+  assert.equal(aiUnlimited({ ai_monthly_limit: '300' }, {}), false);
+  assert.equal(aiUnlimited({}, { ONJO_AI_UNLIMITED: '1' }), true);
+  assert.equal(aiUnlimited({}, { ONJO_AI_UNLIMITED: 'true' }), true);
+  assert.equal(aiUnlimited({ ai_monthly_limit: '0' }, {}), true);
+  assert.equal(aiUnlimited({ ai_monthly_limit: 'unlimited' }, {}), true);
+  assert.equal(aiUnlimited({ ai_monthly_limit: '-5' }, {}), true);
+
+  const db = new DatabaseSync(':memory:');
+  initSchema(db);
+  const st = getAllSettings(db);
+  recordAiUsage(db, { month: '2026-12', limit: 300, usedBase: 0 });
+  recordAiUsage(db, { month: '2026-12', limit: 300, usedBase: 1 });
+  let q = await getAiQuota(db, { ...st, ai_monthly_limit: '2' }, { now: new Date('2026-12-15T00:00:00.000Z'), env: {} });
+  assert.deepEqual([!!q.unlimited, q.used, q.remaining], [false, 2, 0]);
+  q = await getAiQuota(db, { ...st, ai_monthly_limit: '2' }, { now: new Date('2026-12-15T00:00:00.000Z'), env: { ONJO_AI_UNLIMITED: '1' } });
+  assert.equal(q.unlimited, true);
+  assert.equal(q.source, 'unlimited');
+  assert.equal(q.used, 2);
+  assert.equal(q.limit, null);
+  assert.equal(q.remaining, null);
+  assert.deepEqual(publicUsage(q), { month: '2026-12', limit: null, used: 2, remaining: null, source: 'unlimited', unlimited: true });
+  q = await getAiQuota(db, { ...st, ai_monthly_limit: '0' }, { now: new Date('2026-12-15T00:00:00.000Z'), env: {} });
+  assert.equal(q.unlimited, true);
+  q = await getAiQuota(db, { ...st, ai_monthly_limit: 'unlimited' }, { now: new Date('2026-12-15T00:00:00.000Z'), env: {} });
+  assert.equal(q.unlimited, true);
+  // 무제한 기록은 한도로 막지 않고 계속 +1
+  const rec3 = recordAiUsage(db, { month: '2026-12', limit: null, usedBase: 2, unlimited: true });
+  assert.equal(rec3.ok, true);
+  assert.equal(rec3.used, 3);
+  assert.equal(rec3.unlimited, true);
+  assert.equal(countLocalUsage(db, '2026-12'), 3);
+  // 무제한 대시보드 카드: ‘이번 달 N건 사용 · 본사 무제한’
+  const card = aiQuotaCard(q);
+  assert.ok(card.includes('data-unlimited="1"') && card.includes('is-unlimited'));
+  assert.ok(card.includes('건 사용 · 본사 무제한'));
+  assert.ok(card.includes('본사 무제한'));
+  assert.ok(!card.includes('ai-quota-bar'));
+  const cats = [{ id: 1, slug: 'politics', name: '정치', sort: 1, parent_id: null }];
+  const user = { role: 'admin', username: 'admin', displayName: '관리자', token: 'csrf-token-xyz' };
+  const qs = new URLSearchParams();
+  const stats = { total: 0, visible: 0, published: 0, embargoReleased: 0, draft: 0, embargo: 0, bannersOn: 0, banners: 0, reportsNew: 0 };
+  const storage = { totalBytes: 1024, uploadsBytes: 512, uploadFiles: 1, dbBytes: 512 };
+  const dash = dashboardPage({ settings: st, user, csrf: user.token, stats, storage, recent: [], query: qs, aiQuota: q });
+  assert.ok(dash.includes('건 사용 · 본사 무제한') && dash.includes('이번 달 사용 <strong>2건</strong>'));
+  const ed = editorPage({ settings: st, user, csrf: user.token, article: null, categories: cats, isNew: true, query: qs, reporterOptions: [], aiQuota: q });
+  assert.ok(ed.includes('이번 달 <strong>2</strong>건 사용 · 본사 무제한'));
+  assert.ok(ed.includes('ai-draft-quota is-unlimited'));
+  const css = read('src/public/admin.css');
+  assert.ok(css.includes('.ai-quota-card.is-unlimited') && css.includes('.ai-draft-quota.is-unlimited'));
+  const adminJs = read('src/public/admin.js');
+  assert.ok(adminJs.includes('u.unlimited') && adminJs.includes('건 사용 · 본사 무제한'));
+  db.close();
+}
+
+/* ---------------------------------- 9) v14.42 무제한 API — 한도를 넘겨도 차단하지 않고 기록은 계속 ---------------------------------- */
+{
+  const db = new DatabaseSync(':memory:');
+  initSchema(db);
+  const uid = Number(db.prepare('INSERT INTO users (username, password_hash, display_name, role, created_at) VALUES (?,?,?,?,?)').run('admin', hashPassword('pw123456'), '관리자', 'admin', new Date().toISOString()).lastInsertRowid);
+  const token = createSession(db, uid);
+  const source = '세종시는 12월 30일 청년 1500가구에 월세 보조를 확대하는 청년 주거 안정 대책을 발표했다. 신청 기간은 1월 2일부터 2월 28일까지다.';
+  const saveEnv = { ...process.env };
+  const saveFetch = globalThis.fetch;
+  for (const k of ['ONJO_LICENSE_URL', 'ONJO_LICENSE_KEY', 'ONJO_LICENSE_SITE_ID', 'ONJO_AI_UNLIMITED', 'OPENAI_API_KEY', 'GEMINI_API_KEY']) delete process.env[k];
+  process.env.OPENAI_API_KEY = 'sk-unlimited-test-1234567890';
+  process.env.ONJO_AI_UNLIMITED = '1';
+  setSetting(db, 'ai_monthly_limit', '1');
+  recordAiUsage(db, { month: kstMonthKey(), limit: 1, usedBase: 0 });
+  globalThis.fetch = async () => openaiRes();
+  const headers = { host: 'localhost:3000', origin: 'http://localhost:3000', 'content-type': 'application/json', cookie: `ns_sid=${token}`, 'x-csrf-token': token };
+  const run = async () => {
+    const res = mockRes();
+    await adminAiDraft({ req: mockReq({ headers, body: JSON.stringify({ source, type: 'straight' }) }), res, db, tenant: { slug: 'test-tenant' }, settings: getAllSettings(db), now: new Date().toISOString() }, res);
+    return res;
+  };
+  let r = await run();
+  assert.equal(r.status, 200);
+  let b = r.json();
+  assert.equal(b.ok, true);
+  assert.equal(b.usage.unlimited, true);
+  assert.equal(b.usage.limit, null);
+  assert.equal(b.usage.used, 2);
+  assert.equal(b.usage.source, 'unlimited');
+  assert.equal(countLocalUsage(db, kstMonthKey()), 2);
+  // 설정 ai_monthly_limit '0' 도 무제한
+  delete process.env.ONJO_AI_UNLIMITED;
+  setSetting(db, 'ai_monthly_limit', '0');
+  r = await run();
+  assert.equal(r.status, 200);
+  assert.equal(r.json().usage.unlimited, true);
+  assert.equal(countLocalUsage(db, kstMonthKey()), 3);
+  for (const k of Object.keys(process.env)) if (!(k in saveEnv)) delete process.env[k];
+  Object.assign(process.env, saveEnv);
+  delete process.env.ONJO_AI_UNLIMITED;
+  globalThis.fetch = saveFetch;
+  db.close();
 }
 
 console.log('PASS ai-draft');
