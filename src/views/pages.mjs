@@ -795,7 +795,7 @@ function locationBodyHtml(settings) {
     <section class="loc-section">
       ${cards.length ? `<div class="loc-cards">${cards.join('')}</div>` : '<p>주소 정보는 관리자 설정에서 입력할 수 있습니다.</p>'}
     </section>
-    ${info.length ? `<section class="loc-contact"><h2>연락처</h2><dl class="loc-info">${info.join('')}</dl></section>` : ''}
+    ${info.length ? `<section class="loc-contact" id="contact"><h2>연락처</h2><dl class="loc-info">${info.join('')}</dl></section>` : ''}
     <section class="loc-note">
       <div class="policy-cta"><a class="btn btn-brand btn-sm" href="/report">기사 제보</a><a class="btn btn-outline btn-sm" href="/about">매체소개</a></div>
     </section>`;

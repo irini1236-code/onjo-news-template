@@ -535,6 +535,10 @@ export async function settingsPost(ctx) {
     email: str(f.email, 80),
     email_alt: str(f.email_alt, 80),
     map_url: /^https?:\/\/[^\s]+$/i.test(str(f.map_url, 500)) ? str(f.map_url, 500) : '',
+    // v14.17: 공식 SNS 주소 — http(s) 주소가 있을 때만 푸터 아이콘/최신뉴스 유튜브 단추를 그린다.
+    sns_x_url: /^https?:\/\/[^\s]+$/i.test(str(f.sns_x_url, 500)) ? str(f.sns_x_url, 500) : '',
+    sns_facebook_url: /^https?:\/\/[^\s]+$/i.test(str(f.sns_facebook_url, 500)) ? str(f.sns_facebook_url, 500) : '',
+    sns_youtube_url: /^https?:\/\/[^\s]+$/i.test(str(f.sns_youtube_url, 500)) ? str(f.sns_youtube_url, 500) : '',
     header_logo_center: f.header_logo_center === '1' ? '1' : '0',
     logo_has_tagline: f.logo_has_tagline === '1' ? '1' : '0',
     og_image: ogInput,

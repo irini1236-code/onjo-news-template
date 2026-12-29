@@ -651,14 +651,20 @@ export function pickFeedEditorial(d) {
 
 // v14.10 D타입 상단 최신뉴스 티커 — 헤더 바로 아래 한 줄 띠. 한 줄씩 위로 부드럽게 슬라이드·페이드되며 롤링한다.
 // (전환·일시정지는 app.js [data-ticker-v], 마우스 hover·포커스 시 멈춤. PC·모바일 모두 한 줄 고정)
-function feedTicker(items = []) {
+// v14.17: 오른쪽 끝 빈 공간에 공식 유튜브 채널 단추(.ticker-yt) — 관리자 설정 sns_youtube_url 이 있을 때만 표시(새 창).
+function feedTicker(items = [], settings = null) {
   const list = (items || []).filter((a) => a && a.id).slice(0, 10);
   if (!list.length) return '';
   const rows = list.map((a, i) => `<li class="ticker-v-item${i === 0 ? ' is-active' : ''}" data-ticker-v-item><a href="/article/${a.id}"${i === 0 ? '' : ' tabindex="-1"'}><span class="ticker-title">${esc(a.title)}</span></a></li>`).join('');
+  const yt = String((settings && settings.sns_youtube_url) || '').trim();
+  const ytBtn = /^https?:\/\/[^\s]+$/i.test(yt)
+    ? `<a class="ticker-yt" href="${esc(yt)}" target="_blank" rel="noopener noreferrer" aria-label="유튜브 공식 채널 바로가기 (새 창)" title="유튜브 공식 채널"><span class="ticker-yt-ic" aria-hidden="true">${ICON.youtube}</span><span class="ticker-yt-tx">유튜브</span></a>`
+    : '';
   return `<div class="ticker ticker-feed" data-ticker-v aria-label="최신뉴스">
       <div class="container ticker-in">
         <span class="ticker-label"><span class="live-dot" aria-hidden="true"></span>최신뉴스</span>
         <div class="ticker-viewport"><ol class="ticker-v-list">${rows}</ol></div>
+        ${ytBtn}
       </div>
     </div>`;
 }
@@ -835,7 +841,7 @@ export function feedHome(d) {
     bottomBand,
   ];
   return `<main id="main" class="home home-feed">
-    ${feedTicker(d.tickerItems)}
+    ${feedTicker(d.tickerItems, settings)}
     <div class="container">
       ${parts.filter(Boolean).join('\n      ')}
     </div>

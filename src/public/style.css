@@ -230,6 +230,12 @@ iframe.VIpgJd-ZVi9od-xl07Ob-OEVmcd, .VIpgJd-ZVi9od-xl07Ob-OEVmcd,
 .ticker-feed .ticker-v-item .ticker-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 14.5px; font-weight: 600; letter-spacing: -0.02em; line-height: 26px; }
 .ticker-feed .ticker-v-item a:hover .ticker-title, .ticker-feed .ticker-v-item a:focus-visible .ticker-title { color: var(--brand); }
 .ticker-feed[data-ticker-v]:hover .ticker-v-item.is-active .ticker-title { color: var(--ink); }
+/* v14.17: 최신뉴스 티커 오른쪽 끝 공식 유튜브 채널 단추 — 빨간 유튜브 아이콘 + ‘유튜브’ 라벨(관리자 설정 sns_youtube_url 이 있을 때만) */
+.ticker-feed .ticker-yt { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 11px 0 7px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font-size: 12px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; transition: border-color .15s var(--ease), color .15s var(--ease), background .15s var(--ease); }
+.ticker-feed .ticker-yt:hover { border-color: #e11d2b; color: #c81522; background: #fff; }
+.ticker-feed .ticker-yt-ic { display: inline-flex; width: 18px; height: 18px; color: #e11d2b; }
+.ticker-feed .ticker-yt-ic svg { display: block; width: 100%; height: 100%; }
+.ticker-feed .ticker-yt-tx { line-height: 1; }
 
 /* ---------------------------------- briefing header ---------------------------------- */
 .mast-brief { display: flex; align-items: center; gap: 20px; padding-top: 10px; padding-bottom: 10px; }
@@ -1261,7 +1267,7 @@ a.chip:hover { background: var(--brand-soft); }
 .loc-card h2 { margin: 10px 0 8px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
 .loc-addr { font-size: 16px; font-weight: 500; line-height: 1.65; color: var(--ink-2); }
 .loc-map-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.loc-contact { margin-top: 28px; }
+.loc-contact { margin-top: 28px; scroll-margin-top: 72px; }
 .loc-contact h2 { margin-bottom: 10px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
 .loc-info { border-top: 1.5px solid var(--ink); }
 .loc-info > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; padding: 11px 4px; border-bottom: 1px solid var(--line-2); font-size: 15px; line-height: 1.6; }
@@ -1326,6 +1332,15 @@ a.chip:hover { background: var(--brand-soft); }
 .footer-nav { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .footer-nav a { font-size: 13.5px; color: rgba(255, 255, 255, .72); }
 .footer-nav a:hover { color: #fff; }
+/* v14.17: 푸터 공식 SNS 원형 아이콘 3종(X · Facebook · YouTube) — 관리자 설정 sns_*_url 이 있을 때만 표시 */
+.footer-sns { display: flex; align-items: center; gap: 10px; flex: none; }
+.footer-sns-link { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; color: #fff; transition: transform .15s var(--ease), filter .15s var(--ease); }
+.footer-sns-link svg { display: block; width: 16px; height: 16px; }
+.footer-sns-link:hover { transform: translateY(-2px); filter: brightness(1.1); }
+.footer-sns-x { background: #111; }
+.footer-sns-facebook { background: #1877f2; }
+.footer-sns-youtube { background: #e11d2b; }
+.footer-sns-youtube svg { width: 19px; height: 19px; }
 .footer-legal { padding: 11px 0 16px; font-size: 12px; line-height: 1.6; color: rgba(255, 255, 255, .5); }
 .fl-row { display: flex; flex-wrap: wrap; gap: 2px 18px; }
 .fl-item b { margin-right: 4px; font-weight: 500; color: rgba(255, 255, 255, .68); }
@@ -1606,9 +1621,10 @@ a.chip:hover { background: var(--brand-soft); }
 .feed-layout .tn-card-title { font-size: 16px; }
 .feed-side-ads { margin-bottom: 0; }
 /* v14.15 header_logo_center='1' — 명함식 중앙 로고 배치(유틸은 좌·우)
-   v14.16: 1단 흰 바 높이 100~116px · 중앙 로고 높이 88px(가로 약 216px) · 왼쪽에 ‘최종편집: YYYY-MM-DD HH:mm’ */
-.feed-bar.feed-bar-center { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: auto; min-height: 108px; padding: 10px 0 8px; }
-.feed-bar-center .feed-bar-left { justify-self: start; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+   v14.16: 1단 흰 바 높이 100~116px · 중앙 로고 높이 88px(가로 약 216px) · 왼쪽에 ‘최종편집: YYYY-MM-DD HH:mm’
+   v14.17: 흰 바 높이 116px(112~120) · 위쪽 padding-top 16px로 로고 위 여유 확보 · 왼쪽은 위 국기 7개 → 아래 최종편집(gap 10px) */
+.feed-bar.feed-bar-center { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: auto; min-height: 116px; padding: 16px 0 10px; }
+.feed-bar-center .feed-bar-left { justify-self: start; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .feed-bar-center .feed-util { justify-self: end; }
 .feed-brand-center { display: flex; flex-direction: column; align-items: center; gap: 4px; line-height: 1; }
 .feed-tagline-top { font-size: 13px; font-weight: 700; letter-spacing: -0.01em; color: var(--brand); white-space: nowrap; }
@@ -1616,7 +1632,7 @@ a.chip:hover { background: var(--brand-soft); }
 .feed-brand-center .brand-feed .logo-symbol { width: 68px; height: 68px; }
 .feed-brand-center .brand-feed .logo-text { font-size: 46px; }
 @media (max-width: 1120px) {
-  .feed-bar.feed-bar-center { min-height: 96px; }
+  .feed-bar.feed-bar-center { min-height: 104px; padding: 14px 0 8px; }
   .feed-brand-center .brand-feed .logo-img { height: 76px; max-width: 260px; }
   .feed-brand-center .brand-feed .logo-symbol { width: 58px; height: 58px; }
   .feed-brand-center .brand-feed .logo-text { font-size: 40px; }
@@ -1753,6 +1769,7 @@ a.chip:hover { background: var(--brand-soft); }
   .tn-card-cat { font-size: 11px; margin-bottom: 4px; }
   .tn-card-title { font-size: 15px; line-height: 1.34; }
   .ticker-feed .ticker-in { height: 38px; gap: 14px; }
+  .ticker-feed .ticker-yt { display: none; }
   .ticker-feed .ticker-label { height: 22px; padding: 0 8px; font-size: 11.5px; }
   .ticker-feed .ticker-viewport { height: 22px; }
   .ticker-feed .ticker-v-item .ticker-title { font-size: 13.5px; line-height: 22px; }

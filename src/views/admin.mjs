@@ -777,6 +777,11 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
         <label class="adm-check"><input type="checkbox" name="header_logo_center" value="1" ${String(s.header_logo_center || '') === '1' ? 'checked' : ''}><span>1단 흰 바 정중앙에 큰 로고(명함식) — D타입</span></label>
         <label class="adm-check"><input type="checkbox" name="logo_has_tagline" value="1" ${String(s.logo_has_tagline || '') === '1' ? 'checked' : ''}><span>로고 이미지에 슬로건이 포함되어 있음 — 상단 슬로건을 따로 표시하지 않음</span></label>
       </div>
+      <div class="adm-row-3">
+        <label class="adm-field"><span>공식 유튜브 주소 <small>(선택) — 최신뉴스 오른쪽 유튜브 단추 · 푸터 아이콘</small></span><input type="url" name="sns_youtube_url" value="${/^https?:\/\//i.test(s.sns_youtube_url || '') ? esc(s.sns_youtube_url) : ''}" maxlength="500" placeholder="https://www.youtube.com/@채널"></label>
+        <label class="adm-field"><span>공식 페이스북 주소 <small>(선택) — 푸터 아이콘</small></span><input type="url" name="sns_facebook_url" value="${/^https?:\/\//i.test(s.sns_facebook_url || '') ? esc(s.sns_facebook_url) : ''}" maxlength="500" placeholder="https://www.facebook.com/페이지"></label>
+        <label class="adm-field"><span>공식 X(트위터) 주소 <small>(선택) — 푸터 아이콘</small></span><input type="url" name="sns_x_url" value="${/^https?:\/\//i.test(s.sns_x_url || '') ? esc(s.sns_x_url) : ''}" maxlength="500" placeholder="https://x.com/계정"></label>
+      </div>
       <div class="color-field">
         <span class="adm-label">대표 색상</span>
         <div class="swatches">${presetSwatches}</div>

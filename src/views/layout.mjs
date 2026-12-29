@@ -9,6 +9,8 @@ export const ICON = {
   search: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>',
   x: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M18.9 2H22l-6.8 7.8L23.3 22h-6.3l-4.9-6.5L6.5 22H3.4l7.3-8.3L1.2 2h6.4l4.4 5.9L18.9 2zm-1.1 18h1.7L7.1 3.9H5.3L17.8 20z"/></svg>',
   facebook: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M13.5 22v-8.2h2.8l.4-3.2h-3.2V8.5c0-.9.3-1.6 1.6-1.6h1.7V4c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.4H7.3v3.2h2.8V22h3.4z"/></svg>',
+  // v14.17: 유튜브 공식 로고 글리프(재생 삼각형은 뚫린 모양) — 최신뉴스 오른쪽 ‘유튜브’ 단추 · 푸터 SNS 아이콘
+  youtube: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.2 31.2 0 0 0 0 12a31.2 31.2 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.2 31.2 0 0 0 24 12a31.2 31.2 0 0 0-.5-5.8zM9.6 15.6V8.4L15.8 12l-6.2 3.6z"/></svg>',
   // v12: 네이버 버튼 — ‘N’ 글리프 대신 시사픽처럼 초록 원 안에 흰색 ‘blog’ 글자(네이버 블로그 공유)
   naver: '<span class="sh-nv-mark" aria-hidden="true">blog</span>',
   link: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l2.8-2.8a5 5 0 0 0-7.1-7.1L11.4 4.5" stroke="#2563EB"></path><path d="M14 11a5 5 0 0 0-7.1 0L4.1 13.8a5 5 0 0 0 7.1 7.1l1.4-1.4" stroke="#111827"></path></svg>',
@@ -132,7 +134,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=28">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=29">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -198,6 +200,27 @@ export function langSwitchHtml(settings) {
   if (String(settings && settings.enable_translate != null ? settings.enable_translate : '1') === '0') return '';
   const btns = LANGS.map((l) => `<button type="button" class="lang-btn" data-lang-btn data-lang="${esc(l.code)}" lang="${esc(l.code)}" title="${esc(l.label)}로 보기" aria-label="${esc(l.label)}로 보기" aria-pressed="false"><span class="lang-flag" aria-hidden="true">${LANG_FLAGS[l.code] || ''}</span><span class="lang-code">${esc(l.short)}</span></button>`).join('');
   return `<div class="lang-switch" data-lang-switch role="group" aria-label="언어 선택(다국어 번역)">${btns}</div>`;
+}
+
+/* ---------------------------------- official SNS (footer) ---------------------------------- */
+
+/** v14.17: 관리자 설정 sns_youtube_url · sns_facebook_url · sns_x_url — http(s) 주소가 등록된 채널만 표시한다. */
+function snsUrlOf(v) {
+  const s = String(v || '').trim();
+  return /^https?:\/\/[^\s]+$/i.test(s) ? s : '';
+}
+
+/** v14.17: 푸터 공식 SNS 원형 아이콘 3종(X · Facebook · YouTube) — 주소가 비어 있는 채널은 그리지 않는다(새 창). */
+export function footerSnsHtml(settings) {
+  const items = [
+    { key: 'x', label: 'X (트위터)', icon: ICON.x, url: snsUrlOf(settings && settings.sns_x_url) },
+    { key: 'facebook', label: '페이스북', icon: ICON.facebook, url: snsUrlOf(settings && settings.sns_facebook_url) },
+    { key: 'youtube', label: '유튜브', icon: ICON.youtube, url: snsUrlOf(settings && settings.sns_youtube_url) },
+  ].filter((it) => it.url);
+  if (!items.length) return '';
+  return `<div class="footer-sns" aria-label="공식 SNS">
+        ${items.map((it) => `<a class="footer-sns-link footer-sns-${it.key}" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(it.label)} 공식 채널 (새 창)" title="${esc(it.label)}">${it.icon}</a>`).join('')}
+      </div>`;
 }
 
 /* ---------------------------------- ticker (marquee) ---------------------------------- */
@@ -282,7 +305,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
         <div class="container topbar-in">
           <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${editedHtml()}</div>
           <div class="topbar-right">
-            ${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보하기</a><a href="/admin/login">로그인</a>
+            ${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보하기</a><a href="/location#contact" class="topbar-ad">광고문의</a><a href="/admin/login">로그인</a>
           </div>
         </div>
       </div>
@@ -303,7 +326,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
       <div class="topbar">
         <div class="container topbar-in">
           <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${editedHtml()}</div>
-          <div class="topbar-right">${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
+          <div class="topbar-right">${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보</a><a href="/location#contact" class="topbar-ad">광고문의</a><a href="/admin/login">로그인</a></div>
         </div>
       </div>
       <div class="mast-brief container">
@@ -325,14 +348,17 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
     // v14.16: 왼쪽에 ‘최종편집: YYYY-MM-DD HH:mm’(KST 실시간). logo_has_tagline='1'이면 슬로건이 로고 안에 들어가 있어 따로 그리지 않는다.
     const centerLogo = String(settings.header_logo_center || '') === '1';
     const showTaglineTop = !!settings.tagline && String(settings.logo_has_tagline || '') !== '1';
+    // v14.17: 우측 상단 유틸 한 줄 — 검색 · 제보 · 광고문의 · 로그인
     const utilHtml = `<div class="feed-util">
             ${langSwitchHtml(settings)}
             <a class="feed-util-link feed-search" href="/search" aria-label="기사 검색" title="기사 검색">${ICON.search}</a>
             <a class="feed-util-link feed-report" href="/report">제보</a>
+            <a class="feed-util-link feed-ad" href="/location#contact">광고문의</a>
             <a class="feed-util-link feed-login" href="/admin/login">로그인</a>
           </div>`;
+    // v14.17: PC 왼쪽은 위쪽에 국기 7개, 아래쪽에 ‘최종편집: YYYY-MM-DD HH:mm’(둘 사이 10px 간격). 모바일은 grid-area로 배치.
     const barInner = centerLogo
-      ? `<div class="feed-bar-left">${editedHtml('feed-edited')}${langSwitchHtml(settings)}</div>
+      ? `<div class="feed-bar-left">${langSwitchHtml(settings)}${editedHtml('feed-edited')}</div>
           <div class="feed-brand-center">
             ${showTaglineTop ? `<span class="feed-tagline-top">${esc(settings.tagline)}</span>` : ''}
             <a class="brand brand-feed" href="/">${logoHtml(settings)}</a>
@@ -403,6 +429,7 @@ export function renderSiteFooter({ settings, categories }) {
         <a href="/report">제보</a>
         <a href="/rss.xml">RSS</a>
       </nav>
+      ${footerSnsHtml(settings)}
     </div>
     <div class="container footer-legal">
       ${items1.length ? `<p class="fl-row">${items1.join('')}</p>` : ''}

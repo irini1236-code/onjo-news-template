@@ -2713,19 +2713,24 @@ def run_settings_tail_tests(pg, mpg):
       const ed = document.querySelector('.feed-bar-left .feed-edited'); const flags = document.querySelector('.feed-bar-left .lang-switch');
       const br = brand.getBoundingClientRect(); const barR = bar.getBoundingClientRect(); const er = ed ? ed.getBoundingClientRect() : null; const fr = flags ? flags.getBoundingClientRect() : null;
       const symR = sym ? sym.getBoundingClientRect() : null; const txtCs = txt ? getComputedStyle(txt) : null;
+      const ua = Array.from(document.querySelectorAll('.feed-bar-center .feed-util a')).map(a => { const r = a.getBoundingClientRect(); return { href: a.getAttribute('href'), text: (a.innerText || '').trim(), cy: Math.round(r.top + r.height / 2) }; });
       return { exists: !!bar, barH: Math.round(barR.height), topH: Math.round(top.getBoundingClientRect().height), brandCenterOffset: Math.abs(Math.round(br.left + br.width / 2) - Math.round(barR.left + barR.width / 2)),
+        brandTopGap: Math.round(br.top - barR.top),
         symH: symR ? Math.round(symR.height) : 0, symW: symR ? Math.round(symR.width) : 0, txtFs: txtCs ? parseFloat(txtCs.fontSize) : 0,
-        edText: ed ? ed.innerText.trim() : '', edKst: ed ? ed.hasAttribute('data-kst-now') : false, edAboveFlags: !!(er && fr && er.top < fr.top + 1), edLeft: er ? Math.round(er.left) : -1,
+        edText: ed ? ed.innerText.trim() : '', edKst: ed ? ed.hasAttribute('data-kst-now') : false, flagsAboveEd: !!(er && fr && fr.bottom <= er.top + 1), flagEdGap: (er && fr) ? Math.round(er.top - fr.bottom) : -1, edLeft: er ? Math.round(er.left) : -1,
         taglineTop: document.querySelectorAll('.feed-tagline-top').length, tagline: (document.querySelector('.feed-tagline-top') || {}).innerText || '',
         utilRight: !!document.querySelector('.feed-bar-center .feed-util'), utilSeg: document.querySelectorAll('.feed-bar-center .feed-util .lang-btn').length,
+        utilAnchors: ua, utilOneRow: ua.length >= 4 && (Math.max.apply(null, ua.map(x => x.cy)) - Math.min.apply(null, ua.map(x => x.cy))) <= 4,
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
     })()""")
     _kst2 = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
-    check("v14.16 D 명함식 중앙 로고(header_logo_center='1'): 1단 흰 바 100~116px · 로고·제호 정중앙(오차 ≤2px) · 심벌 68px·제호 46px · 왼쪽 '최종편집: YYYY-MM-DD HH:mm'(KST 시계·국기 위) · 유틸 오른쪽 · 가로 넘침 0",
-          bool(d_center) and 100 <= d_center["barH"] <= 116 and d_center["brandCenterOffset"] <= 2 and d_center["symH"] == 68 and abs(d_center["symW"] - d_center["symH"]) <= 1 and d_center["txtFs"] >= 44
-          and re.match(r"^최종편집: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", d_center["edText"]) is not None and d_center["edKst"] and d_center["edAboveFlags"] and d_center["edLeft"] <= 120
+    check("v14.17 D 중앙 로고 헤더: 1단 흰 바 112~120px · 로고 위 여유(14px+) · 왼쪽 위 국기 7개 → 아래 '최종편집: YYYY-MM-DD HH:mm'(KST 시계 · 둘 사이 8~10px) · 로고·제호 정중앙(오차 ≤2px) · 심벌 68px·제호 46px · 우측 유틸 검색·제보·광고문의·로그인 한 줄 · 가로 넘침 0",
+          bool(d_center) and 112 <= d_center["barH"] <= 120 and d_center["brandTopGap"] >= 14 and d_center["brandCenterOffset"] <= 2 and d_center["symH"] == 68 and abs(d_center["symW"] - d_center["symH"]) <= 1 and d_center["txtFs"] >= 44
+          and re.match(r"^최종편집: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", d_center["edText"]) is not None and d_center["edKst"] and d_center["flagsAboveEd"] and 8 <= d_center["flagEdGap"] <= 10 and d_center["edLeft"] <= 120
           and abs((datetime.datetime.strptime(d_center["edText"].replace("최종편집: ", ""), "%Y-%m-%d %H:%M") - datetime.datetime.strptime(_kst2, "%Y-%m-%d %H:%M")).total_seconds()) <= 120
-          and d_center["taglineTop"] == 1 and "세종의 오늘" in d_center["tagline"] and d_center["utilRight"] and d_center["utilSeg"] == 0 and d_center["overflow"] == 0, d_center)
+          and d_center["taglineTop"] == 1 and "세종의 오늘" in d_center["tagline"] and d_center["utilRight"] and d_center["utilSeg"] == 0
+          and [x["href"] for x in d_center["utilAnchors"]] == ["/search", "/report", "/location#contact", "/admin/login"] and [x["text"] for x in d_center["utilAnchors"]][1:] == ["제보", "광고문의", "로그인"] and d_center["utilOneRow"]
+          and d_center["overflow"] == 0, d_center)
     pg.screenshot(path=os.path.join(SHOTS, "v1416_center_logo_pc1440.png"))
     mm = mpg
     mm.goto(BASE + "/", wait_until="networkidle")
@@ -2741,6 +2746,45 @@ def run_settings_tail_tests(pg, mpg):
     pg.wait_for_load_state("networkidle")
     pg.goto(BASE + "/", wait_until="networkidle")
     check("v14.16 logo_has_tagline='1' → 로고 안에 슬로건이 들어간 사이트는 상단 .feed-tagline-top 따로 그리지 않음", pg.locator(".feed-bar-center").count() == 1 and pg.locator(".feed-tagline-top").count() == 0)
+    # --- v14.17 공식 SNS — 푸터 원형 아이콘 3종(X·Facebook·YouTube) + 최신뉴스 오른쪽 유튜브 단추
+    section("Admin — v14.17 공식 SNS(푸터 3종 아이콘 · 최신뉴스 유튜브 단추)")
+    sns_none = pg.evaluate("({sns: document.querySelectorAll('.footer-sns').length, yt: document.querySelectorAll('.ticker-feed .ticker-yt').length})")
+    check("v14.17 공식 SNS 주소 미등록(기본) → 푸터 SNS 아이콘·최신뉴스 유튜브 단추 표시 안 함", sns_none["sns"] == 0 and sns_none["yt"] == 0, sns_none)
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    sns_fields = all(pg.locator(sel).count() == 1 for sel in ["input[name=sns_youtube_url]", "input[name=sns_facebook_url]", "input[name=sns_x_url]"])
+    check("v14.17 설정 화면: 공식 유튜브·페이스북·X 주소 입력칸 3개", sns_fields)
+    pg.fill("input[name=sns_youtube_url]", "https://www.youtube.com/@onjodaily")
+    pg.fill("input[name=sns_facebook_url]", "https://www.facebook.com/onjodaily")
+    pg.fill("input[name=sns_x_url]", "https://x.com/onjodaily")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    pg.goto(BASE + "/", wait_until="networkidle")
+    d_sns = pg.evaluate("""(() => {
+      const box = document.querySelector('.site-footer .footer-top .footer-sns'); if (!box) return null;
+      const links = Array.from(box.querySelectorAll('.footer-sns-link')).map(a => { const r = a.getBoundingClientRect(); const cs = getComputedStyle(a); return { href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel') || '', cls: a.className, label: a.getAttribute('aria-label') || '', w: Math.round(r.width), h: Math.round(r.height), radius: cs.borderTopLeftRadius, svg: !!a.querySelector('svg'), visible: r.width > 0 && r.height > 0 }; });
+      const tk = document.querySelector('.ticker-feed .ticker-yt'); const vp = document.querySelector('.ticker-feed .ticker-viewport'); const cont = document.querySelector('.ticker-feed .ticker-in'); const tkr = tk ? tk.getBoundingClientRect() : null; const vpr = vp ? vp.getBoundingClientRect() : null; const cr = cont ? cont.getBoundingClientRect() : null;
+      return { n: links.length, links, footTop: !!box.closest('.footer-top'),
+        yt: tk ? { href: tk.getAttribute('href'), target: tk.getAttribute('target'), rel: tk.getAttribute('rel') || '', text: (tk.innerText || '').trim(), visible: tkr.width > 0 && tkr.height > 0, right: Math.round(tkr.right), contentRight: cr ? Math.round(cr.right) - 24 : -1, afterVp: !!(vpr && tkr.left >= vpr.right - 1), centerDiff: vpr ? Math.abs(Math.round((tkr.top + tkr.bottom) / 2 - (vpr.top + vpr.bottom) / 2)) : -1 } : null,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    })()""")
+    check("v14.17 공식 SNS 설정 저장 → 푸터(.footer-top) 원형 아이콘 3종(X·Facebook·YouTube): 순서·링크·새 창(target=_blank · noopener)·SVG·36px 원형",
+          bool(d_sns) and d_sns["n"] == 3 and d_sns["footTop"]
+          and [x["cls"].split(" ")[-1] for x in d_sns["links"]] == ["footer-sns-x", "footer-sns-facebook", "footer-sns-youtube"]
+          and [x["href"] for x in d_sns["links"]] == ["https://x.com/onjodaily", "https://www.facebook.com/onjodaily", "https://www.youtube.com/@onjodaily"]
+          and all(x["target"] == "_blank" and "noopener" in x["rel"] and x["svg"] and x["visible"] and x["w"] == 36 and x["h"] == 36 and x["radius"] == "50%" for x in d_sns["links"]), d_sns)
+    check("v14.17 최신뉴스 티커 오른쪽 끝 유튜브 단추: 빨간 유튜브 아이콘+‘유튜브’ 라벨 · sns_youtube_url 새 창 · 롤링 영역 뒤 오른쪽 끝 정렬 · 가로 넘침 0",
+          bool(d_sns and d_sns["yt"]) and d_sns["yt"]["href"] == "https://www.youtube.com/@onjodaily" and d_sns["yt"]["target"] == "_blank" and d_sns["yt"]["text"] == "유튜브" and d_sns["yt"]["visible"] and d_sns["yt"]["afterVp"] and d_sns["yt"]["centerDiff"] <= 4 and abs(d_sns["yt"]["right"] - d_sns["yt"]["contentRight"]) <= 2 and d_sns["overflow"] == 0, d_sns)
+    mm.goto(BASE + "/", wait_until="networkidle")
+    d_sns_m = mm.evaluate("""(() => { const yt = document.querySelector('.ticker-feed .ticker-yt'); const f = document.querySelectorAll('.footer-sns .footer-sns-link').length; return { ytHidden: !yt || getComputedStyle(yt).display === 'none' || yt.getBoundingClientRect().width === 0, footerN: f, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
+    check("v14.17 모바일 390: 최신뉴스 줄 유튜브 단추는 숨김(가로 넘침 0) · 푸터 SNS 아이콘 3종 유지", d_sns_m["ytHidden"] and d_sns_m["footerN"] == 3 and d_sns_m["overflow"] == 0, d_sns_m)
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    for sel in ["input[name=sns_youtube_url]", "input[name=sns_facebook_url]", "input[name=sns_x_url]"]:
+        pg.fill(sel, "")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    pg.goto(BASE + "/", wait_until="networkidle")
+    sns_cleared = pg.evaluate("({sns: document.querySelectorAll('.footer-sns').length, yt: document.querySelectorAll('.ticker-feed .ticker-yt').length})")
+    check("v14.17 공식 SNS 주소 비우고 저장 → 푸터 아이콘·유튜브 단추 사라짐(등록된 채널만 표시)", sns_cleared["sns"] == 0 and sns_cleared["yt"] == 0, sns_cleared)
     pg.goto(BASE + "/admin/settings", wait_until="networkidle")
     pg.uncheck("input[name=logo_has_tagline]")
     pg.uncheck("input[name=header_logo_center]")
@@ -3616,7 +3660,7 @@ def run_translate_tests(browser):
     # v14.9: 구글 번역 상단 바(신형 iframe.VIpgJd-ZVi9od-ORHb-OEVmcd · 구형 .goog-te-banner-frame)를 0px로 숨기고
     # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
     css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
-    check("v14.16 스타일시트 캐시 버전 갱신(style.css?v=28)", css_v == "/assets/style.css?v=28", css_v)
+    check("v14.17 스타일시트 캐시 버전 갱신(style.css?v=29)", css_v == "/assets/style.css?v=29", css_v)
     sim = pg.evaluate("""(() => {
       const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
       const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';
