@@ -141,6 +141,7 @@ CREATE TABLE IF NOT EXISTS articles (
   image TEXT NOT NULL DEFAULT '',
   image_caption TEXT NOT NULL DEFAULT '',
   image_credit TEXT NOT NULL DEFAULT '',
+  image_layout TEXT NOT NULL DEFAULT '',
   is_top INTEGER NOT NULL DEFAULT 0,
   is_breaking INTEGER NOT NULL DEFAULT 0,
   body_prefix INTEGER NOT NULL DEFAULT 1,
@@ -210,6 +211,7 @@ CREATE INDEX IF NOT EXISTS idx_article_comments_article ON article_comments(arti
 const ARTICLE_MIGRATIONS = [
   ['ai_summary', "TEXT NOT NULL DEFAULT ''"],
   ['tags', "TEXT NOT NULL DEFAULT ''"],
+  ['image_layout', "TEXT NOT NULL DEFAULT ''"],
   // v13: 굿뉴스365 구 CMS 기사번호(/news/articleView.html?idxno=N) → 기사 id 매핑 (없으면 NULL)
   ['legacy_idxno', 'INTEGER DEFAULT NULL'],
 ];

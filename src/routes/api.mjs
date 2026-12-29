@@ -82,7 +82,7 @@ function articlePublic(settings, a) {
     category: a.category_slug ? { slug: a.category_slug, name: a.category_name } : null,
     reporter: a.reporter,
     article_type: a.article_type,
-    image: a.image || null,
+    image: a.image || null, image_layout: a.image_layout || "",
     is_top: !!a.is_top,
     is_breaking: !!a.is_breaking,
     published_at: a.published_at,
@@ -212,7 +212,7 @@ export function health(ctx, res) {
     ok: true,
     status: 'ok',
     service: 'news-template',
-    version: '1.0.0',
+    version: '1.0.0', article_image_layouts: ['left_200'],
     tenant: { slug: ctx.tenant.slug, name: ctx.settings.site_name, domain: ctx.settings.domain, site_type: ctx.settings.site_type },
     time: nowIso(),
   });
@@ -254,6 +254,8 @@ export async function createArticle(ctx, res) {
   let videoUrl = cleanVideoUrl(pick(f, ['video_url', 'videoUrl', 'video'], 600));
 
   const { caption, credit } = parseCaptionCredit(f, {});
+  const imageLayout = pick(f, ['image_layout'], 20);
+  if (imageLayout && imageLayout !== 'left_200') return apiError(res, 400, 'invalid_image_layout', '지원하지 않는 사진 배치입니다.');
 
   // media
   let image = '';
@@ -269,6 +271,7 @@ export async function createArticle(ctx, res) {
     image = extractMediaUrl(f);
   }
 
+  if (imageLayout && !image) return apiError(res, 400, 'missing_portrait_image', '좌측 사진 배치에는 이미지가 필요합니다.');
   // video clip (온조 컷 / 쇼츠 MP4)
   const videoMedia = extractVideoData(f, files);
   if (videoMedia) {
@@ -305,9 +308,9 @@ export async function createArticle(ctx, res) {
   const tags = pick(f, ['tags', 'tag', 'keywords'], 300);
   const legacyIdxno = parseLegacyIdxno(f);
 
-  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
-    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
+  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_layout, is_top, is_breaking, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
+    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageLayout, isTop, isBreaking, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
   const id = Number(info.lastInsertRowid);
   // 헤드라인 톱기사는 여러 기사를 동시에 지정할 수 있다(최신순 1→2→3→4위 자동 배치).
 

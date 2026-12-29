@@ -933,6 +933,9 @@ a.chip:hover { background: var(--brand-soft); }
 .ai-summary.is-single .ai-summary-dot { margin-top: 9px; }
 .art-body { font-size: var(--art-fs, 18px); line-height: 1.9; color: #1f2937; letter-spacing: -0.012em; }
 .art-body p { margin: 0 0 1.25em; }
+.art-body::after { content: ""; display: block; clear: both; }
+.art-body .art-portrait { float: left; width: 200px; max-width: 45%; margin: 0 16px 12px 0; }
+.art-body .art-portrait img { width: 100%; height: auto; }
 .art-body .lead-prefix { font-weight: 700; color: var(--brand); }
 .art-body .ad-slot { margin: 26px 0; }
 .video-embed { position: relative; aspect-ratio: 16/9; margin: 8px 0 24px; border-radius: 6px; overflow: hidden; background: #000; }

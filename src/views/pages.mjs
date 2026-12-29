@@ -256,6 +256,11 @@ export function renderArticlePage(p) {
   const bodyHtml = bodyToHtml(rawBody, prefixHtml);
   const midBanner = spliceMidBanner(bodyHtml, bannerSlot('article_mid', banners, 'ad-mid'));
   const caption = composeCaption(a.image_caption, a.image_credit);
+  const portraitLeft = a.image && a.image_layout === 'left_200';
+  const picture = a.image ? `<figure class="art-figure${portraitLeft ? ' art-portrait' : ''}">
+            <img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}" ${portraitLeft ? 'width="200"' : ''} fetchpriority="high">
+            ${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}
+          </figure>` : '';
   // ✨ AI 핵심 한 줄 요약 — shown at the top of the body when enabled in admin settings and present on the article.
   // (2~3 lines are still rendered as neat bullet rows if a longer summary was entered.)
   const aiLines = settings.show_ai_summary === '1' ? parseAiSummary(a.ai_summary, 3) : [];
@@ -350,12 +355,9 @@ export function renderArticlePage(p) {
             </div>
           </div>
           ${a.article_type === 'video' ? videoEmbed(settings, a) : ''}
-          ${a.image ? `<figure class="art-figure">
-            <img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}" fetchpriority="high">
-            ${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}
-          </figure>` : ''}
+          ${portraitLeft ? '' : picture}
           ${aiSummaryHtml}<div class="art-body" itemprop="articleBody">
-            ${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}
+            ${portraitLeft ? picture : ''}${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}
           </div>
           <div class="art-ending">
             ${reporterLink}
