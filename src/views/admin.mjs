@@ -773,6 +773,10 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
           ${s.logo_url ? `<label class="adm-check"><input type="checkbox" name="remove_logo" value="1"><span>로고 이미지 삭제 (공식 펜촉 심벌 + 제호로 표시)</span></label>` : ''}
         </div>
       </div>
+      <div class="adm-row-2">
+        <label class="adm-check"><input type="checkbox" name="header_logo_center" value="1" ${String(s.header_logo_center || '') === '1' ? 'checked' : ''}><span>1단 흰 바 정중앙에 큰 로고(명함식) — D타입</span></label>
+        <label class="adm-check"><input type="checkbox" name="logo_has_tagline" value="1" ${String(s.logo_has_tagline || '') === '1' ? 'checked' : ''}><span>로고 이미지에 슬로건이 포함되어 있음 — 상단 슬로건을 따로 표시하지 않음</span></label>
+      </div>
       <div class="color-field">
         <span class="adm-label">대표 색상</span>
         <div class="swatches">${presetSwatches}</div>
@@ -804,16 +808,27 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
         <label class="adm-field"><span>편집인</span><input type="text" name="editor" value="${esc(s.editor)}"></label>
         <label class="adm-field"><span>청소년보호책임자</span><input type="text" name="youth_protector" value="${esc(s.youth_protector)}"></label>
       </div>
-      <label class="adm-field"><span>주소</span><input type="text" name="address" value="${esc(s.address)}"></label>
+      <div class="adm-row-2">
+        <label class="adm-field"><span>주소 (본사)</span><input type="text" name="address" value="${esc(s.address)}"></label>
+        <label class="adm-field"><span>추가 주소 <small>세종본부·지사 등 (선택) — /location 페이지에 표시</small></span><input type="text" name="address_branch" value="${esc(s.address_branch || '')}"></label>
+      </div>
       <div class="adm-row-3">
         <label class="adm-field"><span>전화</span><input type="text" name="phone" value="${esc(s.phone)}"></label>
+        <label class="adm-field"><span>팩스 <small>(선택)</small></span><input type="text" name="fax" value="${esc(s.fax || '')}"></label>
         <label class="adm-field"><span>이메일</span><input type="email" name="email" value="${esc(s.email)}"></label>
-        <label class="adm-field"><span>기본 공유 이미지(OG) URL <small>선택</small></span><input type="url" name="og_image" value="${/^https?:\/\//i.test(s.og_image || '') ? esc(s.og_image) : ''}" placeholder="https://..."></label>
+      </div>
+      <div class="adm-row-3">
+        <label class="adm-field"><span>추가 주소 이름 <small>예: 세종본부</small></span><input type="text" name="address_branch_label" value="${esc(s.address_branch_label || '')}" maxlength="40" placeholder="세종본부"></label>
+        <label class="adm-field"><span>제보·취재 이메일 <small>(선택)</small></span><input type="email" name="email_alt" value="${esc(s.email_alt || '')}"></label>
+        <label class="adm-field"><span>지도 링크 URL <small>(선택 · 네이버·구글 지도는 주소로 자동 연결)</small></span><input type="url" name="map_url" value="${/^https?:\/\//i.test(s.map_url || '') ? esc(s.map_url) : ''}" placeholder="https://map.naver.com/..."></label>
       </div>
       <div class="adm-row-2">
         <label class="adm-field"><span>고충처리인 <small>성명·연락처 또는 안내 — /ombudsman 페이지에 표시</small></span><input type="text" name="ombudsman" value="${esc(s.ombudsman)}" maxlength="160" placeholder="예: 김도윤 (news@onjodaily.kr)"></label>
+        <label class="adm-field"><span>발행인 사진 URL <small>선택 — /about 창간 인사말 왼쪽에 표시</small></span><input type="text" name="publisher_photo_url" value="${esc(s.publisher_photo_url || '')}" maxlength="600" placeholder="/assets/publisher.jpg 또는 https://..."></label>
       </div>
-      <label class="adm-field"><span>신문사(매체) 소개 <small>비우면 제호·발행인·지역 기반 기본 소개문 자동 생성 — /about 페이지에 표시</small></span><textarea name="about_text" rows="5" maxlength="3000" placeholder="매체 소개문을 입력하세요. 빈 줄로 문단을 나눌 수 있습니다.">${esc(s.about_text)}</textarea></label>
+      <label class="adm-field"><span>신문사(매체) 소개 <small>비우면 제호·발행인·지역 기반 기본 소개문 자동 생성 — /about 창간 인사말</small></span><textarea name="about_text" rows="6" maxlength="3000" placeholder="매체 소개문을 입력하세요. 빈 줄로 문단을 나눌 수 있습니다.">${esc(s.about_text)}</textarea></label>
+      <label class="adm-field"><span>핵심 가치 3가지 <small>선택 — 한 줄에 하나씩 ‘제목|설명’ (비우면 기본값) — /about 상단 카드</small></span><textarea name="about_values" rows="4" maxlength="1500" placeholder="정확한 보도|사실에 근거해 정확하게 전합니다.&#10;공정한 시각|당사자의 목소리를 함께 담습니다.&#10;지역과 함께|지역의 오늘을 직접 취재합니다.">${esc(s.about_values || '')}</textarea></label>
+      <label class="adm-field"><span>기본 공유 이미지(OG) URL <small>선택</small></span><input type="url" name="og_image" value="${/^https?:\/\//i.test(s.og_image || '') ? esc(s.og_image) : ''}" placeholder="https://..."></label>
       <p class="adm-hint">입력한 정보는 모든 페이지 푸터의 <strong>제호 · 등록번호 · 등록일 · 발행인 · 편집인 · 청소년보호책임자 · 고충처리인 · 주소 · 전화 · 이메일</strong> 항목에 그대로 반영되며, <code>/about</code>(매체소개)·<code>/ombudsman</code>(고충처리인)·법적 안내 페이지에도 표시됩니다.</p>
     </section>
 

@@ -48,6 +48,20 @@ export function fmtDateTime(iso) {
   return `${p.y}.${pad(p.mo)}.${pad(p.d)} ${pad(p.h)}:${pad(p.mi)}`;
 }
 
+/** 2026-12-27 01:30 (KST) — 상단 ‘최종편집: YYYY-MM-DD HH:mm’ 표기용 */
+export function fmtDateTimeDash(iso) {
+  const t = msOf(iso);
+  if (t == null) return '';
+  const p = shifted(t);
+  return `${p.y}-${pad(p.mo)}-${pad(p.d)} ${pad(p.h)}:${pad(p.mi)}`;
+}
+
+/** 현재 KST 시각 2026-12-27 01:30 — 서버 첫 렌더값(app.js가 실시간으로 갱신) */
+export function kstNowStamp(ms = Date.now()) {
+  const p = shifted(ms);
+  return `${p.y}-${pad(p.mo)}-${pad(p.d)} ${pad(p.h)}:${pad(p.mi)}`;
+}
+
 /** 2026.12.27 */
 export function fmtDate(iso) {
   const t = msOf(iso);

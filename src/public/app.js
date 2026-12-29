@@ -842,4 +842,21 @@
         .catch(function () { if (btn) btn.disabled = false; showAlert('서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.'); });
     });
   });
+
+  /* ---------------------------------- v14.16 최종편집 시각(KST) — 서버 초기값을 1초마다 현재 Asia/Seoul 시각으로 갱신 ---------------------------------- */
+  (function initKstClock() {
+    var els = document.querySelectorAll('[data-kst-now]');
+    if (!els.length) return;
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var stamp = function () {
+      var d = new Date(Date.now() + 9 * 3600 * 1000);
+      return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+    };
+    var tick = function () {
+      var s = stamp();
+      for (var i = 0; i < els.length; i += 1) els[i].textContent = (els[i].getAttribute('data-kst-label') || '') + s;
+    };
+    tick();
+    setInterval(tick, 1000);
+  })();
 })();

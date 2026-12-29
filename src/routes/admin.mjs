@@ -33,6 +33,14 @@ function validMediaUrl(v) {
   return '';
 }
 
+// v14.16: 관리자 사진 URL — 외부 http(s) 또는 사이트 내장 /assets/·/uploads/ 경로 허용(발행인 사진 등).
+function validImageUrl(v) {
+  const s = String(v || '').trim();
+  if (/^https?:\/\/[^\s]+$/i.test(s)) return s.slice(0, 600);
+  if (/^\/(?:uploads|assets)\/[A-Za-z0-9_\-./]+$/.test(s)) return s;
+  return '';
+}
+
 async function readForm(ctx, maxBytes = 25 * 1024 * 1024) {
   try { return await parseRequest(ctx.req, maxBytes); } catch (e) { return { error: e, fields: {}, files: {} }; }
 }
@@ -517,9 +525,18 @@ export async function settingsPost(ctx) {
     youth_protector: str(f.youth_protector, 40),
     ombudsman: str(f.ombudsman, 160),
     about_text: str(f.about_text, 3000),
+    about_values: str(f.about_values, 1500),
+    publisher_photo_url: validImageUrl(str(f.publisher_photo_url, 600)),
     address: str(f.address, 200),
+    address_branch: str(f.address_branch, 200),
+    address_branch_label: str(f.address_branch_label, 40),
     phone: str(f.phone, 40),
+    fax: str(f.fax, 40),
     email: str(f.email, 80),
+    email_alt: str(f.email_alt, 80),
+    map_url: /^https?:\/\/[^\s]+$/i.test(str(f.map_url, 500)) ? str(f.map_url, 500) : '',
+    header_logo_center: f.header_logo_center === '1' ? '1' : '0',
+    logo_has_tagline: f.logo_has_tagline === '1' ? '1' : '0',
     og_image: ogInput,
     site_verification_naver: str(f.site_verification_naver, 120),
     site_verification_google: str(f.site_verification_google, 120),

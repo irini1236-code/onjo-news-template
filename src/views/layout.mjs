@@ -2,7 +2,7 @@
 // ticker, footer (legal notices) and shared UI components.
 
 import {
-  esc, truncate, fmtDateTime, fmtLongDate, fmtDateWithDay, palette, normalizeHex, composeCaption, articleYoutubeId, youtubeThumbUrl,
+  esc, truncate, fmtDateTime, fmtDateTimeDash, kstNowStamp, fmtLongDate, fmtDateWithDay, palette, normalizeHex, composeCaption, articleYoutubeId, youtubeThumbUrl,
 } from '../util.mjs';
 
 export const ICON = {
@@ -132,7 +132,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=27">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=28">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -178,16 +178,19 @@ const LANG_FLAGS = {
   ja: '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#fff"/><circle cx="12" cy="8" r="4.1" fill="#bc002d"/></svg>',
   'zh-CN': '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#de2910"/><path d="M4.8 2.4l0.95 2.35 2.5 0.12-1.95 1.55 0.68 2.42-2.18-1.32-2.18 1.32 0.68-2.42-1.95-1.55 2.5-0.12z" fill="#ffde00"/><g fill="#ffde00"><circle cx="9.4" cy="2.4" r="0.55"/><circle cx="10.8" cy="4.4" r="0.55"/><circle cx="10.8" cy="6.8" r="0.55"/><circle cx="9.4" cy="8.8" r="0.55"/></g></svg>',
   vi: '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#da251d"/><polygon points="12,3.8 12.56,6.29 14.47,4.6 13.46,6.94 15.99,6.7 13.8,8 15.99,9.3 13.46,9.06 14.47,11.4 12.56,9.71 12,12.2 11.44,9.71 9.53,11.4 10.54,9.06 8.01,9.3 10.2,8 8.01,6.7 10.54,6.94 9.53,4.6 11.44,6.29" fill="#ffde00"/></svg>',
-  es: '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#aa151b"/><rect y="4" width="24" height="8" fill="#f1bf00"/><rect x="4.5" y="6.2" width="2.6" height="3.6" rx="0.6" fill="#aa151b"/><rect x="5.2" y="5.4" width="1.2" height="1" fill="#f1bf00"/></svg>',
+  es: '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#fff"/><rect width="24" height="16" rx="2" fill="#aa151b"/><rect y="4" width="24" height="8" fill="#f1bf00"/><rect x="4.5" y="6.2" width="2.6" height="3.6" rx="0.6" fill="#aa151b"/><rect x="5.2" y="5.4" width="1.2" height="1" fill="#f1bf00"/></svg>',
+  th: '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#f4f5f8"/><rect y="0" width="24" height="2.67" fill="#a51931"/><rect y="5.34" width="24" height="5.33" fill="#2d2a4a"/><rect y="13.34" width="24" height="2.66" fill="#a51931"/></svg>',
+  ru: '<svg viewBox="0 0 24 16" width="20" height="14"><rect width="24" height="16" rx="2" fill="#fff"/><rect y="5.33" width="24" height="5.34" fill="#0039a6"/><rect y="10.67" width="24" height="5.33" fill="#d52b1e"/></svg>',
 };
 
 export const LANGS = [
   { code: 'ko', short: 'KO', label: '한국어' },
   { code: 'en', short: 'EN', label: 'English' },
-  { code: 'ja', short: 'JA', label: '日本語' },
   { code: 'zh-CN', short: 'ZH', label: '中文' },
   { code: 'vi', short: 'VI', label: 'Tiếng Việt' },
-  { code: 'es', short: 'ES', label: 'Español' },
+  { code: 'th', short: 'TH', label: 'ไทย' },
+  { code: 'ja', short: 'JA', label: '日本語' },
+  { code: 'ru', short: 'RU', label: 'Русский' },
 ];
 
 /** 상단 유틸 바 국기 버튼 6종 — 관리자 설정 `enable_translate`가 ON(기본 1)일 때만 표시. */
@@ -198,6 +201,12 @@ export function langSwitchHtml(settings) {
 }
 
 /* ---------------------------------- ticker (marquee) ---------------------------------- */
+
+// v14.16: 상단 ‘최종편집: YYYY-MM-DD HH:mm’ — 서버가 현재 KST 시각을 초기 렌더하고,
+//         app.js가 1초마다 Asia/Seoul 기준으로 다시 써서 시계처럼 흐르게 한다([data-kst-now]).
+export function editedHtml(className = 'topbar-edit') {
+  return `<span class="${esc(className)}" data-kst-now data-kst-label="최종편집: ">최종편집: ${esc(kstNowStamp())}</span>`;
+}
 
 // 최신 뉴스 라벨 오른쪽에서 기사 제목들이 왼쪽으로 끊김 없이 흘러간다.
 // 같은 목록을 두 번(원본 + 복제) 이어 붙이고 translateX(-50%)까지 선형 반복해 이음새 없는 마퀴를 만든다.
@@ -264,7 +273,6 @@ function navBlock(categories, activeSlug, extraClass, settings) {
 export function renderSiteHeader({ settings, categories, activeSlug = '', tickerItems = [], banners = {}, lastEdited = '', todayLabel = '' }) {
   const type = settings.site_type || 'classic';
   const dateLabel = todayLabel || fmtDateWithDay();
-  const edited = lastEdited ? `최종편집 ${fmtDateTime(lastEdited)}` : '';
   const headerBanner = bannerSlot('header', banners, 'ad-header');
 
   if (type === 'magazine') {
@@ -272,7 +280,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
     return `<header class="site-header hdr-magazine">
       <div class="topbar">
         <div class="container topbar-in">
-          <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
+          <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${editedHtml()}</div>
           <div class="topbar-right">
             ${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보하기</a><a href="/admin/login">로그인</a>
           </div>
@@ -294,7 +302,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
       ${tickerHtml(tickerItems, { label: '최신 뉴스', variant: 'top' })}
       <div class="topbar">
         <div class="container topbar-in">
-          <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
+          <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${editedHtml()}</div>
           <div class="topbar-right">${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
         </div>
       </div>
@@ -314,7 +322,9 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
     // v14.15: 흰 로고·유틸 바(.feed-top)와 브랜드 색 메뉴 줄 띠(.nav-feed) 두 줄로 나눔 —
     //        로고 바는 흰색 유지, 메뉴 줄만 언론사 대표색(primary_color) 배경 + 흰 글씨, 활성 메뉴는 알약 배경 없이 밑줄·굵기 강조.
     // v14.15: header_logo_center='1' — 명함식 브랜드 배치: 1단 흰 바 정중앙에 큰 로고, 로고 바로 위에 작은 슬로건(꺾쇠 위), 유틸은 좌·우 균형.
+    // v14.16: 왼쪽에 ‘최종편집: YYYY-MM-DD HH:mm’(KST 실시간). logo_has_tagline='1'이면 슬로건이 로고 안에 들어가 있어 따로 그리지 않는다.
     const centerLogo = String(settings.header_logo_center || '') === '1';
+    const showTaglineTop = !!settings.tagline && String(settings.logo_has_tagline || '') !== '1';
     const utilHtml = `<div class="feed-util">
             ${langSwitchHtml(settings)}
             <a class="feed-util-link feed-search" href="/search" aria-label="기사 검색" title="기사 검색">${ICON.search}</a>
@@ -322,15 +332,15 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
             <a class="feed-util-link feed-login" href="/admin/login">로그인</a>
           </div>`;
     const barInner = centerLogo
-      ? `<div class="feed-bar-left">${langSwitchHtml(settings)}</div>
+      ? `<div class="feed-bar-left">${editedHtml('feed-edited')}${langSwitchHtml(settings)}</div>
           <div class="feed-brand-center">
-            ${settings.tagline ? `<span class="feed-tagline-top">${esc(settings.tagline)}</span>` : ''}
+            ${showTaglineTop ? `<span class="feed-tagline-top">${esc(settings.tagline)}</span>` : ''}
             <a class="brand brand-feed" href="/">${logoHtml(settings)}</a>
           </div>
           ${utilHtml.replace(langSwitchHtml(settings), '')}`
       : `<a class="brand brand-feed" href="/">${logoHtml(settings)}</a>
           ${settings.tagline ? `<span class="feed-tagline">${esc(settings.tagline)}</span>` : ''}
-          ${utilHtml}`;
+          <div class="feed-bar-right">${editedHtml('feed-edited')}${utilHtml}</div>`;
     return `<header class="site-header hdr-feed">
       <div class="feed-top">
         <div class="container feed-bar${centerLogo ? ' feed-bar-center' : ''}">
@@ -347,7 +357,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
   return `<header class="site-header hdr-classic">
     <div class="topbar">
       <div class="container topbar-in">
-        <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
+        <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${editedHtml()}</div>
         <div class="topbar-right">${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
       </div>
     </div>
@@ -399,7 +409,7 @@ export function renderSiteFooter({ settings, categories }) {
       ${items2.length ? `<p class="fl-row">${items2.join('')}</p>` : ''}
       ${items3.length ? `<p class="fl-row">${items3.join('')}</p>` : ''}
       ${settings.open_reporting ? `<p class="fl-open">${esc(settings.open_reporting)}</p>` : ''}
-      <p class="fl-links"><a href="/about">매체소개</a><a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a><a href="/youth">청소년보호정책</a><a href="/ombudsman">고충처리인</a><a href="/ethics">윤리강령</a><a href="/copyright">저작권보호정책</a><a href="/email-policy">이메일무단수집거부</a><a href="/report">기사제보</a></p>
+      <p class="fl-links"><a href="/about">매체소개</a><a href="/location">찾아오시는 길</a><a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a><a href="/youth">청소년보호정책</a><a href="/ombudsman">고충처리인</a><a href="/ethics">윤리강령</a><a href="/copyright">저작권보호정책</a><a href="/email-policy">이메일무단수집거부</a><a href="/report">기사제보</a></p>
       <div class="footer-bottom-row">
         <p class="copyright">COPYRIGHT © ${esc(settings.copyright_year || year)} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
         <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO · 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="22" height="22"><span class="pb-name">ONJO</span></a>
@@ -425,7 +435,7 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=12" defer></script>
+<script src="/assets/app.js?v=13" defer></script>
 </body>
 </html>`;
 }
