@@ -2091,7 +2091,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         text: txt ? txt.innerText.trim() : '', fs: txt ? parseFloat(getComputedStyle(txt).fontSize) : 0, fw: txt ? getComputedStyle(txt).fontWeight : '',
         brandLeft: br ? Math.round(br.left) : -1, navItems: items.length,
         langN: hdr.querySelectorAll('.feed-util [data-lang-btn]').length,
-        hasSearch: !!hdr.querySelector('.feed-util a[href="/search"]'), hasReport: !!hdr.querySelector('.feed-util a[href="/report"]'), hasLogin: !!hdr.querySelector('.feed-util a[href="/admin/login"]'),
+        hasSearch: !!hdr.querySelector('.feed-util a[href="/search"]'), hasReport: !!hdr.querySelector('.feed-util a[href="/report"]'), hasLogin: !!hdr.querySelector('.feed-util a[href="/admin/login"], .feed-util a.rd-admin-btn'),
         utilAtRight: !!(ur && hr) && ur.right <= hr.right - 24 && ur.right >= hr.right - 200,
         titleGap: title ? Math.round(title.getBoundingClientRect().top - hr.bottom) : -1,
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -2736,7 +2736,7 @@ def run_settings_tail_tests(pg, mpg, browser=None):
           and re.match(r"^최종편집: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", d_center["edText"]) is not None and d_center["edKst"] and d_center["edInUtilbar"] and d_center["flagsInUtilbar"] and d_center["flagsBeforeEd"] and d_center["edLeft"] <= 500
           and abs((datetime.datetime.strptime(d_center["edText"].replace("최종편집: ", ""), "%Y-%m-%d %H:%M") - datetime.datetime.strptime(_kst2, "%Y-%m-%d %H:%M")).total_seconds()) <= 120
           and d_center["taglineTop"] == 1 and "세종의 오늘" in d_center["tagline"] and d_center["utilRight"] and d_center["utilSeg"] == 0 and d_center["utilRightAligned"]
-          and [x["href"] for x in d_center["utilAnchors"]] == ["/search", "/report", "/location#contact", "/admin/login"] and [x["text"] for x in d_center["utilAnchors"]][1:] == ["제보", "광고문의", "로그인"] and d_center["utilOneRow"]
+          and [x["href"] for x in d_center["utilAnchors"]][:3] == ["/search", "/report", "/location#contact"] and [x["text"] for x in d_center["utilAnchors"]][1:3] == ["제보", "광고문의"] and (([x["href"] for x in d_center["utilAnchors"]][3:] == ["/admin/login"] and [x["text"] for x in d_center["utilAnchors"]][3:] == ["로그인"]) or ([x["href"] for x in d_center["utilAnchors"]][3:] == ["/admin"] and [x["text"] for x in d_center["utilAnchors"]][3:] == ["관리자"])) and d_center["utilOneRow"]
           and d_center["overflow"] == 0, d_center)
     pg.screenshot(path=os.path.join(SHOTS, "v1416_center_logo_pc1440.png"))
     mm = mpg
