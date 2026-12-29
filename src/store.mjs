@@ -1,6 +1,7 @@
 // Read queries shared by reader routes, admin pages and the Onjo API.
 
 import { EFFECTIVE_TIME_SQL, VISIBLE_SQL, listCategories } from './db.mjs';
+import { firstBodyImage } from './util.mjs';
 
 const BASE_SELECT = `SELECT a.*, c.name AS category_name, c.slug AS category_slug, c.parent_id AS category_parent_id,
   cp.name AS parent_category_name, cp.slug AS parent_category_slug, ${EFFECTIVE_TIME_SQL} AS effective_at
@@ -8,6 +9,18 @@ const BASE_SELECT = `SELECT a.*, c.name AS category_name, c.slug AS category_slu
 
 function articleOrder(prefix = 'a') {
   return `COALESCE(CASE WHEN ${prefix}.status = 'embargo' THEN ${prefix}.embargo_at ELSE ${prefix}.published_at END, ${prefix}.published_at, ${prefix}.created_at) DESC, ${prefix}.id DESC`;
+}
+
+// v14.19: 대표 사진(image)이 비어 있으면 본문 HTML의 첫 <img> 주소를 대표 사진으로 자동 사용(읽기 시 폴백).
+//         저장 시에도 같은 규칙으로 image 를 채워 두므로(admin·onjo API) 기존 기사도 카드·헤드라인·OG 에서 사진이 보인다.
+function fillBodyImages(rows) {
+  for (const a of rows || []) {
+    if (a && !String(a.image || '').trim()) {
+      const found = firstBodyImage(a.body);
+      if (found) a.image = found;
+    }
+  }
+  return rows;
 }
 
 function likePattern(q) {
@@ -28,7 +41,7 @@ export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = 
   if (mainPhoto) where.push('a.is_main_photo = 1');
   if (mainVideo) where.push('a.is_main_video = 1');
   params.push(limit, offset);
-  return db.prepare(`${BASE_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(...params);
+  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(...params));
 }
 
 export function countVisible(db, now, { categoryId = null, categoryIds = null, articleType = null } = {}) {
@@ -59,63 +72,55 @@ export function countVisible(db, now, { categoryId = null, categoryIds = null, a
   return Number(pub ? pub.n : 0) + embCount;
 }
 
-// v14.14: 메인 ‘영상’·‘포토’ 템플릿 목록 — 지정 범위(영상 카테고리 또는 article_type) 기사에
-// 관리자 ‘노출 위치’에서 체크한 기사(flag=1)를 더하고, 체크한 기사를 맨 위에(우선 노출) 정렬한다.
-export function mediaArticles(db, now, { flag = 'is_main_video', articleType = null, categoryIds = null, limit = 12, offset = 0, excludeId = null } = {}) {
-  const flagCol = flag === 'is_main_photo' ? 'is_main_photo' : 'is_main_video';
-  const cols = `a.*, c.name AS category_name, c.slug AS category_slug, c.parent_id AS category_parent_id,
-    cp.name AS parent_category_name, cp.slug AS parent_category_slug, ${EFFECTIVE_TIME_SQL} AS effective_at`;
-  const joins = 'FROM articles a LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id';
-  const exclude = excludeId != null ? ' AND a.id != ?' : '';
-  const exParams = excludeId != null ? [excludeId] : [];
-  let scopeSql = '';
-  let scopeParams = [];
+// v14.19: 영상 범위 — 영상 카테고리(굿뉴스TV 등) 기사 ∪ 동영상뉴스(article_type='video') ∪
+//         video_url(유튜브·mp4) 보유 기사 ∪ 노출 위치 [✓] 영상(is_main_video).
+//         굿뉴스365처럼 새 영상 뉴스가 주제 카테고리(현장n이슈·정치 등)에 article_type='video' 로 올라와도
+//         굿뉴스TV 화면과 메인 영상 섹션에 모두 모여 최신순으로 보이게 한다.
+const VIDEO_URL_SQL = "(a.video_url IS NOT NULL AND TRIM(a.video_url) <> '')";
+function videoScope() {
+  return { ors: ["a.article_type = 'video'", VIDEO_URL_SQL, 'a.is_main_video = 1'], params: [] };
+}
+function photoScope() {
+  return { ors: ["a.article_type = 'photo'", 'a.is_main_photo = 1'], params: [] };
+}
+function mediaScopeSql(flag, categoryIds) {
+  const sc = flag === 'is_main_photo' ? photoScope() : videoScope();
+  const ors = [...sc.ors];
+  const params = [...sc.params];
   if (Array.isArray(categoryIds) && categoryIds.length) {
-    scopeSql = `a.category_id IN (${categoryIds.map(() => '?').join(',')})`;
-    scopeParams = [...categoryIds];
-  } else if (articleType) {
-    scopeSql = 'a.article_type = ?';
-    scopeParams = [articleType];
+    ors.unshift(`a.category_id IN (${categoryIds.map(() => '?').join(',')})`);
+    params.unshift(...categoryIds);
   }
-  const parts = [`SELECT ${cols}, 1 AS main_rank ${joins} WHERE ${VISIBLE_SQL} AND a.${flagCol} = 1${exclude}`];
-  const params = [now, ...exParams];
-  if (scopeSql) {
-    parts.push(`SELECT ${cols}, 0 AS main_rank ${joins} WHERE ${VISIBLE_SQL} AND ${scopeSql} AND a.${flagCol} = 0${exclude}`);
-    params.push(now, ...scopeParams, ...exParams);
-  }
-  params.push(limit, offset);
-  return db.prepare(`SELECT * FROM (${parts.join(' UNION ALL ')}) ORDER BY main_rank DESC, effective_at DESC, id DESC LIMIT ? OFFSET ?`).all(...params);
+  return { sql: `(${ors.join(' OR ')})`, params };
 }
 
-/** v14.14: mediaArticles 와 같은 범위의 공개 기사 수 (published + 공개된 embargo). */
-export function countMediaArticles(db, now, { flag = 'is_main_video', articleType = null, categoryIds = null } = {}) {
-  const flagName = flag === 'is_main_photo' ? 'is_main_photo' : 'is_main_video';
-  const hasCats = Array.isArray(categoryIds) && categoryIds.length;
-  let scopeSql = '';
-  let scopeParams = [];
-  if (hasCats) {
-    scopeSql = `category_id IN (${categoryIds.map(() => '?').join(',')})`;
-    scopeParams = [...categoryIds];
-  } else if (articleType) {
-    scopeSql = 'article_type = ?';
-    scopeParams = [articleType];
-  }
-  const countOne = (where, params) => Number(db.prepare(`SELECT COUNT(*) AS n FROM articles WHERE status = 'published' AND ${where}`).get(...params).n || 0);
-  let n = countOne(`${flagName} = 1`, []);
-  if (scopeSql) n += countOne(`${scopeSql} AND ${flagName} = 0`, scopeParams);
+// v14.19: 메인 ‘영상’·‘포토’ 템플릿 목록 — 범위 안의 모든 기사를 언제나 최신 발행순(published_at DESC, id DESC)으로 보여 준다.
+//         (이전에는 노출 위치 [✓] 영상·포토를 체크한 기사를 main_rank 로 맨 위에 고정했으나,
+//          최신 자료가 뒤로 밀리므로 체크 기사도 자기 발행 시각 자리에 그대로 둔다 — 기사 목록은 최신순 하나뿐.)
+export function mediaArticles(db, now, { flag = 'is_main_video', categoryIds = null, limit = 12, offset = 0, excludeId = null } = {}) {
+  const scope = mediaScopeSql(flag, categoryIds);
+  const exclude = excludeId != null ? ' AND a.id != ?' : '';
+  const exParams = excludeId != null ? [excludeId] : [];
+  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND ${scope.sql}${exclude} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`)
+    .all(now, ...scope.params, ...exParams, limit, offset));
+}
+
+/** v14.19: mediaArticles 와 같은 범위의 공개 기사 수 (published + 공개된 embargo). */
+export function countMediaArticles(db, now, { flag = 'is_main_video', categoryIds = null } = {}) {
+  const scope = mediaScopeSql(flag, categoryIds);
+  const pub = db.prepare(`SELECT COUNT(*) AS n FROM articles a WHERE a.status = 'published' AND ${scope.sql}`).get(...scope.params);
+  let n = Number(pub ? pub.n : 0);
   try {
-    const rows = db.prepare(`SELECT embargo_at, category_id, article_type, ${flagName} AS f FROM articles WHERE status = 'embargo'`).all();
-    for (const r of rows) {
-      if (!r.embargo_at || r.embargo_at > now) continue;
-      const inScope = hasCats ? categoryIds.some((id) => Number(id) === Number(r.category_id)) : (articleType ? r.article_type === articleType : false);
-      if (Number(r.f) === 1 || inScope) n += 1;
-    }
+    const emb = db.prepare(`SELECT COUNT(*) AS n FROM articles a WHERE a.status = 'embargo' AND a.embargo_at IS NOT NULL AND a.embargo_at <= ? AND ${scope.sql}`).get(now, ...scope.params);
+    n += Number(emb ? emb.n : 0);
   } catch { /* ignore */ }
   return n;
 }
 
 export function getVisibleArticle(db, id, now) {
-  return db.prepare(`${BASE_SELECT} WHERE a.id = ? AND ${VISIBLE_SQL}`).get(id, now) || null;
+  const row = db.prepare(`${BASE_SELECT} WHERE a.id = ? AND ${VISIBLE_SQL}`).get(id, now) || null;
+  if (row) fillBodyImages([row]);
+  return row;
 }
 
 export function getArticle(db, id) {
@@ -144,24 +149,14 @@ export function ranking(db, now, limit = 7, days = 15) {
   return out;
 }
 
+// v14.19: 최신뉴스 티커·헤드라인도 언제나 최신 발행순(published_at DESC, id DESC) — 속보·톱기사 체크로 순서를 바꾸지 않는다.
 export function breakingItems(db, now, limit = 6) {
-  return db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY a.is_breaking DESC, ${articleOrder()} LIMIT ?`).all(now, limit);
+  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
 }
 
-/**
- * 헤드라인 톱기사 묶음 — `헤드라인 톱기사`(is_top)가 여러 개면 최신 발행순으로 1위·2위·3위…로 배치된다.
- * (새 톱기사를 체크하면 기존 톱기사가 최신순으로 뒤로 밀려 내려온다.) 부족하면 최신 기사로 채운다.
- */
+/** v14.19: 헤드라인 묶음 = 최신 발행순 상위 N건(팀기사 우선 없음). */
 export function headlineStories(db, now, limit = 4) {
-  const out = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.is_top = 1 ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit);
-  if (out.length >= limit) return out;
-  const seen = new Set(out.map((a) => a.id));
-  const fill = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit + out.length);
-  for (const a of fill) {
-    if (out.length >= limit) break;
-    if (!seen.has(a.id)) { out.push(a); seen.add(a.id); }
-  }
-  return out;
+  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
 }
 
 export function lastEdited(db, now) {
@@ -174,15 +169,15 @@ export function searchVisible(db, q, now, { limit = 100, offset = 0 } = {}) {
   if (fq) {
     try {
       // FTS 색인에서 먼저 매칭되는 rowid 를 훑고 기사를 기본키로 붙인다(28만 건 실측: JOIN 이 IN 서브쿼리보다 4배 빠름).
-      return db.prepare(`${BASE_SELECT} JOIN articles_fts ON articles_fts.rowid = a.id
+      return fillBodyImages(db.prepare(`${BASE_SELECT} JOIN articles_fts ON articles_fts.rowid = a.id
         WHERE ${VISIBLE_SQL} AND articles_fts MATCH ?
-        ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, fq, limit, offset);
+        ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, fq, limit, offset));
     } catch { /* FTS5 미지원·오류 → LIKE 폴백 */ }
   }
   const pat = likePattern(q);
-  return db.prepare(`${BASE_SELECT}
+  return fillBodyImages(db.prepare(`${BASE_SELECT}
     WHERE ${VISIBLE_SQL} AND (a.title LIKE ? ESCAPE '\\' OR a.subtitle LIKE ? ESCAPE '\\' OR a.body LIKE ? ESCAPE '\\' OR a.reporter LIKE ? ESCAPE '\\')
-    ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, pat, pat, pat, pat, limit, offset);
+    ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, pat, pat, pat, pat, limit, offset));
 }
 
 export function countSearch(db, q, now) {
@@ -249,7 +244,7 @@ export function relatedArticles(db, article, now, limit = 4) {
     scored.push({ a, score: tagHit * 3 + kwHit + sameCat });
   }
   scored.sort((x, y) => y.score - x.score || (Date.parse(y.a.effective_at || 0) || 0) - (Date.parse(x.a.effective_at || 0) || 0));
-  return scored.slice(0, limit).map((s) => s.a);
+  return fillBodyImages(scored.slice(0, limit).map((s) => s.a));
 }
 
 export function activeBanners(db, now) {

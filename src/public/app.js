@@ -234,6 +234,12 @@
   updateStickySides();
   window.addEventListener('resize', updateStickySides);
   window.addEventListener('load', updateStickySides);
+  // v14.19: 사이드바 내용(배너 이미지·랭킹)이 늦게 자리 잡아 높이가 바뀌어도 하단 고정 모드를 다시 계산한다.
+  if (typeof ResizeObserver !== 'undefined') {
+    homeSides.forEach(function (side) {
+      try { new ResizeObserver(updateStickySides).observe(side); } catch (e) { /* ignore */ }
+    });
+  }
 
   /* ---------------------------------- v6 상단 메뉴 바 sticky (스크롤 시 상단에 56~60px 고정) ---------------------------------- */
   (function initStickyNav() {
@@ -447,9 +453,10 @@
     if (next) next.addEventListener('click', function () { go(idx + 1); });
     dots.forEach(function (d, i) { d.addEventListener('click', function () { go(i); }); });
     root.addEventListener('mouseenter', function () { paused = true; });
-    root.addEventListener('mouseleave', function () { paused = false; });
+    // v14.19: 마우스를 벗어나면 간격을 가득 채운 뒤 다음 슬라이드로 — 흔어지던 타이머 위상 의존 제거
+    root.addEventListener('mouseleave', function () { paused = false; restart(); });
     root.addEventListener('focusin', function () { paused = true; });
-    root.addEventListener('focusout', function () { paused = false; });
+    root.addEventListener('focusout', function () { paused = false; restart(); });
     root.setAttribute('data-paused', 'false');
     root.addEventListener('mouseenter', function () { root.setAttribute('data-paused', 'true'); });
     root.addEventListener('mouseleave', function () { root.setAttribute('data-paused', 'false'); });
@@ -675,7 +682,9 @@
         if (!window.google || !window.google.translate || !window.google.translate.TranslateElement) return;
         var el = document.getElementById('google_translate_element');
         if (!el) return;
-        new window.google.translate.TranslateElement({ pageLanguage: 'ko', includedLanguages: 'en,ja,zh-CN,vi,es', autoDisplay: false }, 'google_translate_element');
+        // v14.19: 국기 버튼 7개 언어(ko·en·zh-CN·vi·th·ja·ru) 전부를 위젯 includedLanguages 에도 넣는다.
+        //        (이전 ≤en,ja,zh-CN,vi,es≥ 에서 th·ru 가 빠져 태국어·러시아어가 번역되지 않았다)
+        new window.google.translate.TranslateElement({ pageLanguage: 'ko', includedLanguages: 'en,zh-CN,vi,th,ja,ru', autoDisplay: false }, 'google_translate_element');
         document.documentElement.setAttribute('data-translate-widget', 'ready');
       } catch (e) {
         document.documentElement.setAttribute('data-translate-widget', 'unavailable');

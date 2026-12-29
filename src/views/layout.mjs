@@ -134,7 +134,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=30">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=31">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -203,6 +203,18 @@ export function langSwitchHtml(settings) {
 }
 
 /* ---------------------------------- official SNS (footer) ---------------------------------- */
+
+// v14.19: 최신뉴스 티커 오른쪽 끝 공식 SNS — 푸터와 같은 동그란 아이콘 3종(X · Facebook · YouTube · 24px).
+//         관리자 설정 sns_x_url · sns_facebook_url · sns_youtube_url 중 등록된 채널만 표시한다(새 창).
+export function tickerSnsHtml(settings) {
+  const items = [
+    { key: 'x', label: 'X (트위터)', icon: ICON.x, url: snsUrlOf(settings && settings.sns_x_url) },
+    { key: 'facebook', label: '페이스북', icon: ICON.facebook, url: snsUrlOf(settings && settings.sns_facebook_url) },
+    { key: 'youtube', label: '유튜브', icon: ICON.youtube, url: snsUrlOf(settings && settings.sns_youtube_url) },
+  ].filter((it) => it.url);
+  if (!items.length) return '';
+  return `<div class="ticker-sns" aria-label="공식 SNS">${items.map((it) => `<a class="ticker-sns-link ticker-sns-${it.key}" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(it.label)} 공식 채널 (새 창)" title="${esc(it.label)}">${it.icon}</a>`).join('')}</div>`;
+}
 
 /** v14.17: 관리자 설정 sns_youtube_url · sns_facebook_url · sns_x_url — http(s) 주소가 등록된 채널만 표시한다. */
 function snsUrlOf(v) {
@@ -462,7 +474,7 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=13" defer></script>
+<script src="/assets/app.js?v=14" defer></script>
 </body>
 </html>`;
 }

@@ -5,7 +5,7 @@ import { esc, truncate, articleYoutubeId, youtubeThumbUrl } from '../util.mjs';
 import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
 import {
   ICON, bannerSlot, typeBadge, thumbHtml, summaryOf,
-  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml, categoryHref,
+  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml, categoryHref, tickerSnsHtml,
 } from './layout.mjs';
 
 // v14.14: 메인 화면 ‘영상’ 섹션(검은 배경 영상 템플릿) 표시 여부 — 설정 `home_video_section`
@@ -656,10 +656,8 @@ function feedTicker(items = [], settings = null) {
   const list = (items || []).filter((a) => a && a.id).slice(0, 10);
   if (!list.length) return '';
   const rows = list.map((a, i) => `<li class="ticker-v-item${i === 0 ? ' is-active' : ''}" data-ticker-v-item><a href="/article/${a.id}"${i === 0 ? '' : ' tabindex="-1"'}><span class="ticker-title">${esc(a.title)}</span></a></li>`).join('');
-  const yt = String((settings && settings.sns_youtube_url) || '').trim();
-  const ytBtn = /^https?:\/\/[^\s]+$/i.test(yt)
-    ? `<a class="ticker-yt" href="${esc(yt)}" target="_blank" rel="noopener noreferrer" aria-label="유튜브 공식 채널 바로가기 (새 창)" title="유튜브 공식 채널"><span class="ticker-yt-ic" aria-hidden="true">${ICON.youtube}</span><span class="ticker-yt-tx">유튜브</span></a>`
-    : '';
+  // v14.19: 오른쪽 끝에 푸터와 같은 동그란 SNS 아이콘 3종(X · Facebook · YouTube) — 등록된 채널만
+  const ytBtn = tickerSnsHtml(settings);
   return `<div class="ticker ticker-feed" data-ticker-v aria-label="최신뉴스">
       <div class="container ticker-in">
         <span class="ticker-label"><span class="live-dot" aria-hidden="true"></span>최신뉴스</span>

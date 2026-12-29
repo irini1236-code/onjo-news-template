@@ -2,7 +2,7 @@
 // Auth: X-API-Key: <key>  or  Authorization: Bearer <key>.  /api/health is public.
 
 import crypto from 'node:crypto';
-import { nowIso, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation } from '../util.mjs';
+import { nowIso, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage } from '../util.mjs';
 import { parseRequest, sendJson, redirect, clientIp } from '../http.mjs';
 import { checkApiKey } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
@@ -287,6 +287,11 @@ export async function createArticle(ctx, res) {
     }
   }
   if (articleType === 'news' && videoUrl) articleType = 'video';
+  // v14.19: 대표 사진이 비어 있으면 본문 HTML의 첫 <img> 를 대표 사진으로 자동 저장(목록·헤드라인·OG까지 사진 표시)
+  if (!image) {
+    const autoImg = firstBodyImage(bodyText);
+    if (autoImg) image = autoImg;
+  }
   let videoOrientation = pick(f, ['video_orientation', 'videoOrientation'], 20).toLowerCase();
   if (!videoOrientation) videoOrientation = ratioToOrientation(f);
   if (articleType === 'video' && !videoOrientation) videoOrientation = videoInputOrientation(videoRaw, videoUrl) || (/shorts/i.test(videoUrl) ? 'shorts' : 'wide');
@@ -430,6 +435,16 @@ export async function patchArticle(ctx, res, id) {
   } else {
     const url = extractMediaUrl(f);
     if (url) setVal('image', url);
+  }
+  // v14.19: 수정 뒤 대표 사진이 비어 있으면(지운 경우 포함) 본문 첫 <img> 를 대표 사진으로 자동 저장
+  {
+    const bodyProbe = hasField(f, ['body', 'content', 'text']) ? pick(f, ['body', 'content', 'text'], 100000) : String(existing.body || '');
+    const imgIdx = sets.findIndex((x) => x.startsWith('image = '));
+    const finalImage = imgIdx >= 0 ? params[imgIdx] : String(existing.image || '');
+    if (!String(finalImage || '').trim()) {
+      const autoImg = firstBodyImage(bodyProbe);
+      if (autoImg) setVal('image', autoImg);
+    }
   }
 
   // status / schedule

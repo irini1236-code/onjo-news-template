@@ -1,6 +1,6 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
-import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation } from '../util.mjs';
+import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage } from '../util.mjs';
 import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, topCategories } from '../db.mjs';
 import * as store from '../store.mjs';
 import {
@@ -166,6 +166,12 @@ export async function articleSave(ctx) {
     } catch (e) {
       return back(res, backPath, `이미지 업로드 실패: ${e.message}`, true);
     }
+  }
+
+  // v14.19: 대표 사진 칸을 비워 두어도 본문 HTML의 첫 이미지를 대표 사진으로 자동 저장(목록·헤드라인·OG까지 사진 표시)
+  if (!image) {
+    const autoImg = firstBodyImage(bodyText);
+    if (autoImg) image = autoImg;
   }
 
   const now = nowIso();
