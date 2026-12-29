@@ -1557,7 +1557,7 @@ a.chip:hover { background: var(--brand-soft); }
 .nav-list-feed .nav-item.is-active::after { display: block; left: 8px; right: 8px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--on-brand); }
 .nav-feed .submenu { top: calc(100% + 3px); }
 .feed-bar-right { display: flex; align-items: center; gap: 14px; flex: none; }
-.feed-edited { font-size: 12px; font-weight: 500; letter-spacing: -0.01em; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.feed-edited { font-size: 12px; font-weight: 500; letter-spacing: .035em; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; } /* v14.35: 최종편집 시계 글자 자간 확대(-0.01em → 0.035em) */
 .topbar-edit { font-variant-numeric: tabular-nums; }
 .feed-util { flex: none; display: flex; align-items: center; gap: 10px; }
 .feed-util .lang-switch { gap: 0; margin-right: 4px; padding-right: 10px; border-right: 1px solid var(--line); }
@@ -1584,13 +1584,13 @@ a.chip:hover { background: var(--brand-soft); }
 .feed-bar-logo-right .feed-bar-spacer { display: none; }
 .feed-bar-logo-right .feed-bar-right { margin-left: 6px; }
 .feed-utilbar-in { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 8px 0 6px; }
-.feed-utilbar-left { display: flex; align-items: center; gap: 30px; min-width: 0; } /* v14.21: 만국기 ↔ 최종편집 시계 간격 넉넉히 */
+.feed-utilbar-left { display: flex; align-items: center; gap: 38px; min-width: 0; } /* v14.21: 만국기 ↔ 최종편집 시계 간격 넉넉히 / v14.35: 30→38px */
 .feed-utilbar-left .feed-edited { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 .feed-utilbar-in .feed-util { gap: 12px; }
 .feed-utilbar-in .feed-util-link { font-size: 12.5px; }
 @media (max-width: 680px) {
   .feed-utilbar-in { min-height: 34px; padding: 4px 0; gap: 2px 8px; flex-wrap: wrap; }
-  .feed-utilbar-left { gap: 8px; }
+  .feed-utilbar-left { gap: 10px; } /* v14.35: 8→10px */
   .feed-utilbar-left .feed-edited { font-size: 10.5px; }
   .feed-utilbar-in .feed-util { gap: 7px; margin-left: auto; }
   .feed-utilbar-in .feed-util-link { font-size: 11.5px; }
@@ -1887,12 +1887,12 @@ a.chip:hover { background: var(--brand-soft); }
 .feed-bar-center .feed-util { justify-self: end; }
 .feed-brand-center { display: flex; flex-direction: column; align-items: center; gap: 4px; line-height: 1; }
 .feed-tagline-top { font-size: 13px; font-weight: 700; letter-spacing: -0.01em; color: var(--brand); white-space: nowrap; }
-.feed-brand-center .brand-feed .logo-img { display: block; height: 78px; width: auto; max-width: 280px; }
+.feed-brand-center .brand-feed .logo-img { display: block; height: 90px; width: auto; max-width: 320px; } /* v14.35: 78→90px */
 .feed-brand-center .brand-feed .logo-symbol { width: 74px; height: 74px; }
 .feed-brand-center .brand-feed .logo-text { font-size: 50px; }
 @media (max-width: 1120px) {
   .feed-bar.feed-bar-center { min-height: 124px; padding: 16px 0 22px; }
-  .feed-brand-center .brand-feed .logo-img { height: 70px; max-width: 252px; }
+  .feed-brand-center .brand-feed .logo-img { height: 80px; max-width: 290px; } /* v14.35: 70→80px */
   .feed-brand-center .brand-feed .logo-symbol { width: 66px; height: 66px; }
   .feed-brand-center .brand-feed .logo-text { font-size: 46px; }
   /* 국기 7개가 중앙 로고 옆 좌측을 넘지 않도록 좁은 화면에서는 코드를 빼고 플래그만 */
@@ -1904,7 +1904,7 @@ a.chip:hover { background: var(--brand-soft); }
   .feed-bar.feed-bar-center { min-height: 96px; padding: 12px 0 16px; }
   .feed-brand-center { justify-self: center; gap: 3px; }
   .feed-tagline-top { font-size: 10.5px; }
-  .feed-brand-center .brand-feed .logo-img { height: 56px; max-width: 196px; }
+  .feed-brand-center .brand-feed .logo-img { height: 62px; max-width: 220px; } /* v14.35: 56→62px */
   .feed-brand-center .brand-feed .logo-symbol { width: 52px; height: 52px; }
   .feed-brand-center .brand-feed .logo-text { font-size: 37px; }
   .feed-bar-right .feed-edited { display: none; }
