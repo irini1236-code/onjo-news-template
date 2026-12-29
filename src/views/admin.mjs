@@ -130,6 +130,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 /* ---------------------------------- dashboard ---------------------------------- */
 
 export function storageBar(settings, storage) {
+  if(!storage)return `<p class="adm-hint">정확한 사용량 조회는 필요한 경우에만 실행합니다.</p>`;
   const limit = planLimitBytes(settings.plan);
   const pct = Math.min(100, (storage.totalBytes / limit) * 100);
   const pctLabel = pct < 0.01 ? '<0.01' : pct.toFixed(2);
@@ -173,7 +174,7 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
       <section class="adm-card">
         <header class="adm-card-head"><h2>저장 용량 · 요금 플랜</h2><span class="plan-badge">${esc(settings.plan)}</span></header>
         ${storageBar(settings, storage)}
-        <p class="adm-hint">플랜과 저장 용량은 <a href="/admin/settings#plan">언론사 설정</a>에서 변경합니다.</p>
+        ${user.role==='hq'?'<p class="adm-hint"><a href="/admin/settings?measureStorage=1#plan">실제 저장 용량 조회</a></p>':'<p class="adm-hint">저장 용량은 본사에서 확인합니다.</p>'}
       </section>
       <section class="adm-card">
         <header class="adm-card-head"><h2>적용 중인 레이아웃</h2>${user.role==="hq"?'<a class="adm-link" href="/admin/settings#type">변경 →</a>':''}</header>
@@ -945,7 +946,7 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
   <div class="dash-grid settings-bottom">
     <section class="adm-card" id="plan">
       <header class="adm-card-head"><h2>요금 플랜 · 저장 용량</h2><span class="plan-badge">${esc(s.plan)}</span></header>
-      ${storageBar(s, storage)}
+      ${storageBar(s, storage)}${!storage?'<p><a href="/admin/settings?measureStorage=1#plan">실제 저장 용량 조회</a></p>':''}
       <form method="post" action="/admin/plan" class="inline-form plan-form">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
         <label class="adm-field"><span>저장 용량 플랜</span><select name="plan">

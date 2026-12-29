@@ -42,6 +42,8 @@ function pick(f, keys, max = 500) {
 }
 
 // Like pick(), but accepts a JSON array of lines (['줄1','줄2','줄3']) and joins them with newlines.
+function onjoSubtitleValid(text){return text.split(/\r?\n/).length<=2&&text.split(/\r?\n/).every(line=>line.length<=40);}
+function isOnjoExternal(externalId){return /^onjo-[a-f0-9]{64}$/.test(String(externalId||''));}
 function pickLines(f, keys, max = 4000) {
   for (const k of keys) {
     if (!Object.prototype.hasOwnProperty.call(f, k) || f[k] === undefined || f[k] === null) continue;
@@ -76,6 +78,7 @@ function articlePublic(settings, a) {
     external_id: a.external_id || null,
     title: a.title,
     subtitle: a.subtitle,
+    body_prefix: !!a.body_prefix,
     ai_summary: a.ai_summary || '',
     tags: a.tags || '',
     status: a.status,
@@ -254,6 +257,9 @@ export async function createArticle(ctx, res) {
     if (dup) return sendJson(res, 200, { ok: true, duplicated: true, id: dup.id, status: dup.status, url: articleFullUrl(ctx.settings, dup.id), article: articlePublic(ctx.settings, dup) });
   }
 
+  const subtitle = pickLines({...f,...(body.json||{})}, ['subtitle', 'sub_headline', 'summary'], 300);
+  if(isOnjoExternal(externalId)&&!onjoSubtitleValid(subtitle))return apiError(res,400,'invalid_subtitle','부제는 최대 2줄, 줄당 40자까지 입력하세요.');
+
   const status = hasField(f, ['status']) ? normStatus(f.status) : (ctx.settings.default_status || 'published');
   if (!status) return apiError(res, 400, 'invalid_status', 'status 값은 published / draft / embargo 중 하나여야 합니다.');
   if(bodyLayout==='greeting_box'&&status!=='draft')return apiError(res,400,'greeting_draft_required','신년사·송년사는 등록대기로 등록해 주세요.');
@@ -317,7 +323,7 @@ export async function createArticle(ctx, res) {
   // v14.14: 노출 위치 — 포토(메인 포토 섹션) · 영상(메인 영상 섹션·영상 템플릿) 각각 분리
   const isMainPhoto = parseBool(pick(f, ['is_main_photo', 'isMainPhoto', 'main_photo', 'mainPhoto'], 10), false) ? 1 : 0;
   const isMainVideo = parseBool(pick(f, ['is_main_video', 'isMainVideo', 'main_video', 'mainVideo'], 10), false) ? 1 : 0;
-  const bodyPrefix = hasField(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'])
+  const bodyPrefix = bodyLayout==='greeting_box' ? 0 : hasField(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'])
     ? (parseBool(pick(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'], 10), true) ? 1 : 0)
     : (ctx.settings.use_name_prefix !== '0' ? 1 : 0);
 
@@ -329,7 +335,7 @@ export async function createArticle(ctx, res) {
 
   const reporter = pick(f, ['reporter', 'author', 'byline'], 40);
   const reporterEmail = pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80);
-  const subtitle = pick(f, ['subtitle', 'sub_headline', 'summary'], 300);
+
   const aiSummary = normalizeAiSummary(pickLines(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'], 4000));
   const tags = pick(f, ['tags', 'tag', 'keywords'], 300);
   const legacyIdxno = parseLegacyIdxno(f);
@@ -379,7 +385,7 @@ export async function patchArticle(ctx, res, id) {
     if (!t) return apiError(res, 400, 'invalid_title', '제목은 비울 수 없습니다.');
     setVal('title', t);
   }
-  if (hasField(f, ['subtitle', 'sub_headline', 'summary'])) setVal('subtitle', pick(f, ['subtitle', 'sub_headline', 'summary'], 300));
+  if (hasField(f, ['subtitle', 'sub_headline', 'summary'])) {const subtitle=pickLines({...f,...(body.json||{})},['subtitle','sub_headline','summary'],300);if(isOnjoExternal(existing.external_id)&&!onjoSubtitleValid(subtitle))return apiError(res,400,'invalid_subtitle','부제는 최대 2줄, 줄당 40자까지 입력하세요.');setVal('subtitle',subtitle);}
   if (hasField(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'])) {
     setVal('ai_summary', normalizeAiSummary(pickLines(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'], 4000)));
   }
@@ -421,7 +427,7 @@ export async function patchArticle(ctx, res, id) {
   if (hasField(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'])) setVal('is_breaking', parseBool(pick(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'], 10), false) ? 1 : 0);
   if (hasField(f, ['is_main_photo', 'isMainPhoto', 'main_photo', 'mainPhoto'])) setVal('is_main_photo', parseBool(pick(f, ['is_main_photo', 'isMainPhoto', 'main_photo', 'mainPhoto'], 10), false) ? 1 : 0);
   if (hasField(f, ['is_main_video', 'isMainVideo', 'main_video', 'mainVideo'])) setVal('is_main_video', parseBool(pick(f, ['is_main_video', 'isMainVideo', 'main_video', 'mainVideo'], 10), false) ? 1 : 0);
-  if (hasField(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'])) setVal('body_prefix', parseBool(pick(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'], 10), true) ? 1 : 0);
+  if (hasField(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'])) setVal('body_prefix', existing.body_layout==='greeting_box' ? 0 : parseBool(pick(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'], 10), true) ? 1 : 0);
   if (hasField(f, ['legacy_idxno', 'legacyIdxno', 'idxno', 'wr_4'])) {
     const lv = parseLegacyIdxno(f);
     setVal('legacy_idxno', lv === undefined ? null : lv);

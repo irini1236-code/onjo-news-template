@@ -405,11 +405,12 @@ export function renderArticlePage(p) {
   const abs = absUrl(settings, canonicalPath);
   const publishedTime = a.effective_at || a.published_at || a.created_at;
   const greetingBox=a.body_layout==='greeting_box';
-  const usePrefix = !greetingBox && a.body_prefix && settings.use_name_prefix !== '0';
+  const usePrefix = !greetingBox && (a.body_prefix==null?settings.use_name_prefix!=='0':Number(a.body_prefix)===1);
   // v14.14: 본문에 섞인 <iframe> 태그(옛 굿뉴스365 영상 기사)는 본문 글자로 내보내지 않는다 —
   //        유튜브 영상은 위의 videoEmbed(articleYoutubeId)가 안전한 임베드로 재생한다.
   const rawBody = greetingBox ? String(a.body || '') : String(a.body || '').replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '').replace(/<iframe\b[^>]*\/?>/gi, '').trim();
-  const prefixHtml = usePrefix && !/^\s*\[/.test(rawBody) ? `[${esc(settings.site_name || '')}]` : '';
+  const canonicalPrefix=`[${String(settings.site_name||'').trim()}]`;
+  const prefixHtml=usePrefix&&canonicalPrefix!=='[]'&&!rawBody.trimStart().startsWith(canonicalPrefix)?esc(canonicalPrefix):'';
   const bodyHtml = bodyToHtml(rawBody, prefixHtml);
   const midBanner = greetingBox?bodyHtml:spliceMidBanner(bodyHtml, bannerSlot('article_mid', banners, 'ad-mid'));
   const caption = composeCaption(a.image_caption, a.image_credit);
@@ -493,7 +494,7 @@ export function renderArticlePage(p) {
           <header class="art-head">
             <div class="art-tags">${categoryChip(a, { cls: 'chip-lg', settings })}${typeBadge(a)}</div>
             <h1 class="art-title" itemprop="headline">${esc(a.title)}</h1>
-            ${a.subtitle ? `<p class="art-sub" itemprop="description">${esc(a.subtitle)}</p>` : ''}
+            ${a.subtitle ? `<p class="art-sub" itemprop="description">${esc(a.subtitle).replace(/\r?\n/g,'<br>')}</p>` : ''}
             <div class="art-meta">
               ${a.reporter ? `<span class="art-reporter"><strong>${esc(a.reporter)}</strong></span>` : ''}
               <span class="art-times"><span>입력 ${esc(fmtDateTime(publishedTime))}</span></span>

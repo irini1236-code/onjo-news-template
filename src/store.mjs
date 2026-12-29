@@ -322,6 +322,7 @@ export function reportCounts(db) {
   return { total: Number(row.total || 0), fresh: Number(row.fresh || 0) };
 }
 
+export function recentAdminArticles(db,limit=6){return db.prepare(`${BASE_SELECT} ORDER BY a.id DESC LIMIT ?`).all(limit);}
 export function adminArticleList(db, { status = '', categoryId = null, q = '', limit = 20, offset = 0 } = {}) {
   const where = ['1=1'];
   const params = [];

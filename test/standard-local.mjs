@@ -37,6 +37,19 @@ try {
  let dp=await api('PATCH','/api/onjo/articles/'+dx.id,{category_secondary:'NONE'});assert.equal(dp.status,200);assert.equal((await dp.json()).article.secondary_category,null);
  let badSec=await api('POST','/api/onjo/articles',{title:'금지',body:'본문',category:'education',category_secondary:'미등록'});assert.equal(badSec.status,400);
 for(const [category,expected] of [['news > 사회','society'],['뉴스 > 정치·행정','politics'],['지역보도자료 > 충남도','chungnam']]){let r=await api('POST','/api/onjo/articles',{title:'호환분류 '+expected,body:'본문',category,status:'published'});assert.equal(r.status,201,category);assert.equal((await r.json()).article.category.slug,expected);}
+ db.prepare("UPDATE settings SET value='굿뉴스365' WHERE key='site_name'").run();
+ db.prepare("INSERT INTO settings(key,value) VALUES('use_name_prefix','0') ON CONFLICT(key) DO UPDATE SET value='0'").run();
+ let pref=await api('POST','/api/onjo/articles',{title:'말머리검증',body:'[기관] 첫 문장입니다.',subtitle:['첫 부제','둘째 부제'],body_prefix:true,external_id:'onjo-'+'f'.repeat(64),status:'published'});assert.equal(pref.status,201);let pfx=await pref.json();assert.equal(pfx.article.body_prefix,true);assert.equal(pfx.article.subtitle,'첫 부제\n둘째 부제');
+ let rendered=await(await fetch(base+'/article/'+pfx.id)).text();assert(rendered.includes('[굿뉴스365]</strong> [기관]'));assert(rendered.includes('첫 부제<br>둘째 부제'));
+ let rec=await(await api('GET','/api/onjo/articles/'+pfx.id)).json();assert.equal(rec.article.body_prefix,true);assert.equal(rec.article.subtitle,'첫 부제\n둘째 부제');
+ let denied=await api('PATCH','/api/onjo/articles/'+pfx.id,{subtitle:'1\n2\n3'});assert.equal(denied.status,400);
+ let bad=await api('POST','/api/onjo/articles',{title:'긴부제',body:'본문',subtitle:'가'.repeat(41),external_id:'onjo-'+'0'.repeat(64),status:'published'});assert.equal(bad.status,400);
+ let legacy=await api('POST','/api/onjo/articles',{title:'기존형식',body:'본문',subtitle:'가'.repeat(41),status:'published'});assert.equal(legacy.status,201);
+ let defaultOff=await api('POST','/api/onjo/articles',{title:'기본끄기',body:'본문',status:'published'});assert.equal((await defaultOff.json()).article.body_prefix,false);
+ db.prepare("UPDATE settings SET value='1' WHERE key='use_name_prefix'").run();
+ let defaultOn=await api('POST','/api/onjo/articles',{title:'기본켜기',body:'[굿뉴스365] 원문입니다.',status:'published'});let d=await defaultOn.json();assert.equal(d.article.body_prefix,true);let dhtml=await(await fetch(base+'/article/'+d.id)).text();assert(!dhtml.includes('[굿뉴스365]</strong> [굿뉴스365]'));
+ let explicitOff=await api('POST','/api/onjo/articles',{title:'명시끄기',body:'본문',body_prefix:false,status:'published'});assert.equal((await explicitOff.json()).article.body_prefix,false);
+ let greet=await api('POST','/api/onjo/articles',{title:'인사말',body:'인사드립니다.',body_prefix:true,body_layout:'greeting_box',status:'draft'});assert.equal((await greet.json()).article.body_prefix,false);
  let invalid=await api('POST','/api/onjo/articles',{title:'금지',body:'본문',category:'없는 > 추가',category_create:true});assert.equal(invalid.status,400);
  assert.equal(db.prepare("SELECT COUNT(*) n FROM categories WHERE name LIKE '%>%'").get().n,2);
  let bodyPic=await api('POST','/api/onjo/articles',{title:'본문사진',body:'<img src="https://example.invalid/body.jpg" onerror="alert(1)">\n\n본문입니다.',category:cat.slug,status:'published'});
@@ -45,6 +58,7 @@ for(const [category,expected] of [['news > 사회','society'],['뉴스 > 정치�
  const customer=await login('customer','Customer1234');const hq=await login('hqtest','HQonly1234567890');
  for(const path of ['/admin/categories','/admin/type','/admin/api-key/regenerate'])assert.equal((await fetch(base+path,{headers:{cookie:customer}})).status,403);
  assert.equal((await fetch(base+'/admin/categories',{headers:{cookie:hq}})).status,200);
+ const dash=await(await fetch(base+'/admin',{headers:{cookie:customer}})).text();assert(dash.includes('정확한 사용량 조회는 필요한 경우에만 실행합니다.'));
  const settingsHtml=await(await fetch(base+'/admin/settings',{headers:{cookie:customer}})).text();assert(!settingsHtml.includes('name="home_video_section"'));assert(!settingsHtml.includes('/admin/type'));
  const csrf=customer.split('=')[1];const old=db.prepare("SELECT value FROM settings WHERE key='home_video_section'").get()?.value;
  for(const path of ['/admin/type','/admin/plan','/admin/api-key/regenerate','/admin/categories/save'])assert.equal((await fetch(base+path,{method:'POST',headers:{cookie:customer,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({_csrf:csrf,site_type:'feed'}),redirect:'manual'})).status,403);
