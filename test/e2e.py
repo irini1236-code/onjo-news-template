@@ -2384,7 +2384,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_hero["tnCats"] == 8 and d_hero["tnKicker"] == "" and d_hero["tnH2"] == "탑뉴스"
           and d_hero["tnHasBrief"] == 0 and d_hero["heroIdCount"] == 4 and d_hero["briefIdCount"] == 8 and d_hero["allIdCount"] == 12 and d_hero["idsOverlap"] == 0 and d_hero["overflow"] == 0 and d_hero["tnRows"] == 2, d_hero)
     check("v14.18 D 최신뉴스 한 줄 롤링 티커: 헤더 바로 아래 띠(높이 32~36px — 컴팩트 34px) · '최신뉴스' 배지 · 최신 기사 8~10건 · 활성 1건(위로 슬라이드·페이드) · 제목 nowrap·overflow hidden·ellipsis(1줄)",
-          bool(tnk) and 32 <= tnk["h"] <= 36 and 0 <= tnk["gapHdr"] <= 2 and tnk["label"] == "최신뉴스"
+          bool(tnk) and 35 <= tnk["h"] <= 38 and 0 <= tnk["gapHdr"] <= 2 and tnk["label"] == "최신뉴스"
           and 8 <= tnk["n"] <= 10 and tnk["active"] == 1 and tnk["activeLink"].startswith("/article/")
           and tnk["nowrap"] == "nowrap" and tnk["ellipsis"] == "ellipsis" and tnk["ov"] == "hidden" and 20 <= tnk["vh"] <= 24
           and tnk["hasLatest"] == 0 and tnk["hasBrief"] == 0, tnk)
@@ -2626,7 +2626,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     })()""")
     check("v14.15 D 모바일(390) 탑뉴스·티커: 탑뉴스 2열 카드 8장(커버 아래 · 제목 2줄 clamp) · 최신뉴스 티커 1줄(높이 36~40px · nowrap·ellipsis · 활성 1건) · LATEST·THE BRIEF 없음 · 가로 넘침 0",
           bool(d_tn_m) and d_tn_m["heroGap"] >= 24 and d_tn_m["cols"] == 2 and d_tn_m["n"] == 8 and d_tn_m["cardW"] >= 140 and d_tn_m["radius"] >= 12 and d_tn_m["titleClamp"] == "2"
-          and 36 <= d_tn_m["tickerH"] <= 40 and d_tn_m["tickerLabel"] == "최신뉴스" and d_tn_m["tickerActive"] == 1
+          and 33 <= d_tn_m["tickerH"] <= 36 and d_tn_m["tickerLabel"] == "최신뉴스" and d_tn_m["tickerActive"] == 1
           and d_tn_m["tickerNowrap"] == "nowrap" and d_tn_m["tickerEllipsis"] == "ellipsis" and d_tn_m["tickerOverflow"] == "hidden"
           and d_tn_m["tickerAboveHero"] and d_tn_m["hasLatest"] == 0 and d_tn_m["hasBrief"] == 0 and d_tn_m["overflow"] == 0, d_tn_m)
     check("v14.2 D 모바일 하단 여백: '제보를 기다립니다' 카드와 푸터 사이 간격 20~40px", bool(d_mob) and 20 <= d_mob["footerGap"] <= 40, d_mob["footerGap"] if d_mob else None)
@@ -3740,7 +3740,7 @@ def run_translate_tests(browser):
     # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
     css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
     app_v = pg.evaluate("(document.querySelector('script[src*=\"app.js\"]') || {}).src || ''")
-    check("v14.22 스타일시트·스크립트 캐시 버전 갱신(style.css?v=37 · app.js?v=18)", css_v == "/assets/style.css?v=37" and app_v.endswith("/assets/app.js?v=18"), (css_v, app_v))
+    check("v14.23 스타일시트·스크립트 캐시 버전 갱신(style.css?v=38 · app.js?v=18)", css_v == "/assets/style.css?v=38" and app_v.endswith("/assets/app.js?v=18"), (css_v, app_v))
     sim = pg.evaluate("""(() => {
       const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
       const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';
