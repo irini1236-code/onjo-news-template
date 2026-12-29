@@ -598,16 +598,33 @@ export function renderReportPage({ settings, categories, banners, tickerItems, l
 
 /* ---------------------------------- policy pages ---------------------------------- */
 
-function policyShell(settings, title, kicker, paragraphs, { metaHtml } = {}) {
-  const desc = metaHtml || '';
-  return `<main id="main" class="policy-page">
+// v14.16: 매체 안내(소개·법적 안내) 공통 왼쪽 세로 탭 메뉴 — /about · /location · 약관·정책 9종을 한 묶음으로 오간다.
+export const POLICY_NAV = [
+  { kind: 'about', href: '/about', label: '매체소개' },
+  { kind: 'location', href: '/location', label: '찾아오시는 길' },
+  { kind: 'terms', href: '/terms', label: '이용약관' },
+  { kind: 'privacy', href: '/privacy', label: '개인정보처리방침' },
+  { kind: 'youth', href: '/youth', label: '청소년보호정책' },
+  { kind: 'ombudsman', href: '/ombudsman', label: '고충처리인' },
+  { kind: 'ethics', href: '/ethics', label: '윤리강령' },
+  { kind: 'copyright', href: '/copyright', label: '저작권보호정책' },
+  { kind: 'email-policy', href: '/email-policy', label: '이메일무단수집거부' },
+];
+
+function policyNavHtml(activeKind) {
+  return `<nav class="policy-nav" aria-label="매체 안내">${POLICY_NAV.map((p) => `<a class="policy-nav-item${p.kind === activeKind ? ' is-active' : ''}" href="${p.href}"${p.kind === activeKind ? ' aria-current="page"' : ''}>${esc(p.label)}</a>`).join('')}</nav>`;
+}
+
+function policyShell({ title, descHtml = '', activeKind = '', bodyHtml = '', extraClass = '' }) {
+  return `<main id="main" class="policy-page${extraClass ? ' ' + extraClass : ''}">
     <div class="container">
       <header class="page-head">
         <h1>${esc(title)}</h1>
-        ${desc ? `<p class="page-desc">${desc}</p>` : ''}
+        ${descHtml ? `<p class="page-desc">${descHtml}</p>` : ''}
       </header>
-      <div class="policy-body">
-        ${paragraphs.map(([h, body]) => `<section>${h ? `<h2>${esc(h)}</h2>` : ''}${body}</section>`).join('')}
+      <div class="policy-layout">
+        <aside class="policy-side">${policyNavHtml(activeKind)}</aside>
+        <div class="policy-body">${bodyHtml}</div>
       </div>
     </div>
   </main>`;
@@ -655,44 +672,149 @@ function ombudsmanInfo(settings) {
   return { name, contact, note };
 }
 
+/** v14.16 /about 핵심 가치 3가지 — 설정 `about_values`(한 줄에 `제목|설명`) 또는 기본값. */
+function aboutValuesOf(settings) {
+  const raw = String(settings.about_values || '').trim();
+  const out = [];
+  if (raw) {
+    for (const line of raw.split(/\n+/)) {
+      const s = line.trim();
+      if (!s) continue;
+      const m = /^([^|｜:：]+)[|｜:：]\s*(.+)$/.exec(s);
+      if (m && m[1].trim()) out.push({ title: m[1].trim(), desc: m[2].trim() });
+      else out.push({ title: s, desc: '' });
+      if (out.length >= 3) break;
+    }
+  }
+  if (out.length) return out;
+  return [
+    { title: '정확한 보도', desc: '충분한 취재와 사실 확인을 거쳐 정확하게 전합니다.' },
+    { title: '공정한 시각', desc: '사실과 의견을 구분하고 당사자의 목소리를 함께 담습니다.' },
+    { title: '지역과 함께', desc: '지역의 현장을 직접 취재해 가장 가까이에서 기록합니다.' },
+  ];
+}
+
+/** v14.16 /about 본문 — ①슬로건+핵심 가치 3카드 ②발행인 사진+창간 인사말 ③등록 정보 2열 그리드 ④취재·편집 원칙·고충 창구 */
+function aboutBodyHtml(settings) {
+  const name = settings.site_name || '본 매체';
+  const rawAbout = String(settings.about_text || '').trim();
+  const aboutText = rawAbout || defaultAboutText(settings);
+  const aboutParas = aboutText.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const om = ombudsmanInfo(settings);
+  const telHref = settings.phone ? `tel:${esc(settings.phone.replace(/[^0-9+]/g, ''))}` : '';
+  const mailHref = settings.email ? `mailto:${esc(settings.email)}` : '';
+  const altHref = settings.email_alt ? `mailto:${esc(settings.email_alt)}` : '';
+  const row = (k, v) => (String(v || '').trim() ? [k, esc(String(v).trim())] : null);
+  const linkRow = (k, href, label) => (href ? [k, `<a href="${href}">${esc(label)}</a>`] : null);
+  const shortRows = [
+    row('제호', name),
+    row('영문 제호', settings.site_name_en),
+    row('등록번호', settings.reg_number),
+    row('등록일', settings.reg_date),
+    row('발행인', settings.publisher),
+    row('편집인', settings.editor),
+    row('청소년보호책임자', settings.youth_protector),
+    row('고충처리인', settings.ombudsman || om.name),
+    row('사업자등록번호', settings.business_number),
+    linkRow('전화', telHref, settings.phone),
+    row('팩스', settings.fax),
+    linkRow('이메일', mailHref, settings.email),
+    linkRow('제보·취재 이메일', altHref, settings.email_alt),
+    row('도메인', settings.domain),
+  ].filter(Boolean);
+  const wideRows = [
+    row('주소', settings.address),
+    row(String(settings.address_branch_label || '').trim() || '본부', settings.address_branch),
+  ].filter(Boolean);
+  const infoHtml = (shortRows.length || wideRows.length)
+    ? `<dl class="about-info">${shortRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}${wideRows.map(([k, v]) => `<div class="ai-wide"><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`
+    : '<p>등록 정보는 관리자 설정에서 입력할 수 있습니다.</p>';
+  const values = aboutValuesOf(settings);
+  const tagline = String(settings.tagline || '').trim();
+  const photo = String(settings.publisher_photo_url || '').trim();
+  return `
+    <section class="about-hero">
+      ${tagline ? `<p class="about-slogan">${esc(tagline)}</p>` : ''}
+      <div class="about-values">
+        ${values.map((v, i) => `<article class="about-value"><span class="about-value-num">0${i + 1}</span><h3>${esc(v.title)}</h3><p>${esc(v.desc)}</p></article>`).join('')}
+      </div>
+    </section>
+    <section class="about-intro">
+      <h2>신문사 소개</h2>
+      <div class="about-greeting${photo ? ' has-photo' : ''}">
+        ${photo ? `<figure class="about-publisher"><img src="${esc(photo)}" alt="${esc(settings.publisher || name)} 발행인" loading="lazy"></figure>` : ''}
+        <div class="about-greeting-body">${aboutParas.map((t) => `<p>${esc(t)}</p>`).join('')}${settings.publisher ? `<p class="about-sign">${esc(name)} ${esc(settings.publisher)} 발행인</p>` : ''}</div>
+      </div>
+    </section>
+    <section class="about-reg">
+      <h2>등록 정보</h2>
+      ${infoHtml}
+    </section>
+    <section class="about-principles">
+      <h2>취재·편집 원칙 및 고충·정정보도 창구</h2>
+      <p>${esc(koreanParticle(name,'은','는'))} 사실 확인과 공정성, 편집의 독립성을 원칙으로 지역의 현안을 취재·보도합니다. 보도에 오류가 확인되면 지체 없이 바로잡으며, 독자와 기사로 인한 피해에 대한 고충 및 정정·반론 청구는 고충처리인을 통해 처리합니다.</p>
+      <div class="policy-cta"><a class="btn btn-outline btn-sm" href="/ethics">언론윤리강령</a><a class="btn btn-outline btn-sm" href="/ombudsman">고충처리인 안내</a><a class="btn btn-brand btn-sm" href="/report">기사 제보</a></div>
+    </section>`;
+}
+
+/** v14.16 /location 찾아오시는 길 — 본사·본부 주소 카드, 전화·팩스·이메일, 지도 링크. */
+function locationBodyHtml(settings) {
+  const name = settings.site_name || '본 매체';
+  const addr = String(settings.address || '').trim();
+  const branch = String(settings.address_branch || '').trim();
+  const branchLabel = String(settings.address_branch_label || '').trim() || '본부';
+  const mapUrl = /^https?:\/\//i.test(String(settings.map_url || '').trim()) ? String(settings.map_url).trim() : '';
+  const telHref = settings.phone ? `tel:${esc(settings.phone.replace(/[^0-9+]/g, ''))}` : '';
+  const mailHref = settings.email ? `mailto:${esc(settings.email)}` : '';
+  const altHref = settings.email_alt ? `mailto:${esc(settings.email_alt)}` : '';
+  const mapLinks = (query) => `<div class="loc-map-links">
+        <a class="btn btn-outline btn-sm" href="https://map.search.naver.com/search.naver?query=${encodeURIComponent(query)}" target="_blank" rel="noopener noreferrer">네이버 지도</a>
+        <a class="btn btn-outline btn-sm" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}" target="_blank" rel="noopener noreferrer">구글 지도</a>
+        ${mapUrl ? `<a class="btn btn-brand btn-sm" href="${esc(mapUrl)}" target="_blank" rel="noopener noreferrer">지도 링크</a>` : ''}
+      </div>`;
+  const cards = [];
+  if (addr) cards.push(`<article class="loc-card" data-loc="hq">
+        <span class="loc-badge">본사</span>
+        <h2>${esc(name)} 본사</h2>
+        <p class="loc-addr">${esc(addr)}</p>
+        ${mapLinks(addr)}
+      </article>`);
+  if (branch) cards.push(`<article class="loc-card" data-loc="branch">
+        <span class="loc-badge">${esc(branchLabel)}</span>
+        <h2>${esc(name)} ${esc(branchLabel)}</h2>
+        <p class="loc-addr">${esc(branch)}</p>
+        ${mapLinks(branch)}
+      </article>`);
+  const info = [
+    telHref ? `<div><dt>대표전화</dt><dd><a href="${telHref}">${esc(settings.phone)}</a></dd></div>` : '',
+    String(settings.fax || '').trim() ? `<div><dt>팩스</dt><dd>${esc(settings.fax)}</dd></div>` : '',
+    mailHref ? `<div><dt>이메일</dt><dd><a href="${mailHref}">${esc(settings.email)}</a></dd></div>` : '',
+    altHref ? `<div><dt>제보·취재 이메일</dt><dd><a href="${altHref}">${esc(settings.email_alt)}</a></dd></div>` : '',
+  ].filter(Boolean);
+  return `
+    <section class="loc-section">
+      ${cards.length ? `<div class="loc-cards">${cards.join('')}</div>` : '<p>주소 정보는 관리자 설정에서 입력할 수 있습니다.</p>'}
+    </section>
+    ${info.length ? `<section class="loc-contact" id="contact"><h2>연락처</h2><dl class="loc-info">${info.join('')}</dl></section>` : ''}
+    <section class="loc-note">
+      <div class="policy-cta"><a class="btn btn-brand btn-sm" href="/report">기사 제보</a><a class="btn btn-outline btn-sm" href="/about">매체소개</a></div>
+    </section>`;
+}
+
 export function renderPolicyPage({ settings, categories, banners, tickerItems, lastEdited, kind }) {
   const name = settings.site_name || '본 매체';
   const contact = [settings.email ? `이메일 ${settings.email}` : '', settings.phone ? `전화 ${settings.phone}` : ''].filter(Boolean).join(', ') || '문의처는 관리자 설정에 등록되어 있습니다.';
   const telHref = settings.phone ? `tel:${esc(settings.phone.replace(/[^0-9+]/g, ''))}` : '';
   const mailHref = settings.email ? `mailto:${esc(settings.email)}` : '';
-  let title = ''; let kicker = ''; let paras = []; let canonicalPath = ''; let description = ''; let jsonLd = []; let shellOpts = {};
+  let title = ''; let kicker = ''; let paras = []; let canonicalPath = ''; let description = ''; let jsonLd = []; let shellOpts = {}; let bodyHtml = '';
   if (kind === 'about') {
     title = '매체소개'; kicker = 'ABOUT US'; canonicalPath = '/about';
     const rawAbout = String(settings.about_text || '').trim();
     const aboutText = rawAbout || defaultAboutText(settings);
     const aboutParas = aboutText.split(/\n+/).map((l) => l.trim()).filter(Boolean);
-    const om = ombudsmanInfo(settings);
-    const row = (k, v) => (String(v || '').trim() ? [k, esc(String(v).trim())] : null);
-    const infoRows = [
-      row('제호', name),
-      row('영문 제호', settings.site_name_en),
-      row('등록번호', settings.reg_number),
-      row('등록일', settings.reg_date),
-      row('발행인', settings.publisher),
-      row('편집인', settings.editor),
-      row('청소년보호책임자', settings.youth_protector),
-      row('고충처리인', settings.ombudsman || om.name),
-      row('사업자등록번호', settings.business_number),
-      row('주소', settings.address),
-      telHref ? ['전화', `<a href="${telHref}">${esc(settings.phone)}</a>`] : null,
-      mailHref ? ['이메일', `<a href="${mailHref}">${esc(settings.email)}</a>`] : null,
-      row('도메인', settings.domain),
-    ].filter(Boolean);
-    const infoHtml = infoRows.length
-      ? `<dl class="about-info">${infoRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`
-      : '<p>등록 정보는 관리자 설정에서 입력할 수 있습니다.</p>';
-    paras = [
-      ['신문사 소개', aboutParas.map((t) => `<p>${esc(t)}</p>`).join('')],
-      ['등록 정보', infoHtml],
-      ['취재·편집 원칙', `<p>${esc(koreanParticle(name,'은','는'))} 사실 확인과 공정성, 편집의 독립성을 원칙으로 지역의 현안을 취재·보도합니다. 보도에 오류가 확인되면 지체 없이 바로잡으며, 독자와 기사로 인한 피해에 대한 고충 및 정정·반론 청구는 고충처리인을 통해 처리합니다.</p><div class="policy-cta"><a class="btn btn-outline btn-sm" href="/ethics">언론윤리강령</a><a class="btn btn-outline btn-sm" href="/ombudsman">고충처리인 안내</a><a class="btn btn-brand btn-sm" href="/report">기사 제보</a></div>`],
-    ];
+    bodyHtml = aboutBodyHtml(settings);
     description = aboutParas.join(' ');
-    shellOpts = { metaHtml: settings.tagline ? esc(settings.tagline) : '' };
+    shellOpts = { descHtml: '', activeKind: 'about', extraClass: 'page-about' };
     jsonLd = [{
       '@context': 'https://schema.org',
       '@type': 'NewsMediaOrganization',
@@ -708,6 +830,11 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
       correctionsPolicy: absUrl(settings, '/ombudsman') || '/ombudsman',
       actionableFeedbackPolicy: absUrl(settings, '/ombudsman') || '/ombudsman',
     }];
+  } else if (kind === 'location') {
+    title = '찾아오시는 길'; kicker = 'LOCATION'; canonicalPath = '/location';
+    bodyHtml = locationBodyHtml(settings);
+    shellOpts = { descHtml: settings.address ? esc(settings.address) : '', activeKind: 'location' };
+    description = `${name} 찾아오시는 길 — 본사 주소, 대표전화, 이메일, 지도 안내`;
   } else if (kind === 'ombudsman') {
     title = '고충처리인 안내'; kicker = 'OMBUDSMAN'; canonicalPath = '/ombudsman';
     const om = ombudsmanInfo(settings);
@@ -795,7 +922,13 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
       ['제4조 (문의 및 신고)', `<p>청소년 보호 관련 문의 및 신고: ${esc(contact)}</p>`],
     ];
   }
-  const inner = policyShell(settings, title, kicker, paras, shellOpts);
+  const inner = policyShell({
+    title,
+    descHtml: shellOpts.descHtml !== undefined ? shellOpts.descHtml : '',
+    activeKind: shellOpts.activeKind || kind,
+    extraClass: shellOpts.extraClass || '',
+    bodyHtml: bodyHtml || paras.map(([h, body]) => `<section>${h ? `<h2>${esc(h)}</h2>` : ''}${body}</section>`).join(''),
+  });
   const head = renderHead({
     settings, title, description: description || `${settings.site_name} ${title}`, canonicalPath,
     og: { type: 'website' }, ...(jsonLd.length ? { jsonLd } : {}),

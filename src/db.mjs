@@ -73,6 +73,7 @@ export const DEFAULT_SETTINGS = {
   site_url: '',
   logo_url: '',
   logo_light_url: '',
+  logo_has_tagline: '',
   copyright_year: '',
   open_reporting: '',
   header_logo_center: '',
@@ -86,9 +87,19 @@ export const DEFAULT_SETTINGS = {
   youth_protector: '',
   ombudsman: '',
   about_text: '',
+  about_values: '',
+  publisher_photo_url: '',
   address: '',
+  address_branch: '',
+  address_branch_label: '',
   phone: '',
+  fax: '',
   email: '',
+  email_alt: '',
+  map_url: '',
+  sns_x_url: '',
+  sns_facebook_url: '',
+  sns_youtube_url: '',
   business_number: '',
   site_verification_naver: '',
   site_verification_google: '',
@@ -148,6 +159,7 @@ CREATE TABLE IF NOT EXISTS articles (
   ai_summary TEXT NOT NULL DEFAULT '',
   tags TEXT NOT NULL DEFAULT '',
   category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+  secondary_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
   reporter TEXT NOT NULL DEFAULT '',
   reporter_email TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'published',
@@ -229,6 +241,7 @@ CREATE INDEX IF NOT EXISTS idx_article_comments_article ON article_comments(arti
 
 // Columns added after the first release — applied to existing tenant DBs on open.
 const ARTICLE_MIGRATIONS = [
+  ['secondary_category_id','INTEGER REFERENCES categories(id) ON DELETE SET NULL'],
   ['ai_summary', "TEXT NOT NULL DEFAULT ''"],
   ['tags', "TEXT NOT NULL DEFAULT ''"],
   ['image_layout', "TEXT NOT NULL DEFAULT ''"],
@@ -268,6 +281,7 @@ export function initSchema(db) {
   // v14.14: 메인 ‘포토’·‘영상’ 노출 위치 체크 기사 — 부분 인덱스(체크된 소수 행만 색인)
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_main_photo ON articles(is_main_photo) WHERE is_main_photo = 1'); } catch { /* ignore */ }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_main_video ON articles(is_main_video) WHERE is_main_video = 1'); } catch { /* ignore */ }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_articles_secondary_category ON articles(secondary_category_id)');
   initFts(db);
 }
 

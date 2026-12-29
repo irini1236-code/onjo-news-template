@@ -5,7 +5,7 @@ import { esc, truncate, articleYoutubeId, youtubeThumbUrl } from '../util.mjs';
 import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
 import {
   ICON, bannerSlot, typeBadge, thumbHtml, summaryOf,
-  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml, categoryHref,
+  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml, categoryHref, tickerSnsHtml,
 } from './layout.mjs';
 
 // v14.14: 메인 화면 ‘영상’ 섹션(검은 배경 영상 템플릿) 표시 여부 — 설정 `home_video_section`
@@ -602,7 +602,7 @@ function cleanHomeSummary(a, max = 96) {
 
 // v14.6 D타입 첫 화면 에디토리얼 선정 — 3/4 메인 포스터 + 1/4 롤링 목록(헤드라인 후보 4건)을 맨 앞에,
 // v14.10: 그 아래 'THE BRIEF 주요 뉴스 01·02·03' 3단 브리핑을 없애고 탑뉴스 카드 그리드 4건으로 바꾼다.
-// 탑뉴스 카드 = 톱기사(is_top) 중 아직 커버에 안 나온 기사 → 사진 있는 최신 일반기사 → 사진 있는 기사 → 최신 기사 순으로 채운다.
+// 탑뉴스 카드 = 커버에 안 나온 기사 중 사진 있는 최신 일반기사 → 사진 있는 기사 → 최신 기사 순으로 채운다(v14.19: 톱기사 체크 우선 없이 최신 발행순).
 // reader.mjs(1면 기사 제외 목록)도 같은 함수를 써서 카테고리 섹션과 겹치지 않게 한다.
 export function pickFeedEditorial(d) {
  const heroSlides=(d.hero||[]).slice(0,4);
@@ -613,14 +613,18 @@ export function pickFeedEditorial(d) {
 
 // v14.10 D타입 상단 최신뉴스 티커 — 헤더 바로 아래 한 줄 띠. 한 줄씩 위로 부드럽게 슬라이드·페이드되며 롤링한다.
 // (전환·일시정지는 app.js [data-ticker-v], 마우스 hover·포커스 시 멈춤. PC·모바일 모두 한 줄 고정)
-function feedTicker(items = []) {
+// v14.17: 오른쪽 끝 빈 공간에 공식 유튜브 채널 단추(.ticker-yt) — 관리자 설정 sns_youtube_url 이 있을 때만 표시(새 창).
+function feedTicker(items = [], settings = null) {
   const list = (items || []).filter((a) => a && a.id).slice(0, 10);
   if (!list.length) return '';
   const rows = list.map((a, i) => `<li class="ticker-v-item${i === 0 ? ' is-active' : ''}" data-ticker-v-item><a href="/article/${a.id}"${i === 0 ? '' : ' tabindex="-1"'}><span class="ticker-title">${esc(a.title)}</span></a></li>`).join('');
+  // v14.19: 오른쪽 끝에 푸터와 같은 동그란 SNS 아이콘 3종(X · Facebook · YouTube) — 등록된 채널만
+  const ytBtn = tickerSnsHtml(settings);
   return `<div class="ticker ticker-feed" data-ticker-v aria-label="최신뉴스">
       <div class="container ticker-in">
         <span class="ticker-label"><span class="live-dot" aria-hidden="true"></span>최신뉴스</span>
         <div class="ticker-viewport"><ol class="ticker-v-list">${rows}</ol></div>
+        ${ytBtn}
       </div>
     </div>`;
 }
@@ -797,7 +801,7 @@ export function feedHome(d) {
     bottomBand,
   ];
   return `<main id="main" class="home home-feed">
-    ${feedTicker(d.tickerItems)}
+    ${feedTicker(d.tickerItems, settings)}
     <div class="container">
       ${parts.filter(Boolean).join('\n      ')}
     </div>

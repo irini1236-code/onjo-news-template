@@ -80,6 +80,7 @@ function articlePublic(settings, a) {
     tags: a.tags || '',
     status: a.status,
     category: a.category_slug ? { slug: a.category_slug, name: a.category_name } : null,
+    secondary_category: a.secondary_category_slug ? {slug:a.secondary_category_slug,name:a.secondary_category_name} : null,
     reporter: a.reporter,
     article_type: a.article_type,
     image: a.image || null, image_layout: a.image_layout || "", body_layout: a.body_layout || "",
@@ -125,13 +126,13 @@ function resolveCategory(db, raw) {
     row=parent?choose(rows.filter(x=>x.parent_id===parent.id),parts[1]):null;
     const umbrella=norm(parts[0]), leaf=norm(parts[1]);
     // Only the standard PC '뉴스' umbrella may resolve a known, existing canonical root.
-    const newsMap={'교육':'education','사회':'society','사회일반':'society','정치':'politics','정치일반':'politics','정치행정':'politics','경제':'economy','문화':'culture','스포츠':'sports','국제':'world'};
-    if(!row&&umbrella==='뉴스'&&Object.hasOwn(newsMap,leaf)){
+    const newsMap={'교육':'education','사회':'society','사회일반':'society','정치':'politics','정치일반':'politics','정치행정':'politics','정치·행정':'politics','경제':'economy','문화':'culture','스포츠':'sports','국제':'world'};
+    if(!row&&['뉴스','news'].includes(umbrella)&&Object.hasOwn(newsMap,leaf)){
       const approved=rows.filter(x=>x.parent_id==null&&x.slug===newsMap[leaf]);
       if(approved.length===1)row=approved[0];
     }
     // Regional aliases are limited to children of an existing canonical local category.
-    const regionMap={'세종':'sejong','세종시':'sejong','천안':'cheonan','천안시':'cheonan','아산':'asan','아산시':'asan','충남':'chungnam','충남도':'chungnam','충청남도':'chungnam'};
+    const regionMap={'세종':'sejong','세종시':'sejong','천안':'cheonan','천안시':'cheonan','아산':'asan','아산시':'asan','충남':'chungnam','충남도':'chungnam','충청남도':'chungnam','대전':'daejeon','대전시':'daejeon','대전광역시':'daejeon'};
     if(!row&&['지역','지역보도자료'].includes(umbrella)){
       const local=rows.find(x=>x.parent_id==null&&x.slug==='local');
       if(local){const kids=rows.filter(x=>x.parent_id===local.id);row=choose(kids,parts[1]);if(!row&&Object.hasOwn(regionMap,leaf))row=kids.find(x=>x.slug===regionMap[leaf])||null;}
@@ -223,7 +224,7 @@ export function health(ctx, res) {
     ok: true,
     status: 'ok',
     service: 'news-template',
-    version: '1.0.0', article_image_layouts: ['left_200','left_420'], category_mapping: 'existing-only', headline_assignment: 'manual-only', article_body_layouts: ['greeting_box'], article_patch_revision: 'text-v1',
+    version: '1.0.0', article_image_layouts: ['left_200','left_420'], category_mapping: 'existing-only', secondary_category_mapping: true, headline_assignment: 'manual-only', article_body_layouts: ['greeting_box'], article_patch_revision: 'text-v1',
     tenant: { slug: ctx.tenant.slug, name: ctx.settings.site_name, domain: ctx.settings.domain, site_type: ctx.settings.site_type },
     time: nowIso(), last_edited: ctx.lastEd ? fmtDateTime(ctx.lastEd) : "",
   });
@@ -261,6 +262,8 @@ export async function createArticle(ctx, res) {
   if (status === 'embargo' && !embargoAt) return apiError(res, 400, 'missing_embargo_at', 'status=embargo 일 때 embargo_at(예약 시각)이 필요합니다. 예: "2026-12-28 09:00"');
 
   const catRaw = pick(f, ['category_slug', 'categorySlug', 'category', 'section'], 120);
+  const secRaw=pick(f,['category_secondary','secondary_category','secondary_category_slug'],120);
+  let secId=null;if(secRaw&&secRaw.toUpperCase()!=='NONE'){secId=resolveCategory(ctx.db,secRaw).id;if(secId==null)return apiError(res,400,'unknown_secondary_category','2차 카테고리 매핑을 확인하세요.');}
   let catId = null;
   if(catRaw){catId=resolveCategory(ctx.db,catRaw).id;if(catId==null)return apiError(res,400,'unknown_category','카테고리 매핑을 확인하세요.');}
 
@@ -299,6 +302,11 @@ export async function createArticle(ctx, res) {
     }
   }
   if (articleType === 'news' && videoUrl) articleType = 'video';
+  // v14.19: 대표 사진이 비어 있으면 본문 HTML의 첫 <img> 를 대표 사진으로 자동 저장(목록·헤드라인·OG까지 사진 표시)
+  if (!image) {
+    const autoImg = firstBodyImage(bodyText);
+    if (autoImg) image = autoImg;
+  }
   let videoOrientation = pick(f, ['video_orientation', 'videoOrientation'], 20).toLowerCase();
   if (!videoOrientation) videoOrientation = ratioToOrientation(f);
   if (articleType === 'video' && !videoOrientation) videoOrientation = videoInputOrientation(videoRaw, videoUrl) || (/shorts/i.test(videoUrl) ? 'shorts' : 'wide');
@@ -326,9 +334,9 @@ export async function createArticle(ctx, res) {
   const tags = pick(f, ['tags', 'tag', 'keywords'], 300);
   const legacyIdxno = parseLegacyIdxno(f);
 
-  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_layout, body_layout, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
-    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageLayout, bodyLayout, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
+  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_layout, body_layout, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
+    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, secId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageLayout, bodyLayout, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
   const id = Number(info.lastInsertRowid);
   // 헤드라인 톱기사는 여러 기사를 동시에 지정할 수 있다(최신순 1→2→3→4위 자동 배치).
 
@@ -387,6 +395,7 @@ export async function patchArticle(ctx, res, id) {
     const raw = pick(f, ['category_slug', 'categorySlug', 'category', 'section'], 120);
     const cat=raw?resolveCategory(ctx.db,raw).id:null;if(raw&&cat==null)return apiError(res,400,'unknown_category','카테고리 매핑을 확인하세요.');setVal('category_id',cat);
   }
+  if(hasField(f,['category_secondary','secondary_category','secondary_category_slug'])){const raw=pick(f,['category_secondary','secondary_category','secondary_category_slug'],120);const sec=raw&&raw.toUpperCase()!=='NONE'?resolveCategory(ctx.db,raw).id:null;if(raw&&raw.toUpperCase()!=='NONE'&&sec==null)return apiError(res,400,'unknown_secondary_category','2차 카테고리 매핑을 확인하세요.');setVal('secondary_category_id',sec);}
   if (hasField(f, ['article_type', 'articleType', 'kind'])) {
     const t = normArticleType(pick(f, ['article_type', 'articleType', 'kind'], 20));
     if (!t) return apiError(res, 400, 'invalid_article_type', 'article_type 값이 올바르지 않습니다.');
@@ -442,6 +451,16 @@ export async function patchArticle(ctx, res, id) {
   } else {
     const url = extractMediaUrl(f);
     if (url) setVal('image', url);
+  }
+  // v14.19: 수정 뒤 대표 사진이 비어 있으면(지운 경우 포함) 본문 첫 <img> 를 대표 사진으로 자동 저장
+  {
+    const bodyProbe = hasField(f, ['body', 'content', 'text']) ? pick(f, ['body', 'content', 'text'], 100000) : String(existing.body || '');
+    const imgIdx = sets.findIndex((x) => x.startsWith('image = '));
+    const finalImage = imgIdx >= 0 ? params[imgIdx] : String(existing.image || '');
+    if (!String(finalImage || '').trim()) {
+      const autoImg = firstBodyImage(bodyProbe);
+      if (autoImg) setVal('image', autoImg);
+    }
   }
 
   // status / schedule

@@ -234,6 +234,12 @@
   updateStickySides();
   window.addEventListener('resize', updateStickySides);
   window.addEventListener('load', updateStickySides);
+  // v14.19: 사이드바 내용(배너 이미지·랭킹)이 늦게 자리 잡아 높이가 바뀌어도 하단 고정 모드를 다시 계산한다.
+  if (typeof ResizeObserver !== 'undefined') {
+    homeSides.forEach(function (side) {
+      try { new ResizeObserver(updateStickySides).observe(side); } catch (e) { /* ignore */ }
+    });
+  }
 
   /* ---------------------------------- v6 상단 메뉴 바 sticky (스크롤 시 상단에 56~60px 고정) ---------------------------------- */
   (function initStickyNav() {
@@ -447,9 +453,10 @@
     if (next) next.addEventListener('click', function () { go(idx + 1); });
     dots.forEach(function (d, i) { d.addEventListener('click', function () { go(i); }); });
     root.addEventListener('mouseenter', function () { paused = true; });
-    root.addEventListener('mouseleave', function () { paused = false; });
+    // v14.19: 마우스를 벗어나면 간격을 가득 채운 뒤 다음 슬라이드로 — 흔어지던 타이머 위상 의존 제거
+    root.addEventListener('mouseleave', function () { paused = false; restart(); });
     root.addEventListener('focusin', function () { paused = true; });
-    root.addEventListener('focusout', function () { paused = false; });
+    root.addEventListener('focusout', function () { paused = false; restart(); });
     root.setAttribute('data-paused', 'false');
     root.addEventListener('mouseenter', function () { root.setAttribute('data-paused', 'true'); });
     root.addEventListener('mouseleave', function () { root.setAttribute('data-paused', 'false'); });
@@ -675,7 +682,9 @@
         if (!window.google || !window.google.translate || !window.google.translate.TranslateElement) return;
         var el = document.getElementById('google_translate_element');
         if (!el) return;
-        new window.google.translate.TranslateElement({ pageLanguage: 'ko', includedLanguages: 'en,ja,zh-CN,vi,es', autoDisplay: false }, 'google_translate_element');
+        // v14.19: 국기 버튼 7개 언어(ko·en·zh-CN·vi·th·ja·ru) 전부를 위젯 includedLanguages 에도 넣는다.
+        //        (이전 ≤en,ja,zh-CN,vi,es≥ 에서 th·ru 가 빠져 태국어·러시아어가 번역되지 않았다)
+        new window.google.translate.TranslateElement({ pageLanguage: 'ko', includedLanguages: 'en,zh-CN,vi,th,ja,ru', autoDisplay: false }, 'google_translate_element');
         document.documentElement.setAttribute('data-translate-widget', 'ready');
       } catch (e) {
         document.documentElement.setAttribute('data-translate-widget', 'unavailable');
@@ -842,6 +851,23 @@
         .catch(function () { if (btn) btn.disabled = false; showAlert('서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.'); });
     });
   });
+
+  /* ---------------------------------- v14.16 최종편집 시각(KST) — 서버 초기값을 1초마다 현재 Asia/Seoul 시각으로 갱신 ---------------------------------- */
+  (function initKstClock() {
+    var els = document.querySelectorAll('[data-kst-now]');
+    if (!els.length) return;
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var stamp = function () {
+      var d = new Date(Date.now() + 9 * 3600 * 1000);
+      return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+    };
+    var tick = function () {
+      var s = stamp();
+      for (var i = 0; i < els.length; i += 1) if(els[i].textContent!==s)els[i].textContent=s;
+    };
+    tick();
+    setInterval(tick, 1000);
+  })();
 })();
 
 (function(){
@@ -852,7 +878,6 @@
    var close=document.createElement('button');close.textContent='닫기 ×';close.type='button';var large=document.createElement('img');dlg.append(close,large);document.body.appendChild(dlg);close.onclick=function(){dlg.close();};dlg.addEventListener('click',function(e){if(e.target===dlg)dlg.close();});
    article.querySelectorAll('.art-figure img,.art-body img').forEach(function(img){if(img.closest('.ad-mid,.banner-slot,.onjo-photo-frame'))return;var wrap=document.createElement('span');wrap.className='onjo-photo-frame';img.before(wrap);wrap.append(img);var btn=document.createElement('button');btn.className='onjo-photo-zoom';btn.type='button';btn.setAttribute('aria-label','사진 확대');btn.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="5"/><path d="m13 13 6 6M9 6v6M6 9h6"/></svg>';wrap.append(btn);btn.onclick=function(){large.src=img.currentSrc||img.src;large.alt=img.alt;dlg.showModal();};function fit(){if(img.naturalWidth&&img.naturalHeight>=img.naturalWidth*.85){var figure=img.closest('.art-figure');if(figure&&!figure.classList.contains('art-portrait')){figure.classList.add('art-poster');var body=article.querySelector('.art-body');if(body&&figure.parentNode!==body)body.prepend(figure);}else if(!figure){wrap.style.maxWidth='min(50%,420px)';wrap.style.display='block';wrap.style.marginRight='auto';}}}img.addEventListener('load',fit);if(img.complete)fit();});
   }
-  var edits=document.querySelectorAll('.topbar-edit time');if(edits.length){var check=async function(){try{var r=await fetch('/api/health',{cache:'no-store'});var j=await r.json();if(j.last_edited){edits.forEach(function(el){if(el.textContent!==j.last_edited)el.textContent=j.last_edited;});}}catch(e){}};setInterval(check,60000);}
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

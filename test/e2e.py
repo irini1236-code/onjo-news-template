@@ -319,10 +319,10 @@ def sticky_nav_probe(pg):
 
 
 def sticky_ok(st, allow_top_zero=False):
-    """v14.15 sticky 메뉴 바: 스크롤 시 상단 고정(fixed · top 0 · 슬림 높이 42~60px · 화면 가득 · z≥80 · 자리표시 1) + 맨 위에서 제자리."""
+    """v14.15 sticky 메뉴 바: 스크롤 시 상단 고정(fixed · top 0 · 슬림 높이 34~60px — v14.18 D 컴팩트 메뉴 39px 포함 · 화면 가득 · z≥80 · 자리표시 1) + 맨 위에서 제자리."""
     p = st["pin"]
     b = st["back"]
-    return bool(p["pinned"] and p["pos"] == "fixed" and p["top"] == 0 and 42 <= p["h"] <= 60 and p["left"] == 0 and abs(p["right"] - p["vw"]) <= 1 and p["w"] == p["vw"] and p["z"] >= 80 and p["onTop"] and p["spacer"] == 1 and p["overflow"] == 0 and (not b["pinned"]) and b["pos"] != "fixed" and b["spacer"] == 0 and (b["top"] > 0 or (allow_top_zero and b["top"] >= 0)))
+    return bool(p["pinned"] and p["pos"] == "fixed" and p["top"] == 0 and 34 <= p["h"] <= 60 and p["left"] == 0 and abs(p["right"] - p["vw"]) <= 1 and p["w"] == p["vw"] and p["z"] >= 80 and p["onTop"] and p["spacer"] == 1 and p["overflow"] == 0 and (not b["pinned"]) and b["pos"] != "fixed" and b["spacer"] == 0 and (b["top"] > 0 or (allow_top_zero and b["top"] >= 0)))
 
 
 def missing_images(pg):
@@ -497,7 +497,9 @@ def run_reader_tests(browser):
     check("PC 홈 200 + data-type=classic", r.status == 200 and pg.get_attribute("body", "data-type") == "classic")
     check("홈 title/OG 메타", "온조데일리" in pg.title() and pg.locator('meta[property="og:title"]').count() == 1 and pg.locator('meta[name="twitter:card"]').count() == 1)
     check("상단 유틸 바(발행일·최종편집·제보·로그인)", all(pg.locator(s).count() > 0 for s in [".topbar-date", ".topbar-edit", ".topbar-report", ".topbar-right a[href='/admin/login']"]))
-    check("최종편집 시각 표시", "최종편집" in pg.inner_text(".topbar-edit"), pg.inner_text(".topbar-edit"))
+    _ed = pg.inner_text(".topbar-edit").strip()
+    _kst = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
+    check("v14.16 최종편집 시각: '최종편집: YYYY-MM-DD HH:mm' KST 실시간 시계(data-kst-now · 서버 초기값 ±2분 이내)", re.match(r"^최종편집: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", _ed) is not None and pg.locator(".topbar-edit[data-kst-now]").count() == 1 and abs((datetime.datetime.strptime(_ed.replace("최종편집: ", ""), "%Y-%m-%d %H:%M") - datetime.datetime.strptime(_kst, "%Y-%m-%d %H:%M")).total_seconds()) <= 120, _ed)
     check("제호 마스트헤드", "온조데일리" in pg.inner_text(".brand-classic"))
     logo_a = pg.evaluate("""(() => { const b = document.querySelector('.brand-classic'); const sym = b.querySelector('.logo-symbol'); const img = sym ? sym.querySelector('img') : null; const txt = b.querySelector('.logo-text'); const cs = txt ? getComputedStyle(txt) : null; const tb = document.querySelector('.topbar-right'); const lang = tb.querySelector('.lang-switch'); const rep = tb.querySelector('.topbar-report'); return { sym: !!sym, src: img ? img.getAttribute('src') : '', imgOk: !!(img && img.complete && img.naturalWidth > 0), symBg: sym ? getComputedStyle(sym).backgroundColor : '', symShadow: sym ? getComputedStyle(sym).boxShadow : '', symW: sym ? Math.round(sym.getBoundingClientRect().width) : 0, symGap: sym && txt ? Math.round(txt.getBoundingClientRect().left - sym.getBoundingClientRect().right) : -1, symBefore: !!(sym && txt && (sym.compareDocumentPosition(txt) & Node.DOCUMENT_POSITION_FOLLOWING)), text: txt ? txt.innerText.trim() : '', weight: cs ? cs.fontWeight : '', size: cs ? parseFloat(cs.fontSize) : 0, noSearchLink: tb.querySelectorAll('a[href="/search"]').length === 0, langBorder: lang ? getComputedStyle(lang).borderRightWidth : '', langPad: lang ? parseFloat(getComputedStyle(lang).paddingRight) : 0, gap: lang && rep ? Math.round(rep.getBoundingClientRect().left - lang.getBoundingClientRect().right) : null }; })()""")
     check("v7 제호: '온조데일리' 글자 바로 앞에 그림자 없는 공식 온조 펜촉 로고(48px · 간격 12px) + 굵고 큰 제호", bool(logo_a) and logo_a["sym"] and logo_a["src"] == "/assets/onjo-logo.svg" and logo_a["imgOk"] and logo_a["symBg"] == "rgba(0, 0, 0, 0)" and logo_a["symShadow"] == "none" and 40 <= logo_a["symW"] <= 56 and 4 <= logo_a["symGap"] <= 16 and logo_a["symBefore"] and logo_a["text"] == "온조데일리" and int(logo_a["weight"] or 0) >= 800 and logo_a["size"] >= 40, logo_a)
@@ -808,7 +810,7 @@ def run_reader_tests(browser):
     # --- 상단 국기 버튼 (PC 홈)
     pg.goto(BASE + "/", wait_until="networkidle")
     ls = pg.evaluate("""(() => { const sw = document.querySelector('[data-lang-switch]'); if (!sw) return null; const btns = Array.from(sw.querySelectorAll('.lang-btn')); return { n: btns.length, langs: btns.map(b => b.getAttribute('data-lang')), labels: btns.map(b => b.getAttribute('aria-label')), hasFlagSvg: btns.every(b => !!b.querySelector('.lang-flag svg')), active: btns.filter(b => b.classList.contains('is-active')).map(b => b.getAttribute('data-lang')), inTopbar: !!sw.closest('.topbar'), requested: typeof window.__onjoTranslateRequested !== 'undefined' }; })()""")
-    check("상단 유틸 바 국기 버튼 6종(한국·미국EN·일본JA·중국ZH·베트남VI·스페인ES) · 기본 한국 활성 · 첫 로드에 구글 스크립트 요청 없음", bool(ls) and ls["n"] == 6 and ls["langs"] == ["ko", "en", "ja", "zh-CN", "vi", "es"] and ls["hasFlagSvg"] and ls["active"] == ["ko"] and ls["inTopbar"] and ls["requested"] is False, ls)
+    check("v14.16 상단 유틸 바 국기 버튼 7종(KO·EN·ZH·VI·TH·JA·RU — 한국 체류 외국인 핵심 7개 언어) · 기본 한국 활성 · 첫 로드에 구글 스크립트 요청 없음", bool(ls) and ls["n"] == 7 and ls["langs"] == ["ko", "en", "zh-CN", "vi", "th", "ja", "ru"] and ls["hasFlagSvg"] and ls["active"] == ["ko"] and ls["inTopbar"] and ls["requested"] is False, ls)
 
     # --- 티커 제목 클릭 → 해당 기사 상세로 바로 이동 (움직이는 마퀴라 호버로 멈춘 뒤 그 자리를 클릭)
     pg.goto(BASE + "/", wait_until="networkidle")
@@ -1099,22 +1101,23 @@ def run_reader_tests(browser):
     # --- legal · media pages
     section("Legal & media pages (/about, /ombudsman, /ethics, /copyright, /email-policy)")
     expect_links = [
-        ("/about", "매체소개"), ("/terms", "이용약관"), ("/privacy", "개인정보처리방침"), ("/youth", "청소년보호정책"),
+        ("/about", "매체소개"), ("/location", "찾아오시는 길"), ("/terms", "이용약관"), ("/privacy", "개인정보처리방침"), ("/youth", "청소년보호정책"),
         ("/ombudsman", "고충처리인"), ("/ethics", "윤리강령"), ("/copyright", "저작권보호정책"),
         ("/email-policy", "이메일무단수집거부"), ("/report", "기사제보"),
     ]
     pg.goto(BASE + "/", wait_until="networkidle")
     fl = pg.evaluate("Array.from(document.querySelectorAll('footer .fl-links a')).map(function(a){ return [a.getAttribute('href'), a.innerText.trim()]; })")
-    check("푸터 법적 링크 9종 표준 순서(매체소개→이용약관→개인정보처리방침→청소년보호정책→고충처리인→윤리강령→저작권보호정책→이메일무단수집거부→기사제보)", fl == [[h, t] for h, t in expect_links], fl)
+    check("푸터 법적 링크 10종 표준 순서(매체소개→찾아오시는 길→이용약관→개인정보처리방침→청소년보호정책→고충처리인→윤리강령→저작권보호정책→이메일무단수집거부→기사제보)", fl == [[h, t] for h, t in expect_links], fl)
     footer = pg.inner_text("footer")
     check("푸터 법적 정보 줄에 고충처리인 표시", "고충처리인" in footer and "김도윤 (news@onjodaily.kr)" in footer, footer[-300:])
-    for path in ["/terms", "/privacy", "/youth", "/about", "/ombudsman", "/ethics", "/copyright", "/email-policy"]:
+    for path in ["/terms", "/privacy", "/youth", "/about", "/location", "/ombudsman", "/ethics", "/copyright", "/email-policy"]:
         s, html, _ = http_get(path)
         ok_links = all(('href="%s"' % h) in html for h, _ in expect_links)
-        check("법적 페이지 %s HTTP 200·제호 반영·푸터 링크 9종" % path, s == 200 and "온조데일리" in html and ok_links, (s, ok_links))
+        check("법적 페이지 %s HTTP 200·제호 반영·푸터 링크 10종" % path, s == 200 and "온조데일리" in html and ok_links, (s, ok_links))
 
+    # v14.16 매체 안내 2단(왼쪽 세로 탭 + 오른쪽 본문) · /about 개편
     pg.goto(BASE + "/about", wait_until="networkidle")
-    check("/about 매체소개 H1·canonical·태그라인", pg.locator("h1").inner_text() == "매체소개" and pg.locator('link[rel=canonical]').get_attribute("href") == "https://onjodaily.kr/about" and "세종의 오늘을 가장 먼저 기록하는 지역 언론" in pg.inner_text(".page-head .page-desc"), pg.inner_text(".page-head"))
+    check("/about 매체소개 H1·canonical·슬로건", pg.locator("h1").inner_text() == "매체소개" and pg.locator('link[rel=canonical]').get_attribute("href") == "https://onjodaily.kr/about" and pg.inner_text(".about-slogan") == "세종의 오늘을 가장 먼저 기록하는 지역 언론", pg.inner_text(".page-head"))
     ab_txt = pg.inner_text(".policy-body")
     check("/about 매체 소개문 표시(관리자 입력 about_text)", "세종특별자치시를 무대로" in ab_txt and "인터넷신문" in ab_txt)
     info = pg.inner_text(".about-info")
@@ -1124,6 +1127,64 @@ def run_reader_tests(browser):
     check("/about PC 가로 오버플로 없음", overflow_x(pg) == 0, overflow_x(pg))
     pg.screenshot(path=os.path.join(SHOTS, "about.png"), full_page=True)
     print("   shot -> about.png")
+
+    # v14.16 /about 개편 + 매체 안내 2단(왼쪽 세로 탭 220px) + /location 찾아오시는 길
+    ab_new = pg.evaluate("""(() => {
+      const grid = document.querySelector('.policy-layout'); const side = document.querySelector('.policy-side'); const body = document.querySelector('.policy-body');
+      const items = Array.from(document.querySelectorAll('.policy-nav-item'));
+      const sr = side ? side.getBoundingClientRect() : null; const br = body ? body.getBoundingClientRect() : null;
+      const info = document.querySelector('.about-info'); const cells = info ? info.children.length : 0;
+      const infoCols = info ? getComputedStyle(info).gridTemplateColumns.split(' ').filter(Boolean).length : 0;
+      const values = Array.from(document.querySelectorAll('.about-value'));
+      const act = items.find(a => a.classList.contains('is-active'));
+      return {
+        grid: !!grid, cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+        sideW: sr ? Math.round(sr.width) : 0, sideLeft: sr ? Math.round(sr.left) : -1, bodyLeft: br ? Math.round(br.left) : -1, sideTop: sr ? Math.round(sr.top) : -1, bodyTop: br ? Math.round(br.top) : -1,
+        navN: items.length, activeN: document.querySelectorAll('.policy-nav-item.is-active').length, activeText: act ? act.innerText.trim() : '', activeHref: act ? act.getAttribute('href') : '', activeAria: act ? act.getAttribute('aria-current') : '',
+        navVertical: items.length > 1 && items.every((a, i) => i === 0 || a.getBoundingClientRect().top >= items[i - 1].getBoundingClientRect().bottom - 1),
+        valuesN: values.length, valuesText: values.map(v => v.innerText.replace(/\\s+/g, ' ').trim()),
+        greeting: !!document.querySelector('.about-intro .about-greeting-body p'), sections: Array.from(document.querySelectorAll('.page-about .policy-body > section')).map(s => s.className),
+        infoCells: cells, infoCols, wide: info ? info.querySelectorAll('.ai-wide').length : 0,
+        principles: !!document.querySelector('.about-principles .policy-cta a[href="/ethics"]') && !!document.querySelector('.about-principles .policy-cta a[href="/ombudsman"]'),
+        h2s: Array.from(document.querySelectorAll('.page-about .policy-body h2')).map(h => h.innerText.trim()),
+      };
+    })()""")
+    check("v14.16 /about 개편: 왼쪽 220px 세로 탭(9개 · 매체소개 활성) + 오른쪽 본문 2단 · 상단 슬로건 + 핵심 가치 3카드 · 발행인 인사말 · 등록 정보 2열 그리드 · 취재·편집 원칙·고충 창구",
+          bool(ab_new) and ab_new["grid"] and ab_new["cols"] == 2 and 200 <= ab_new["sideW"] <= 240 and ab_new["bodyLeft"] >= ab_new["sideLeft"] + ab_new["sideW"] + 20 and abs(ab_new["sideTop"] - ab_new["bodyTop"]) <= 2
+          and ab_new["navN"] == 9 and ab_new["activeN"] == 1 and ab_new["activeText"] == "매체소개" and ab_new["activeHref"] == "/about" and ab_new["activeAria"] == "page" and ab_new["navVertical"]
+          and ab_new["valuesN"] == 3 and all(any(k in t for k in ["정확한 보도", "공정한 시각", "지역과 함께"]) for t in ab_new["valuesText"])
+          and ab_new["greeting"] and ab_new["infoCells"] >= 12 and ab_new["infoCols"] == 2 and ab_new["wide"] >= 1 and ab_new["principles"], ab_new)
+    nav_ok = True; nav_detail = []
+    for path, label in [("/terms", "이용약관"), ("/privacy", "개인정보처리방침"), ("/youth", "청소년보호정책"), ("/ombudsman", "고충처리인"), ("/ethics", "윤리강령"), ("/copyright", "저작권보호정책"), ("/email-policy", "이메일무단수집거부")]:
+        pg.goto(BASE + path, wait_until="networkidle")
+        act = pg.locator(".policy-nav-item.is-active")
+        ok = pg.locator(".policy-nav").count() == 1 and pg.locator(".policy-nav-item").count() == 9 and act.count() == 1 and act.inner_text().strip() == label and act.get_attribute("aria-current") == "page" and pg.locator(".policy-layout").count() == 1
+        if not ok: nav_ok = False; nav_detail.append(path)
+    check("v14.16 법적 안내 7종 공통 왼쪽 세로 탭 메뉴(현재 페이지 활성·aria-current) + 2단 레이아웃", nav_ok, nav_detail)
+
+    pg.goto(BASE + "/location", wait_until="networkidle")
+    loc = pg.evaluate("""(() => {
+      const cards = Array.from(document.querySelectorAll('.loc-card'));
+      const info = document.querySelector('.loc-info');
+      const act = document.querySelector('.policy-nav-item.is-active');
+      const links = Array.from(document.querySelectorAll('.loc-map-links a'));
+      return {
+        h1: (document.querySelector('.page-head h1') || {}).innerText || '', canonical: document.querySelector('link[rel=canonical]') ? document.querySelector('link[rel=canonical]').getAttribute('href') : '',
+        active: act ? act.innerText.trim() : '',
+        cards: cards.length, cardText: cards.map(c => c.innerText.replace(/\\s+/g, ' ').trim()).join(' | '),
+        info: info ? info.innerText.replace(/\\s+/g, ' ').trim() : '',
+        tel: !!document.querySelector('.loc-info a[href^="tel:"]'), mail: !!document.querySelector('.loc-info a[href^="mailto:"]'),
+        naver: links.filter(a => (a.getAttribute('href') || '').includes('map.search.naver.com')).length,
+        google: links.filter(a => (a.getAttribute('href') || '').includes('google.com/maps')).length,
+        navN: document.querySelectorAll('.policy-nav-item').length,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    })()""")
+    check("v14.16 /location 찾아오시는 길: 본사 주소 카드 · 대표전화(tel)·이메일(mailto) · 네이버/구글 지도 링크 · 왼쪽 탭 ‘찾아오시는 길’ 활성 · 가로 넘침 0",
+          loc["h1"] == "찾아오시는 길" and loc["canonical"] == "https://onjodaily.kr/location" and loc["active"] == "찾아오시는 길" and loc["cards"] == 1 and "세종특별자치시 한누리대로 100" in loc["cardText"]
+          and "044-000-0000" in loc["info"] and "news@onjodaily.kr" in loc["info"] and loc["tel"] and loc["mail"] and loc["naver"] >= 1 and loc["google"] >= 1 and loc["navN"] == 9 and loc["overflow"] == 0, loc)
+    pg.screenshot(path=os.path.join(SHOTS, "location.png"), full_page=True)
+    print("   shot -> location.png")
 
     pg.goto(BASE + "/ombudsman", wait_until="networkidle")
     check("/ombudsman 고충처리인 카드(김도윤·mailto news@onjodaily.kr)", pg.locator(".omb-card .omb-name").inner_text().strip() == "김도윤" and pg.locator(".omb-card a[href='mailto:news@onjodaily.kr']").count() == 1 and pg.locator(".omb-card a[href='/report']").count() == 1, pg.locator(".omb-card").inner_text() if pg.locator(".omb-card").count() else "")
@@ -1180,7 +1241,7 @@ def run_reader_tests(browser):
     check("모바일 3단 헤드라인: 캐러셀 3슬라이드 · 점 3 · 카드 3 · 지정 섹션 목록", mpg.locator("[data-hc-slide]").count() == 3 and mpg.locator("[data-hc-dot]").count() == 3 and mpg.locator(".hero-sub").count() == 3 and 5 <= mpg.locator(".rail-item").count() <= 6)
     mv9 = mpg.evaluate("""(() => { const copy = document.querySelector('.hc-copy.is-active'); const c = document.querySelector('.latest-grid .card'); const s = c ? c.querySelector('.card-sum') : null; const t = c ? c.querySelector('.card-title') : null; return { copyChip: copy.querySelectorAll('.chip').length, copySum: copy.querySelectorAll('.hero-main-sum').length, copyMeta: copy.querySelectorAll('.meta').length, chips: document.querySelectorAll('.latest-grid .card .chip').length, sumDisplay: s ? getComputedStyle(s).display : '', sumClamp: s ? getComputedStyle(s).webkitLineClamp : '', sumH: s ? Math.round(s.getBoundingClientRect().height) : 0, titleClamp: t ? getComputedStyle(t).webkitLineClamp : '', overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
     check("v9 모바일 홈(A): 헤드라인 제목만(칩·요약 없음) · 최신 뉴스 카드 칩 없이 제목 2줄 + 요약 1줄", mv9["copyChip"] == 0 and mv9["copySum"] == 0 and mv9["copyMeta"] == 0 and mv9["chips"] == 0 and mv9["sumDisplay"] != "none" and mv9["sumClamp"] == "1" and mv9["titleClamp"] == "2" and 0 < mv9["sumH"] <= 24 and mv9["overflow"] == 0, mv9)
-    check("모바일 상단 국기 버튼 6개(코드 숨김 플래그만) 표시", mpg.locator(".lang-btn").count() == 6 and mpg.locator(".lang-btn .lang-code").first.is_hidden() and mpg.locator(".topbar").evaluate("t => t.scrollWidth - t.clientWidth") <= 0)
+    check("v14.16 모바일 상단 국기 버튼 7개(코드 숨김 플래그만) 한 줄 표시 · 상단 바 가로 넘침 없음", mpg.locator(".lang-btn").count() == 7 and mpg.locator(".lang-btn .lang-code").first.is_hidden() and mpg.locator(".topbar").evaluate("t => t.scrollWidth - t.clientWidth") <= 0 and len(set(round(b["y"]) for b in mpg.evaluate("Array.from(document.querySelectorAll('.topbar .lang-btn')).map(b => { const r = b.getBoundingClientRect(); return { y: r.top }; })"))) == 1)
     # 모바일 2차 메뉴: 터치(탭)로 펼침 → 하위 메뉴 탭으로 이동
     mpg.locator('[data-submenu-trigger="local"]').scroll_into_view_if_needed()
     mpg.locator('[data-submenu-trigger="local"]').tap()
@@ -1242,8 +1303,13 @@ def run_reader_tests(browser):
     mpg.screenshot(path=os.path.join(SHOTS, "mobile_article.png"), full_page=True)
     mpg.goto(BASE + "/about", wait_until="networkidle")
     check("모바일 /about 오버플로 없음 + 등록 정보 표시", overflow_x(mpg) == 0 and "등록 정보" in mpg.inner_text(".policy-body") and "세종특별자치시 한누리대로 100" in mpg.inner_text(".about-info"), overflow_x(mpg))
+    mpol = mpg.evaluate("""(() => { const nav = document.querySelector('.policy-nav'); if (!nav) return null; const items = Array.from(nav.querySelectorAll('.policy-nav-item')); const rows = new Set(items.map(a => Math.round(a.getBoundingClientRect().top))); const cs = getComputedStyle(nav); return { n: items.length, rows: rows.size, dir: cs.flexDirection, scrollable: nav.scrollWidth > nav.clientWidth + 20, overflowX: cs.overflowX, values: document.querySelectorAll('.about-value').length, heroCols: getComputedStyle(document.querySelector('.about-values')).gridTemplateColumns.split(' ').filter(Boolean).length, infoCols: getComputedStyle(document.querySelector('.about-info')).gridTemplateColumns.split(' ').filter(Boolean).length, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
+    check("모바일 /about: 왼쪽 탭 → 상단 가로 스크롤 탭(9개 한 줄 · flex row · 스크롤 가능) + 핵심 가치 3카드 1열 · 등록 정보 1열 · 가로 넘침 0", bool(mpol) and mpol["n"] == 9 and mpol["rows"] == 1 and mpol["dir"] == "row" and mpol["scrollable"] and mpol["overflowX"] == "auto" and mpol["values"] == 3 and mpol["heroCols"] == 1 and mpol["infoCols"] == 1 and mpol["overflow"] == 0, mpol)
+    mpg.goto(BASE + "/location", wait_until="networkidle")
+    check("모바일 /location 오버플로 없음 · 주소 카드 표시", overflow_x(mpg) == 0 and "세종특별자치시 한누리대로 100" in mpg.inner_text(".policy-body") and mpg.locator(".loc-card").count() == 1, overflow_x(mpg))
+    mpg.goto(BASE + "/about", wait_until="networkidle")
     mfl = mpg.evaluate("(() => { const l = document.querySelector('footer .fl-links'); const links = Array.from(l.querySelectorAll('a')).map(function(a){ const b = a.getBoundingClientRect(); return { t: a.innerText.trim(), l: Math.round(b.left), r: Math.round(b.right), y: Math.round(b.top) }; }); return { count: links.length, offscreen: links.filter(function(x){ return x.r > window.innerWidth + 1 || x.l < -1; }).length, rows: new Set(links.map(function(x){ return x.y; })).size, pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()")
-    check("모바일 푸터 법적 링크 9종 줄바꿈 표시(화면 이탈·가로 오버플로 없음)", mfl["count"] == 9 and mfl["offscreen"] == 0 and mfl["rows"] >= 2 and mfl["pageOverflow"] == 0, mfl)
+    check("모바일 푸터 법적 링크 10종 줄바꿈 표시(화면 이탈·가로 오버플로 없음)", mfl["count"] == 10 and mfl["offscreen"] == 0 and mfl["rows"] >= 2 and mfl["pageOverflow"] == 0, mfl)
     autoscroll(mpg, step=900, pause=70)
     mpg.wait_for_timeout(300)
     mpg.goto(BASE + "/ombudsman", wait_until="networkidle")
@@ -2031,15 +2097,15 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
       };
     })()""")
     check("v14.15 D 헤더: 흰 로고·유틸 바(.feed-top · 제호 + 국기 6·검색·제보·로그인 한 줄) + 그 아래 언론사 대표색 메뉴 줄 띠(.nav-feed · 흰 글씨 · 가는 강조색 accent 포인트 줄 · 그라데이션·입체 그림자) · 활성 알약 없음 · 가로 넘침 0",
-          bool(d_hdr) and d_hdr["type"] == "feed" and d_hdr["hdr"] and d_hdr["top"] and d_hdr["bar"] and d_hdr["nav"] and 100 <= d_hdr["hdrH"] <= 120
-          and 52 <= d_hdr["topH"] <= 64 and 42 <= d_hdr["navH"] <= 50 and d_hdr["topbar"] == 0
+          bool(d_hdr) and d_hdr["type"] == "feed" and d_hdr["hdr"] and d_hdr["top"] and d_hdr["bar"] and d_hdr["nav"] and 88 <= d_hdr["hdrH"] <= 110
+          and 52 <= d_hdr["topH"] <= 64 and 36 <= d_hdr["navH"] <= 44 and d_hdr["topbar"] == 0
           and d_hdr["brandInTop"] and d_hdr["utilInTop"] and (not d_hdr["navInTop"]) and d_hdr["navBelowTop"] and d_hdr["brandUtilSameRow"]
           and d_hdr["topBg"] == "rgb(255, 255, 255)" and d_hdr["navBg"] == "rgb(30, 58, 138)" and "gradient" in d_hdr["navImg"] and d_hdr["navShadow"] != "none"
           and d_hdr["navBorderB"] == "3px rgb(249, 115, 22)"
           and d_hdr["itemColor"] == "rgb(255, 255, 255)" and d_hdr["itemBg"] == "rgba(0, 0, 0, 0)" and d_hdr["itemRadius"] == 0
           and d_hdr["symSrc"] == "/assets/onjo-logo.svg" and d_hdr["symOk"] and d_hdr["text"] == "온조데일리" and d_hdr["fs"] >= 24 and int(d_hdr["fw"] or 0) >= 800
           and d_hdr["navItems"] == 7 and d_hdr["navJustify"] in ("flex-start", "flow-start", "start") and d_hdr["brandLeft"] <= 160
-          and d_hdr["langN"] == 6 and d_hdr["hasSearch"] and d_hdr["hasReport"] and d_hdr["hasLogin"] and d_hdr["utilAtRight"]
+          and d_hdr["langN"] == 7 and d_hdr["hasSearch"] and d_hdr["hasReport"] and d_hdr["hasLogin"] and d_hdr["utilAtRight"]
           and d_hdr["titleGap"] >= 60 and d_hdr["overflow"] == 0, d_hdr)
     # v14.15 D 활성 메뉴: 둥근 알약 배경 없이 흰 글씨 + 아래 흰 밑줄(::after)만
     pg.goto(BASE + "/category/politics", wait_until="networkidle")
@@ -2186,23 +2252,23 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
-    check("v14.6 D 커버 3/4 포스터 + 1/4 롤링 목록(PC 1440): 아래 3단(.feed-briefs)과 좌우 끝선·폭 정확히 일치 · 2열 그리드(3:1 · 왼쪽 약 74% · 오른쪽 약 25% · 간격 14px) · 메인·패널·활성 포스터 높이 모두 같음(430px) · 포스터 4장 중 활성 1장만 보임 · 사진이 박스 전체를 채움",
-          bool(d_hero) and d_hero["main"] and d_hero["sidebar"] == 0 and d_hero["heroN"] == 1 and d_hero["firstIsHero"] and d_hero["heroPad"] >= 36
+    check("v14.18 D 커버 3/4 포스터 + 1/4 롤링 목록(PC 1440 · 노트북 한 화면 컴팩트): 아래 3단(.feed-topnews)과 좌우 끝선·폭 정확히 일치 · 2열 그리드(3:1 · 왼쪽 약 74% · 오른쪽 약 25% · 간격 12px) · 메인·패널·활성 포스터 높이 모두 같음(415px) · 위 여백 24px · 포스터 4장 중 활성 1장만 보임 · 사진이 박스 전체를 채움",
+          bool(d_hero) and d_hero["main"] and d_hero["sidebar"] == 0 and d_hero["heroN"] == 1 and d_hero["firstIsHero"] and 20 <= d_hero["heroPad"] <= 30
           and d_hero["heroGridCols"] == 2 and d_hero["heroLeft"] == d_hero["briefsLeft"]
           and d_hero["briefsW"] <= d_hero["heroW"] - 300 and d_hero["briefsW"] >= 760 and d_hero["heroW"] >= 1000
           and d_hero["heroKids"] == ["fh-main", "fh-roll"]
           and d_hero["mainW"] == d_hero["boxW"] and d_hero["rollW"] > 0
           and 0.76 <= d_hero["mainRatio"] <= 0.80 and 0.20 <= d_hero["rollRatio"] <= 0.24 and 10 <= d_hero["mainRollGap"] <= 20
-          and d_hero["mainH"] == d_hero["rollH"] == d_hero["boxH"] and 445 <= d_hero["mainH"] <= 475
+          and d_hero["mainH"] == d_hero["rollH"] == d_hero["boxH"] and 405 <= d_hero["mainH"] <= 425
           and d_hero["mainPos"] == "relative" and d_hero["boxPos"] == "absolute" and d_hero["boxCoversMain"] and d_hero["boxOverflow"] == "hidden" and d_hero["boxRadius"] >= 24
           and d_hero["slideN"] == 4 and d_hero["activeSlideN"] == 1 and d_hero["activeSlideIdx"] == 0 and d_hero["heroH1"] == 1 and d_hero["heroH2"] == 3
           and d_hero["photoCovers"] and d_hero["photoImgOk"] and d_hero["imgFit"] == "cover" and d_hero["photoHref"].startswith("/article/")
           and d_hero["overflow"] == 0, d_hero)
-    check("v14.15 D 포스터 커버 하단(제목만): COVER STORY·카테고리 배지 없음(요소 0 · CSS 규칙 0 · 글씨 레이어는 제목+요약만) · 사진 안 하단 그라데이션 rgba(10,18,36,.88→.45→0) 위에 흰 900 제목 32px·2줄 clamp · 한 줄 요약 · '기사 읽기' 버튼 없음(cta 0) · 요약 오른쪽 여백 0",
+    check("v14.15 D 포스터 커버 하단(제목만): COVER STORY·카테고리 배지 없음(요소 0 · CSS 규칙 0 · 글씨 레이어는 제목+요약만) · 사진 안 하단 그라데이션 v14.19 밝게 rgba(10,18,36,.80→.36→0 · 높이 36%) 위에 흰 900 제목 32px·2줄 clamp · 한 줄 요약 · '기사 읽기' 버튼 없음(cta 0) · 요약 오른쪽 여백 0",
           bool(d_hero) and d_hero["heroKickerN"] == 0 and d_hero["heroCatN"] == 0 and d_hero["heroTagsN"] == 0 and d_hero["heroCssKickerRules"] == 0
           and d_hero["copyKids"] == ["H1.fh-title", "P.fh-sum"]
-          and d_hero["shadeN"] == 1 and "linear-gradient" in d_hero["shadeBg"] and "rgba(10, 18, 36, 0.88)" in d_hero["shadeBg"] and "rgba(10, 18, 36, 0.45)" in d_hero["shadeBg"]
-          and d_hero["shadePE"] == "none" and d_hero["shadeZ"] < d_hero["copyZ"] and 0.36 <= d_hero["shadeTopRatio"] <= 0.44
+          and d_hero["shadeN"] == 1 and "linear-gradient" in d_hero["shadeBg"] and "rgba(10, 18, 36, 0.8)" in d_hero["shadeBg"] and "rgba(10, 18, 36, 0.36)" in d_hero["shadeBg"]
+          and d_hero["shadePE"] == "none" and d_hero["shadeZ"] < d_hero["copyZ"] and 0.60 <= d_hero["shadeTopRatio"] <= 0.68
           and d_hero["copyInBox"] and d_hero["copyPE"] == "none" and 0.60 <= d_hero["copyTopRatio"] <= 0.82
           and d_hero["titleInCopy"] and d_hero["titleTopRatio"] >= 0.68 and abs(d_hero["titleTopRatio"] - d_hero["copyTopRatio"]) <= 0.01
           and d_hero["titleColor"] == "rgb(255, 255, 255)" and d_hero["titleFs"] >= 28 and int(d_hero["titleFw"] or 0) >= 800
@@ -2232,10 +2298,10 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_hit["title"] and d_hit["title"]["href"].startswith("/article/") and d_hit["title"]["tag"] == "A"
           and d_hit["cta"] is None
           and d_hit["top"]["href"] == d_hit["title"]["href"], d_hit)
-    check("v14.6 D 1/4 롤링 목록: 사진+제목 카드 4장이 패널 높이(430px)를 4등분(각 100px)해 위에서 끝까지 빈틈없이 채움(첫 카드 top=목록 top · 마지막 카드 bottom=패널 bottom) · 카드마다 사진 로드(100×80)+제목 3줄 clamp · 4개 기사 모두 다름(헤드라인 4건과 같은 기사)",
+    check("v14.18 D 1/4 롤링 목록: 사진+제목 카드 4장이 패널 높이(415px)를 4등분(간격 8px · 각 ~98px)해 위에서 끝까지 빈틈없이 채움(첫 카드 top=목록 top · 마지막 카드 bottom=패널 bottom) · 카드마다 사진 로드(86×72)+제목 3줄 clamp · 4개 기사 모두 다름(헤드라인 4건과 같은 기사)",
           bool(d_hero) and d_hero["itemN"] == 4 and len(set(d_hero["itemHrefs"])) == 4 and len(set(d_hero["itemTitles"])) == 4
           and all(len(t) > 5 for t in d_hero["itemTitles"]) and d_hero["itemTitleClamp"] == "3"
-          and all(h == d_hero["itemHeights"][0] for h in d_hero["itemHeights"]) and 80 <= d_hero["itemHeights"][0] <= 110
+          and all(h == d_hero["itemHeights"][0] for h in d_hero["itemHeights"]) and 93 <= d_hero["itemHeights"][0] <= 104
           and d_hero["firstItemTop"] == d_hero["listTop"] == d_hero["rollTop"] and d_hero["lastItemBottom"] == d_hero["listBottom"] == d_hero["rollBottom"]
           and d_hero["itemImgsOk"] and all(t["w"] >= 64 for t in d_hero["itemThumbs"])
           and set(d_hero["itemHrefs"]) == set(d_hero["heroHrefList"]), d_hero)
@@ -2316,10 +2382,10 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_hero["tnRadius"] >= 14 and abs(d_hero["tnRatio"] - 1.6) <= 0.05 and d_hero["tnTitleClamp"] == "2" and d_hero["tnSumN"] == 0
           and d_hero["tnCats"] == 8 and d_hero["tnKicker"] == "" and d_hero["tnH2"] == "탑뉴스"
           and d_hero["tnHasBrief"] == 0 and d_hero["heroIdCount"] == 4 and d_hero["briefIdCount"] == 8 and d_hero["allIdCount"] == 12 and d_hero["idsOverlap"] == 0 and d_hero["overflow"] == 0 and d_hero["tnRows"] == 2, d_hero)
-    check("v14.10 D 최신뉴스 한 줄 롤링 티커: 헤더 바로 아래 띠(높이 40~44px) · '최신뉴스' 배지 · 최신 기사 8~10건 · 활성 1건(위로 슬라이드·페이드) · 제목 nowrap·overflow hidden·ellipsis(1줄)",
-          bool(tnk) and 40 <= tnk["h"] <= 44 and 0 <= tnk["gapHdr"] <= 2 and tnk["label"] == "최신뉴스"
+    check("v14.18 D 최신뉴스 한 줄 롤링 티커: 헤더 바로 아래 띠(높이 32~36px — 컴팩트 34px) · '최신뉴스' 배지 · 최신 기사 8~10건 · 활성 1건(위로 슬라이드·페이드) · 제목 nowrap·overflow hidden·ellipsis(1줄)",
+          bool(tnk) and 32 <= tnk["h"] <= 36 and 0 <= tnk["gapHdr"] <= 2 and tnk["label"] == "최신뉴스"
           and 8 <= tnk["n"] <= 10 and tnk["active"] == 1 and tnk["activeLink"].startswith("/article/")
-          and tnk["nowrap"] == "nowrap" and tnk["ellipsis"] == "ellipsis" and tnk["ov"] == "hidden" and 20 <= tnk["vh"] <= 30
+          and tnk["nowrap"] == "nowrap" and tnk["ellipsis"] == "ellipsis" and tnk["ov"] == "hidden" and 20 <= tnk["vh"] <= 24
           and tnk["hasLatest"] == 0 and tnk["hasBrief"] == 0, tnk)
     check("v14.1 D top 배너: 탑뉴스 그리드 아래 넉넉한 여백(40px+) 뒤 · 카테고리 섹션 위에 배치 + 배너 이미지 로드",
           bool(d_hero) and d_hero["adAfterBriefs"] and d_hero["adBeforeLatest"] and d_hero["adImg"] >= 1, d_hero)
@@ -2529,7 +2595,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_mob["mainW"] >= 340 and 260 <= d_mob["mainH"] <= 300 and d_mob["mainRadius"] >= 18 and d_mob["mainPos"] == "relative"
           and d_mob["boxCoversMain"] and d_mob["boxPos"] == "absolute" and d_mob["boxOverflow"] == "hidden" and d_mob["boxRadius"] >= 18
           and d_mob["photoCovers"] and d_mob["photoImgOk"] and d_mob["imgFit"] == "cover" and d_mob["photoHref"].startswith("/article/")
-          and "linear-gradient" in d_mob["shadeBg"] and d_mob["shadePE"] == "none" and 0.36 <= d_mob["shadeTopRatio"] <= 0.44
+          and "linear-gradient" in d_mob["shadeBg"] and d_mob["shadePE"] == "none" and 0.60 <= d_mob["shadeTopRatio"] <= 0.68
           and d_mob["copyInBox"] and d_mob["copyPE"] == "none" and 0.60 <= d_mob["copyTopRatio"] <= 0.86
           and d_mob["titleTopRatio"] >= 0.68 and d_mob["titleFs"] >= 20 and int(d_mob["titleFw"] or 0) >= 800 and d_mob["titleColor"] == "rgb(255, 255, 255)" and d_mob["titleClamp"] == "3" and d_mob["titleShadow"] != "none" and 1 <= d_mob["titleLines"] <= 3
           and d_mob["heroKickerN"] == 0 and d_mob["heroCatN"] == 0 and d_mob["heroTagsN"] == 0 and d_mob["copyKids"] == ["H1.fh-title", "P.fh-sum"]
@@ -2630,6 +2696,152 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
 
 def run_settings_tail_tests(pg, mpg):
     """run_admin_settings_tests의 후반부 — 타입 A 복귀 뒤 설정 꼬리 검증(섹션 배치·폭·2차 메뉴·번역·AdSense·후원·비번·API 키)."""
+    # --- v14.16 D 명함식 중앙 로고(header_logo_center) · 왼쪽 최종편집(KST) · 로고에 슬로건 포함(logo_has_tagline)
+    section("Admin — v14.16 D 명함식 중앙 로고(header_logo_center) · 최종편집(KST) · 로고 슬로건 포함")
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    pg.click('button.type-card[value="feed"]')
+    pg.wait_for_load_state("networkidle")
+    # v14.16 D 명함식 중앙 로고(header_logo_center) · 왼쪽 최종편집(KST) · 로고에 슬로건 포함(logo_has_tagline)
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    pg.check("input[name=header_logo_center]")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    pg.goto(BASE + "/", wait_until="networkidle")
+    d_center = pg.evaluate("""(() => {
+      const bar = document.querySelector('.feed-bar-center'); if (!bar) return null;
+      const top = document.querySelector('.feed-top'); const brand = document.querySelector('.feed-brand-center .brand-feed'); const sym = document.querySelector('.feed-brand-center .logo-symbol'); const txt = document.querySelector('.feed-brand-center .logo-text');
+      const ed = document.querySelector('.feed-bar-left .feed-edited'); const flags = document.querySelector('.feed-bar-left .lang-switch');
+      const br = brand.getBoundingClientRect(); const barR = bar.getBoundingClientRect(); const er = ed ? ed.getBoundingClientRect() : null; const fr = flags ? flags.getBoundingClientRect() : null;
+      const symR = sym ? sym.getBoundingClientRect() : null; const txtCs = txt ? getComputedStyle(txt) : null;
+      const ua = Array.from(document.querySelectorAll('.feed-bar-center .feed-util a')).map(a => { const r = a.getBoundingClientRect(); return { href: a.getAttribute('href'), text: (a.innerText || '').trim(), cy: Math.round(r.top + r.height / 2) }; });
+      return { exists: !!bar, barH: Math.round(barR.height), topH: Math.round(top.getBoundingClientRect().height), brandCenterOffset: Math.abs(Math.round(br.left + br.width / 2) - Math.round(barR.left + barR.width / 2)),
+        brandTopGap: Math.round(br.top - barR.top),
+        symH: symR ? Math.round(symR.height) : 0, symW: symR ? Math.round(symR.width) : 0, txtFs: txtCs ? parseFloat(txtCs.fontSize) : 0,
+        edText: ed ? ed.innerText.trim() : '', edKst: ed ? ed.hasAttribute('data-kst-now') : false, flagsAboveEd: !!(er && fr && fr.bottom <= er.top + 1), flagEdGap: (er && fr) ? Math.round(er.top - fr.bottom) : -1, edLeft: er ? Math.round(er.left) : -1,
+        taglineTop: document.querySelectorAll('.feed-tagline-top').length, tagline: (document.querySelector('.feed-tagline-top') || {}).innerText || '',
+        utilRight: !!document.querySelector('.feed-bar-center .feed-util'), utilSeg: document.querySelectorAll('.feed-bar-center .feed-util .lang-btn').length,
+        utilAnchors: ua, utilOneRow: ua.length >= 4 && (Math.max.apply(null, ua.map(x => x.cy)) - Math.min.apply(null, ua.map(x => x.cy))) <= 4,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    })()""")
+    _kst2 = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
+    check("v14.19 D 중앙 로고 헤더: 1단 흰 바 104~108px(106px) · 로고 위 여유(8px+) · 왼쪽 위 국기 7개 → 아래 '최종편집: YYYY-MM-DD HH:mm'(KST 시계 · 둘 사이 6~8px) · 로고·제호 정중앙(오차 ≤2px) · 심벌 64px·제호 44px · 우측 유틸 검색·제보·광고문의·로그인 한 줄 · 가로 넘침 0",
+          bool(d_center) and 104 <= d_center["barH"] <= 108 and d_center["brandTopGap"] >= 8 and d_center["brandCenterOffset"] <= 2 and d_center["symH"] == 64 and abs(d_center["symW"] - d_center["symH"]) <= 1 and d_center["txtFs"] >= 42
+          and re.match(r"^최종편집: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", d_center["edText"]) is not None and d_center["edKst"] and d_center["flagsAboveEd"] and 6 <= d_center["flagEdGap"] <= 8 and d_center["edLeft"] <= 120
+          and abs((datetime.datetime.strptime(d_center["edText"].replace("최종편집: ", ""), "%Y-%m-%d %H:%M") - datetime.datetime.strptime(_kst2, "%Y-%m-%d %H:%M")).total_seconds()) <= 120
+          and d_center["taglineTop"] == 1 and "세종의 오늘" in d_center["tagline"] and d_center["utilRight"] and d_center["utilSeg"] == 0
+          and [x["href"] for x in d_center["utilAnchors"]] == ["/search", "/report", "/location#contact", "/admin/login"] and [x["text"] for x in d_center["utilAnchors"]][1:] == ["제보", "광고문의", "로그인"] and d_center["utilOneRow"]
+          and d_center["overflow"] == 0, d_center)
+    pg.screenshot(path=os.path.join(SHOTS, "v1416_center_logo_pc1440.png"))
+    mm = mpg
+    mm.goto(BASE + "/", wait_until="networkidle")
+    d_cm = mm.evaluate("""(() => { const bar = document.querySelector('.feed-bar-center'); if (!bar) return null; const sym = document.querySelector('.feed-brand-center .logo-symbol'); const ed = document.querySelector('.feed-bar-left .feed-edited'); const util = document.querySelector('.feed-bar-center .feed-util'); const brand = document.querySelector('.feed-brand-center .brand-feed'); const flags = document.querySelector('.feed-bar-left .lang-switch'); const fl = flags ? Array.from(flags.querySelectorAll('.lang-btn')) : []; const sr = sym ? sym.getBoundingClientRect() : null; const er = ed ? ed.getBoundingClientRect() : null; const ur = util ? util.getBoundingClientRect() : null; const br = brand.getBoundingClientRect(); const fr = flags ? flags.getBoundingClientRect() : null; return { barH: Math.round(bar.getBoundingClientRect().height), symH: sr ? Math.round(sr.height) : 0, edText: ed ? ed.innerText.trim() : '', edVisible: !!(er && er.width > 0 && er.height > 0), edCenterOffset: er ? Math.abs(Math.round(er.left + er.width / 2) - Math.round(window.innerWidth / 2)) : -1, utilRight: ur ? Math.round(ur.right) : -1, flagN: fl.length, flagRows: new Set(fl.map(b => Math.round(b.getBoundingClientRect().top))).size, flagCodeHidden: !!document.querySelector('.feed-bar-left .lang-code') && getComputedStyle(document.querySelector('.feed-bar-left .lang-code')).display === 'none', flagsLeftOfUtil: !!(fr && ur && fr.right <= ur.left + 1), flagsRowWithUtil: !!(fr && ur && Math.abs((fr.top + fr.bottom) / 2 - (ur.top + ur.bottom) / 2) <= 6), brandBelowFlags: !!(br && fr && br.top >= fr.bottom - 1), edBelowBrand: !!(er && er.top >= br.bottom - 1), brandCenterOffset: Math.abs(Math.round(br.left + br.width / 2) - Math.round(bar.getBoundingClientRect().left + bar.getBoundingClientRect().width / 2)), taglineTop: document.querySelectorAll('.feed-tagline-top').length, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
+    check("v14.16 모바일 390 중앙 로고: 국기 7개(코드 숨김·한 줄) 왼쪽 + 유틸 오른쪽 한 줄 → 아래 로고 정중앙(심벌 46px · 오차 ≤2px) → 아래 최종편집 한 줄 · 가로 넘침 0",
+          bool(d_cm) and 80 <= d_cm["barH"] <= 170 and d_cm["symH"] == 46 and d_cm["flagN"] == 7 and d_cm["flagRows"] == 1 and d_cm["flagCodeHidden"] and d_cm["flagsLeftOfUtil"] and d_cm["flagsRowWithUtil"]
+          and d_cm["brandBelowFlags"] and d_cm["brandCenterOffset"] <= 2 and d_cm["edVisible"] and re.match(r"^최종편집: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", d_cm["edText"]) is not None
+          and d_cm["edBelowBrand"] and d_cm["edCenterOffset"] <= 20 and d_cm["taglineTop"] == 1 and d_cm["overflow"] == 0, d_cm)
+    mm.screenshot(path=os.path.join(SHOTS, "v1416_center_logo_mobile390.png"))
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    pg.check("input[name=logo_has_tagline]")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    pg.goto(BASE + "/", wait_until="networkidle")
+    check("v14.16 logo_has_tagline='1' → 로고 안에 슬로건이 들어간 사이트는 상단 .feed-tagline-top 따로 그리지 않음", pg.locator(".feed-bar-center").count() == 1 and pg.locator(".feed-tagline-top").count() == 0)
+    # --- v14.17 공식 SNS — 푸터 원형 아이콘 3종(X·Facebook·YouTube) + 최신뉴스 오른쪽 유튜브 단추
+    section("Admin — v14.17~19 공식 SNS(푸터 3종 아이콘 · 최신뉴스 3종 동그란 아이콘)")
+    sns_none = pg.evaluate("({sns: document.querySelectorAll('.footer-sns').length, yt: document.querySelectorAll('.ticker-feed .ticker-sns-link').length})")
+    check("v14.19 공식 SNS 주소 미등록(기본) → 푸터 SNS 아이콘·최신뉴스 SNS 아이콘 표시 안 함", sns_none["sns"] == 0 and sns_none["yt"] == 0, sns_none)
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    sns_fields = all(pg.locator(sel).count() == 1 for sel in ["input[name=sns_youtube_url]", "input[name=sns_facebook_url]", "input[name=sns_x_url]"])
+    check("v14.17 설정 화면: 공식 유튜브·페이스북·X 주소 입력칸 3개", sns_fields)
+    pg.fill("input[name=sns_youtube_url]", "https://www.youtube.com/@onjodaily")
+    pg.fill("input[name=sns_facebook_url]", "https://www.facebook.com/onjodaily")
+    pg.fill("input[name=sns_x_url]", "https://x.com/onjodaily")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    pg.goto(BASE + "/", wait_until="networkidle")
+    d_sns = pg.evaluate("""(() => {
+      const box = document.querySelector('.site-footer .footer-top .footer-sns'); if (!box) return null;
+      const links = Array.from(box.querySelectorAll('.footer-sns-link')).map(a => { const r = a.getBoundingClientRect(); const cs = getComputedStyle(a); return { href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel') || '', cls: a.className, label: a.getAttribute('aria-label') || '', w: Math.round(r.width), h: Math.round(r.height), radius: cs.borderTopLeftRadius, svg: !!a.querySelector('svg'), visible: r.width > 0 && r.height > 0 }; });
+      const tkBox = document.querySelector('.ticker-feed .ticker-sns'); const vp = document.querySelector('.ticker-feed .ticker-viewport'); const cont = document.querySelector('.ticker-feed .ticker-in'); const tks = tkBox ? Array.from(tkBox.querySelectorAll('.ticker-sns-link')) : []; const tkr0 = tkBox ? tkBox.getBoundingClientRect() : null; const vpr = vp ? vp.getBoundingClientRect() : null; const cr = cont ? cont.getBoundingClientRect() : null;
+      const tksInfo = tks.map(a => { const r = a.getBoundingClientRect(); const cs = getComputedStyle(a); return { href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel') || '', cls: a.className, label: a.getAttribute('aria-label') || '', w: Math.round(r.width), h: Math.round(r.height), radius: cs.borderTopLeftRadius, bg: cs.backgroundColor, svg: !!a.querySelector('svg'), text: (a.innerText || '').trim(), visible: r.width > 0 && r.height > 0 }; });
+      return { n: links.length, links, footTop: !!box.closest('.footer-top'),
+        tickerSns: tksInfo, tickerBox: tkBox ? { visible: tkr0.width > 0 && tkr0.height > 0, right: Math.round(tkr0.right), contentRight: cr ? Math.round(cr.right) - 24 : -1, afterVp: !!(vpr && tkr0.left >= vpr.right - 1), centerDiff: vpr ? Math.abs(Math.round((tkr0.top + tkr0.bottom) / 2 - (vpr.top + vpr.bottom) / 2)) : -1, rowSame: tks.length > 0 && (Math.max.apply(null, tks.map(a => a.getBoundingClientRect().top)) - Math.min.apply(null, tks.map(a => a.getBoundingClientRect().top))) <= 1 } : null,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    })()""")
+    check("v14.17 공식 SNS 설정 저장 → 푸터(.footer-top) 원형 아이콘 3종(X·Facebook·YouTube): 순서·링크·새 창(target=_blank · noopener)·SVG·36px 원형",
+          bool(d_sns) and d_sns["n"] == 3 and d_sns["footTop"]
+          and [x["cls"].split(" ")[-1] for x in d_sns["links"]] == ["footer-sns-x", "footer-sns-facebook", "footer-sns-youtube"]
+          and [x["href"] for x in d_sns["links"]] == ["https://x.com/onjodaily", "https://www.facebook.com/onjodaily", "https://www.youtube.com/@onjodaily"]
+          and all(x["target"] == "_blank" and "noopener" in x["rel"] and x["svg"] and x["visible"] and x["w"] == 36 and x["h"] == 36 and x["radius"] == "50%" for x in d_sns["links"]), d_sns)
+    check("v14.19 최신뉴스 티커 오른쪽 끝 공식 SNS 동그란 아이콘 3종(X·Facebook·YouTube): 푸터와 같은 원형 24px·SVG·새 창(target=_blank · noopener)·등록 순서 X→Facebook→YouTube · 롤링 영역 뒤 오른쪽 끝 정렬 · 가로 넘침 0",
+          bool(d_sns) and len(d_sns["tickerSns"]) == 3
+          and [x["cls"].split(" ")[-1] for x in d_sns["tickerSns"]] == ["ticker-sns-x", "ticker-sns-facebook", "ticker-sns-youtube"]
+          and [x["href"] for x in d_sns["tickerSns"]] == ["https://x.com/onjodaily", "https://www.facebook.com/onjodaily", "https://www.youtube.com/@onjodaily"]
+          and all(x["target"] == "_blank" and "noopener" in x["rel"] and x["svg"] and x["visible"] and x["w"] == 24 and x["h"] == 24 and x["radius"] == "50%" and x["text"] == "" for x in d_sns["tickerSns"])
+          and d_sns["tickerSns"][0]["bg"] == "rgb(17, 17, 17)" and d_sns["tickerSns"][1]["bg"] == "rgb(24, 119, 242)" and d_sns["tickerSns"][2]["bg"] == "rgb(225, 29, 43)"
+          and d_sns["tickerBox"]["visible"] and d_sns["tickerBox"]["afterVp"] and d_sns["tickerBox"]["centerDiff"] <= 4 and abs(d_sns["tickerBox"]["right"] - d_sns["tickerBox"]["contentRight"]) <= 2 and d_sns["tickerBox"]["rowSame"] and d_sns["overflow"] == 0, d_sns)
+    mm.goto(BASE + "/", wait_until="networkidle")
+    d_sns_m = mm.evaluate("""(() => { const box = document.querySelector('.ticker-feed .ticker-sns'); const f = document.querySelectorAll('.footer-sns .footer-sns-link').length; return { ytHidden: !box || getComputedStyle(box).display === 'none' || box.getBoundingClientRect().width === 0, footerN: f, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
+    check("v14.19 모바일 390: 최신뉴스 줄 SNS 아이콘은 숨김(가로 넘침 0) · 푸터 SNS 아이콘 3종 유지", d_sns_m["ytHidden"] and d_sns_m["footerN"] == 3 and d_sns_m["overflow"] == 0, d_sns_m)
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    for sel in ["input[name=sns_youtube_url]", "input[name=sns_facebook_url]", "input[name=sns_x_url]"]:
+        pg.fill(sel, "")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    pg.goto(BASE + "/", wait_until="networkidle")
+    sns_cleared = pg.evaluate("({sns: document.querySelectorAll('.footer-sns').length, yt: document.querySelectorAll('.ticker-feed .ticker-sns-link').length})")
+    check("v14.19 공식 SNS 주소 비우고 저장 → 푸터 아이콘·최신뉴스 SNS 아이콘 사라짐(등록된 채널만 표시)", sns_cleared["sns"] == 0 and sns_cleared["yt"] == 0, sns_cleared)
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    pg.uncheck("input[name=logo_has_tagline]")
+    pg.uncheck("input[name=header_logo_center]")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    # D 타입 확인이 끝났으면 타입 A(classic)로 원복
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    pg.click('button.type-card[value="classic"]')
+    pg.wait_for_load_state("networkidle")
+    pg.goto(BASE + "/", wait_until="networkidle")
+    check("v14.16 중앙 로고 확인 뒤 타입 A(classic) 원복", pg.get_attribute("body", "data-type") == "classic")
+
+    # --- v14.16 매체소개(/about)·찾아오시는 길(/location) 설정: 발행인 사진 · 핵심 가치 · 세종본부 · 팩스 · 지도 링크
+    section("Admin — v14.16 매체 안내(/about·/location) 설정")
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    fields_ok = all(pg.locator(sel).count() == 1 for sel in ["input[name=address_branch]", "input[name=address_branch_label]", "input[name=fax]", "input[name=email_alt]", "input[name=publisher_photo_url]", "input[name=map_url]", "textarea[name=about_values]", "input[name=header_logo_center]", "input[name=logo_has_tagline]"])
+    check("v14.16 설정 화면: 추가 주소(세종본부)·팩스·제보 이메일·발행인 사진 URL·지도 링크·핵심 가치 3가지·중앙 로고·로고 슬로건 포함 입력칸", fields_ok)
+    pg.fill("input[name=address_branch]", "세종특별자치시 남세종로 458, 506호")
+    pg.fill("input[name=address_branch_label]", "세종본부")
+    pg.fill("input[name=fax]", "0504-167-0365")
+    pg.fill("input[name=email_alt]", "press@onjodaily.kr")
+    pg.fill("input[name=publisher_photo_url]", "/assets/onjo-logo.svg")
+    pg.fill("input[name=map_url]", "https://map.naver.com/p/search/onjodaily")
+    pg.fill("textarea[name=about_values]", "첫째 가치|첫째 가치 설명입니다.\n둘째 가치|둘째 가치 설명입니다.\n셋째 가치|셋째 가치 설명입니다.")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    s_ab, ab2, _ = http_get("/about")
+    s_lc, lc2, _ = http_get("/location")
+    check("v14.16 설정 저장 → /about: 핵심 가치 3카드(사용자 입력) · 발행인 사진(.about-publisher) · 세종본부·팩스·제보 이메일 등록 정보 반영",
+          s_ab == 200 and all(k in ab2 for k in ["첫째 가치", "셋째 가치 설명입니다.", "about-publisher", "세종본부", "0504-167-0365", "press@onjodaily.kr", "세종특별자치시 남세종로 458, 506호"]) and ab2.count('class="about-value"') == 3 and '<img src="/assets/onjo-logo.svg"' in ab2, (s_ab, ab2.count('class="about-value"')))
+    check("v14.16 설정 저장 → /location: 본사·세종본부 2장 카드 · 팩스·제보 이메일 · 지도 링크 버튼 · 네이버/구글 지도 링크",
+          s_lc == 200 and all(k in lc2 for k in ["data-loc=\"hq\"", "data-loc=\"branch\"", "세종특별자치시 남세종로 458, 506호", "0504-167-0365", "press@onjodaily.kr", "https://map.naver.com/p/search/onjodaily", "map.search.naver.com", "google.com/maps"]) and lc2.count('class="loc-card"') == 2, (s_lc, lc2.count('class="loc-card"')))
+    pg.goto(BASE + "/location", wait_until="networkidle")
+    locv = pg.evaluate("(() => { const cards = Array.from(document.querySelectorAll('.loc-card')); const grid = document.querySelector('.loc-cards'); return { n: cards.length, cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0, badge: cards.map(c => (c.querySelector('.loc-badge') || {}).innerText || ''), rowSame: cards.length === 2 && Math.abs(cards[0].getBoundingClientRect().top - cards[1].getBoundingClientRect().top) <= 2, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
+    check("v14.16 /location PC: 본사·세종본부 카드 2장 가로 2열 나란히 · 가로 넘침 0", bool(locv) and locv["n"] == 2 and locv["cols"] == 2 and locv["badge"] == ["본사", "세종본부"] and locv["rowSame"] and locv["overflow"] == 0, locv)
+    pg.screenshot(path=os.path.join(SHOTS, "v1416_location_filled_pc1440.png"), full_page=True)
+    pg.goto(BASE + "/about", wait_until="networkidle")
+    abv = pg.evaluate("(() => { const v = Array.from(document.querySelectorAll('.about-value')); const p = document.querySelector('.about-publisher'); const img = p ? p.querySelector('img') : null; const pr = p ? p.getBoundingClientRect() : null; const gr = document.querySelector('.about-greeting-body').getBoundingClientRect(); const grid = document.querySelector('.about-info'); const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length; const rows = Math.ceil((grid.children.length + grid.querySelectorAll('.ai-wide').length) / 2); return { values: v.length, titles: v.map(x => (x.querySelector('h3') || {}).innerText || ''), photo: !!img, photoLeft: !!(pr && pr.left < gr.left), photoW: pr ? Math.round(pr.width) : 0, gridCols: cols, cells: grid.children.length, wide: grid.querySelectorAll('.ai-wide').length, infoH: Math.round(grid.getBoundingClientRect().height) }; })()""")
+    check("v14.16 /about PC: 핵심 가치 3카드 제목(첫째·둘째·셋째 가치) · 발행인 사진 왼쪽(너비 190) + 인사말 오른쪽 · 등록 정보 2열 그리드(세로 13줄 나열 아님 · 그리드 높이 절반 수준)",
+          bool(abv) and abv["values"] == 3 and abv["titles"] == ["첫째 가치", "둘째 가치", "셋째 가치"] and abv["photo"] and abv["photoLeft"] and 170 <= abv["photoW"] <= 210 and abv["gridCols"] == 2 and abv["wide"] == 2 and abv["cells"] >= 16, abv)
+    pg.screenshot(path=os.path.join(SHOTS, "v1416_about_filled_pc1440.png"), full_page=True)
+    # 원복
+    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    for sel in ["input[name=address_branch]", "input[name=address_branch_label]", "input[name=fax]", "input[name=email_alt]", "input[name=publisher_photo_url]", "input[name=map_url]", "textarea[name=about_values]"]:
+        pg.fill(sel, "")
+    pg.click("form.settings-form .sticky-save button[type=submit]")
+    pg.wait_for_load_state("networkidle")
+    s_ab3, ab3, _ = http_get("/about")
+    s_lc3, lc3, _ = http_get("/location")
+    check("v14.16 설정 원복 → /about 기본 핵심 가치 3카드 · 발행인 사진 없음 · /location 본사 1장 카드", s_ab3 == 200 and s_lc3 == 200 and "정확한 보도" in ab3 and "about-publisher" not in ab3 and lc3.count('class="loc-card"') == 1, (s_ab3, s_lc3))
+
     # --- photo·video section position setting (after_hero / after_latest / bottom) on Type A
     section("Admin — 홈 섹션 배치(영상·포토 섹션 위치)")
     pos_ok = {}
@@ -2711,11 +2923,11 @@ def run_settings_tail_tests(pg, mpg):
         allIds: qa('.vt-feature, .vt-card').map(c => c.getAttribute('data-article-id')), canonical: (q('link[rel=canonical]') || {}).href || '',
         listCards: qa('.list-card').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
     })()""")
-    check("v14.14 /category/culture → 온조 영상 템플릿 화면(굿뉴스TV 방식): 제목 ‘문화’ · 활성 메뉴 문화 · canonical /category/culture · 문화 기사 4건만(다른 카테고리 영상 9·10·11 미포함) · 대표 플레이어 + 영상 카드 · 가로 넘침 0",
+    check("v14.19 /category/culture → 온조 영상 템플릿 화면(굿뉴스TV 방식): 제목 ‘문화’ · 활성 메뉴 문화 · canonical /category/culture · 총 7건 = 문화 기사 4(5·8·40·43) + 다른 카테고리에 올라온 동영상뉴스 9·10·11 포함(최신순) · 대표 플레이어=최신 재생 영상 8 · 영상 카드 6장 · 가로 넘침 0",
           vc["path"] == "/category/culture" and vc["h1"] == "문화" and "문화" in vc["active"] and vc["pageMedia"] == 1 and vc["vtPage"] == 1 and vc["canonical"].endswith("/category/culture")
-          and "총 4건" in vc["desc"] and len(vc["allIds"]) == 4 and len(set(vc["allIds"])) == 4
-          and vc["featId"] != "" and vc["featId"] not in vc["cardIds"] and vc["featEmbeds"] == 1 and vc["cardPlays"] == len(vc["cardIds"])
-          and not ({"9", "10", "11"} & set(vc["allIds"])) and vc["listCards"] == 0 and vc["over"] == 0, vc)
+          and "총 7건" in vc["desc"] and len(vc["allIds"]) == 7 and len(set(vc["allIds"])) == 7
+          and vc["featId"] == "8" and vc["featId"] not in vc["cardIds"] and vc["featEmbeds"] == 1 and vc["cardPlays"] == len(vc["cardIds"])
+          and {"9", "10", "11"} <= set(vc["allIds"]) and vc["cardIds"] == ["5", "9", "10", "11", "40", "43"] and vc["listCards"] == 0 and vc["over"] == 0, vc)
     s_red, h_red, _b = http_raw(API, "/videos")
     check("v14.14 영상 카테고리 지정 시 /videos → 301 /category/culture", s_red == 301 and hloc(h_red) == "/category/culture", (s_red, hloc(h_red)))
     # 노출 위치 [✓] 영상 기사 — 다른 카테고리 일반 기사에 본문 유튜브 iframe + is_main_video
@@ -2738,9 +2950,9 @@ def run_settings_tail_tests(pg, mpg):
         fv = pg.evaluate("""(() => { const q = (s) => document.querySelector(s); const feat = q('.vt-feature'); const cards = Array.from(document.querySelectorAll('.vt-card'));
           const env = cards.map(c => { const im = c.querySelector('.vt-thumb img'); return { id: c.getAttribute('data-article-id'), yt: c.getAttribute('data-youtube-id') || '', src: im ? im.getAttribute('src') : '', badge: (c.querySelector('.vt-badge') || {}).innerText || '' }; });
           return { featId: feat ? feat.getAttribute('data-article-id') : '', featYt: feat ? feat.getAttribute('data-youtube-id') : '', featEmbed: feat ? feat.querySelectorAll('.video-embed iframe').length : 0, featIframeSrc: feat && feat.querySelector('.video-embed iframe') ? feat.querySelector('.video-embed iframe').getAttribute('src') : '', cards: env }; })()""")
-        check("온조 영상 템플릿: 노출 위치 [✓] 영상 기사가 대표 플레이어로 맨 위 우선 노출(유튜브 임베드) · 나머지 문화 기사는 영상 카드(재생 버튼·배지)",
+        check("v14.19 온조 영상 템플릿: 방금 올라온 [✓] 영상 기사(최신 발행)가 최신순 맨 위 대표 플레이어로(유튜브 임베드) · 나머지 영상 범위 기사 7건은 영상 카드(재생 버튼·배지)",
               fv["featId"] == str(fv_id) and fv["featYt"] == "Qqgp8ermPPQ" and fv["featEmbed"] == 1 and "youtube.com/embed/Qqgp8ermPPQ" in (fv["featIframeSrc"] or "")
-              and len(fv["cards"]) == 4 and all(c["src"] for c in fv["cards"]) and any(c["badge"] in ("영상", "쇼츠") for c in fv["cards"]), fv)
+              and len(fv["cards"]) == 7 and all(c["src"] for c in fv["cards"]) and any(c["badge"] in ("영상", "쇼츠") for c in fv["cards"]), fv)
         # 정리: 테스트 기사 삭제(관리자 화면)
         pg.goto(BASE + "/admin/articles/%s/edit" % fv_id, wait_until="networkidle")
         pg.click(".editor-delete button")
@@ -2777,7 +2989,7 @@ def run_settings_tail_tests(pg, mpg):
     check("v14.15 D타입(feed) /category/culture 영상 템플릿 = 영화관 시어터 통판 — 우측 사이드바 제거(1단 전체 폭) · 시어터 밴드는 1440px 풀폭, 16:9 스크린은 좌우 여백 190px 두고 가운데 1060px(높이 585~605) · 4열 그리드 · 카드 요약 0 · 제목 링크 → /article/대표 · ‘기사에서 보기’ 버튼·요약 설명·LATEST VIDEO 없음 · 가로 넘침 0",
           th_d["type"] == "feed" and th_d["theater"] == 1 and th_d["side"] == 0 and th_d["thW"] == th_d["vw"] == 1440 and th_d["thL"] == 0
           and th_d["scrW"] == 1060 and th_d["scrL"] == 190 and 1.7 <= th_d["ratio"] <= 1.8 and 585 <= th_d["scrH"] <= 605 and th_d["embed"] == 1 and th_d["bar"] == 1
-          and th_d["gridW"] == 1400 and th_d["gridL"] == 20 and th_d["cols"] == 4 and th_d["cards"] == 3 and th_d["cardSums"] == 0 and th_d["cardMetas"] == 3
+          and th_d["gridW"] == 1400 and th_d["gridL"] == 20 and th_d["cols"] == 4 and th_d["cards"] == 6 and th_d["cardSums"] == 0 and th_d["cardMetas"] == 6
           and th_d["sum"] == 0 and th_d["more"] == 0 and th_d["kicker"] == 0 and (not th_d["latest"])
           and th_d["featId"] != "" and th_d["featId"] not in th_d["cardIds"] and th_d["titleHref"] == "/article/" + th_d["featId"] and bool(th_d["titleText"]) and "|" in th_d["meta"]
           and th_d["over"] == 0, th_d)
@@ -2787,7 +2999,7 @@ def run_settings_tail_tests(pg, mpg):
     th_dm = vt_theater_measure(pg)
     check("v14.15 D타입 시어터 통판 모바일 390px — 시어터 밴드·16:9 스크린 가로 390 꽉 참 · 2열 그리드(카드 폭 173) · 가로 넘침 0",
           th_dm["theater"] == 1 and th_dm["side"] == 0 and th_dm["thW"] == 390 and th_dm["thL"] == 0 and th_dm["scrW"] == 390 and 1.7 <= th_dm["ratio"] <= 1.8
-          and th_dm["cols"] == 2 and th_dm["gridW"] == 358 and th_dm["gridL"] == 16 and th_dm["cards"] == 3 and th_dm["cardSums"] == 0 and th_dm["over"] == 0, th_dm)
+          and th_dm["cols"] == 2 and th_dm["gridW"] == 358 and th_dm["gridL"] == 16 and th_dm["cards"] == 6 and th_dm["cardSums"] == 0 and th_dm["over"] == 0, th_dm)
     pg.screenshot(path=os.path.join(SHOTS, "v1415_theater_feed_mobile390.png"))
     pg.set_viewport_size({"width": 1440, "height": 900})
     # 타입 A 복귀 + 영상 카테고리 해제 → 기본 상태 복원
@@ -2881,7 +3093,7 @@ def run_settings_tail_tests(pg, mpg):
     pg.click("form.settings-form .sticky-save button[type=submit]")
     pg.wait_for_load_state("networkidle")
     st, on_html, _ = http_get("/")
-    check("다국어 번역 표시 ON 복원 → 국기 버튼 6개·번역 요소 표시", off_html.count("data-lang-btn") == 0 and on_html.count("data-lang-btn") == 6 and 'id="google_translate_element"' in on_html and 'data-translate="on"' in on_html, on_html.count("data-lang-btn"))
+    check("다국어 번역 표시 ON 복원 → 국기 버튼 7개·번역 요소 표시", off_html.count("data-lang-btn") == 0 and on_html.count("data-lang-btn") == 7 and 'id="google_translate_element"' in on_html and 'data-translate="on"' in on_html, on_html.count("data-lang-btn"))
 
     # (3) 타입 A 우측 섹션 변경(정치 → 지역 → 정치)
     pg.select_option("select[name=hero_right_category_slug]", "local")
@@ -3439,7 +3651,7 @@ def run_translate_tests(browser):
     pg.goto(BASE + "/", wait_until="networkidle", timeout=45000)
     check("번역: 첫 로드(한국어)에는 구글 스크립트를 불러오지 않음", hit["n"] == 0 and pg.evaluate("typeof window.__onjoTranslateRequested === 'undefined'"), hit["n"])
     btn_info = pg.evaluate("Array.from(document.querySelectorAll('[data-lang-btn]')).map(b => ({ code: b.getAttribute('data-lang'), title: b.getAttribute('title'), aria: b.getAttribute('aria-label'), svg: !!b.querySelector('.lang-flag svg'), short: (b.querySelector('.lang-code') || {}).innerText }))")
-    check("번역: 국기 버튼 6종 순서·라벨(한국어·English·日本語·中文·Tiếng Việt·Español)·인라인 SVG 국기", [b["code"] for b in btn_info] == ["ko", "en", "ja", "zh-CN", "vi", "es"] and all(b["svg"] for b in btn_info) and "English" in btn_info[1]["aria"] and "日本語" in btn_info[2]["aria"] and "中文" in btn_info[3]["aria"] and "Tiếng Việt" in btn_info[4]["aria"] and "Español" in btn_info[5]["aria"] and [b["short"] for b in btn_info] == ["KO", "EN", "JA", "ZH", "VI", "ES"], btn_info)
+    check("번역: 국기 버튼 7종 순서·라벨(한국어·English·中文·Tiếng Việt·ไทย·日本語·Русский)·인라인 SVG 국기", [b["code"] for b in btn_info] == ["ko", "en", "zh-CN", "vi", "th", "ja", "ru"] and all(b["svg"] for b in btn_info) and "English" in btn_info[1]["aria"] and "中文" in btn_info[2]["aria"] and "Tiếng Việt" in btn_info[3]["aria"] and "ไทย" in btn_info[4]["aria"] and "日本語" in btn_info[5]["aria"] and "Русский" in btn_info[6]["aria"] and [b["short"] for b in btn_info] == ["KO", "EN", "ZH", "VI", "TH", "JA", "RU"], btn_info)
     # 클릭(EN) → 쿠키 googtrans=/ko/en + 새로고침 + 활성 상태 + element.js 비동기 로드
     pg.click('[data-lang-btn][data-lang="en"]')
     pg.wait_for_timeout(500)
@@ -3454,7 +3666,8 @@ def run_translate_tests(browser):
     # v14.9: 구글 번역 상단 바(신형 iframe.VIpgJd-ZVi9od-ORHb-OEVmcd · 구형 .goog-te-banner-frame)를 0px로 숨기고
     # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
     css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
-    check("v14.15 스타일시트 캐시 버전 갱신(style.css?v=27)", css_v == "/assets/style.css?v=27", css_v)
+    app_v = pg.evaluate("(document.querySelector('script[src*=\"app.js\"]') || {}).src || ''")
+    check("v14.19 스타일시트·스크립트 캐시 버전 갱신(style.css?v=31 · app.js?v=14)", css_v == "/assets/style.css?v=31" and app_v.endswith("/assets/app.js?v=14"), (css_v, app_v))
     sim = pg.evaluate("""(() => {
       const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
       const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';
@@ -3502,10 +3715,84 @@ def run_translate_tests(browser):
     ctx2.close()
 
 
+def run_v1419_tests(pg, browser):
+    """v14.19 — 홈페이지 모든 자료 최신순(published_at DESC, id DESC) 정렬 · 굿뉴스TV 최신 영상 · 본문 첫 이미지 대표 사진 자동 · 번역 7개 언어."""
+    section("v14.19 최신순 정렬(영상·헤드라인·티커·전체기사) · 본문 첫 이미지 대표 사진 자동 · 번역 TH·RU")
+    # 1) app.js 구글 번역 위젯 includedLanguages — 국기 7개 언어(en·zh-CN·vi·th·ja·ru) 전부
+    st_js, js, _ = http_get("/assets/app.js")
+    m = re.search(r"includedLanguages:\s*'([^']+)'", js or "")
+    langs = m.group(1).split(",") if m else []
+    check("v14.19 구글 번역 위젯 includedLanguages = en,zh-CN,vi,th,ja,ru (TH·RU 포함 국기 7개 언어 전부 — 태국어·러시아어 번역 누락 수정)",
+          st_js == 200 and langs == ["en", "zh-CN", "vi", "th", "ja", "ru"], langs)
+
+    body_img = "https://media.onjo.kr/goodnews365/data/editor/2612/20261226110921_2084f0480a4b14e1a6065e2a4a66d764_huft.webp"
+    try:
+        key_now = json.load(open(INST_PATH, encoding="utf-8")).get("apiKey") or KEY
+    except Exception:
+        key_now = KEY
+    # 2) 기사 3건 — id 순서와 발행 시각을 어긋나게: 최신 영상(V1) → 오래된 영상(V2, 더 큰 id) → 최신 일반(N, 본문에만 사진)
+    s_v1, v1r = api("POST", "/api/onjo/articles", {"external_id": "e2e-v1419-newvid-%d" % int(time.time()), "title": "v1419 최신 영상 기사", "body": "최신 영상 본문.\n\n둘째 문단.", "article_type": "video", "video_url": "https://www.youtube.com/watch?v=Qqgp8ermPPQ", "category": "politics", "reporter": "테스트 기자", "status": "published"}, key=key_now)
+    v1 = v1r.get("id")
+    check("v14.19 API: 최신 영상 기사(동영상뉴스 · politics) 등록", s_v1 == 201 and bool(v1) and v1r.get("article", {}).get("article_type") == "video", v1r)
+    s_v2, v2r = api("POST", "/api/onjo/articles", {"external_id": "e2e-v1419-oldvid-%d" % int(time.time()), "title": "v1419 오래된 영상 기사", "body": "오래된 영상 본문.\n\n둘째 문단.", "article_type": "video", "video_url": "https://www.youtube.com/watch?v=Qqgp8ermPPQ", "category": "politics", "reporter": "테스트 기자", "status": "published", "published_at": "2020-01-01 09:00"}, key=key_now)
+    v2 = v2r.get("id")
+    check("v14.19 API: 오래된 영상 기사(2020-01-01 발행 · 더 큰 id) 등록 — id 순서와 발행 시각을 일부러 어긋나게", s_v2 == 201 and bool(v2) and v2 > v1, (v1, v2))
+    s_n, nr = api("POST", "/api/onjo/articles", {"external_id": "e2e-v1419-newnews-%d" % int(time.time()), "title": "v1419 최신 일반 기사 본문사진", "body": "첫 문단입니다.\n\n<p><img src=\"" + body_img + "\" alt=\"본문 사진\"></p>\n\n둘째 문단입니다.", "category": "politics", "reporter": "테스트 기자", "status": "published"}, key=key_now)
+    nid = nr.get("id")
+    check("v14.19 API: 최신 일반 기사 등록 — 대표 사진(image) 없이 본문에만 <img> → 저장 시 본문 첫 이미지를 대표 사진으로 자동 지정",
+          s_n == 201 and bool(nid) and nr.get("article", {}).get("image") == body_img, nr.get("article", {}).get("image"))
+
+    # 3) /videos (영상 템플릿) — 영상 범위(영상 카테고리 ∪ 동영상뉴스 ∪ video_url ∪ [✓] 영상) 최신순
+    st_v, vh, _ = http_get("/videos")
+    vfeat = re.search(r'data-video-feature data-article-id="(\d+)"', vh or "")
+    vcard_ids = re.findall(r'class="vt-card[^"]*"[^>]*data-video-card data-article-id="(\d+)"', vh or "")
+    check("v14.19 /videos: 모든 영상 기사(데모 4건 + 테스트 2건 = 6건 · 주제 카테고리[politics]에 올라온 동영상뉴스 포함) 최신순 — 대표 플레이어 = 최신 영상 V1 · 오래된 영상 V2(2020)는 카드 맨 끝",
+          st_v == 200 and "총 <strong>6</strong>건" in (vh or "") and vfeat and vfeat.group(1) == str(v1)
+          and str(v1) not in vcard_ids and vcard_ids and vcard_ids[-1] == str(v2), (st_v, vfeat.group(1) if vfeat else None, vcard_ids))
+
+    # 4) 홈(classic A) — 헤드라인 1번·티커 첫 항목·영상 섹션·전체기사 첫 기사
+    pg.goto(BASE + "/", wait_until="networkidle")
+    home = pg.evaluate("""(() => {
+      const hero = Array.from(document.querySelectorAll('[data-hero-carousel] .hc-copy .hero-main-title, [data-hero-carousel] .hero-main-title')).map(e => (e.innerText || '').trim());
+      const ticker = Array.from(document.querySelectorAll('.ticker-track .ticker-item:not(.is-clone) .ticker-title')).map(e => (e.innerText || '').trim());
+      const vids = Array.from(document.querySelectorAll('.video-section .media-track > a')).map(a => a.getAttribute('href'));
+      return { hero, ticker, vids };
+    })()""")
+    check("v14.19 홈 헤드라인 1번 = 가장 최근 발행 기사 N (톱기사 체크 고정 없이 최신순)",
+          bool(home["hero"]) and "v1419 최신 일반 기사 본문사진" in home["hero"][0], home["hero"][:3])
+    check("v14.19 최신뉴스 티커 첫 항목 = 가장 최근 발행 기사 N (최신순)",
+          bool(home["ticker"]) and "v1419 최신 일반 기사 본문사진" in home["ticker"][0], home["ticker"][:3])
+    check("v14.19 홈 굿뉴스TV(영상) 섹션 최신순: 첫 카드 = 최신 영상 V1 · 맨 끝 = 오래된 영상 V2 — 주제 카테고리(politics)에 올라온 동영상뉴스도 모여 최신순",
+          bool(home["vids"]) and home["vids"][0] == "/article/%s" % v1 and home["vids"][-1] == "/article/%s" % v2
+          and "/article/%s" % v2 in home["vids"], home["vids"])
+
+    pg.goto(BASE + "/articles", wait_until="networkidle")
+    arts = pg.evaluate("""(() => { const cards = Array.from(document.querySelectorAll('.list-card')); return { n: cards.length, titles: cards.slice(0, 4).map(c => (c.querySelector('.lc-title') || {}).innerText || ''), imgs: cards.map(c => { const im = c.querySelector('.lc-thumb img, .list-thumb img, img'); return im ? im.getAttribute('src') : ''; }) }; })()""")
+    check("v14.19 /articles 첫 기사 = 가장 최근 발행 기사 N (최신순)",
+          bool(arts["titles"]) and "v1419 최신 일반 기사 본문사진" in arts["titles"][0], arts["titles"])
+    check("v14.19 본문 첫 이미지 자동 대표 사진: 대표 사진 칸 없이 저장한 기사 N의 목록 카드에 본문 사진이 그대로 표시(로고 폴백 아님)",
+          body_img in arts["imgs"], arts["imgs"][:4])
+
+    st_a, art_html, _ = http_get("/article/%s" % nid)
+    og = re.search(r'<meta property="og:image" content="([^"]+)"', art_html or "")
+    check("v14.19 기사 상세 OG 이미지 = 본문 첫 이미지(대표 사진 비어 있어도 자동)",
+          st_a == 200 and og is not None and og.group(1).endswith(body_img), og.group(1) if og else None)
+
+    # 5) 정리: 테스트 기사 3건 삭제
+    for tid in [v1, v2, nid]:
+        if tid:
+            pg.goto(BASE + "/admin/articles/%s/edit" % tid, wait_until="networkidle")
+            pg.click(".editor-delete button")
+            pg.wait_for_load_state("networkidle")
+    st_after, _, _ = http_get("/article/%s" % nid)
+    check("v14.19 테스트 기사 3건 정리 완료(삭제 후 404)", st_after == 404, st_after)
+
+
 def main():
     # E2E_PART=1: 앞부분(API·SEO·v13·provision·독자·관리자·타입 전환 A→B→C→D→A) / E2E_PART=2: 뒷부분(설정 꼬리·번역·산출물) / 미지정: 전체 한 번에
+    # E2E_PART=1a(API·독자·관리자) / 1b(타입 전환·설정) — 긴 1부를 두 번에 나눠 실행할 때(같은 상태 유지 전제: reset-demo → 1a → 1b → 2)
     part = os.environ.get("E2E_PART", "").strip()
-    if part != "2":
+    if part in ("", "1", "1a"):
         section("Demo asset pre-check")
         for f in ["a1_council.jpg", "banner_top.png", "banner_header.png", "short_festival.mp4"]:
             check("asset " + f, os.path.exists(os.path.join(ASSETS, f)))
@@ -3524,12 +3811,11 @@ def main():
             "--host-resolver-rules=MAP onjodaily.kr 127.0.0.1, MAP www.onjodaily.kr 127.0.0.1",
             "--force-device-scale-factor=1",
         ])
-        if part != "2":
+        if part in ("", "1", "1a"):
             reader = run_reader_tests(browser)
             admin = run_admin_tests(browser, reader)
-            run_admin_settings_tests(browser, reader, admin, api_info)
         else:
-            # 2부 단독 실행: 관리자 로그인 페이지 + 모바일 페이지 재구성
+            # 2부(또는 1b) 단독 실행: 관리자 로그인 페이지 + 모바일 페이지 재구성
             actx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR", device_scale_factor=1)
             apg = actx.new_page()
             errors = []
@@ -3544,17 +3830,20 @@ def main():
             mpg = mctx.new_page()
             admin = {"actx": actx, "apg": apg, "errors": errors}
             reader = {"mctx": mctx, "mpg": mpg}
-        if part != "1":
+        if part in ("", "1", "1b"):
+            run_admin_settings_tests(browser, reader, admin, api_info)
+        if part in ("", "2"):
             run_settings_tail_tests(admin["apg"], reader["mpg"])
             check("관리자 페이지 JS 오류 없음", len(admin["errors"]) == 0, admin["errors"][:3])
             run_translate_tests(browser)
+            run_v1419_tests(admin["apg"], browser)
         browser.close()
 
-    if part == "1":
+    if part in ("1", "1a", "1b"):
         passed = sum(1 for _, ok, _ in RESULTS if ok)
         failed = [(n, d) for n, ok, d in RESULTS if not ok]
         print("\n==================================================")
-        print("E2E PART 1 RESULT: %d passed, %d failed, %d total" % (passed, len(failed), len(RESULTS)))
+        print("E2E PART %s RESULT: %d passed, %d failed, %d total" % (part, passed, len(failed), len(RESULTS)))
         for n, d in failed:
             print("  FAILED:", n, "::", str(d)[:200])
         sys.exit(1 if failed else 0)

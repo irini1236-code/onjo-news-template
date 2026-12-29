@@ -1,6 +1,6 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
-import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation } from '../util.mjs';
+import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage } from '../util.mjs';
 import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, topCategories } from '../db.mjs';
 import * as store from '../store.mjs';
 import {
@@ -30,6 +30,14 @@ function validMediaUrl(v) {
   const s = String(v || '').trim();
   if (/^https?:\/\/[^\s]+$/i.test(s)) return s.slice(0, 600);
   if (/^\/uploads\/[A-Za-z0-9_\-./]+$/.test(s)) return s;
+  return '';
+}
+
+// v14.16: 관리자 사진 URL — 외부 http(s) 또는 사이트 내장 /assets/·/uploads/ 경로 허용(발행인 사진 등).
+function validImageUrl(v) {
+  const s = String(v || '').trim();
+  if (/^https?:\/\/[^\s]+$/i.test(s)) return s.slice(0, 600);
+  if (/^\/(?:uploads|assets)\/[A-Za-z0-9_\-./]+$/.test(s)) return s;
   return '';
 }
 
@@ -158,6 +166,12 @@ export async function articleSave(ctx) {
     } catch (e) {
       return back(res, backPath, `이미지 업로드 실패: ${e.message}`, true);
     }
+  }
+
+  // v14.19: 대표 사진 칸을 비워 두어도 본문 HTML의 첫 이미지를 대표 사진으로 자동 저장(목록·헤드라인·OG까지 사진 표시)
+  if (!image) {
+    const autoImg = firstBodyImage(bodyText);
+    if (autoImg) image = autoImg;
   }
 
   const now = nowIso();
@@ -523,9 +537,22 @@ export async function settingsPost(ctx) {
     youth_protector: str(f.youth_protector, 40),
     ombudsman: str(f.ombudsman, 160),
     about_text: str(f.about_text, 3000),
+    about_values: str(f.about_values, 1500),
+    publisher_photo_url: validImageUrl(str(f.publisher_photo_url, 600)),
     address: str(f.address, 200),
+    address_branch: str(f.address_branch, 200),
+    address_branch_label: str(f.address_branch_label, 40),
     phone: str(f.phone, 40),
+    fax: str(f.fax, 40),
     email: str(f.email, 80),
+    email_alt: str(f.email_alt, 80),
+    map_url: /^https?:\/\/[^\s]+$/i.test(str(f.map_url, 500)) ? str(f.map_url, 500) : '',
+    // v14.17: 공식 SNS 주소 — http(s) 주소가 있을 때만 푸터 아이콘/최신뉴스 유튜브 단추를 그린다.
+    sns_x_url: /^https?:\/\/[^\s]+$/i.test(str(f.sns_x_url, 500)) ? str(f.sns_x_url, 500) : '',
+    sns_facebook_url: /^https?:\/\/[^\s]+$/i.test(str(f.sns_facebook_url, 500)) ? str(f.sns_facebook_url, 500) : '',
+    sns_youtube_url: /^https?:\/\/[^\s]+$/i.test(str(f.sns_youtube_url, 500)) ? str(f.sns_youtube_url, 500) : '',
+    header_logo_center: f.header_logo_center === '1' ? '1' : '0',
+    logo_has_tagline: f.logo_has_tagline === '1' ? '1' : '0',
     og_image: ogInput,
     site_verification_naver: str(f.site_verification_naver, 120),
     site_verification_google: str(f.site_verification_google, 120),

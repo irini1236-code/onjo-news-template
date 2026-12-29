@@ -28,11 +28,8 @@ function isPlayableVideo(a) {
 
 // v14.14: 메인 ‘포토’·‘영상’ 섹션 목록 — 관리자가 노출 위치에서 각각 체크한 기사(flagged)를 앞에 두고,
 //        부족한 자리는 기존 방식(article_type · 영상 카테고리)의 최신 기사로 채운다.
-function mergeMainFlagged(flagged, fallback, limit = 10) {
-  if (!flagged.length) return fallback;
-  const seen = new Set(flagged.map((a) => a.id));
-  return [...flagged, ...fallback.filter((a) => !seen.has(a.id))].slice(0, limit);
-}
+// v14.19: 노출 위치 체크 기사도 자리 고정 없이 발행 시각 순서 그대로 — 모든 미디어 목록은 최신순 하나뿐이다.
+//        (store.mediaArticles 가 영상 카테고리 ∪ 동영상뉴스 ∪ video_url ∪ [✓] 영상 / 포토 기사 ∪ [✓] 포토를 최신순으로 돌려준다.)
 
 export function baseCtx(tenant) {
   const db = tenant.db;
@@ -98,7 +95,7 @@ export function home(ctx, res) {
   let heroSectionArticles = [];
   if (heroSectionCat) {
     const scope = new Set(categoryScopeIds(ctx.categories, heroSectionCat));
-    const secAll = all.filter((a) => scope.has(Number(a.category_id)));
+    const secAll = all.filter((a) => scope.has(Number(a.category_id))||scope.has(Number(a.secondary_category_id)));
     const heroIds = new Set(hero.map((a) => a.id));
     const merged = secAll.filter((a) => !heroIds.has(a.id));
     if (merged.length < 5) {
@@ -233,19 +230,13 @@ export function home(ctx, res) {
     sections,
     regionSections: regionView,
     latestPool,
-    photos: mergeMainFlagged(
-      store.visibleArticles(db, now, { mainPhoto: true, limit: 10 }),
-      store.visibleArticles(db, now, { articleType: 'photo', limit: 10 }),
-    ),
+    photos: store.mediaArticles(db, now, { flag: 'is_main_photo', limit: 10 }),
     // v14.14: 메인 검은 배경 영상 템플릿 섹션 목록 —
     //        ‘노출 위치 [✓] 영상’ 체크 기사(is_main_video)를 맨 앞에 두고, 영상 카테고리(굿뉴스TV 등) 기사
     //        (카테고리 미지정이면 article_type='video')로 채운다. 유튜브 iframe 뉴스도 썸네일을 뽑아 카드로 보여 준다.
-    videos: (() => {
-      const fallback = store.visibleArticles(db, now, videoCat
-        ? { categoryIds: categoryScopeIds(ctx.categories, videoCat), limit: 10 }
-        : { articleType: 'video', limit: 10 });
-      return mergeMainFlagged(store.visibleArticles(db, now, { mainVideo: true, limit: 10 }), fallback);
-    })(),
+    // v14.19: 모든 영상 기사(영상 카테고리 ∪ 동영상뉴스 article_type='video' ∪ video_url 보유 ∪ [✓] 영상)를
+    //        최신 발행순으로 보여 준다 — 굿뉴스365처럼 새 영상이 주제 카테고리에 올라와도 굿뉴스TV 맨 앞에 온다.
+    videos: store.mediaArticles(db, now, { flag: 'is_main_video', categoryIds: videoCat ? categoryScopeIds(ctx.categories, videoCat) : null, limit: 10 }),
     // v14.15: D타입은 기자수첩·칼럼을 2열 블록으로 따로 보여 주므로 하단 오피니언 박스는 오피니언 자체 기사만(중복 방지).
     opinions: opinionCat
       ? store.visibleArticles(db, now, siteType === 'feed'
@@ -297,12 +288,12 @@ export function allArticles(ctx, res, query) {
 }
 
 // v14.14: 온조 영상 템플릿 화면 — 영상 카테고리(/category/{videoSlug}, 예: 굿뉴스TV 922건)와 /videos 가 함께 쓴다.
-//  · 범위: 영상 카테고리가 있으면 그 카테고리 기사만(다른 카테고리의 유튜브 iframe 일반 기사는 섞지 않는다),
-//          없으면 article_type='video' 기사만.
-//  · ‘노출 위치 [✓] 영상’ 체크 기사(is_main_video)를 맨 위에 우선 노출.
+//  · 범위: 영상 카테고리가 있으면 그 카테고리 기사 ∪ 모든 동영상뉴스(article_type='video')·video_url 보유·[✓] 영상 기사,
+//          없으면 동영상뉴스·video_url 보유·[✓] 영상 기사.
+//  · 정렬은 언제나 최신 발행순(published_at DESC, id DESC) — [✓] 영상·featured 고정 없음.
 //  · 1페이지에는 최신 재생 가능 영상 1건을 대표 플레이어로 올리고 나머지는 16:9 영상 카드 그리드(페이지당 12건).
 function renderVideoTemplate(ctx, res, { vcat = null, page = 1 } = {}) {
-  const scope = vcat ? { categoryIds: categoryScopeIds(ctx.categories, vcat) } : { articleType: 'video' };
+  const scope = vcat ? { categoryIds: categoryScopeIds(ctx.categories, vcat) } : {};
   const pageSize = 12;
   const total = store.countMediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope });
   let featured = null;
@@ -333,7 +324,7 @@ export function mediaList(ctx, res, type, query) {
     if (vcat) return redirect(res, `/category/${encodeURIComponent(vcat.slug)}${page > 1 ? `?page=${page}` : ''}`, 301);
     return renderVideoTemplate(ctx, res, { vcat: null, page });
   }
-  // 포토(/photos) — 노출 위치 ‘포토’ 체크 기사(is_main_photo)를 위로 정렬해 포토 기사와 합친다.
+  // 포토(/photos) — 포토뉴스(article_type='photo')와 노출 위치 [✓] 포토 기사를 최신순으로 모아 보여 준다.
   const pageSize = 12;
   const total = store.countMediaArticles(ctx.db, ctx.now, { flag: 'is_main_photo', articleType: type });
   const totalPages = Math.max(1, Math.ceil(total / pageSize));

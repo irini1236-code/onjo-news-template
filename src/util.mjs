@@ -48,6 +48,20 @@ export function fmtDateTime(iso) {
   return `${p.y}.${pad(p.mo)}.${pad(p.d)} ${pad(p.h)}:${pad(p.mi)}`;
 }
 
+/** 2026-12-27 01:30 (KST) — 상단 ‘최종편집: YYYY-MM-DD HH:mm’ 표기용 */
+export function fmtDateTimeDash(iso) {
+  const t = msOf(iso);
+  if (t == null) return '';
+  const p = shifted(t);
+  return `${p.y}-${pad(p.mo)}-${pad(p.d)} ${pad(p.h)}:${pad(p.mi)}`;
+}
+
+/** 현재 KST 시각 2026-12-27 01:30 — 서버 첫 렌더값(app.js가 실시간으로 갱신) */
+export function kstNowStamp(ms = Date.now()) {
+  const p = shifted(ms);
+  return `${p.y}-${pad(p.mo)}-${pad(p.d)} ${pad(p.h)}:${pad(p.mi)}`;
+}
+
 /** 2026.12.27 */
 export function fmtDate(iso) {
   const t = msOf(iso);
@@ -208,11 +222,6 @@ export function parseBool(v, fallback = false) {
 }
 
 /** Render plain-text body as paragraphs (blank line separates paragraphs; single newlines become <br>). */
-export function firstBodyImage(text) {
-  const m=/<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>/i.exec(String(text||''));
-  const src=(m&&(m[1]||m[2]||m[3])||'').replace(/&amp;/g,'&');
-  return /^(https?:\/\/[^\s<>]+|\/uploads\/[A-Za-z0-9_.\/-]+)$/i.test(src)?src:'';
-}
 export function bodyToHtml(text, prefixHtml = '') {
   const raw = String(text ?? '').replace(/\r\n/g, '\n').trim();
   if (!raw) return '';
@@ -362,4 +371,30 @@ export function videoInputOrientation(raw, url = '') {
   if (dims && Number(dims[2]) > Number(dims[1])) return 'shorts';
   if (/shorts/i.test(v) || /\/shorts\//i.test(String(url || ''))) return 'shorts';
   return '';
+}
+
+/**
+ * v14.19: 본문 HTML 안의 첫 번째 유효한 이미지 주소 — 대표 사진(image)이 비어 있을 때 썸네일·OG 이미지로 쓴다.
+ *  · `<img src="…">` (작은따옴표·대문자 태그·속성 순서 무관) 중 http(s) 또는 /uploads/·/assets/ 같은 사이트 내부 경로만.
+ *  · data: URI(인라인 base64)·빈 값·1×1 추적 픽셀(alt/width 로 알 수 없으면 그냥 첫 주소)은 건너뛴다.
+ */
+export function firstBodyImage(body) {
+  const html = String(body || '');
+  if (!html || !/<img/i.test(html)) return '';
+  const re = /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>"']+))/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    let src = String(m[1] || m[2] || m[3] || '').trim().replace(/&amp;/g, '&');
+    if (!src || /^data:/i.test(src)) continue;
+    if (src.startsWith('//')) src = `https:${src}`;
+    if (/^https?:\/\/[^\s<>"']+$/i.test(src) || /^\/[A-Za-z0-9_\-./%]+\.(?:jpe?g|png|gif|webp|avif)(?:\?[^\s]*)?$/i.test(src)) return src.slice(0, 600);
+  }
+  return '';
+}
+
+/** v14.19: 대표 사진이 비어 있으면 본문 첫 이미지로 채운 기사 사본(원본 객체 불변) — 저장 시 image 자동 지정에도 쓴다. */
+export function imageOrBodyFirst(article) {
+  if (!article || String(article.image || '').trim()) return article || null;
+  const fallback = firstBodyImage(article.body);
+  return fallback ? { ...article, image: fallback } : article;
 }
