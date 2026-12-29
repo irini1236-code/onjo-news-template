@@ -591,7 +591,8 @@ function normPosition(v) {
     top: 'top', '상단': 'top', leaderboard: 'top', main: 'top',
     header: 'header', '헤더': 'header', '헤더우측': 'header',
     side: 'side', sidebar: 'side', '사이드': 'side', '사이드바': 'side',
-    strip: 'strip', '띠': 'strip', '띠배너': 'strip', section: 'strip',
+    strip: 'strip', '띠': 'strip', '띠배너': 'strip',
+    section: 'section', '섹션': 'section', '섹션아래': 'section', // v14.36: 섹션 아래 2열 띠배너
     article_mid: 'article_mid', mid: 'article_mid', '본문중간': 'article_mid',
     article_bottom: 'article_bottom', bottom: 'article_bottom', '기사하단': 'article_bottom',
     popup: 'popup', '팝업': 'popup', '메인팝업': 'popup', '메인 팝업': 'popup', modal: 'popup',
