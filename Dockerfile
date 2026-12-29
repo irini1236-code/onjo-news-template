@@ -17,6 +17,7 @@ COPY test/seed-demo.mjs ./test/seed-demo.mjs
 
 RUN apk add --no-cache su-exec python3 py3-pillow \
  && python3 -c "from PIL import Image; import io; b=io.BytesIO(); Image.new('RGB', (16,16)).save(b, 'WEBP', quality=85); assert b.getvalue()[8:12] == b'WEBP'" \
+ && sed -i 's/\r$//' ./docker-entrypoint.sh \
  && chmod +x ./docker-entrypoint.sh \
  && mkdir -p /app/data/tenants && chown -R node:node /app
 
