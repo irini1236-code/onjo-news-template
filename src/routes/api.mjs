@@ -86,6 +86,7 @@ function articlePublic(settings, a) {
     secondary_category: a.secondary_category_slug ? {slug:a.secondary_category_slug,name:a.secondary_category_name} : null,
     reporter: a.reporter,
     article_type: a.article_type,
+    video_url: a.video_url || null, video_orientation: a.video_orientation || '', representative_image: a.image || null,
     image: a.image || null, image_layout: a.image_layout || "", body_layout: a.body_layout || "",
     is_top: !!a.is_top,
     is_breaking: !!a.is_breaking,
@@ -167,7 +168,7 @@ function extractMediaData(f, files) {
     const file = files && files[k];
     if (file && file.data && file.data.length) return { data: file.data, source: 'multipart' };
   }
-  for (const k of ['image_base64', 'imageBase64', 'photo_base64', 'photoBase64', 'banner_base64', 'bannerBase64', 'image', 'photo', 'banner']) {
+  for (const k of ['representative_image_base64', 'image_base64', 'imageBase64', 'photo_base64', 'photoBase64', 'banner_base64', 'bannerBase64', 'image', 'photo', 'banner']) {
     const v = f[k];
     if (typeof v !== 'string' || !v.trim()) continue;
     if (/^https?:\/\//i.test(v.trim())) continue;
@@ -196,7 +197,7 @@ function cleanVideoUrl(v) {
 }
 
 function extractMediaUrl(f) {
-  for (const k of ['image_url', 'imageUrl', 'photo_url', 'photoUrl', 'banner_url', 'bannerUrl', 'image', 'photo', 'banner']) {
+  for (const k of ['representative_image_url', 'representativeImageUrl', 'image_url', 'imageUrl', 'photo_url', 'photoUrl', 'banner_url', 'bannerUrl', 'image', 'photo', 'banner']) {
     const v = f[k];
     if (typeof v !== 'string') continue;
     const t = v.trim();
@@ -227,7 +228,7 @@ export function health(ctx, res) {
     ok: true,
     status: 'ok',
     service: 'news-template',
-    version: '1.0.0', article_image_layouts: ['left_200','left_420'], category_mapping: 'existing-only', secondary_category_mapping: true, headline_assignment: 'manual-only', article_body_layouts: ['greeting_box'], article_patch_revision: 'text-v1',
+    version: '1.0.0', article_image_layouts: ['left_200','left_420'], article_video_urls: 'https-youtube-or-local-upload', article_video_photo_layout: 'video-body-photo', category_mapping: 'existing-only', secondary_category_mapping: true, headline_assignment: 'manual-only', article_body_layouts: ['greeting_box'], article_patch_revision: 'text-v1',
     tenant: { slug: ctx.tenant.slug, name: ctx.settings.site_name, domain: ctx.settings.domain, site_type: ctx.settings.site_type },
     time: nowIso(), last_edited: ctx.lastEd ? fmtDateTime(ctx.lastEd) : "",
   });
@@ -276,6 +277,7 @@ export async function createArticle(ctx, res) {
   let articleType = hasField(f, ['article_type', 'articleType', 'kind', 'media_type']) ? (normArticleType(pick(f, ['article_type', 'articleType', 'kind', 'media_type'], 20)) || 'news') : 'news';
   const videoRaw = pick(f, ['video_url', 'videoUrl', 'video', 'video_iframe', 'videoIframe', 'video_embed', 'videoEmbed'], 2000);
   let videoUrl = cleanVideoUrl(videoRaw);
+  if(videoRaw&&!videoUrl)return apiError(res,400,'invalid_video_url','HTTPS 유튜브 주소 또는 유튜브 iframe을 입력해 주세요.');
 
   const { caption, credit } = parseCaptionCredit(f, {});
   const imageLayout = pick(f, ['image_layout'], 20);
@@ -407,13 +409,21 @@ export async function patchArticle(ctx, res, id) {
     if (!t) return apiError(res, 400, 'invalid_article_type', 'article_type 값이 올바르지 않습니다.');
     setVal('article_type', t);
   }
-  if (hasField(f, ['video_url', 'videoUrl', 'video', 'video_iframe', 'videoIframe', 'video_embed', 'videoEmbed'])) setVal('video_url', cleanVideoUrl(pick(f, ['video_url', 'videoUrl', 'video', 'video_iframe', 'videoIframe', 'video_embed', 'videoEmbed'], 2000)));
+  const videoKeys=['video_url','videoUrl','video','video_iframe','videoIframe','video_embed','videoEmbed'];
+  if(hasField(f,videoKeys)){
+    const raw=pick(f,videoKeys,2000),url=cleanVideoUrl(raw);
+    if(raw&&!url)return apiError(res,400,'invalid_video_url','HTTPS 유튜브 주소 또는 유튜브 iframe을 입력해 주세요.');
+    setVal('video_url',url);
+    if(url&&existing.article_type==='news'&&!hasField(f,['article_type','articleType','kind']))setVal('article_type','video');
+    if(!hasField(f,['video_orientation','videoOrientation',...RATIO_KEYS]))setVal('video_orientation',url?(videoInputOrientation(raw,url)||'wide'):'');
+  }
   const vmediaPatch = extractVideoData(f, files);
   if (vmediaPatch) {
     try {
       const saved = await saveMedia(ctx.tenant, vmediaPatch.data, { allowed: ['mp4'], maxBytes: 28 * 1024 * 1024 });
       if (existing.video_url && existing.video_url.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, existing.video_url);
       setVal('video_url', saved.url);
+      if(existing.article_type==='news'&&!updated.includes('article_type'))setVal('article_type','video');
     } catch (e) {
       return apiError(res, e.status || 400, 'invalid_video', e.message);
     }

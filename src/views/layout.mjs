@@ -136,7 +136,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=33">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=34">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -476,7 +476,7 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=15" defer></script>
+<script src="/assets/app.js?v=16" defer></script>
 </body>
 </html>`;
 }

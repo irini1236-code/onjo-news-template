@@ -324,11 +324,12 @@ export function renderSearchPage(p) {
 /* ---------------------------------- article ---------------------------------- */
 
 function videoEmbed(settings, a) {
-  const url = a.video_url || '';
+  const url = String(a.video_url || '');
   const ytId = articleYoutubeId(a);
-  const isFile = /\.(mp4|webm|ogg)(\?|$)/i.test(url);
+  const safeUrl=/^https:\/\/[^\s<>"']+$/i.test(url)||/^\/uploads\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:mp4|webm)$/i.test(url);
+  const isFile = safeUrl && /\.(mp4|webm|ogg)(\?|$)/i.test(url);
   if (!url && !ytId) return '';
-  const shorts = a.video_orientation === 'shorts';
+  const shorts = a.video_orientation === 'shorts' || (!a.video_orientation && /\/shorts\//i.test(url));
   const cls = `video-embed${shorts ? ' is-shorts' : ''}`;
   const yt = ytId ? `https://www.youtube.com/embed/${ytId}` : (isFile ? '' : youtubeEmbed(url));
   if (yt) {
@@ -336,10 +337,9 @@ function videoEmbed(settings, a) {
   }
   if (isFile) {
     // Relative /uploads/... paths stay relative so the page works on any host/port (local, staging, prod).
-    const poster = a.image ? ` poster="${esc(a.image)}"` : '';
-    return `<div class="${cls}"><video controls playsinline preload="metadata" src="${esc(url)}"${poster}></video></div>`;
+    return `<div class="${cls}"><video controls playsinline preload="metadata" src="${esc(url)}"></video></div>`;
   }
-  if (!url) return '';
+  if (!url || !safeUrl) return '';
   return `<div class="video-link-card"><a class="btn btn-brand" href="${esc(url)}" target="_blank" rel="noopener">${ICON.play} 영상 보기</a></div>`;
 }
 
@@ -408,15 +408,19 @@ export function renderArticlePage(p) {
   const usePrefix = !greetingBox && (a.body_prefix==null?settings.use_name_prefix!=='0':Number(a.body_prefix)===1);
   // v14.14: 본문에 섞인 <iframe> 태그(옛 굿뉴스365 영상 기사)는 본문 글자로 내보내지 않는다 —
   //        유튜브 영상은 위의 videoEmbed(articleYoutubeId)가 안전한 임베드로 재생한다.
-  const rawBody = greetingBox ? String(a.body || '') : String(a.body || '').replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '').replace(/<iframe\b[^>]*\/?>/gi, '').trim();
+  const videoHtml = videoEmbed(settings,a);
+  let rawBody = greetingBox ? String(a.body || '') : String(a.body || '').replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '').replace(/<iframe\b[^>]*\/?>/gi, '').trim();
+  const representativeImage=a.image||firstBodyImage(rawBody);
+  // Keep stored article untouched; render the representative photo once, after the text if video exists.
+  if(videoHtml&&representativeImage&&!greetingBox)rawBody=rawBody.replace(/<img\b[^>]*>/gi,tag=>firstBodyImage(tag)===representativeImage?'':tag).trim();
   const canonicalPrefix=`[${String(settings.site_name||'').trim()}]`;
   const prefixHtml=usePrefix&&canonicalPrefix!=='[]'&&!rawBody.trimStart().startsWith(canonicalPrefix)?esc(canonicalPrefix):'';
   const bodyHtml = bodyToHtml(rawBody, prefixHtml);
   const midBanner = greetingBox?bodyHtml:spliceMidBanner(bodyHtml, bannerSlot('article_mid', banners, 'ad-mid'));
   const caption = composeCaption(a.image_caption, a.image_credit);
-  const portraitLeft = a.image && ['left_200','left_420'].includes(a.image_layout);
-  const picture = a.image && firstBodyImage(rawBody)!==a.image ? `<figure class="art-figure${portraitLeft ? (a.image_layout==='left_200'?' art-portrait':' art-poster') : ''}">
-            <img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}" ${portraitLeft ? (a.image_layout==='left_200'?'width="200"':'width="420"') : ''} fetchpriority="high">
+  const portraitLeft = representativeImage && ['left_200','left_420'].includes(a.image_layout);
+  const picture = representativeImage && (videoHtml||firstBodyImage(rawBody)!==representativeImage) ? `<figure class="art-figure${portraitLeft ? (a.image_layout==='left_200'?' art-portrait':' art-poster') : ''}">
+            <img src="${esc(representativeImage)}" alt="${esc(a.image_caption || a.title)}" ${portraitLeft ? (a.image_layout==='left_200'?'width="200"':'width="420"') : ''} fetchpriority="high">
             ${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}
           </figure>` : '';
   // ✨ AI 핵심 한 줄 요약 — shown at the top of the body when enabled in admin settings and present on the article.
@@ -512,11 +516,12 @@ export function renderArticlePage(p) {
               </div>
             </div>
           </div>
-          ${videoEmbed(settings, a)}
-          ${portraitLeft ? '' : picture}
+          ${videoHtml}
+          ${videoHtml || portraitLeft ? '' : picture}
           ${aiSummaryHtml}<div class="art-body${greetingBox?' art-greeting':''}" itemprop="articleBody">
-            ${portraitLeft ? picture : ''}${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}
+            ${!videoHtml && portraitLeft ? picture : ''}${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}
           </div>
+          ${videoHtml&&picture?`<div class="art-post-video-photo">${picture}</div>`:''}
           <div class="art-ending">
             ${reporterLink}
             <div class="art-share-row">${shareButtons({ url: abs || canonicalPath, title: a.title, cls: 'share-bottom' })}</div>

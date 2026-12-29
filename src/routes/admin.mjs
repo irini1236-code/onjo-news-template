@@ -149,6 +149,11 @@ export async function articleSave(ctx) {
   const articleType = ['news', 'photo', 'video'].includes(f.article_type) ? f.article_type : 'news';
   let videoOrientation = ['shorts', 'wide'].includes(f.video_orientation) ? f.video_orientation : '';
 
+  const videoRaw = String(f.video_url || '').trim();
+  let videoUrl = normalizeVideoInput(videoRaw);
+  if(!videoUrl&&videoRaw&&existing&&videoRaw===String(existing.video_url||''))videoUrl=existing.video_url;
+  if(videoRaw&&!videoUrl)return back(res,backPath,'HTTPS YouTube URL 또는 YouTube iframe을 입력해 주세요.',true);
+
   // Image handling
   let image = existing ? existing.image : '';
   if (f.remove_image === '1' && image) {
@@ -192,8 +197,6 @@ export async function articleSave(ctx) {
   const imageCredit = str(f.image_credit, 80);
   // v14.14: 동영상뉴스 전용 칸 — 유튜브·쇼츠 URL 또는 `<iframe … src="…">` HTML 전체를 받아
   //        저장용 video_url 하나로 정리한다(HTML 태그 자체는 저장·출력하지 않아 XSS 없음).
-  const videoRaw = String(f.video_url || '').trim();
-  let videoUrl = normalizeVideoInput(videoRaw);
   const videoFile = body.files && body.files.video;
   if (videoFile && videoFile.data && videoFile.data.length) {
     try {
@@ -204,7 +207,6 @@ export async function articleSave(ctx) {
       return back(res, backPath, `영상 업로드 실패: ${e.message}`, true);
     }
   }
-  if (!videoUrl && videoRaw && existing && existing.video_url && videoRaw === String(existing.video_url || '')) videoUrl = existing.video_url;
   // 동영상뉴스인데 비율을 고르지 않았으면 입력값(iframe 크기·shorts 주소)으로 자동 판별
   if (articleType === 'video' && videoUrl && !videoOrientation) videoOrientation = videoInputOrientation(videoRaw, videoUrl) || 'wide';
   const isTop = f.is_top === '1' ? 1 : 0;

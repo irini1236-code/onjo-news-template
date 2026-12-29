@@ -292,37 +292,38 @@ export function youtubeEmbed(url) {
 /**
  * 유튜브 영상 ID 추출 — youtube.com/watch?v= · youtu.be/ · /embed/ · /shorts/ · /live/ · youtube-nocookie.com · ID 단독.
  */
-export function youtubeIdFrom(value) {
-  const raw = String(value ?? '').trim();
-  if (!raw) return '';
-  if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
-  let m = /(?:youtube(?:-nocookie)?\.com\/(?:embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/i.exec(raw);
-  if (m) return m[1];
-  m = /youtube(?:-nocookie)?\.com\/watch\?([^"'\s<>]+)/i.exec(raw);
-  if (m) {
-    const v = /(?:^|&)v=([A-Za-z0-9_-]{6,})/.exec(m[1].replace(/&amp;/g, '&'));
-    if (v) return v[1];
+function parseYoutubeUrl(value,{legacy=false}={}) {
+  const raw=String(value??'').trim().replace(/&amp;/g,'&');
+  if (!raw || /[\s<>"'\\]/.test(raw)) return null;
+  let u; try {u=new URL(raw);} catch {return null;}
+  if ((u.protocol!=='https:'&&!(legacy&&u.protocol==='http:'))||u.username||u.password||u.port) return null;
+  const host=u.hostname.toLowerCase();
+  const idRe=/^[A-Za-z0-9_-]{11}$/;
+  let id='',shorts=false;
+  if (host==='youtu.be'||host==='www.youtu.be') id=u.pathname.slice(1).replace(/\/$/,'');
+  else if (['youtube.com','www.youtube.com','m.youtube.com','youtube-nocookie.com','www.youtube-nocookie.com'].includes(host)) {
+    if (u.pathname==='/watch') id=u.searchParams.get('v')||'';
+    else {const m=/^\/(embed|shorts|live)\/([A-Za-z0-9_-]{11})\/?$/.exec(u.pathname);if(m){id=m[2];shorts=m[1]==='shorts';}}
   }
-  return '';
+  return idRe.test(id)?{id,shorts}:null;
 }
-
-/**
- * 기사에 담긴 유튜브 영상 ID — video_url 우선, 없으면 본문 HTML의 <iframe src="…youtube…"> 또는 본문 속 유튜브 주소에서 찾는다.
- * (굿뉴스365 옛 DB처럼 본문 HTML에 유튜브 <iframe>만 들어 있는 영상 기사도 재생·썸네일을 만들 수 있게.)
- */
+export function youtubeIdFrom(value) {
+  const raw=String(value??'').trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
+  return parseYoutubeUrl(raw,{legacy:true})?.id||'';
+}
+/** Stored URL first; legacy body embeds/explicit URLs only; no spoofed host. */
 export function articleYoutubeId(article) {
   if (!article) return '';
-  const direct = youtubeIdFrom(article.video_url);
+  const direct=youtubeIdFrom(article.video_url);
   if (direct) return direct;
-  const body = String(article.body || '');
-  if (!/youtu/i.test(body)) return '';
-  const iframe = /<iframe[^>]+src\s*=\s*["']([^"']+)["']/gi;
+  if (String(article.video_url||'').trim()) return ''; // an explicit local/legacy video must win over a body link
+  const body=String(article.body||'');
+  const iframe=/<iframe\b[^>]*\s+src\s*=\s*["']([^"']+)["']/gi;
   let m;
-  while ((m = iframe.exec(body))) {
-    const id = youtubeIdFrom(m[1]);
-    if (id) return id;
-  }
-  return youtubeIdFrom(body.replace(/&amp;/g, '&'));
+  while((m=iframe.exec(body))){const id=youtubeIdFrom(m[1]);if(id)return id;}
+  for(const u of body.match(/https?:\/\/[^\s<>"']+/gi)||[]){const id=youtubeIdFrom(u.replace(/[.,;!?)]$/,''));if(id)return id;}
+  return '';
 }
 
 /** 유튜브 영상 썸네일 URL — maxresdefault(고화질, 없으면 img onerror로 hqdefault 폴백). */
@@ -335,32 +336,22 @@ export function youtubeThumbUrl(id) {
  * `<iframe … src="…">` HTML 전체를 받아 저장용 video_url 하나로 줄인다(HTML 자체는 저장·출력하지 않는다 → XSS 없음).
  */
 export function normalizeVideoInput(value) {
-  const raw = String(value ?? '').trim();
+  const raw=String(value??'').trim();
   if (!raw) return '';
-  let s = raw;
-  if (/<iframe/i.test(s)) {
-    const m = /<iframe[^>]*\bsrc\s*=\s*["']([^"']+)["']/i.exec(s);
-    if (!m) return '';
-    s = m[1].trim();
+  let input=raw;
+  if (/^<iframe\b/i.test(raw)) {
+    const tag=/^<iframe\b([^>]*)>\s*<\/iframe\s*>\s*$/i.exec(raw);
+    if(!tag)return '';
+    const attrs=[...tag[1].matchAll(/([^\s=<>/"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+)))?/g)];
+    const src=attrs.filter(a=>a[1].toLowerCase()==='src');
+    if(src.length!==1)return '';
+    input=String(src[0][2]??src[0][3]??src[0][4]??'').trim();
+    const yt=parseYoutubeUrl(input);if(!yt)return '';
+    return 'https://www.youtube.com/'+(yt.shorts?'shorts/'+yt.id:'watch?v='+yt.id);
   }
-  s = s.replace(/&amp;/g, '&').trim();
-  if (s.startsWith('//')) s = `https:${s}`;
-  // 마크업·공백이 섞인 입력이면 그 안의 첫 http(s) 주소만 꺼낸다.
-  if (/[\s<>"']/.test(s)) {
-    const u = /https?:\/\/[^\s<>"']+/.exec(s);
-    if (!u) return '';
-    s = u[0];
-  }
-  if (/^(?:www\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(s)) s = `https://${s}`;
-  if (/^https?:\/\/[^\s<>"']+$/i.test(s)) {
-    const id = youtubeIdFrom(s);
-    if (id) {
-      const shorts = /\/shorts\//i.test(s);
-      return `https://www.youtube.com/${shorts ? `shorts/${id}` : `watch?v=${id}`}`;
-    }
-    return s.slice(0, 500);
-  }
-  if (/^\/uploads\/[A-Za-z0-9_\-./]+\.(mp4|webm)(\?.*)?$/i.test(s)) return s.slice(0, 500);
+  const yt=parseYoutubeUrl(input);
+  if(yt)return 'https://www.youtube.com/'+(yt.shorts?'shorts/'+yt.id:'watch?v='+yt.id);
+  if(/^\/uploads\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:mp4|webm)$/i.test(input))return input;
   return '';
 }
 
