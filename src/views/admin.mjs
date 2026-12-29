@@ -42,7 +42,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
   const siteName = settings.site_name || '관리자';
   const type = SITE_TYPES[settings.site_type] ? settings.site_type : 'classic';
   const t = SITE_TYPES[type];
-  const nav = NAV.map((n) => `<a class="adm-nav-item${active === n.key ? ' is-active' : ''}" href="${n.href}">${esc(n.label)}${n.key === 'reports' && reportsNew ? `<span class="adm-badge">${reportsNew}</span>` : ''}</a>`).join('');
+  const nav=NAV.filter(n=>user.role==='hq'||['dash','articles','new','banners','settings'].includes(n.key)).map((n) => `<a class="adm-nav-item${active === n.key ? ' is-active' : ''}" href="${n.href}">${esc(n.label)}${n.key === 'reports' && reportsNew ? `<span class="adm-badge">${reportsNew}</span>` : ''}</a>`).join('');
   return `<!doctype html>
 <html lang="ko" style="${adminPaletteStyle(settings)}">
 <head>
@@ -131,6 +131,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 /* ---------------------------------- dashboard ---------------------------------- */
 
 export function storageBar(settings, storage) {
+  if(!storage)return `<p class="adm-hint">정확한 사용량 조회는 필요한 경우에만 실행합니다.</p>`;
   const limit = planLimitBytes(settings.plan);
   const pct = Math.min(100, (storage.totalBytes / limit) * 100);
   const pctLabel = pct < 0.01 ? '<0.01' : pct.toFixed(2);
@@ -174,27 +175,27 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
       <section class="adm-card">
         <header class="adm-card-head"><h2>저장 용량 · 요금 플랜</h2><span class="plan-badge">${esc(settings.plan)}</span></header>
         ${storageBar(settings, storage)}
-        <p class="adm-hint">플랜과 저장 용량은 <a href="/admin/settings#plan">언론사 설정</a>에서 변경합니다.</p>
+        ${user.role==='hq'?'<p class="adm-hint"><a href="/admin/settings?measureStorage=1#plan">실제 저장 용량 조회</a></p>':'<p class="adm-hint">저장 용량은 본사에서 확인합니다.</p>'}
       </section>
       <section class="adm-card">
-        <header class="adm-card-head"><h2>적용 중인 레이아웃</h2><a class="adm-link" href="/admin/settings#type">변경 →</a></header>
+        <header class="adm-card-head"><h2>적용 중인 레이아웃</h2>${user.role==="hq"?'<a class="adm-link" href="/admin/settings#type">변경 →</a>':''}</header>
         <div class="type-summary"><span class="type-pill">타입 ${t.code}</span><strong>${esc(t.name)}</strong><p>${esc(t.desc)}</p></div>
       </section>
-      <section class="adm-card">
+      ${user.role==='hq'?`<section class="adm-card">
         <header class="adm-card-head"><h2>온조 자동화 API</h2><a class="adm-link" href="/admin/settings#api">키 관리 →</a></header>
         <dl class="kv">
           <dt>기사 송고</dt><dd><code>POST /api/onjo/articles</code></dd>
           <dt>사진·정정 교체</dt><dd><code>PATCH /api/onjo/articles/:id</code></dd>
           <dt>배너 등록</dt><dd><code>POST /api/onjo/banners</code></dd>
-          <dt>인증</dt><dd><code>X-API-Key: ${esc((settings.api_key || '').slice(0, 12))}…</code></dd>
+          ${user.role==='hq'?`<dt>인증</dt><dd><code>X-API-Key: ${esc((settings.api_key || '').slice(0, 12))}…</code></dd>`:''}
         </dl>
-      </section>
+      </section>`:''}
       <section class="adm-card">
         <header class="adm-card-head"><h2>빠른 작업</h2></header>
         <div class="quick-actions">
           <a class="btn-adm btn-adm-primary" href="/admin/articles/new">기사 작성</a>
           <a class="btn-adm btn-adm-ghost" href="/admin/banners/new">배너 등록</a>
-          <a class="btn-adm btn-adm-ghost" href="/admin/reports">제보 확인</a>
+          ${user.role==="hq"?'<a class="btn-adm btn-adm-ghost" href="/admin/reports">제보 확인</a>':''}
           <a class="btn-adm btn-adm-ghost" href="/admin/settings">언론사 설정</a>
         </div>
       </section>
@@ -745,6 +746,11 @@ function homeModuleRow(m, categories, pos) {
 
 export function settingsPage({ settings, user, csrf, storage, categories = [], query }) {
   const s = settings;
+  if(user.role !== 'hq'){
+    const fields=[['site_name','제호'],['site_name_en','영문 제호'],['tagline','한 줄 소개'],['reg_number','등록번호'],['reg_date','등록일'],['business_number','사업자등록번호'],['publisher','발행인'],['editor','편집인'],['youth_protector','청소년보호책임자'],['ombudsman','고충처리인'],['address','주소'],['phone','전화'],['email','이메일']];
+    const body='<section class="adm-card"><h2>언론사 기본 정보</h2><form method="post" action="/admin/settings"><input type="hidden" name="_csrf" value="'+esc(csrf)+'">'+fields.map(([k,label])=>'<label class="adm-field"><span>'+label+'</span><input type="text" name="'+k+'" value="'+esc(s[k]||'')+'"></label>').join('')+'<label class="adm-field"><span>매체 소개</span><textarea name="about_text">'+esc(s.about_text||'')+'</textarea></label><button class="btn-adm btn-adm-primary">설정 저장</button></form></section>';
+    return adminShell({settings,user,csrf,title:'언론사 설정',active:'settings',body,query});
+  }
   const heroCats = topCategories(categories);
   const heroSel = String(s.hero_right_category_slug || 'politics');
   const sideOptions = (sel) => `<option value="">자동 (상위 카테고리 순)</option>` + (categories || []).map((c) => `<option value="${esc(c.slug)}" ${sel === c.slug ? 'selected' : ''}>${c.parent_id != null ? '↳ ' : ''}${esc(c.name)} (${esc(c.slug)})</option>`).join('');
@@ -975,7 +981,7 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
   <div class="dash-grid settings-bottom">
     <section class="adm-card" id="plan">
       <header class="adm-card-head"><h2>요금 플랜 · 저장 용량</h2><span class="plan-badge">${esc(s.plan)}</span></header>
-      ${storageBar(s, storage)}
+      ${storageBar(s, storage)}${!storage?'<p><a href="/admin/settings?measureStorage=1#plan">실제 저장 용량 조회</a></p>':''}
       <form method="post" action="/admin/plan" class="inline-form plan-form">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
         <label class="adm-field"><span>저장 용량 플랜</span><select name="plan">
@@ -1025,7 +1031,7 @@ export function hqLayoutPage({ settings, user, csrf, categories = [], query, unl
     ${flash}
     <section class="adm-card hq-lock">
       <header class="adm-card-head"><h2>본사 전용 잠금</h2></header>
-      <p class="adm-hint">홈 화면 모듈(섹션)의 순서·노출·배치 구조는 <strong>온조 본사(운영자)</strong>만 변경할 수 있습니다. 일반 고객사 관리자 계정으로는 기사·헤드라인·배너·카테고리·매체정보를 운영할 수 있으며, 홈 모듈 배치는 이 화면에서만 수정됩니다.</p>
+      <p class="adm-hint">홈 화면 모듈(섹션)의 순서·노출·배치 구조는 <strong>온조 본사(운영자)</strong>만 변경할 수 있습니다. 일반 고객사 관리자 계정으로는 기사·헤드라인·배너·카테고리·매체정보를 운영할 수 있으며, 홈 모듈 배치는 <strong>온조 본사 계정(role=hq)</strong> 또는 아래 본사 마스터 키로 잠금을 풀었을 때만 수정됩니다.</p>
       ${configured
         ? `<form method="post" action="/admin/layout/unlock" class="hq-unlock-form">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">

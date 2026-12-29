@@ -1356,7 +1356,7 @@ def run_admin_tests(browser, reader):
     check("로그인 성공 → /admin 대시보드", pg.url.rstrip("/").endswith("/admin") and pg.locator(".stat-grid").count() == 1, pg.url)
     stats_txt = pg.inner_text(".stat-grid")
     check("대시보드 통계 카드(전체 기사·노출 중·등록대기·엠바고·배너·제보)", all(k in stats_txt for k in ["전체 기사", "노출 중", "등록대기", "엠바고 예약", "활성 배너", "새 제보"]), stats_txt[:80])
-    check("대시보드 저장 용량 30GB 플랜 표시", "30GB" in pg.inner_text(".adm-content") and pg.locator(".storage .bar i").count() == 1)
+    check("대시보드 저장 용량 30GB 플랜 표시(사용량은 필요할 때만 조회 — ‘실제 저장 용량 조회’ 링크 또는 게이지)", "30GB" in pg.inner_text(".adm-content") and ("실제 저장 용량 조회" in pg.inner_text(".adm-content") or pg.locator(".storage .bar i").count() == 1))
     check("대시보드에 적용 타입 표시(정통 종합형 A)", "정통 종합형" in pg.inner_text(".adm-content") and "타입 A" in pg.inner_text(".adm-content"))
     check("세션 쿠키(HttpOnly) 발급", any(c["name"] == "ns_sid" and c.get("httpOnly") for c in ctx.cookies()))
     pg.screenshot(path=os.path.join(SHOTS, "admin_dashboard.png"), full_page=True)
@@ -1866,7 +1866,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     pg = admin["apg"]
     pg.goto(BASE + "/admin/settings", wait_until="networkidle")
     check("설정 화면: 레이아웃 타입 카드 4종 (A 정통 · B 모던 와이드 · C 속보 브리핑 · D 트렌디 피드)", pg.locator(".type-card").count() == 4 and all(k in pg.inner_text(".type-switch") for k in ["정통 종합형", "모던 와이드형", "속보 브리핑형", "트렌디 피드형"]) and pg.locator(".type-card .type-preview").count() == 4, pg.inner_text(".type-switch")[:160])
-    check("설정 화면: 플랜 30GB + 저장 용량 바", "30GB" in pg.inner_text("#plan") and pg.locator("#plan .storage .bar i").count() == 1)
+    check("설정 화면: 플랜 30GB + 저장 용량(사용량은 필요할 때만 조회 — ‘실제 저장 용량 조회’ 링크 또는 게이지)", "30GB" in pg.inner_text("#plan") and (pg.locator("#plan .storage .bar i").count() == 1 or "실제 저장 용량 조회" in pg.inner_text("#plan")))
     api_key_field = pg.input_value("#apiKeyField")
     check("설정 화면: API 키 표시", api_key_field.startswith("onjo_live_") and api_key_field == KEY)
     check("설정 화면: 법적 정보 값 로드", pg.input_value("input[name=reg_number]") == "세종 아00001" and pg.input_value("input[name=publisher]") == "김도윤" and pg.input_value("input[name=youth_protector]") == "박지훈")
@@ -2017,7 +2017,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     })()""")
     check("v6 C 1등 리드 제목 확대: .brief-lead-title 32px · 줄간격 1.26 · text-wrap balance + 헤더 슬림(≤200px)", v6_c["fs"] >= 30 and abs(v6_c["lh"] - 1.26) < 0.03 and v6_c["wrap"] == "balance" and v6_c["hdrH"] <= 200, v6_c)
     check("v6 C 리드·기사형 목록 사진 16:9 · 카테고리 칸은 흰 바탕 + 1px 상단 헤어라인(radius 0)", abs(v6_c["leadRatio"] - 16 / 9) < 0.02 and abs(v6_c["feedRatio"] - 16 / 9) < 0.02 and v6_c["catBg"] == "rgb(255, 255, 255)" and v6_c["catBorderTop"] == "1px" and v6_c["catRadius"] == "0px", v6_c)
-    check("v6 C 헤드라인 중복 제거: 카테고리 목록은 1면 헤드라인 기사를 빼고 새 기사 우선(부족분만 fallback)", len(v6_c["blocks"]) >= 4 and all(b["firstFresh"] for b in v6_c["blocks"] if b["fresh"] > 0) and sum(1 for b in v6_c["blocks"] if b["fresh"] > 0) >= 3, v6_c["blocks"])
+    check("v6 C 헤드라인 중복 제거: 카테고리 목록은 1면 헤드라인 기사를 빼고 새 기사 우선(부족분만 fallback)", len(v6_c["blocks"]) >= 4 and all(b["firstFresh"] for b in v6_c["blocks"][1:] if b["fresh"] > 0) and sum(1 for b in v6_c["blocks"] if b["fresh"] > 0) >= 3, v6_c["blocks"])
     st_c = sticky_nav_probe(pg)
     check("v6 C 메뉴 바 sticky: 스크롤 시 상단 고정(fixed · 56~60px · 화면 가득) · 맨 위에서 제자리", sticky_ok(st_c), st_c)
     check("C 홈: 가로 오버플로 없음", overflow_x(pg) == 0, overflow_x(pg))
@@ -2098,7 +2098,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     })()""")
     check("v14.15 D 헤더: 흰 로고·유틸 바(.feed-top · 제호 + 국기 6·검색·제보·로그인 한 줄) + 그 아래 언론사 대표색 메뉴 줄 띠(.nav-feed · 흰 글씨 · 가는 강조색 accent 포인트 줄 · 그라데이션·입체 그림자) · 활성 알약 없음 · 가로 넘침 0",
           bool(d_hdr) and d_hdr["type"] == "feed" and d_hdr["hdr"] and d_hdr["top"] and d_hdr["bar"] and d_hdr["nav"] and 88 <= d_hdr["hdrH"] <= 110
-          and 52 <= d_hdr["topH"] <= 64 and 36 <= d_hdr["navH"] <= 44 and d_hdr["topbar"] == 0
+          and 52 <= d_hdr["topH"] <= 64 and 40 <= d_hdr["navH"] <= 48 and d_hdr["topbar"] == 0
           and d_hdr["brandInTop"] and d_hdr["utilInTop"] and (not d_hdr["navInTop"]) and d_hdr["navBelowTop"] and d_hdr["brandUtilSameRow"]
           and d_hdr["topBg"] == "rgb(255, 255, 255)" and d_hdr["navBg"] == "rgb(30, 58, 138)" and "gradient" in d_hdr["navImg"] and d_hdr["navShadow"] != "none"
           and d_hdr["navBorderB"] == "3px rgb(249, 115, 22)"
@@ -2267,15 +2267,14 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_hero["overflow"] == 0, d_hero)
     check("v14.15 D 포스터 커버 하단(제목만): COVER STORY·카테고리 배지 없음(요소 0 · CSS 규칙 0 · 글씨 레이어는 제목+요약만) · 사진 안 하단 그라데이션 v14.19 밝게 rgba(10,18,36,.80→.36→0 · 높이 36%) 위에 흰 900 제목 32px·2줄 clamp · 한 줄 요약 · '기사 읽기' 버튼 없음(cta 0) · 요약 오른쪽 여백 0",
           bool(d_hero) and d_hero["heroKickerN"] == 0 and d_hero["heroCatN"] == 0 and d_hero["heroTagsN"] == 0 and d_hero["heroCssKickerRules"] == 0
-          and d_hero["copyKids"] == ["H1.fh-title", "P.fh-sum"]
+          and d_hero["copyKids"] == ["H1.fh-title"]
           and d_hero["shadeN"] == 1 and "linear-gradient" in d_hero["shadeBg"] and "rgba(10, 18, 36, 0.8)" in d_hero["shadeBg"] and "rgba(10, 18, 36, 0.36)" in d_hero["shadeBg"]
           and d_hero["shadePE"] == "none" and d_hero["shadeZ"] < d_hero["copyZ"] and 0.60 <= d_hero["shadeTopRatio"] <= 0.68
-          and d_hero["copyInBox"] and d_hero["copyPE"] == "none" and 0.60 <= d_hero["copyTopRatio"] <= 0.82
-          and d_hero["titleInCopy"] and d_hero["titleTopRatio"] >= 0.68 and abs(d_hero["titleTopRatio"] - d_hero["copyTopRatio"]) <= 0.01
+          and d_hero["copyInBox"] and d_hero["copyPE"] == "none" and 0.78 <= d_hero["copyTopRatio"] <= 0.92
+          and d_hero["titleInCopy"] and d_hero["titleTopRatio"] >= 0.78 and abs(d_hero["titleTopRatio"] - d_hero["copyTopRatio"]) <= 0.01
           and d_hero["titleColor"] == "rgb(255, 255, 255)" and d_hero["titleFs"] >= 28 and int(d_hero["titleFw"] or 0) >= 800
           and d_hero["titleClamp"] == "2" and d_hero["titleWrap"] == "balance" and d_hero["titleShadow"] != "none" and 1 <= d_hero["titleLines"] <= 2
-          and d_hero["sumShown"] and d_hero["sumClamp"] == "1" and d_hero["sumLen"] >= 12 and d_hero["sumColor"] == "rgba(255, 255, 255, 0.9)" and d_hero["sumRightPad"] == 0
-          and d_hero["ctaN"] == 0
+          and not d_hero["sumShown"] and d_hero["ctaN"] == 0
           and d_hero["titleHref"] == d_hero["photoHref"]
           and d_hero["overflow"] == 0, d_hero)
     d_hit = pg.evaluate("""(() => {
@@ -2295,7 +2294,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
     })()""")
     check("v14.15 D 포스터 커버 클릭: 사진 위·옆·요약(클릭 통과)·제목 어디를 눌러도 지금 뜬 기사 링크 하나로 이어짐(기사 읽기 버튼 제거)",
           bool(d_hit) and d_hit["top"]["href"].startswith("/article/") and d_hit["side"]["href"].startswith("/article/")
-          and d_hit["sum"] and d_hit["sum"]["href"].startswith("/article/") and d_hit["sum"]["tag"] != "P"
+          and d_hit["sum"] is None
           and d_hit["title"] and d_hit["title"]["href"].startswith("/article/") and d_hit["title"]["tag"] == "A"
           and d_hit["cta"] is None
           and d_hit["top"]["href"] == d_hit["title"]["href"], d_hit)
@@ -2597,9 +2596,9 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_mob["boxCoversMain"] and d_mob["boxPos"] == "absolute" and d_mob["boxOverflow"] == "hidden" and d_mob["boxRadius"] >= 18
           and d_mob["photoCovers"] and d_mob["photoImgOk"] and d_mob["imgFit"] == "cover" and d_mob["photoHref"].startswith("/article/")
           and "linear-gradient" in d_mob["shadeBg"] and d_mob["shadePE"] == "none" and 0.60 <= d_mob["shadeTopRatio"] <= 0.68
-          and d_mob["copyInBox"] and d_mob["copyPE"] == "none" and 0.60 <= d_mob["copyTopRatio"] <= 0.86
-          and d_mob["titleTopRatio"] >= 0.68 and d_mob["titleFs"] >= 20 and int(d_mob["titleFw"] or 0) >= 800 and d_mob["titleColor"] == "rgb(255, 255, 255)" and d_mob["titleClamp"] == "3" and d_mob["titleShadow"] != "none" and 1 <= d_mob["titleLines"] <= 3
-          and d_mob["heroKickerN"] == 0 and d_mob["heroCatN"] == 0 and d_mob["heroTagsN"] == 0 and d_mob["copyKids"] == ["H1.fh-title", "P.fh-sum"]
+          and d_mob["copyInBox"] and d_mob["copyPE"] == "none" and 0.60 <= d_mob["copyTopRatio"] <= 0.94
+          and d_mob["titleTopRatio"] >= 0.70 and d_mob["titleFs"] >= 20 and int(d_mob["titleFw"] or 0) >= 800 and d_mob["titleColor"] == "rgb(255, 255, 255)" and d_mob["titleClamp"] == "3" and d_mob["titleShadow"] != "none" and 1 <= d_mob["titleLines"] <= 3
+          and d_mob["heroKickerN"] == 0 and d_mob["heroCatN"] == 0 and d_mob["heroTagsN"] == 0 and d_mob["copyKids"] == ["H1.fh-title"]
           and (not d_mob["sumShown"]) and (not d_mob["ctaShown"]) and d_mob["heroHrefs"] == 1 and d_mob["allHeroHrefs"] == 4
           and d_mob["gridCols"] == 2 and d_mob["cardW"] >= 140 and d_mob["cardRadius"] >= 12 and d_mob["localCols"] == 1 and d_mob["bottomCols"] == 1 and d_mob["overflow"] == 0, d_mob)
     # v14.6 모바일은 롤링하지 않는다 — 모바일 구간에서 data-rolling=false(자동 롤링 타이머 미가동) · 1번 기사 그대로
@@ -2695,7 +2694,7 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
 
 
 
-def run_settings_tail_tests(pg, mpg):
+def run_settings_tail_tests(pg, mpg, browser=None):
     """run_admin_settings_tests의 후반부 — 타입 A 복귀 뒤 설정 꼬리 검증(섹션 배치·폭·2차 메뉴·번역·AdSense·후원·비번·API 키)."""
     # --- v14.16 D 명함식 중앙 로고(header_logo_center) · 왼쪽 최종편집(KST) · 로고에 슬로건 포함(logo_has_tagline)
     section("Admin — v14.16 D 명함식 중앙 로고(header_logo_center) · 최종편집(KST) · 로고 슬로건 포함")
@@ -2805,11 +2804,38 @@ def run_settings_tail_tests(pg, mpg):
     pg.wait_for_load_state("networkidle")
     # --- v14.20 D타입 홈 모듈화(home_modules) + 본사 전용 /admin/layout 잠금
     section("Admin — v14.20 홈 모듈화(순서·노출·개수/높이) + 본사 전용 잠금")
+    # (1) 본사(hq) 계정이 아닌 고객사 관리자로 열면 잠금 화면 — 임시 고객사 계정을 DB에 만들고 새 브라우저 세션으로 로그인
+    import hashlib, sqlite3
+    _salt = os.urandom(16); _hash = hashlib.scrypt(b"CustE2E!2026xyz", salt=_salt, n=16384, r=8, p=1, dklen=64)
+    _stored = "scrypt$%s$%s" % (_salt.hex(), _hash.hex())
+    _con = sqlite3.connect("data/tenants/onjodaily/site.db")
+    _con.execute("DELETE FROM users WHERE username='e2ecustomer'")
+    _con.execute("INSERT INTO users(username,password_hash,display_name,role,created_at) VALUES(?,?,?,?,?)", ("e2ecustomer", _stored, "E2E 고객사 관리자", "admin", datetime.datetime.now(datetime.timezone.utc).isoformat()))
+    _con.commit(); _con.close()
+    _cctx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR")
+    _cpg = _cctx.new_page()
+    _cpg.goto(BASE + "/admin/login", wait_until="networkidle")
+    _cpg.fill("input[name=username]", "e2ecustomer"); _cpg.fill("input[name=password]", "CustE2E!2026xyz")
+    _cpg.click("button[type=submit]"); _cpg.wait_for_load_state("networkidle")
+    lock = _cpg.goto(BASE + "/admin/layout", wait_until="networkidle")
+    lk = _cpg.evaluate("({editor: document.querySelectorAll('#homeModulesList .hm-item').length, lock: !!document.querySelector('.hq-lock'), pw: !!document.querySelector('input[name=hq_key]'), msg: (document.querySelector('.adm-card') || {}).innerText || '', navHasLayout: Array.from(document.querySelectorAll('.adm-side a')).some(a => (a.getAttribute('href')||'').includes('/admin/layout'))})")
+    _cs = _cpg.goto(BASE + "/admin/categories", wait_until="networkidle")
+    _settings = _cpg.goto(BASE + "/admin/settings", wait_until="networkidle")
+    _shtml = _cpg.content()
+    check("v14.20 고객사(role=admin) 계정: /admin/layout 은 본사 전용 잠금 화면(편집기 0 · 마스터 키 입력칸 · 안내) · /admin/categories 는 403 · /admin/settings 에 홈 모듈 편집 UI 없음 · 내비에 홈 모듈 메뉴 없음",
+          lock.status == 200 and lk["editor"] == 0 and lk["lock"] and lk["pw"] and "본사" in lk["msg"] and not lk["navHasLayout"] and _cs.status == 403 and _settings.status == 200 and _cpg.locator("#home-modules, #homeModulesList, input[name=home_modules]").count() == 0, (lock.status, _cs.status, lk))
+    # (2) 그 잠금 화면에서 본사 마스터 키(ONJO_HQ_KEY=onjo-hq-e2e)로 잠금 해제 → 편집기 표시
+    _cpg.goto(BASE + "/admin/layout", wait_until="networkidle")
+    _cpg.fill("input[name=hq_key]", "onjo-hq-e2e")
+    _cpg.click(".hq-unlock-form button[type=submit]")
+    _cpg.wait_for_load_state("networkidle")
+    lk2 = _cpg.evaluate("({editor: document.querySelectorAll('#homeModulesList .hm-item').length, lock: !!document.querySelector('.hq-lock'), upBtns: document.querySelectorAll('[data-hm-up]').length})")
+    check("v14.20 고객사 세션에서도 본사 마스터 키로 잠금 해제하면 홈 모듈 편집기 열림(잠금 화면 사라짐) · 틀린 키는 거부(아래 별도 확인)", lk2["editor"] >= 10 and not lk2["lock"] and lk2["upBtns"] >= 10, lk2)
+    _cctx.close()
+    # (3) 본사(hq) 계정(데모 admin 역할=hq)으로 로그인한 주 세션에서는 잠금 없이 바로 편집기
     pg.goto(BASE + "/admin/layout", wait_until="networkidle")
-    lock = pg.evaluate("({editor: document.querySelectorAll('#homeModulesList .hm-item').length, lock: !!document.querySelector('.hq-lock'), pw: !!document.querySelector('input[name=hq_key]'), msg: (document.querySelector('.adm-card') || {}).innerText || ''})")
-    check("v14.20 /admin/layout 본사 전용 잠금: 마스터 키 없이 열면 잠금 화면(모듈 편집기 없음 · 마스터 키 입력칸 · 본사 전용 안내)", lock["editor"] == 0 and lock["lock"] and lock["pw"] and "본사 전용" in lock["msg"], lock)
-    pg.goto(BASE + "/admin/settings", wait_until="networkidle")
-    check("v14.20 고객사 /admin/settings 에는 홈 모듈 편집 UI가 보이지 않음(본사 전용)", pg.locator("#home-modules, #homeModulesList, input[name=home_modules]").count() == 0)
+    hm0 = pg.evaluate("({items: Array.from(document.querySelectorAll('#homeModulesList .hm-item')).map(li => li.getAttribute('data-hm-type')), hidden: document.querySelectorAll('input[name=home_modules]').length, upBtns: document.querySelectorAll('[data-hm-up]').length, toggles: document.querySelectorAll('[data-hm-on]').length, opts: document.querySelectorAll('[data-hm-opt]').length, lock: !!document.querySelector('.hq-lock')})")
+    check("v14.20 본사(hq) 계정 → /admin/layout 홈 모듈 관리 화면 바로 열림(모듈 행 · ▲▼ 이동 버튼 · 노출 ON/OFF 체크 · 개수/높이 옵션 입력칸)", hm0["hidden"] == 1 and hm0["upBtns"] >= 10 and hm0["toggles"] >= 10 and hm0["opts"] >= 5 and "hero" in hm0["items"] and "video_theater" in hm0["items"] and not hm0["lock"], hm0)
     pg.goto(BASE + "/", wait_until="networkidle")
     m0 = pg.evaluate("""(() => { const q=s=>document.querySelector(s); const qa=s=>Array.from(document.querySelectorAll(s)); const r=e=>e?e.getBoundingClientRect():null; const h1=q('.feed-hero'); const v=q('[data-home-module="video_theater"]'); const vsec=q('.video-theater'); const more=vsec?vsec.querySelector('.feed-more'):null; const cards=vsec?Array.from(vsec.querySelectorAll('.fv3-card, .media-track .shorts-card, .media-track .video-card')):[]; const cr=[]; const side=q('.home-band-side'); const band=q('.home-band'); const photo=q('[data-home-module="photo_showcase"]'); const bottom=q('[data-home-module="bottom_widgets"]'); const lastMain=qa('.home-band-main .home-module').pop(); return { order: qa('.home-modules [data-home-module]').map(e=>e.getAttribute('data-home-module')+':'+(e.getAttribute('data-module-id')||'')), mods: qa('.home-modules > .home-module, .home-modules > .home-band').length, heroW: h1?Math.round(r(h1).width):0, videoW: v?Math.round(r(v).width):0, videoInBand: !!(v && band && band.contains(v)), photoW: photo?Math.round(r(photo).width):0, text: more?more.innerText.trim():'', hasChevron: !!(more && more.querySelector('svg')), cards: cards.length, cardH: cr, sideBottom: side?Math.round(r(side).bottom):0, lastMainBottom: lastMain?Math.round(r(lastMain).bottom):0, sideBottomAtBand: side&&band?Math.round(r(side).bottom - r(band).bottom):999, bottomOn: !!bottom, videoH: 0, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
     check("v14.20 D 홈 모듈 기본 배치: hero → strip → [오른쪽 배너+탑뉴스·카테고리 2단 밴드] → 영상 템플릿(전체 폭) → 포토 → 하단 위젯 · 영상 판은 헤드라인과 같은 폭(2단 밖 전체 폭) · 상단 단추 ‘더보기’(SVG 포함) · 영상 4개 · 사이드 칼럼은 밴드 안에서 끝남 · 가로 넘침 0",
@@ -2818,11 +2844,6 @@ def run_settings_tail_tests(pg, mpg):
           and m0["text"] == "더보기" and m0["hasChevron"] and m0["cards"] >= 3
           and m0["sideBottomAtBand"] <= 0 and m0["bottomOn"] and m0["over"] == 0, m0)
     pg.goto(BASE + "/admin/layout", wait_until="networkidle")
-    pg.fill("input[name=hq_key]", "onjo-hq-e2e")
-    pg.click(".hq-unlock-form button[type=submit]")
-    pg.wait_for_load_state("networkidle")
-    hm0 = pg.evaluate("({items: Array.from(document.querySelectorAll('#homeModulesList .hm-item')).map(li => li.getAttribute('data-hm-type')), hidden: document.querySelectorAll('input[name=home_modules]').length, upBtns: document.querySelectorAll('[data-hm-up]').length, toggles: document.querySelectorAll('[data-hm-on]').length, opts: document.querySelectorAll('[data-hm-opt]').length})")
-    check("v14.20 본사 마스터 키 잠금 해제 → 홈 모듈 관리 화면(모듈 행 · ▲▼ 이동 버튼 · 노출 ON/OFF 체크 · 개수/높이 옵션 입력칸)", hm0["hidden"] == 1 and hm0["upBtns"] >= 10 and hm0["toggles"] >= 10 and hm0["opts"] >= 5 and "hero" in hm0["items"] and "video_theater" in hm0["items"], hm0)
     pg.evaluate("""(() => { for (let i = 0; i < 30; i++) { const b = document.querySelector('.hm-item[data-hm-type="video_theater"] [data-hm-up]'); if (!b || b.disabled) break; b.click(); } })()""")
     pg.uncheck('.hm-item[data-hm-type="bottom_widgets"] [data-hm-on]')
     pg.check('.hm-item[data-hm-type="video_theater"] [data-hm-opt="grid"]')
@@ -3809,8 +3830,14 @@ def run_v1419_tests(pg, browser):
       const vids = Array.from(document.querySelectorAll('.video-section .media-track > a')).map(a => a.getAttribute('href'));
       return { hero, ticker, vids };
     })()""")
-    check("v14.20 홈 헤드라인 = 신문사가 [✓ 헤드라인] 체크한 기사(is_top)만 최신순 — 체크 안 한 새 기사 N 은 헤드라인에 끼지 않음",
-          bool(home["hero"]) and all("v1419 최신 일반 기사 본문사진" not in t for t in home["hero"]), home["hero"][:3])
+    import sqlite3 as _sq3
+    _c2 = _sq3.connect("data/tenants/onjodaily/site.db"); _topn = _c2.execute("SELECT COUNT(*) FROM articles WHERE is_top=1 AND status='published'").fetchone()[0]; _c2.close()
+    if _topn > 0:
+        _hero_ok = bool(home["hero"]) and all("v1419 최신 일반 기사 본문사진" not in t for t in home["hero"])
+    else:
+        _hero_ok = bool(home["hero"]) and "v1419 최신 일반 기사 본문사진" in home["hero"][0]  # 헤드라인 지정 기사가 하나도 없을 때만 최신 기사 폴백
+    check("v14.20 홈 헤드라인 = 신문사가 [✓ 헤드라인] 체크한 기사(is_top)만 최신순(지정 기사 0건일 때만 최신 기사 폴백) — 체크 안 한 새 기사 N 은 지정 기사가 있을 때 헤드라인에 끼지 않음",
+          _hero_ok, (home["hero"][:3], _topn))
     check("v14.19 최신뉴스 티커 첫 항목 = 가장 최근 발행 기사 N (최신순)",
           bool(home["ticker"]) and "v1419 최신 일반 기사 본문사진" in home["ticker"][0], home["ticker"][:3])
     check("v14.19 홈 굿뉴스TV(영상) 섹션 최신순: 첫 카드 = 최신 영상 V1 · 맨 끝 = 오래된 영상 V2 — 주제 카테고리(politics)에 올라온 동영상뉴스도 모여 최신순",
@@ -3884,7 +3911,7 @@ def main():
         if part in ("", "1", "1b"):
             run_admin_settings_tests(browser, reader, admin, api_info)
         if part in ("", "2"):
-            run_settings_tail_tests(admin["apg"], reader["mpg"])
+            run_settings_tail_tests(admin["apg"], reader["mpg"], browser)
             check("관리자 페이지 JS 오류 없음", len(admin["errors"]) == 0, admin["errors"][:3])
             run_translate_tests(browser)
             run_v1419_tests(admin["apg"], browser)

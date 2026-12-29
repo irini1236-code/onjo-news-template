@@ -205,7 +205,7 @@ export function classicHome(d) {
   const poolAll = all && all.length ? all : [top, ...rest];
   const orderedHero = [];
   const seenHero = new Set();
-  for (const a of [...((hero && hero.length) ? hero : [top, ...rest]), ...poolAll]) {
+  for (const a of (hero||[])) {
     if (!a || orderedHero.length >= 6) break;
     if (!seenHero.has(a.id)) { orderedHero.push(a); seenHero.add(a.id); }
   }
@@ -350,7 +350,7 @@ function magazineRoll(roll) {
 
 export function magazineHome(d) {
   const { settings, top, rest, hero, rankingList, banners, sections, photos, videos, opinions } = d;
-  const roll = (hero && hero.length ? hero : [top, ...rest]).slice(0, 5);
+  const roll = (hero || []).slice(0, 5);
   const rollIds = new Set(roll.map((a) => a.id));
   // v6: 최신 뉴스는 롤링 헤드라인에 이미 나온 기사를 빼고 채운다(부족분만 fallback).
   const latest = ((d.latestPool && d.latestPool.length) ? d.latestPool : rest.filter((a) => !rollIds.has(a.id))).slice(0, 8);
@@ -451,9 +451,9 @@ export function magazineHome(d) {
 
 export function briefingHome(d) {
   const { settings, top, rest, rankingList, banners, sections, photos, videos, opinions } = d;
-  const headlines = rest.slice(0, 5);
+  const headlines = (d.hero||[]).slice(1,6);
   // v5: 속보 타임라인을 없애고 굿뉴스365식 기사형 목록(왼쪽 큰 사진 200px · 오른쪽 제목+3~4줄 요약)으로 교체(v7: 날짜·시간 미표시 · v8: 기자명 미표시).
-  const feed = rest.slice(headlines.length, headlines.length + 10);
+  const feed = (d.all||rest).filter(a=>!(d.hero||[]).some(h=>h.id===a.id)).slice(0,10);
   const topBanner = bannerSlot('top', banners, 'ad-top');
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
@@ -481,7 +481,7 @@ export function briefingHome(d) {
     <div class="container">
       <div class="brief-layout">
         <div class="brief-main">
-          <section class="brief-top">
+          ${(d.hero||[]).length ? `<section class="brief-top">
             <header class="brief-sec-head"><div class="sec-title"><h2>헤드라인</h2></div><span class="bsh-desc">오늘의 핵심 이슈</span></header>
             <article class="brief-lead">
               <a class="brief-lead-thumb" href="/article/${top.id}" draggable="false">
@@ -494,7 +494,7 @@ export function briefingHome(d) {
               <li><a href="/article/${a.id}">
                 <span class="bh-title">${esc(a.title)}</span>
               </a></li>`).join('')}</ul>` : ''}
-          </section>
+          </section>` : ''}
 
           ${topBanner ? `<div class="brief-ad">${topBanner}</div>` : ''}
 
@@ -571,7 +571,7 @@ function feedHero(leads, opts = {}) {
         <span class="fh-shade" aria-hidden="true"></span>
         <div class="fh-copy">
           <${tag} class="fh-title"><a href="/article/${lead.id}">${esc(lead.title)}</a></${tag}>
-          ${sum ? `<p class="fh-sum">${esc(sum)}</p>` : ''}
+          ${/* v14.21: 커버 포스터 오버레이에는 제목만 — 요약 한 줄(fh-sum) 제거(시사픽 B타입처럼 깔끔히) */ ''}
         </div>
       </div>`;
   }).join('');

@@ -2,7 +2,7 @@
 
 import {
   esc, truncate, fmtDateTime, fmtDate, bodyToHtml, composeCaption, youtubeEmbed, parseAiSummary,
-  articleYoutubeId, youtubeThumbUrl, josa,
+  articleYoutubeId, youtubeThumbUrl, josa, firstBodyImage,
 } from '../util.mjs';
 import {
   ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf, metaLine, cardGrid,
@@ -405,17 +405,32 @@ export function renderArticlePage(p) {
   const abs = absUrl(settings, canonicalPath);
   const publishedTime = a.effective_at || a.published_at || a.created_at;
   const greetingBox=a.body_layout==='greeting_box';
-  const usePrefix = !greetingBox && a.body_prefix && settings.use_name_prefix !== '0';
+  const usePrefix = !greetingBox && (a.body_prefix==null?settings.use_name_prefix!=='0':Number(a.body_prefix)===1);
   // v14.14: 본문에 섞인 <iframe> 태그(옛 굿뉴스365 영상 기사)는 본문 글자로 내보내지 않는다 —
   //        유튜브 영상은 위의 videoEmbed(articleYoutubeId)가 안전한 임베드로 재생한다.
-  const rawBody = greetingBox ? String(a.body || '') : String(a.body || '').replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '').replace(/<iframe\b[^>]*\/?>/gi, '').trim();
-  const prefixHtml = usePrefix && !/^\s*\[/.test(rawBody) ? `[${esc(settings.site_name || '')}]` : '';
+  let rawBody = greetingBox ? String(a.body || '') : String(a.body || '').replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '').replace(/<iframe\b[^>]*\/?>/gi, '').trim();
+  // v14.21: 영상(video_url·유튜브 임베드·본문 <video>/<iframe>)이 있는 기사는 영상을 먼저, 사진은 본문 아래로 —
+  //   본문 맨 앞(첫 문단 앞)에 박혀 있는 <figure>/<img> 도 자동으로 본문 끝으로 옮긴다(수동 정렬 불필요). 화면 순서: 영상 → 본문 글 → 사진.
+  const videoHtml = videoEmbed(settings, a);
+  const hasVideo = !!(videoHtml && String(videoHtml).trim()) || /<video\b|<iframe\b|youtube\.com|youtu\.be/i.test(String(a.body || ''));
+  if (hasVideo && !greetingBox) {
+    const leading = [];
+    for (let i = 0; i < 6; i += 1) {
+      const m = /^\s*(<figure\b[\s\S]*?<\/figure>|<img\b[^>]*>|<p>\s*(?:<img\b[^>]*>|<figure\b[\s\S]*?<\/figure>)\s*<\/p>)/i.exec(rawBody);
+      if (!m) break;
+      leading.push(m[1]);
+      rawBody = rawBody.slice(m[0].length).trim();
+    }
+    if (leading.length) rawBody = `${rawBody}\n${leading.join('\n')}`;
+  }
+  const canonicalPrefix=`[${String(settings.site_name||'').trim()}]`;
+  const prefixHtml=usePrefix&&canonicalPrefix!=='[]'&&!rawBody.trimStart().startsWith(canonicalPrefix)?esc(canonicalPrefix):'';
   const bodyHtml = bodyToHtml(rawBody, prefixHtml);
   const midBanner = greetingBox?bodyHtml:spliceMidBanner(bodyHtml, bannerSlot('article_mid', banners, 'ad-mid'));
   const caption = composeCaption(a.image_caption, a.image_credit);
-  const portraitLeft = a.image && a.image_layout === 'left_200';
-  const picture = a.image ? `<figure class="art-figure${portraitLeft ? ' art-portrait' : ''}">
-            <img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}" ${portraitLeft ? 'width="200"' : ''} fetchpriority="high">
+  const portraitLeft = a.image && ['left_200','left_420'].includes(a.image_layout);
+  const picture = a.image && firstBodyImage(rawBody)!==a.image ? `<figure class="art-figure${portraitLeft ? (a.image_layout==='left_200'?' art-portrait':' art-poster') : ''}">
+            <img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}" ${portraitLeft ? (a.image_layout==='left_200'?'width="200"':'width="420"') : ''} fetchpriority="high">
             ${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}
           </figure>` : '';
   // ✨ AI 핵심 한 줄 요약 — shown at the top of the body when enabled in admin settings and present on the article.
@@ -438,7 +453,7 @@ export function renderArticlePage(p) {
     '@type': 'NewsArticle',
     headline: truncate(a.title, 110),
     description: truncate(a.subtitle || rawBody, 200),
-    ...(a.image ? { image: [absUrl(settings, a.image)] } : {}),
+    ...((a.image||firstBodyImage(rawBody)) ? { image: [absUrl(settings, a.image||firstBodyImage(rawBody))] } : {}),
     datePublished: new Date(publishedTime).toISOString(),
     dateModified: new Date(a.updated_at || publishedTime).toISOString(),
     articleSection: a.category_name || '',
@@ -461,7 +476,7 @@ export function renderArticlePage(p) {
     og: {
       type: 'article',
       title: `${a.title}${a.subtitle ? ` - ${a.subtitle}` : ''}`,
-      image: a.image || settings.og_image || '',
+      image: a.image || firstBodyImage(rawBody) || settings.og_image || '',
       imageAlt: a.image_caption || a.title,
       publishedTime: new Date(publishedTime).toISOString(),
       modifiedTime: new Date(a.updated_at || publishedTime).toISOString(),
@@ -503,7 +518,7 @@ export function renderArticlePage(p) {
           <header class="art-head">
             <div class="art-tags">${categoryChip(a, { cls: 'chip-lg', settings })}${typeBadge(a)}</div>
             <h1 class="art-title" itemprop="headline">${esc(a.title)}</h1>
-            ${a.subtitle ? `<p class="art-sub" itemprop="description">${esc(a.subtitle)}</p>` : ''}
+            ${a.subtitle ? `<p class="art-sub" itemprop="description">${esc(a.subtitle).replace(/\r?\n/g,'<br>')}</p>` : ''}
             <div class="art-meta">
               ${a.reporter ? `<span class="art-reporter"><strong>${esc(a.reporter)}</strong></span>` : ''}
               <span class="art-times"><span>입력 ${esc(fmtDateTime(publishedTime))}</span></span>
@@ -521,10 +536,10 @@ export function renderArticlePage(p) {
               </div>
             </div>
           </div>
-          ${videoEmbed(settings, a)}
-          ${portraitLeft ? '' : picture}
+          ${videoHtml}
+          ${(portraitLeft || hasVideo) ? '' : picture}
           ${aiSummaryHtml}<div class="art-body${greetingBox?' art-greeting':''}" itemprop="articleBody">
-            ${portraitLeft ? picture : ''}${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}
+            ${(portraitLeft && !hasVideo) ? picture : ''}${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}${hasVideo ? picture : ''}
           </div>
           <div class="art-ending">
             ${reporterLink}
@@ -902,7 +917,7 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
   } else if (kind === 'privacy') {
     title = '개인정보처리방침'; kicker = 'PRIVACY POLICY'; canonicalPath = '/privacy';
     paras = [
-      ['', `<p>${esc(name)}(이하 “회사”)은 「개인정보 보호법」 등 관련 법령을 준수하며, 이용자의 개인정보를 안전하게 보호하기 위해 다음과 같이 개인정보처리방침을 수립·공개합니다.</p>`],
+      ['', `<p>${esc(name)}(이하 “회사”)는 「개인정보 보호법」 등 관련 법령을 준수하며, 이용자의 개인정보를 안전하게 보호하기 위해 다음과 같이 개인정보처리방침을 수립·공개합니다.</p>`],
       ['제1조 (수집하는 개인정보 항목 및 방법)', `<p>회사는 기사 제보, 문의 응대, 구독 등 서비스 제공 과정에서 이름, 연락처, 이메일 주소 등 이용자가 직접 입력한 정보를 수집합니다.</p>`],
       ['제2조 (개인정보의 수집·이용 목적)', `<p>수집한 정보는 제보 내용 확인 및 취재 연락, 민원 처리, 서비스 품질 개선 목적으로만 이용합니다.</p>`],
       ['제3조 (개인정보의 보유 및 파기)', `<p>개인정보는 수집·이용 목적이 달성되면 지체 없이 파기합니다. 다만, 관련 법령에 따라 보존이 필요한 정보는 해당 기간 동안 보관합니다. 기사 제보 정보는 처리 완료 후 3개월간 보관 후 파기합니다.</p>`],

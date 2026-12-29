@@ -4,8 +4,8 @@ import { EFFECTIVE_TIME_SQL, VISIBLE_SQL, listCategories } from './db.mjs';
 import { firstBodyImage } from './util.mjs';
 
 const BASE_SELECT = `SELECT a.*, c.name AS category_name, c.slug AS category_slug, c.parent_id AS category_parent_id,
-  cp.name AS parent_category_name, cp.slug AS parent_category_slug, ${EFFECTIVE_TIME_SQL} AS effective_at
-  FROM articles a LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id`;
+  cp.name AS parent_category_name, cp.slug AS parent_category_slug, sc.name AS secondary_category_name, sc.slug AS secondary_category_slug, ${EFFECTIVE_TIME_SQL} AS effective_at
+  FROM articles a LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id LEFT JOIN categories sc ON sc.id=a.secondary_category_id`;
 
 function articleOrder(prefix = 'a') {
   return `COALESCE(CASE WHEN ${prefix}.status = 'embargo' THEN ${prefix}.embargo_at ELSE ${prefix}.published_at END, ${prefix}.published_at, ${prefix}.created_at) DESC, ${prefix}.id DESC`;
@@ -30,10 +30,10 @@ function likePattern(q) {
 export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = null, categoryIds = null, articleType = null, excludeId = null, mainPhoto = false, mainVideo = false } = {}) {
   const where = [VISIBLE_SQL];
   const params = [now];
-  if (categoryId != null) { where.push('a.category_id = ?'); params.push(categoryId); }
+  if (categoryId != null) { where.push('(a.category_id = ? OR a.secondary_category_id = ?)'); params.push(categoryId,categoryId); }
   if (Array.isArray(categoryIds) && categoryIds.length) {
-    where.push(`a.category_id IN (${categoryIds.map(() => '?').join(',')})`);
-    params.push(...categoryIds);
+    where.push(`(a.category_id IN (${categoryIds.map(() => '?').join(',')}) OR a.secondary_category_id IN (${categoryIds.map(() => '?').join(',')}))`);
+    params.push(...categoryIds,...categoryIds);
   }
   if (articleType) { where.push('a.article_type = ?'); params.push(articleType); }
   if (excludeId != null) { where.push('a.id != ?'); params.push(excludeId); }
@@ -49,10 +49,10 @@ export function countVisible(db, now, { categoryId = null, categoryIds = null, a
   // (status, category_id) 인덱스를 그대로 탄다(COVERING INDEX).
   const where = [];
   const params = [];
-  if (categoryId != null) { where.push('category_id = ?'); params.push(categoryId); }
+  if (categoryId != null) { where.push('(category_id = ? OR secondary_category_id = ?)'); params.push(categoryId,categoryId); }
   if (Array.isArray(categoryIds) && categoryIds.length) {
-    where.push(`category_id IN (${categoryIds.map(() => '?').join(',')})`);
-    params.push(...categoryIds);
+    where.push(`(category_id IN (${categoryIds.map(() => '?').join(',')}) OR secondary_category_id IN (${categoryIds.map(() => '?').join(',')}))`);
+    params.push(...categoryIds,...categoryIds);
   }
   if (articleType) { where.push('article_type = ?'); params.push(articleType); }
   const extra = where.length ? ` AND ${where.join(' AND ')}` : '';
@@ -60,11 +60,11 @@ export function countVisible(db, now, { categoryId = null, categoryIds = null, a
   // 공개된 엠바고는 행이 드물다 — (status) 인덱스로 status='embargo' 행만 읽어 JS에서 시각·분류를 거른다.
   let embCount = 0;
   try {
-    const embRows = db.prepare("SELECT embargo_at, category_id, article_type FROM articles WHERE status = 'embargo'").all();
+    const embRows = db.prepare("SELECT embargo_at, category_id, secondary_category_id, article_type FROM articles WHERE status = 'embargo'").all();
     for (const r of embRows) {
       if (!r.embargo_at || r.embargo_at > now) continue;
-      if (categoryId != null && Number(r.category_id) !== Number(categoryId)) continue;
-      if (Array.isArray(categoryIds) && categoryIds.length && !categoryIds.some((id) => Number(id) === Number(r.category_id))) continue;
+      if (categoryId != null && Number(r.category_id) !== Number(categoryId) && Number(r.secondary_category_id) !== Number(categoryId)) continue;
+      if (Array.isArray(categoryIds) && categoryIds.length && !categoryIds.some((id) => Number(id) === Number(r.category_id) || Number(id) === Number(r.secondary_category_id))) continue;
       if (articleType && r.article_type !== articleType) continue;
       embCount += 1;
     }
@@ -88,8 +88,8 @@ function mediaScopeSql(flag, categoryIds) {
   const ors = [...sc.ors];
   const params = [...sc.params];
   if (Array.isArray(categoryIds) && categoryIds.length) {
-    ors.unshift(`a.category_id IN (${categoryIds.map(() => '?').join(',')})`);
-    params.unshift(...categoryIds);
+    ors.unshift(`a.category_id IN (${categoryIds.map(() => '?').join(',')})`,`a.secondary_category_id IN (${categoryIds.map(() => '?').join(',')})`);
+    params.unshift(...categoryIds,...categoryIds);
   }
   return { sql: `(${ors.join(' OR ')})`, params };
 }
@@ -325,7 +325,7 @@ export function categoryBySlug(db, slug) {
 
 export function categoriesWithCounts(db, now) {
   const cats = listCategories(db);
-  const counts = db.prepare(`SELECT a.category_id AS id, COUNT(*) AS n FROM articles a WHERE ${VISIBLE_SQL} GROUP BY a.category_id`).all(now);
+  const counts = db.prepare(`SELECT id,COUNT(*) n FROM (SELECT a.category_id AS id,a.id article_id FROM articles a WHERE ${VISIBLE_SQL} UNION SELECT a.secondary_category_id AS id,a.id article_id FROM articles a WHERE ${VISIBLE_SQL}) GROUP BY id`).all(now,now);
   const map = new Map(counts.map((r) => [Number(r.id), Number(r.n)]));
   return cats.map((c) => ({ ...c, count: map.get(Number(c.id)) || 0 }));
 }
@@ -339,11 +339,12 @@ export function reportCounts(db) {
   return { total: Number(row.total || 0), fresh: Number(row.fresh || 0) };
 }
 
+export function recentAdminArticles(db,limit=6){return db.prepare(`${BASE_SELECT} ORDER BY a.id DESC LIMIT ?`).all(limit);}
 export function adminArticleList(db, { status = '', categoryId = null, q = '', limit = 20, offset = 0 } = {}) {
   const where = ['1=1'];
   const params = [];
   if (status === 'published' || status === 'draft' || status === 'embargo') { where.push('a.status = ?'); params.push(status); }
-  if (categoryId != null) { where.push('a.category_id = ?'); params.push(categoryId); }
+  if (categoryId != null) { where.push('(a.category_id = ? OR a.secondary_category_id = ?)'); params.push(categoryId,categoryId); }
   if (q) {
     const pat = likePattern(q);
     where.push("(a.title LIKE ? ESCAPE '\\' OR a.subtitle LIKE ? ESCAPE '\\' OR a.body LIKE ? ESCAPE '\\')");

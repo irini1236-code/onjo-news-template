@@ -2,8 +2,10 @@
 // ticker, footer (legal notices) and shared UI components.
 
 import {
-  esc, truncate, fmtDateTime, fmtDateTimeDash, kstNowStamp, fmtLongDate, fmtDateWithDay, palette, normalizeHex, composeCaption, articleYoutubeId, youtubeThumbUrl,
+  esc, truncate, fmtDateTime, fmtDateTimeDash, kstNowStamp, fmtLongDate, fmtDateWithDay, palette, normalizeHex, composeCaption, articleYoutubeId, youtubeThumbUrl, firstBodyImage,
 } from '../util.mjs';
+
+import { publicRootCategories } from '../db.mjs';
 
 export const ICON = {
   search: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>',
@@ -292,7 +294,7 @@ export function tickerHtml(items, { label = '최신 뉴스', variant = 'bar', li
 function navBlock(categories, activeSlug, extraClass, settings) {
   const allCats = categories || [];
   const style = settings && settings.submenu_style === 'dropdown' ? 'dropdown' : 'horizontal';
-  const roots = allCats.filter((c) => c.parent_id == null);
+  const roots = publicRootCategories(allCats);
   const kidsOf = (id) => allCats.filter((c) => c.parent_id != null && Number(c.parent_id) === Number(id));
   const activeCat = activeSlug && activeSlug !== 'articles' ? allCats.find((c) => c.slug === activeSlug) || null : null;
   let activeRootSlug = '';
@@ -649,8 +651,8 @@ export function setThumbBrand(settings) {
 
 export function thumbHtml(article, { cls = '', eager = false, alt = '' } = {}) {
   const altText = alt || article.image_caption || article.title || '';
-  if (article.image) {
-    return `<img class="${cls}" src="${esc(article.image)}" alt="${esc(altText)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
+  if (article.image || firstBodyImage(article.body)) {
+    return `<img class="${cls}" src="${esc(article.image || firstBodyImage(article.body))}" alt="${esc(altText)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
   }
   const b = thumbBrand;
   const label = `${b.name} 로고`;

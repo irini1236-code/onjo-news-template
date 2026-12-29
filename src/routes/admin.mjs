@@ -80,8 +80,8 @@ export function logoutPost(ctx) {
 export function dashboard(ctx) {
   const settings = getAllSettings(ctx.db);
   const stats = store.adminStats(ctx.db, ctx.now);
-  const storage = tenantStorage(ctx.tenant);
-  const recent = store.adminArticleList(ctx.db, { limit: 6 }).rows;
+  const storage = null; // No recursive archive scan on dashboard requests.
+  const recent = store.recentAdminArticles(ctx.db,6);
   const html = dashboardPage({ settings, user: ctx.user, csrf: ctx.user.token, stats, storage, recent, query: ctx.query });
   sendHtml(ctx.res, 200, html);
 }
@@ -474,7 +474,7 @@ export async function commentDelete(ctx, id) {
 
 export function settingsGet(ctx) {
   const settings = getAllSettings(ctx.db);
-  const storage = tenantStorage(ctx.tenant);
+  const storage = ctx.user.role==='hq'&&ctx.query.get('measureStorage')==='1'?tenantStorage(ctx.tenant):null;
   const html = settingsPage({ settings, user: ctx.user, csrf: ctx.user.token, storage, categories: ctx.categories, query: ctx.query });
   sendHtml(ctx.res, 200, html);
 }
@@ -488,6 +488,12 @@ export async function settingsPost(ctx) {
   if (!checkCsrf(user, f)) return back(res, '/admin/settings', '보안 토큰이 확인되지 않았습니다.', true);
 
   const cur = getAllSettings(db);
+  if(user.role!=='hq'){
+    const keys=['site_name','site_name_en','tagline','reg_number','reg_date','business_number','publisher','editor','youth_protector','ombudsman','about_text','address','phone','email'];
+    const update={};for(const k of keys)if(Object.hasOwn(f,k))update[k]=str(f[k],k==='about_text'?3000:200);
+    if(Object.hasOwn(update,'site_name')&&!update.site_name)return back(res,'/admin/settings','제호를 입력해 주세요.',true);
+    setSettings(db,update);return back(res,'/admin/settings','언론사 설정이 저장되었습니다.');
+  }
   const siteName = str(f.site_name, 30);
   if (!siteName) return back(res, '/admin/settings', '제호를 입력해 주세요.', true);
 
@@ -670,6 +676,9 @@ function hqCookie(ctx) {
 }
 
 function isHqUnlocked(ctx) {
+  // v14.21: 온조 본사 계정(role='hq', create-hq.mjs / 원격 부트스트랩으로만 생성)으로 로그인했거나,
+  //         본사 마스터 키(ONJO_HQ_KEY / hq_key_hash)로 잠금을 풀었을 때만 홈 모듈 관리 허용.
+  if (ctx.user && ctx.user.role === 'hq') return true;
   const want = hqExpectedToken(ctx.settings);
   return !!want && hqCookie(ctx) === want;
 }

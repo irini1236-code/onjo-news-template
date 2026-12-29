@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { initSchema } from './db.mjs';
+import { hashPassword } from './auth.mjs';
 
 export const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT_DIR, 'data'));
@@ -75,6 +76,24 @@ export function saveRegistry(reg) {
 
 const handles = new Map();
 
+// One-time bootstrap: explicit tenant, unique new identity and secret. No customer account elevation.
+export function bootstrapHq(db,slug,env=process.env){
+  if(!env.ONJO_HQ_BOOTSTRAP_TENANT||env.ONJO_HQ_BOOTSTRAP_TENANT!==slug)return 'not-configured';
+  const username=String(env.ONJO_HQ_BOOTSTRAP_USERNAME||'').trim();
+  const password=String(env.ONJO_HQ_BOOTSTRAP_PASSWORD||'');
+  if(!/^[A-Za-z0-9_.-]{3,60}$/.test(username)||password.length<14)return 'invalid-config';
+  const hash=hashPassword(password);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if(db.prepare("SELECT 1 FROM settings WHERE key='hq_bootstrap_completed'").get()||db.prepare("SELECT 1 FROM users WHERE role='hq'").get()){db.exec('ROLLBACK');return 'already-initialized';}
+    if(db.prepare('SELECT id FROM users WHERE username=?').get(username)){db.exec('ROLLBACK');return 'username-exists';}
+    db.prepare('INSERT INTO users(username,password_hash,display_name,role,created_at)VALUES(?,?,?,?,?)').run(username,hash,'온조 본사 관리자','hq',new Date().toISOString());
+    db.prepare("INSERT INTO settings(key,value)VALUES('hq_bootstrap_completed','1')").run();
+    db.exec('COMMIT');return 'created';
+  } catch(e){try{db.exec('ROLLBACK')}catch{}throw e;}
+}
+
+
 /** Open (and cache) a tenant by slug. Returns null if it does not exist. */
 export function getTenant(slug) {
   if (!slug || !isValidSlug(slug)) return null;
@@ -85,6 +104,7 @@ export function getTenant(slug) {
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000; PRAGMA cache_size = -65536;');
   initSchema(db);
+  const hqBootstrap=bootstrapHq(db,slug);if(hqBootstrap==='created')console.log('[news-template] HQ account initialized');
   const uploadsDir = tenantUploadsDir(slug);
   fs.mkdirSync(uploadsDir, { recursive: true });
   let meta = {};
