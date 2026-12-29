@@ -65,5 +65,10 @@ assert.ok(!js.includes('localStorage'));
 assert.ok(css.includes('.to-top {') && css.includes('background: rgba(3, 8, 22, .42);'));
 assert.ok(!css.includes('radial-gradient(circle at 32% 24%, #35549f'));
 
+// 푸터 위 흰 여백 — 마지막 섹션과 .site-footer 사이 충분한 여유(PC 68px · 모바일 48px)
+assert.ok(css.includes('.site-footer { margin-top: 68px;'));
+assert.ok(css.includes('.type-feed .site-footer { margin-top: 68px; }'));
+assert.ok(css.includes('.type-feed .site-footer { margin-top: 48px; }'));
+assert.ok(css.includes('  .site-footer { margin-top: 48px; }'));
 db.close();
 console.log('PASS cursor pet defaults off, admin picks 4 mascots with preview, reader renders selected 30px pet only when enabled, desktop-pointer-only CSS, subtle to-top');

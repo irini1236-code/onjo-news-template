@@ -3740,7 +3740,7 @@ def run_translate_tests(browser):
     # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
     css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
     app_v = pg.evaluate("(document.querySelector('script[src*=\"app.js\"]') || {}).src || ''")
-    check("v14.25 스타일시트·스크립트 캐시 버전 갱신(style.css?v=40 · app.js?v=18)", css_v == "/assets/style.css?v=40" and app_v.endswith("/assets/app.js?v=18"), (css_v, app_v))
+    check("v14.26 스타일시트·스크립트 캐시 버전 갱신(style.css?v=41 · app.js?v=18)", css_v == "/assets/style.css?v=41" and app_v.endswith("/assets/app.js?v=18"), (css_v, app_v))
     sim = pg.evaluate("""(() => {
       const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
       const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';
