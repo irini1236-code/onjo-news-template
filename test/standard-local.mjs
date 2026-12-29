@@ -1,13 +1,23 @@
 import assert from 'node:assert/strict';
 import { createNewsServer } from '../server.mjs';
-import { tenantDbPath } from '../src/tenant.mjs';
+import { tenantDbPath, bootstrapHq } from '../src/tenant.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { hashPassword } from '../src/auth.mjs';
 const db=new DatabaseSync(tenantDbPath('standard-test'));
 const key=db.prepare("SELECT value FROM settings WHERE key='api_key'").get().value;
 const cat=db.prepare('SELECT id,slug,name FROM categories WHERE parent_id IS NULL LIMIT 1').get();
 db.prepare('INSERT INTO categories(slug,name,parent_id,sort,created_at)VALUES(?,?,?,?,?)').run('region-test','검증지역',cat.id,999,new Date().toISOString());
-db.prepare("INSERT INTO users(username,password_hash,display_name,role,created_at)VALUES(?,?,?,?,?)").run('hqtest',hashPassword('HQonly1234'),'HQ','hq',new Date().toISOString());
+const bootstrapEnv={ONJO_HQ_BOOTSTRAP_TENANT:'standard-test',ONJO_HQ_BOOTSTRAP_USERNAME:'hqtest',ONJO_HQ_BOOTSTRAP_PASSWORD:'HQonly1234567890'};
+assert.equal(bootstrapHq(db,'other',bootstrapEnv),'not-configured');
+assert.equal(bootstrapHq(db,'standard-test',{}),'not-configured');
+assert.equal(bootstrapHq(db,'standard-test',{...bootstrapEnv,ONJO_HQ_BOOTSTRAP_USERNAME:'customer'}),'username-exists');
+assert.equal(db.prepare("SELECT role FROM users WHERE username='customer'").get().role,'admin');
+assert.equal(bootstrapHq(db,'standard-test',bootstrapEnv),'created');
+assert.equal(bootstrapHq(db,'standard-test',{...bootstrapEnv,ONJO_HQ_BOOTSTRAP_USERNAME:'secondhq'}),'already-initialized');
+assert.equal(db.prepare("SELECT COUNT(*) n FROM users WHERE role='hq'").get().n,1);
+const addCat=(slug,name,parent)=>{const existing=db.prepare('SELECT id FROM categories WHERE slug=?').get(slug);if(existing)return existing.id;return Number(db.prepare('INSERT INTO categories(slug,name,parent_id,sort,created_at)VALUES(?,?,?,?,?)').run(slug,name,parent,999,new Date().toISOString()).lastInsertRowid)};
+const localId=addCat('local','지역 보도자료',null);addCat('sejong','세종',localId);addCat('education','교육',null);
+let phantomId=addCat('phantom-edu','뉴스 > 교육',null);addCat('phantom-local','지역보도자료 > 세종시',null);
 const srv=createNewsServer();await new Promise(r=>srv.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+srv.address().port;
 async function api(method,path,data){return fetch(base+path,{method,headers:{'x-api-key':key,'content-type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});}
 try {
@@ -17,12 +27,15 @@ try {
  let patched=await api('PATCH','/api/onjo/articles/'+x.id,{is_top:false});
  assert.equal((await patched.json()).article.is_top,true);
  db.prepare('UPDATE articles SET is_top=0 WHERE id=?').run(x.id);
+ let newsAlias=await api('POST','/api/onjo/articles',{title:'교육매핑',body:'본문',category:'뉴스 > 교육',status:'published'});assert.equal(newsAlias.status,201);assert.equal((await newsAlias.json()).article.category.slug,'education');
+ let regionAlias=await api('POST','/api/onjo/articles',{title:'지역매핑',body:'본문',category:'지역보도자료 > 세종시',status:'published'});assert.equal(regionAlias.status,201);assert.equal((await regionAlias.json()).article.category.slug,'sejong');
+ let oldCategory=await fetch(base+'/category/phantom-edu');assert.equal(oldCategory.status,200);assert(db.prepare('SELECT id FROM categories WHERE id=?').get(phantomId));let home=await(await fetch(base+'/')).text();assert(!home.includes('href="/category/phantom-edu"'));assert(!home.includes('href="/category/phantom-local"'));
  let invalid=await api('POST','/api/onjo/articles',{title:'금지',body:'본문',category:'없는 > 추가',category_create:true});assert.equal(invalid.status,400);
- assert.equal(db.prepare("SELECT COUNT(*) n FROM categories WHERE name LIKE '%>%'").get().n,0);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM categories WHERE name LIKE '%>%'").get().n,2);
  let bodyPic=await api('POST','/api/onjo/articles',{title:'본문사진',body:'<img src="https://example.invalid/body.jpg" onerror="alert(1)">\n\n본문입니다.',category:cat.slug,status:'published'});
  assert.equal(bodyPic.status,201);let bp=await bodyPic.json();assert.equal(bp.article.image,'https://example.invalid/body.jpg');let h=await (await fetch(base+'/article/'+bp.id)).text();assert(!h.includes('onerror="alert(1)"'));assert(h.includes('body.jpg'));
  const login=async(username,password)=>{const r=await fetch(base+'/admin/login',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username,password}),redirect:'manual'});assert.equal(r.status,302);return r.headers.get('set-cookie').split(';')[0];};
- const customer=await login('customer','Customer1234');const hq=await login('hqtest','HQonly1234');
+ const customer=await login('customer','Customer1234');const hq=await login('hqtest','HQonly1234567890');
  for(const path of ['/admin/categories','/admin/type','/admin/api-key/regenerate'])assert.equal((await fetch(base+path,{headers:{cookie:customer}})).status,403);
  assert.equal((await fetch(base+'/admin/categories',{headers:{cookie:hq}})).status,200);
  const settingsHtml=await(await fetch(base+'/admin/settings',{headers:{cookie:customer}})).text();assert(!settingsHtml.includes('name="home_video_section"'));assert(!settingsHtml.includes('/admin/type'));

@@ -1,7 +1,7 @@
 // Reader-facing route handlers.
 
 import { nowIso, fmtDateTime, fmtLongDate, articleYoutubeId } from '../util.mjs';
-import { getAllSettings, listCategories, topCategories, childCategories, categoryScopeIds } from '../db.mjs';
+import { getAllSettings, listCategories, topCategories, publicRootCategories, isPhantomRoot, childCategories, categoryScopeIds } from '../db.mjs';
 import * as store from '../store.mjs';
 import { issueCaptcha, svgFromToken } from '../captcha.mjs';
 import { getSessionUser } from '../auth.mjs';
@@ -50,7 +50,7 @@ export function baseCtx(tenant) {
 // 비어 있으면 고객사 DB의 상위 카테고리를 정렬 순서대로 자동으로 채운다.
 function sideSectionsFor(ctx) {
   const cats = ctx.categories || [];
-  const topCats = cats.filter((c) => c.parent_id == null)
+  const topCats = publicRootCategories(cats)
     .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0) || Number(a.id) - Number(b.id));
   const picked = [];
   const used = new Set();
@@ -58,7 +58,7 @@ function sideSectionsFor(ctx) {
     const slug = String(ctx.settings['side_cat_' + i] || '').trim();
     if (!slug) continue;
     const c = cats.find((x) => x.slug === slug);
-    if (c && !used.has(c.slug)) { used.add(c.slug); picked.push(c); }
+    if (c && !isPhantomRoot(c) && !used.has(c.slug)) { used.add(c.slug); picked.push(c); }
   }
   for (const c of topCats) {
     if (picked.length >= 4) break;
@@ -162,7 +162,7 @@ export function home(ctx, res) {
   // v14.8: 오피니언 카테고리에 하위 카테고리(기자수첩·칼럼 등)가 있어도 홈 코너 섹션으로 각각 이어지도록
   //        오피니언 자리는 그 하위 카테고리들이 대신한다(오피니언 자체는 아래 하단 오피니언 박스가 맡고,
   //        박스·오피니언 목록은 categoryScopeIds 로 하위 카테고리 기사까지 함께 보여 준다). 하위가 없으면 예전처럼 오피니언만 제외.
-  const sectionSources = topCategories(ctx.categories)
+  const sectionSources = publicRootCategories(ctx.categories)
     .flatMap((c) => (opinionCat && c.id === opinionCat.id ? childCategories(ctx.categories, c.id) : [c]));
   const sections = sectionSources
     .map((c) => {

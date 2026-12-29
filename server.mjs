@@ -7,7 +7,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveTenant, closeAllTenants, ROOT_DIR, DATA_DIR, loadRegistry } from './src/tenant.mjs';
+import { resolveTenant,getTenant, closeAllTenants, ROOT_DIR, DATA_DIR, loadRegistry } from './src/tenant.mjs';
 import { getAllSettings, listCategories } from './src/db.mjs';
 import * as store from './src/store.mjs';
 import * as reader from './src/routes/reader.mjs';
@@ -282,6 +282,7 @@ if (isMain) {
   const server = createNewsServer();
   server.listen(PORT, HOST, () => {
     const reg = loadRegistry();
+    const target=process.env.ONJO_HQ_BOOTSTRAP_TENANT;if(target&&reg.tenants.some(t=>t.slug===target))getTenant(target);
     let def = reg.default || '-';
     if (process.env.TENANT) def = `${process.env.TENANT} (TENANT env)`;
     console.log(`[news-template] listening on http://${HOST}:${PORT}`);

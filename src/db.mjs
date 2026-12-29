@@ -336,6 +336,12 @@ export function listCategories(db) {
 }
 
 /** 1차(최상위) 카테고리만 — parent_id가 비어 있는 카테고리. */
+export function isPhantomRoot(c) {
+  return !!c && c.parent_id==null && /[>＞]/.test(String(c.name||''));
+}
+export function publicRootCategories(categories) {
+  return (categories||[]).filter(c=>c.parent_id==null&&!isPhantomRoot(c));
+}
 export function topCategories(categories) {
   return (categories || []).filter((c) => c.parent_id == null);
 }

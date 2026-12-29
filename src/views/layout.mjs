@@ -5,6 +5,8 @@ import {
   esc, truncate, fmtDateTime, fmtLongDate, fmtDateWithDay, palette, normalizeHex, composeCaption, articleYoutubeId, youtubeThumbUrl, firstBodyImage,
 } from '../util.mjs';
 
+import { publicRootCategories } from '../db.mjs';
+
 export const ICON = {
   search: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>',
   x: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M18.9 2H22l-6.8 7.8L23.3 22h-6.3l-4.9-6.5L6.5 22H3.4l7.3-8.3L1.2 2h6.4l4.4 5.9L18.9 2zm-1.1 18h1.7L7.1 3.9H5.3L17.8 20z"/></svg>',
@@ -225,7 +227,7 @@ export function tickerHtml(items, { label = '최신 뉴스', variant = 'bar', li
 function navBlock(categories, activeSlug, extraClass, settings) {
   const allCats = categories || [];
   const style = settings && settings.submenu_style === 'dropdown' ? 'dropdown' : 'horizontal';
-  const roots = allCats.filter((c) => c.parent_id == null);
+  const roots = publicRootCategories(allCats);
   const kidsOf = (id) => allCats.filter((c) => c.parent_id != null && Number(c.parent_id) === Number(id));
   const activeCat = activeSlug && activeSlug !== 'articles' ? allCats.find((c) => c.slug === activeSlug) || null : null;
   let activeRootSlug = '';
@@ -381,7 +383,7 @@ export function renderSiteFooter({ settings, categories }) {
   if (settings.address) items3.push(`<span class="fl-item"><b>주소</b> ${esc(settings.address)}</span>`);
   if (settings.phone) items3.push(`<span class="fl-item"><b>전화</b> <a href="tel:${esc(settings.phone.replace(/[^0-9+]/g, ''))}">${esc(settings.phone)}</a></span>`);
   if (settings.email) items3.push(`<span class="fl-item"><b>이메일</b> <a href="mailto:${esc(settings.email)}">${esc(settings.email)}</a></span>`);
-  const catLinks = categories.filter((c) => c.parent_id == null).map((c) => `<a href="${categoryHref(settings, c.slug)}">${esc(c.name)}</a>`).join('');
+  const catLinks = publicRootCategories(categories).map((c) => `<a href="${categoryHref(settings, c.slug)}">${esc(c.name)}</a>`).join('');
   return `<footer class="site-footer">
     <div class="container footer-top">
       <div class="footer-brand">

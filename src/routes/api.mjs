@@ -7,7 +7,7 @@ import { parseRequest, sendJson, redirect, clientIp } from '../http.mjs';
 import { checkApiKey } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
 import { saveMedia, deleteUploadByUrl, decodeBase64, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
-import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL } from '../db.mjs';
+import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot } from '../db.mjs';
 import * as store from '../store.mjs';
 import { siteUrlOf } from '../views/layout.mjs';
 
@@ -115,12 +115,28 @@ function normArticleType(v) {
 
 function resolveCategory(db, raw) {
  const norm=v=>String(v||'').trim().replace(/\s+/g,'').toLowerCase();
- const rows=db.prepare('SELECT * FROM categories').all();
+ const rows=db.prepare('SELECT * FROM categories').all().filter(c=>!isPhantomRoot(c));
  const parts=String(raw||'').split(/\s*>\s*/).filter(Boolean);
  if(!parts.length||parts.length>2)return {id:null};
  const choose=(xs,v)=>{const exact=xs.find(x=>x.slug===v);if(exact)return exact;const matches=xs.filter(x=>norm(x.name)===norm(v));return matches.length===1?matches[0]:null;};
  let row=parts.length===1?choose(rows,parts[0]):choose(rows.filter(x=>x.parent_id==null),parts[0]);
- if(row&&parts.length===2)row=choose(rows.filter(x=>x.parent_id===row.id),parts[1]);
+ if(parts.length===2){
+    const parent=row;
+    row=parent?choose(rows.filter(x=>x.parent_id===parent.id),parts[1]):null;
+    const umbrella=norm(parts[0]), leaf=norm(parts[1]);
+    // Only the standard PC '뉴스' umbrella may resolve a known, existing canonical root.
+    const newsMap={'교육':'education','사회':'society','사회일반':'society','정치':'politics','정치일반':'politics','정치행정':'politics','경제':'economy','문화':'culture','스포츠':'sports','국제':'world'};
+    if(!row&&umbrella==='뉴스'&&Object.hasOwn(newsMap,leaf)){
+      const approved=rows.filter(x=>x.parent_id==null&&x.slug===newsMap[leaf]);
+      if(approved.length===1)row=approved[0];
+    }
+    // Regional aliases are limited to children of an existing canonical local category.
+    const regionMap={'세종':'sejong','세종시':'sejong','천안':'cheonan','천안시':'cheonan','아산':'asan','아산시':'asan','충남':'chungnam','충남도':'chungnam','충청남도':'chungnam'};
+    if(!row&&['지역','지역보도자료'].includes(umbrella)){
+      const local=rows.find(x=>x.parent_id==null&&x.slug==='local');
+      if(local){const kids=rows.filter(x=>x.parent_id===local.id);row=choose(kids,parts[1]);if(!row&&Object.hasOwn(regionMap,leaf))row=kids.find(x=>x.slug===regionMap[leaf])||null;}
+    }
+  }
  return {id:row?.id??null};
 }
 
