@@ -5,7 +5,7 @@ import {
   esc, truncate, fmtDateTime, fmtDateTimeDash, kstNowStamp, fmtLongDate, fmtDateWithDay, palette, normalizeHex, composeCaption, articleYoutubeId, youtubeThumbUrl, firstBodyImage,
 } from '../util.mjs';
 
-import { publicRootCategories } from '../db.mjs';
+import { publicRootCategories, CURSOR_PET_TYPES, cursorPetType } from '../db.mjs';
 
 export const ICON = {
   search: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>',
@@ -139,7 +139,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=39">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=40">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -516,6 +516,8 @@ ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidde
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/app.js?v=18" defer></script>
 ${String(settings.donation_enabled ?? '1') === '1' && settings.donation_account ? '<script src="/assets/donation.js?v=1" defer></script>' : ''}
+${String(settings.cursor_pet_enabled ?? '0') === '1' ? `<img class="cursor-pet" id="cursorPet" src="/assets/mascots/${esc(CURSOR_PET_TYPES[cursorPetType(settings)].file)}" alt="" aria-hidden="true" width="30" height="30" decoding="async" hidden>
+<script src="/assets/cursor-pet.js?v=1" defer></script>` : ''}
 </body>
 </html>`;
 }

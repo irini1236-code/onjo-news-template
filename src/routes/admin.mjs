@@ -1,7 +1,7 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
 import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage } from '../util.mjs';
-import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, topCategories } from '../db.mjs';
+import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories } from '../db.mjs';
 import { stringifyHomeModules } from '../home-modules.mjs';
 import crypto from 'node:crypto';
 import * as store from '../store.mjs';
@@ -493,6 +493,11 @@ export async function settingsPost(ctx) {
   if(user.role!=='hq'){
     const keys=['site_name','site_name_en','tagline','reg_number','reg_date','business_number','publisher','editor','youth_protector','ombudsman','about_text','address','phone','email'];
     const update={};for(const k of keys)if(Object.hasOwn(f,k))update[k]=str(f[k],k==='about_text'?3000:200);
+    // v14.25: 고객사(admin)도 마우스 따라다니는 캐릭터 사용 여부·이미지를 설정할 수 있다
+    if(Object.hasOwn(f,'cursor_pet_enabled')||Object.hasOwn(f,'cursor_pet_type')){
+      update.cursor_pet_enabled=f.cursor_pet_enabled==='1'?'1':'0';
+      update.cursor_pet_type=Object.hasOwn(CURSOR_PET_TYPES,String(f.cursor_pet_type||''))?String(f.cursor_pet_type):cursorPetType(cur);
+    }
     if(Object.hasOwn(update,'site_name')&&!update.site_name)return back(res,'/admin/settings','제호를 입력해 주세요.',true);
     setSettings(db,update);return back(res,'/admin/settings','언론사 설정이 저장되었습니다.');
   }
@@ -605,6 +610,9 @@ export async function settingsPost(ctx) {
     donation_account: str(f.donation_account, 60),
     donation_holder: str(f.donation_holder, 40),
     donation_note: str(f.donation_note, 140),
+    // v14.25: 마우스 커서를 따라다니는 캐릭터(온조 친구) — 기본 OFF · 4종 중 선택
+    cursor_pet_enabled: f.cursor_pet_enabled === '1' ? '1' : '0',
+    cursor_pet_type: Object.hasOwn(CURSOR_PET_TYPES, String(f.cursor_pet_type || '')) ? String(f.cursor_pet_type) : cursorPetType(cur),
   };
   // v14.20: 홈 모듈(home_modules)은 일반 고객사 설정 저장으로는 바꿀 수 없다 — 온조 본사 전용 /admin/layout 에서만 수정한다.
   setSettings(db, update);

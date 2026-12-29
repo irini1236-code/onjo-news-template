@@ -1489,17 +1489,19 @@ a.chip:hover { background: var(--brand-soft); }
 .footer-bottom-row { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; }
 .footer-bottom-row .copyright { margin-top: 0; }
 .footer-end { display: flex; flex-direction: column; align-items: flex-end; gap: 26px; flex: none; }
-/* v14.24: 맨 위로(^) 버튼 — ONJO 특색을 살린 원형 오브 — 온조 오렌지(#FF6B00)→네이비(#10214B) 그라데이션 포인트 링 · 안쪽 광택 입체 원 · 부드러운 그림자 · 호버 시 살짝 떠오르며 오렌지 광채. POWERED BY ONJO와 20px 띄워 글씨를 가리지 않는다 */
-.to-top { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; color: #fff; cursor: pointer;
-  background: linear-gradient(145deg, #FF6B00 0%, #FF9A3D 26%, #3B5CA8 62%, #10214B 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 10px 20px -8px rgba(0, 0, 0, .65), 0 3px 6px rgba(0, 0, 0, .4);
-  transition: transform .22s var(--ease), box-shadow .22s var(--ease); }
-.to-top::before { content: ''; position: absolute; inset: 2px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 32% 24%, #35549f 0%, #1a2f68 46%, #0d1a3d 100%); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .3), inset 0 -2px 4px rgba(0, 0, 0, .45); }
-.to-top svg { position: relative; z-index: 1; width: 20px; height: 20px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45)); transition: transform .22s var(--ease); }
-.to-top:hover { transform: translateY(-4px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 16px 26px -8px rgba(0, 0, 0, .6), 0 0 16px rgba(255, 107, 0, .42), 0 4px 8px rgba(0, 0, 0, .4); }
-.to-top:hover svg { transform: translateY(-1px); }
-.to-top:active { transform: translateY(-1px) scale(.96); }
-.to-top:focus-visible { outline: 2px solid #FF9A3D; outline-offset: 4px; }
+/* v14.25: 맨 위로(^) 버튼 — 푸터 배경에 ‘있는 듯 없는 듯’ 은은하게 녹아드는 매트 다크 원(44px).
+   흰 광택·두꺼운 빛나는 링·강한 그림자를 뺀다. 평소에는 배경보다 살짝 어두운 톤 + 아주 가느다란 반투명 테두리 + 부드러운 아이콘.
+   마우스를 올렸을 때만 은은하게 밝아지며 살짝 떠오른다. POWERED BY ONJO와 20px 간격(레이아웃 26px) 유지. */
+.to-top { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid rgba(255, 255, 255, .08); border-radius: 50%; color: rgba(255, 255, 255, .5); cursor: pointer;
+  background: rgba(3, 8, 22, .42);
+  box-shadow: none;
+  transition: transform .22s var(--ease), background .22s var(--ease), border-color .22s var(--ease), color .22s var(--ease); }
+.to-top::before { content: none; }
+.to-top svg { position: relative; z-index: 1; width: 18px; height: 18px; opacity: .82; transition: transform .22s var(--ease), opacity .22s var(--ease); }
+.to-top:hover { transform: translateY(-2px); background: rgba(3, 8, 22, .62); border-color: rgba(255, 255, 255, .2); color: rgba(255, 255, 255, .9); }
+.to-top:hover svg { transform: translateY(-1px); opacity: 1; }
+.to-top:active { transform: translateY(0) scale(.96); }
+.to-top:focus-visible { outline: 2px solid rgba(255, 255, 255, .4); outline-offset: 3px; }
 /* v14.22: POWERED BY ONJO 아담하게(넷프로보다 조금 크게 읽히는 크기 — POWERED BY 8.5px · ONJO 11.5px · 로고 15px) + 조금 더 위로 */
 .powered-by { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 0 2px; color: #fff; transform: translateY(-6px); }
 .powered-by .pb-label { font-size: 8.5px; font-weight: 700; letter-spacing: .1em; color: rgba(255, 255, 255, .55); }
@@ -2412,3 +2414,11 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   .art-sticky-logo .logo-text { font-size: 21px; }
 }
 @media print { .art-sticky-bar, .art-lightbox, .art-zoom-btn { display: none !important; } }
+
+/* v14.25: 마우스 커서를 따라다니는 캐릭터(온조 친구) — 고객사 설정에서 켠 사이트만 표시.
+   · 데스크톱 포인터((hover: hover) and (pointer: fine))에서만 보이고 모바일·터치에서는 자동 비표시
+   · prefers-reduced-motion: reduce 이면 숨김 · pointer-events: none 으로 기사 읽기를 방해하지 않음 */
+.cursor-pet { display: none; position: fixed; left: 0; top: 0; width: 30px; height: 30px; max-width: none; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; z-index: 940; opacity: 0; will-change: transform, opacity; transition: opacity .25s ease; filter: drop-shadow(0 1px 2px rgba(11, 23, 54, .22)); transform: translate3d(-100px, -100px, 0); }
+.cursor-pet.is-on { opacity: .9; }
+@media (hover: hover) and (pointer: fine) { .cursor-pet:not([hidden]) { display: block; } }
+@media (prefers-reduced-motion: reduce) { .cursor-pet { display: none !important; } }

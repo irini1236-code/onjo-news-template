@@ -138,7 +138,28 @@ export const DEFAULT_SETTINGS = {
   adsense_txt: '',
   // v14.20: D타입 홈 모듈 배열(JSON) — 비어 있으면 기본 모듈 순서 사용
   home_modules: '',
+  // v14.25: 마우스 커서를 따라다니는 캐릭터(온조 친구) — 고객사가 /admin/settings 에서 켜고 이미지를 고른다
+  cursor_pet_enabled: '0',
+  cursor_pet_type: 'reporter',
 };
+
+// v14.25: 마우스 커서를 따라다니는 온조 친구(캐릭터) — work/onjo-web(onjo.kr) mascots 와 동일한 4종.
+// 파일은 src/public/mascots/ 에 있어 /assets/mascots/<file> 로 서빙된다.
+export const CURSOR_PET_TYPES = {
+  reporter: { file: 'onjosae-reporter.png', label: '기자 온조새', desc: '주황 베레모 + PRESS 기자증' },
+  bowtie: { file: 'onjosae-bowtie.png', label: '나비넥타이 온조새', desc: '나비넥타이 차림' },
+  headband: { file: 'onjosae-headband.png', label: '머리띠 온조새', desc: '머리띠 차림' },
+  cat: { file: 'mascot-cat.svg', label: '까만 고양이', desc: '까만 고양이' },
+};
+
+export function cursorPetType(settings) {
+  const t = String((settings && settings.cursor_pet_type) || '');
+  return Object.hasOwn(CURSOR_PET_TYPES, t) ? t : 'reporter';
+}
+
+export function cursorPetUrl(settings) {
+  return `/assets/mascots/${CURSOR_PET_TYPES[cursorPetType(settings)].file}`;
+}
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS settings (

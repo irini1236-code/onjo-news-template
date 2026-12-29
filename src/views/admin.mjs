@@ -1,7 +1,7 @@
 // Admin CMS (기자·관리자) server-rendered views.
 
 import { esc, fmtDateTime, fmtShort, fmtDate, toKstInput, formatBytes, palette, truncate, composeCaption, parseKstInput } from '../util.mjs';
-import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, SUBMENU_STYLES, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
+import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
 import { HOME_MODULE_CATALOG, HOME_MODULE_BY_TYPE, resolveHomeModules, moduleLabel } from '../home-modules.mjs';
 
 export const BRAND_PRESETS = [
@@ -744,11 +744,32 @@ function homeModuleRow(m, categories, pos) {
       </li>`;
 }
 
+// v14.25: 마우스 커서를 따라다니는 캐릭터(온조 친구) 설정 필드 — 고객사(admin)·본사(hq) 설정 화면 공용
+function cursorPetFields(s) {
+  const cur = cursorPetType(s);
+  const on = String(s.cursor_pet_enabled || '') === '1';
+  const opts = Object.entries(CURSOR_PET_TYPES).map(([id, p]) => `
+        <label class="pet-opt">
+          <input type="radio" name="cursor_pet_type" value="${esc(id)}" ${cur === id ? 'checked' : ''}>
+          <span class="pet-opt-box">
+            <img src="/assets/mascots/${esc(p.file)}" alt="${esc(p.label)}" width="56" height="56" loading="lazy" decoding="async">
+            <strong>${esc(p.label)}</strong>
+            <small>${esc(p.desc)}</small>
+          </span>
+        </label>`).join('');
+  return `
+      <label class="adm-check"><input type="checkbox" name="cursor_pet_enabled" value="1" ${on ? 'checked' : ''}><span><strong>마우스 따라다니는 캐릭터 사용 (ON/OFF)</strong> — 켜면 독자 화면에서 아주 작은 캐릭터(30px)가 마우스 커서를 부드럽게 따라다닙니다. 끄면 표시되지 않습니다 (기본 OFF).</span></label>
+      <span class="adm-label">캐릭터 이미지 선택 <small style="font-weight:400;color:var(--ink-4)">— 선택한 캐릭터가 독자 화면 커서에 붙어 30px 크기로 따라다닙니다</small></span>
+      <div class="pet-pick-grid">${opts}
+      </div>
+      <p class="adm-hint">PC(마우스)에서만 보이고, 모바일·터치 기기와 ‘애니메이션 줄이기’ 설정에서는 자동으로 숨겨집니다. 기사 읽기에 방해되지 않도록 <code>pointer-events: none</code> · 아주 작은 크기로 표시합니다.</p>`;
+}
+
 export function settingsPage({ settings, user, csrf, storage, categories = [], query }) {
   const s = settings;
   if(user.role !== 'hq'){
     const fields=[['site_name','제호'],['site_name_en','영문 제호'],['tagline','한 줄 소개'],['reg_number','등록번호'],['reg_date','등록일'],['business_number','사업자등록번호'],['publisher','발행인'],['editor','편집인'],['youth_protector','청소년보호책임자'],['ombudsman','고충처리인'],['address','주소'],['phone','전화'],['email','이메일']];
-    const body='<section class="adm-card"><h2>언론사 기본 정보</h2><form method="post" action="/admin/settings"><input type="hidden" name="_csrf" value="'+esc(csrf)+'">'+fields.map(([k,label])=>'<label class="adm-field"><span>'+label+'</span><input type="text" name="'+k+'" value="'+esc(s[k]||'')+'"></label>').join('')+'<label class="adm-field"><span>매체 소개</span><textarea name="about_text">'+esc(s.about_text||'')+'</textarea></label><button class="btn-adm btn-adm-primary">설정 저장</button></form></section>';
+    const body='<section class="adm-card"><h2>언론사 기본 정보</h2><form method="post" action="/admin/settings"><input type="hidden" name="_csrf" value="'+esc(csrf)+'">'+fields.map(([k,label])=>'<label class="adm-field"><span>'+label+'</span><input type="text" name="'+k+'" value="'+esc(s[k]||'')+'"></label>').join('')+'<label class="adm-field"><span>매체 소개</span><textarea name="about_text">'+esc(s.about_text||'')+'</textarea></label>'+'<div class="cursor-pet-setting"><h3 style="font-size:15px;font-weight:800;margin:8px 0 10px">마우스 따라다니는 캐릭터</h3>'+cursorPetFields(s)+'</div>'+'<button class="btn-adm btn-adm-primary">설정 저장</button></form></section>';
     return adminShell({settings,user,csrf,title:'언론사 설정',active:'settings',body,query});
   }
   const heroCats = topCategories(categories);
@@ -970,6 +991,12 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
         <label class="adm-field"><span>예금주</span><input type="text" name="donation_holder" value="${esc(s.donation_holder)}"></label>
       </div>
       <label class="adm-field"><span>후원 안내 문구</span><input type="text" name="donation_note" value="${esc(s.donation_note)}" maxlength="140" placeholder="독자 여러분의 응원이 지역 저널리즘을 키웁니다."></label>
+    </section>
+
+    <section class="adm-card" id="cursor-pet">
+      <header class="adm-card-head"><h2>마우스 따라다니는 캐릭터 <span class="adm-muted">온조 친구 · 고객사 설정</span></h2></header>
+      <p class="adm-hint">독자 화면에서 아주 작은 온조 친구가 마우스 커서를 부드럽게 따라다닙니다. 사용 여부와 이미지는 고객사가 직접 고릅니다.</p>
+      ${cursorPetFields(s)}
     </section>
 
     <div class="editor-actions sticky-save">
