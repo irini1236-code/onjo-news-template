@@ -319,10 +319,10 @@ def sticky_nav_probe(pg):
 
 
 def sticky_ok(st, allow_top_zero=False):
-    """v14.15 sticky 메뉴 바: 스크롤 시 상단 고정(fixed · top 0 · 슬림 높이 42~60px · 화면 가득 · z≥80 · 자리표시 1) + 맨 위에서 제자리."""
+    """v14.15 sticky 메뉴 바: 스크롤 시 상단 고정(fixed · top 0 · 슬림 높이 34~60px — v14.18 D 컴팩트 메뉴 39px 포함 · 화면 가득 · z≥80 · 자리표시 1) + 맨 위에서 제자리."""
     p = st["pin"]
     b = st["back"]
-    return bool(p["pinned"] and p["pos"] == "fixed" and p["top"] == 0 and 42 <= p["h"] <= 60 and p["left"] == 0 and abs(p["right"] - p["vw"]) <= 1 and p["w"] == p["vw"] and p["z"] >= 80 and p["onTop"] and p["spacer"] == 1 and p["overflow"] == 0 and (not b["pinned"]) and b["pos"] != "fixed" and b["spacer"] == 0 and (b["top"] > 0 or (allow_top_zero and b["top"] >= 0)))
+    return bool(p["pinned"] and p["pos"] == "fixed" and p["top"] == 0 and 34 <= p["h"] <= 60 and p["left"] == 0 and abs(p["right"] - p["vw"]) <= 1 and p["w"] == p["vw"] and p["z"] >= 80 and p["onTop"] and p["spacer"] == 1 and p["overflow"] == 0 and (not b["pinned"]) and b["pos"] != "fixed" and b["spacer"] == 0 and (b["top"] > 0 or (allow_top_zero and b["top"] >= 0)))
 
 
 def missing_images(pg):
@@ -2097,8 +2097,8 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
       };
     })()""")
     check("v14.15 D 헤더: 흰 로고·유틸 바(.feed-top · 제호 + 국기 6·검색·제보·로그인 한 줄) + 그 아래 언론사 대표색 메뉴 줄 띠(.nav-feed · 흰 글씨 · 가는 강조색 accent 포인트 줄 · 그라데이션·입체 그림자) · 활성 알약 없음 · 가로 넘침 0",
-          bool(d_hdr) and d_hdr["type"] == "feed" and d_hdr["hdr"] and d_hdr["top"] and d_hdr["bar"] and d_hdr["nav"] and 100 <= d_hdr["hdrH"] <= 120
-          and 52 <= d_hdr["topH"] <= 64 and 42 <= d_hdr["navH"] <= 50 and d_hdr["topbar"] == 0
+          bool(d_hdr) and d_hdr["type"] == "feed" and d_hdr["hdr"] and d_hdr["top"] and d_hdr["bar"] and d_hdr["nav"] and 88 <= d_hdr["hdrH"] <= 110
+          and 52 <= d_hdr["topH"] <= 64 and 36 <= d_hdr["navH"] <= 44 and d_hdr["topbar"] == 0
           and d_hdr["brandInTop"] and d_hdr["utilInTop"] and (not d_hdr["navInTop"]) and d_hdr["navBelowTop"] and d_hdr["brandUtilSameRow"]
           and d_hdr["topBg"] == "rgb(255, 255, 255)" and d_hdr["navBg"] == "rgb(30, 58, 138)" and "gradient" in d_hdr["navImg"] and d_hdr["navShadow"] != "none"
           and d_hdr["navBorderB"] == "3px rgb(249, 115, 22)"
@@ -2252,14 +2252,14 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     })()""")
-    check("v14.6 D 커버 3/4 포스터 + 1/4 롤링 목록(PC 1440): 아래 3단(.feed-briefs)과 좌우 끝선·폭 정확히 일치 · 2열 그리드(3:1 · 왼쪽 약 74% · 오른쪽 약 25% · 간격 14px) · 메인·패널·활성 포스터 높이 모두 같음(430px) · 포스터 4장 중 활성 1장만 보임 · 사진이 박스 전체를 채움",
-          bool(d_hero) and d_hero["main"] and d_hero["sidebar"] == 0 and d_hero["heroN"] == 1 and d_hero["firstIsHero"] and d_hero["heroPad"] >= 36
+    check("v14.18 D 커버 3/4 포스터 + 1/4 롤링 목록(PC 1440 · 노트북 한 화면 컴팩트): 아래 3단(.feed-topnews)과 좌우 끝선·폭 정확히 일치 · 2열 그리드(3:1 · 왼쪽 약 74% · 오른쪽 약 25% · 간격 12px) · 메인·패널·활성 포스터 높이 모두 같음(376px) · 위 여백 24px · 포스터 4장 중 활성 1장만 보임 · 사진이 박스 전체를 채움",
+          bool(d_hero) and d_hero["main"] and d_hero["sidebar"] == 0 and d_hero["heroN"] == 1 and d_hero["firstIsHero"] and 20 <= d_hero["heroPad"] <= 30
           and d_hero["heroGridCols"] == 2 and d_hero["heroLeft"] == d_hero["briefsLeft"]
           and d_hero["briefsW"] <= d_hero["heroW"] - 300 and d_hero["briefsW"] >= 760 and d_hero["heroW"] >= 1000
           and d_hero["heroKids"] == ["fh-main", "fh-roll"]
           and d_hero["mainW"] == d_hero["boxW"] and d_hero["rollW"] > 0
           and 0.76 <= d_hero["mainRatio"] <= 0.80 and 0.20 <= d_hero["rollRatio"] <= 0.24 and 10 <= d_hero["mainRollGap"] <= 20
-          and d_hero["mainH"] == d_hero["rollH"] == d_hero["boxH"] and 445 <= d_hero["mainH"] <= 475
+          and d_hero["mainH"] == d_hero["rollH"] == d_hero["boxH"] and 365 <= d_hero["mainH"] <= 395
           and d_hero["mainPos"] == "relative" and d_hero["boxPos"] == "absolute" and d_hero["boxCoversMain"] and d_hero["boxOverflow"] == "hidden" and d_hero["boxRadius"] >= 24
           and d_hero["slideN"] == 4 and d_hero["activeSlideN"] == 1 and d_hero["activeSlideIdx"] == 0 and d_hero["heroH1"] == 1 and d_hero["heroH2"] == 3
           and d_hero["photoCovers"] and d_hero["photoImgOk"] and d_hero["imgFit"] == "cover" and d_hero["photoHref"].startswith("/article/")
@@ -2298,10 +2298,10 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_hit["title"] and d_hit["title"]["href"].startswith("/article/") and d_hit["title"]["tag"] == "A"
           and d_hit["cta"] is None
           and d_hit["top"]["href"] == d_hit["title"]["href"], d_hit)
-    check("v14.6 D 1/4 롤링 목록: 사진+제목 카드 4장이 패널 높이(430px)를 4등분(각 100px)해 위에서 끝까지 빈틈없이 채움(첫 카드 top=목록 top · 마지막 카드 bottom=패널 bottom) · 카드마다 사진 로드(100×80)+제목 3줄 clamp · 4개 기사 모두 다름(헤드라인 4건과 같은 기사)",
+    check("v14.18 D 1/4 롤링 목록: 사진+제목 카드 4장이 패널 높이(376px)를 4등분(간격 8px · 각 88px)해 위에서 끝까지 빈틈없이 채움(첫 카드 top=목록 top · 마지막 카드 bottom=패널 bottom) · 카드마다 사진 로드(86×72)+제목 3줄 clamp · 4개 기사 모두 다름(헤드라인 4건과 같은 기사)",
           bool(d_hero) and d_hero["itemN"] == 4 and len(set(d_hero["itemHrefs"])) == 4 and len(set(d_hero["itemTitles"])) == 4
           and all(len(t) > 5 for t in d_hero["itemTitles"]) and d_hero["itemTitleClamp"] == "3"
-          and all(h == d_hero["itemHeights"][0] for h in d_hero["itemHeights"]) and 80 <= d_hero["itemHeights"][0] <= 110
+          and all(h == d_hero["itemHeights"][0] for h in d_hero["itemHeights"]) and 82 <= d_hero["itemHeights"][0] <= 95
           and d_hero["firstItemTop"] == d_hero["listTop"] == d_hero["rollTop"] and d_hero["lastItemBottom"] == d_hero["listBottom"] == d_hero["rollBottom"]
           and d_hero["itemImgsOk"] and all(t["w"] >= 64 for t in d_hero["itemThumbs"])
           and set(d_hero["itemHrefs"]) == set(d_hero["heroHrefList"]), d_hero)
@@ -2382,10 +2382,10 @@ def run_admin_settings_tests(browser, reader, admin, api_info):
           and d_hero["tnRadius"] >= 14 and abs(d_hero["tnRatio"] - 1.6) <= 0.05 and d_hero["tnTitleClamp"] == "2" and d_hero["tnSumN"] == 0
           and d_hero["tnCats"] == 8 and d_hero["tnKicker"] == "" and d_hero["tnH2"] == "탑뉴스"
           and d_hero["tnHasBrief"] == 0 and d_hero["heroIdCount"] == 4 and d_hero["briefIdCount"] == 8 and d_hero["allIdCount"] == 12 and d_hero["idsOverlap"] == 0 and d_hero["overflow"] == 0 and d_hero["tnRows"] == 2, d_hero)
-    check("v14.10 D 최신뉴스 한 줄 롤링 티커: 헤더 바로 아래 띠(높이 40~44px) · '최신뉴스' 배지 · 최신 기사 8~10건 · 활성 1건(위로 슬라이드·페이드) · 제목 nowrap·overflow hidden·ellipsis(1줄)",
-          bool(tnk) and 40 <= tnk["h"] <= 44 and 0 <= tnk["gapHdr"] <= 2 and tnk["label"] == "최신뉴스"
+    check("v14.18 D 최신뉴스 한 줄 롤링 티커: 헤더 바로 아래 띠(높이 32~36px — 컴팩트 34px) · '최신뉴스' 배지 · 최신 기사 8~10건 · 활성 1건(위로 슬라이드·페이드) · 제목 nowrap·overflow hidden·ellipsis(1줄)",
+          bool(tnk) and 32 <= tnk["h"] <= 36 and 0 <= tnk["gapHdr"] <= 2 and tnk["label"] == "최신뉴스"
           and 8 <= tnk["n"] <= 10 and tnk["active"] == 1 and tnk["activeLink"].startswith("/article/")
-          and tnk["nowrap"] == "nowrap" and tnk["ellipsis"] == "ellipsis" and tnk["ov"] == "hidden" and 20 <= tnk["vh"] <= 30
+          and tnk["nowrap"] == "nowrap" and tnk["ellipsis"] == "ellipsis" and tnk["ov"] == "hidden" and 20 <= tnk["vh"] <= 24
           and tnk["hasLatest"] == 0 and tnk["hasBrief"] == 0, tnk)
     check("v14.1 D top 배너: 탑뉴스 그리드 아래 넉넉한 여백(40px+) 뒤 · 카테고리 섹션 위에 배치 + 배너 이미지 로드",
           bool(d_hero) and d_hero["adAfterBriefs"] and d_hero["adBeforeLatest"] and d_hero["adImg"] >= 1, d_hero)
@@ -2724,9 +2724,9 @@ def run_settings_tail_tests(pg, mpg):
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
     })()""")
     _kst2 = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
-    check("v14.17 D 중앙 로고 헤더: 1단 흰 바 112~120px · 로고 위 여유(14px+) · 왼쪽 위 국기 7개 → 아래 '최종편집: YYYY-MM-DD HH:mm'(KST 시계 · 둘 사이 8~10px) · 로고·제호 정중앙(오차 ≤2px) · 심벌 68px·제호 46px · 우측 유틸 검색·제보·광고문의·로그인 한 줄 · 가로 넘침 0",
-          bool(d_center) and 112 <= d_center["barH"] <= 120 and d_center["brandTopGap"] >= 14 and d_center["brandCenterOffset"] <= 2 and d_center["symH"] == 68 and abs(d_center["symW"] - d_center["symH"]) <= 1 and d_center["txtFs"] >= 44
-          and re.match(r"^최종편집: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", d_center["edText"]) is not None and d_center["edKst"] and d_center["flagsAboveEd"] and 8 <= d_center["flagEdGap"] <= 10 and d_center["edLeft"] <= 120
+    check("v14.18 D 중앙 로고 헤더: 1단 흰 바 94~100px(컴팩트 96px) · 로고 위 여유(8px+) · 왼쪽 위 국기 7개 → 아래 '최종편집: YYYY-MM-DD HH:mm'(KST 시계 · 둘 사이 6~8px) · 로고·제호 정중앙(오차 ≤2px) · 심벌 58px·제호 40px · 우측 유틸 검색·제보·광고문의·로그인 한 줄 · 가로 넘침 0",
+          bool(d_center) and 94 <= d_center["barH"] <= 100 and d_center["brandTopGap"] >= 8 and d_center["brandCenterOffset"] <= 2 and d_center["symH"] == 58 and abs(d_center["symW"] - d_center["symH"]) <= 1 and d_center["txtFs"] >= 38
+          and re.match(r"^최종편집: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", d_center["edText"]) is not None and d_center["edKst"] and d_center["flagsAboveEd"] and 6 <= d_center["flagEdGap"] <= 8 and d_center["edLeft"] <= 120
           and abs((datetime.datetime.strptime(d_center["edText"].replace("최종편집: ", ""), "%Y-%m-%d %H:%M") - datetime.datetime.strptime(_kst2, "%Y-%m-%d %H:%M")).total_seconds()) <= 120
           and d_center["taglineTop"] == 1 and "세종의 오늘" in d_center["tagline"] and d_center["utilRight"] and d_center["utilSeg"] == 0
           and [x["href"] for x in d_center["utilAnchors"]] == ["/search", "/report", "/location#contact", "/admin/login"] and [x["text"] for x in d_center["utilAnchors"]][1:] == ["제보", "광고문의", "로그인"] and d_center["utilOneRow"]
@@ -3660,7 +3660,7 @@ def run_translate_tests(browser):
     # v14.9: 구글 번역 상단 바(신형 iframe.VIpgJd-ZVi9od-ORHb-OEVmcd · 구형 .goog-te-banner-frame)를 0px로 숨기고
     # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
     css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
-    check("v14.17 스타일시트 캐시 버전 갱신(style.css?v=29)", css_v == "/assets/style.css?v=29", css_v)
+    check("v14.18 스타일시트 캐시 버전 갱신(style.css?v=30)", css_v == "/assets/style.css?v=30", css_v)
     sim = pg.evaluate("""(() => {
       const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
       const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';
