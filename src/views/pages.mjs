@@ -359,13 +359,14 @@ export function renderArticlePage(p) {
   const canonicalPath = `/article/${a.id}`;
   const abs = absUrl(settings, canonicalPath);
   const publishedTime = a.effective_at || a.published_at || a.created_at;
-  const usePrefix = a.body_prefix && settings.use_name_prefix !== '0';
+  const greetingBox=a.body_layout==='greeting_box';
+  const usePrefix = !greetingBox && a.body_prefix && settings.use_name_prefix !== '0';
   // v14.14: 본문에 섞인 <iframe> 태그(옛 굿뉴스365 영상 기사)는 본문 글자로 내보내지 않는다 —
   //        유튜브 영상은 위의 videoEmbed(articleYoutubeId)가 안전한 임베드로 재생한다.
-  const rawBody = String(a.body || '').replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '').replace(/<iframe\b[^>]*\/?>/gi, '').trim();
+  const rawBody = greetingBox ? String(a.body || '') : String(a.body || '').replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '').replace(/<iframe\b[^>]*\/?>/gi, '').trim();
   const prefixHtml = usePrefix && !/^\s*\[/.test(rawBody) ? `[${esc(settings.site_name || '')}]` : '';
   const bodyHtml = bodyToHtml(rawBody, prefixHtml);
-  const midBanner = spliceMidBanner(bodyHtml, bannerSlot('article_mid', banners, 'ad-mid'));
+  const midBanner = greetingBox?bodyHtml:spliceMidBanner(bodyHtml, bannerSlot('article_mid', banners, 'ad-mid'));
   const caption = composeCaption(a.image_caption, a.image_credit);
   const portraitLeft = a.image && a.image_layout === 'left_200';
   const picture = a.image ? `<figure class="art-figure${portraitLeft ? ' art-portrait' : ''}">
@@ -467,7 +468,7 @@ export function renderArticlePage(p) {
           </div>
           ${videoEmbed(settings, a)}
           ${portraitLeft ? '' : picture}
-          ${aiSummaryHtml}<div class="art-body" itemprop="articleBody">
+          ${aiSummaryHtml}<div class="art-body${greetingBox?' art-greeting':''}" itemprop="articleBody">
             ${portraitLeft ? picture : ''}${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}
           </div>
           <div class="art-ending">

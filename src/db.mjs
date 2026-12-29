@@ -154,6 +154,7 @@ CREATE TABLE IF NOT EXISTS articles (
   image_caption TEXT NOT NULL DEFAULT '',
   image_credit TEXT NOT NULL DEFAULT '',
   image_layout TEXT NOT NULL DEFAULT '',
+  body_layout TEXT NOT NULL DEFAULT '',
   is_top INTEGER NOT NULL DEFAULT 0,
   is_breaking INTEGER NOT NULL DEFAULT 0,
   is_main_photo INTEGER NOT NULL DEFAULT 0,
@@ -226,6 +227,7 @@ const ARTICLE_MIGRATIONS = [
   ['ai_summary', "TEXT NOT NULL DEFAULT ''"],
   ['tags', "TEXT NOT NULL DEFAULT ''"],
   ['image_layout', "TEXT NOT NULL DEFAULT ''"],
+  ['body_layout', "TEXT NOT NULL DEFAULT ''"],
   // v13: 굿뉴스365 구 CMS 기사번호(/news/articleView.html?idxno=N) → 기사 id 매핑 (없으면 NULL)
   ['legacy_idxno', 'INTEGER DEFAULT NULL'],
   // v14.14: 메인 화면 ‘포토’·‘영상’ 섹션 전용 노출 플래그
