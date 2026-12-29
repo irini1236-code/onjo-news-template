@@ -346,7 +346,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
           </div>
           <div id="videoField" class="video-field"${a.article_type === 'video' ? '' : ' hidden style="display:none"'}>
             <label class="adm-field"><span>동영상 &lt;iframe&gt; 태그 또는 유튜브 URL <small>동영상뉴스일 때만 입력 — 유튜브·쇼츠 주소나 iframe HTML 전체를 붙여 넣으면 서버가 주소·유튜브 ID만 추출해 저장합니다(HTML 태그는 저장·출력하지 않습니다).</small></span>
-              <textarea name="video_url" rows="3" maxlength="2000" placeholder="ex) &lt;iframe width='640' height='360' src='https://www.youtube.com/embed/...' allowfullscreen&gt;&lt;/iframe&gt;&#10;또는 https://www.youtube.com/watch?v=... · https://youtube.com/shorts/...">${esc(a.video_url)}</textarea>
+              <textarea name="video_url" rows="5" maxlength="2000" placeholder="ex) &lt;iframe width='640' height='360' src='https://www.youtube.com/embed/...' allowfullscreen&gt;&lt;/iframe&gt;&#10;또는 https://www.youtube.com/watch?v=... · https://youtube.com/shorts/...">${esc(a.video_url)}</textarea>
             </label>
             <label class="adm-field"><span>영상 비율 <small>비우면 입력값(iframe 크기·shorts 주소)으로 자동 판별</small></span><select name="video_orientation">
               <option value="" ${!a.video_orientation ? 'selected' : ''}>자동</option>
