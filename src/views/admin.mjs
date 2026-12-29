@@ -41,7 +41,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
   const siteName = settings.site_name || '관리자';
   const type = SITE_TYPES[settings.site_type] ? settings.site_type : 'classic';
   const t = SITE_TYPES[type];
-  const nav = NAV.map((n) => `<a class="adm-nav-item${active === n.key ? ' is-active' : ''}" href="${n.href}">${esc(n.label)}${n.key === 'reports' && reportsNew ? `<span class="adm-badge">${reportsNew}</span>` : ''}</a>`).join('');
+  const nav=NAV.filter(n=>user.role==='hq'||['dash','articles','new','banners','settings'].includes(n.key)).map((n) => `<a class="adm-nav-item${active === n.key ? ' is-active' : ''}" href="${n.href}">${esc(n.label)}${n.key === 'reports' && reportsNew ? `<span class="adm-badge">${reportsNew}</span>` : ''}</a>`).join('');
   return `<!doctype html>
 <html lang="ko" style="${adminPaletteStyle(settings)}">
 <head>
@@ -176,7 +176,7 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
         <p class="adm-hint">플랜과 저장 용량은 <a href="/admin/settings#plan">언론사 설정</a>에서 변경합니다.</p>
       </section>
       <section class="adm-card">
-        <header class="adm-card-head"><h2>적용 중인 레이아웃</h2><a class="adm-link" href="/admin/settings#type">변경 →</a></header>
+        <header class="adm-card-head"><h2>적용 중인 레이아웃</h2>${user.role==="hq"?'<a class="adm-link" href="/admin/settings#type">변경 →</a>':''}</header>
         <div class="type-summary"><span class="type-pill">타입 ${t.code}</span><strong>${esc(t.name)}</strong><p>${esc(t.desc)}</p></div>
       </section>
       <section class="adm-card">
@@ -185,7 +185,7 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
           <dt>기사 송고</dt><dd><code>POST /api/onjo/articles</code></dd>
           <dt>사진·정정 교체</dt><dd><code>PATCH /api/onjo/articles/:id</code></dd>
           <dt>배너 등록</dt><dd><code>POST /api/onjo/banners</code></dd>
-          <dt>인증</dt><dd><code>X-API-Key: ${esc((settings.api_key || '').slice(0, 12))}…</code></dd>
+          ${user.role==='hq'?`<dt>인증</dt><dd><code>X-API-Key: ${esc((settings.api_key || '').slice(0, 12))}…</code></dd>`:''}
         </dl>
       </section>
       <section class="adm-card">
@@ -718,6 +718,11 @@ export function reportsPage({ settings, user, csrf, reports, query }) {
 
 export function settingsPage({ settings, user, csrf, storage, categories = [], query }) {
   const s = settings;
+  if(user.role !== 'hq'){
+    const fields=[['site_name','제호'],['site_name_en','영문 제호'],['tagline','한 줄 소개'],['reg_number','등록번호'],['reg_date','등록일'],['business_number','사업자등록번호'],['publisher','발행인'],['editor','편집인'],['youth_protector','청소년보호책임자'],['ombudsman','고충처리인'],['address','주소'],['phone','전화'],['email','이메일']];
+    const body='<section class="adm-card"><h2>언론사 기본 정보</h2><form method="post" action="/admin/settings"><input type="hidden" name="_csrf" value="'+esc(csrf)+'">'+fields.map(([k,label])=>'<label class="adm-field"><span>'+label+'</span><input type="text" name="'+k+'" value="'+esc(s[k]||'')+'"></label>').join('')+'<label class="adm-field"><span>매체 소개</span><textarea name="about_text">'+esc(s.about_text||'')+'</textarea></label><button class="btn-adm btn-adm-primary">설정 저장</button></form></section>';
+    return adminShell({settings,user,csrf,title:'언론사 설정',active:'settings',body,query});
+  }
   const heroCats = topCategories(categories);
   const heroSel = String(s.hero_right_category_slug || 'politics');
   const sideOptions = (sel) => `<option value="">자동 (상위 카테고리 순)</option>` + (categories || []).map((c) => `<option value="${esc(c.slug)}" ${sel === c.slug ? 'selected' : ''}>${c.parent_id != null ? '↳ ' : ''}${esc(c.name)} (${esc(c.slug)})</option>`).join('');

@@ -2,7 +2,7 @@
 
 import {
   esc, truncate, fmtDateTime, fmtDate, bodyToHtml, composeCaption, youtubeEmbed, parseAiSummary,
-  articleYoutubeId, youtubeThumbUrl,
+  articleYoutubeId, youtubeThumbUrl, firstBodyImage,
 } from '../util.mjs';
 import {
   ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf, metaLine, cardGrid,
@@ -413,9 +413,9 @@ export function renderArticlePage(p) {
   const bodyHtml = bodyToHtml(rawBody, prefixHtml);
   const midBanner = greetingBox?bodyHtml:spliceMidBanner(bodyHtml, bannerSlot('article_mid', banners, 'ad-mid'));
   const caption = composeCaption(a.image_caption, a.image_credit);
-  const portraitLeft = a.image && a.image_layout === 'left_200';
-  const picture = a.image ? `<figure class="art-figure${portraitLeft ? ' art-portrait' : ''}">
-            <img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}" ${portraitLeft ? 'width="200"' : ''} fetchpriority="high">
+  const portraitLeft = a.image && ['left_200','left_420'].includes(a.image_layout);
+  const picture = a.image && firstBodyImage(rawBody)!==a.image ? `<figure class="art-figure${portraitLeft ? (a.image_layout==='left_200'?' art-portrait':' art-poster') : ''}">
+            <img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}" ${portraitLeft ? (a.image_layout==='left_200'?'width="200"':'width="420"') : ''} fetchpriority="high">
             ${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}
           </figure>` : '';
   // ✨ AI 핵심 한 줄 요약 — shown at the top of the body when enabled in admin settings and present on the article.
@@ -438,7 +438,7 @@ export function renderArticlePage(p) {
     '@type': 'NewsArticle',
     headline: truncate(a.title, 110),
     description: truncate(a.subtitle || rawBody, 200),
-    ...(a.image ? { image: [absUrl(settings, a.image)] } : {}),
+    ...((a.image||firstBodyImage(rawBody)) ? { image: [absUrl(settings, a.image||firstBodyImage(rawBody))] } : {}),
     datePublished: new Date(publishedTime).toISOString(),
     dateModified: new Date(a.updated_at || publishedTime).toISOString(),
     articleSection: a.category_name || '',
@@ -461,7 +461,7 @@ export function renderArticlePage(p) {
     og: {
       type: 'article',
       title: `${a.title}${a.subtitle ? ` - ${a.subtitle}` : ''}`,
-      image: a.image || settings.og_image || '',
+      image: a.image || firstBodyImage(rawBody) || settings.og_image || '',
       imageAlt: a.image_caption || a.title,
       publishedTime: new Date(publishedTime).toISOString(),
       modifiedTime: new Date(a.updated_at || publishedTime).toISOString(),
@@ -599,7 +599,7 @@ export function renderReportPage({ settings, categories, banners, tickerItems, l
 /* ---------------------------------- policy pages ---------------------------------- */
 
 function policyShell(settings, title, kicker, paragraphs, { metaHtml } = {}) {
-  const desc = metaHtml !== undefined ? metaHtml : `시행일: ${esc(fmtDate(Date.now()))}`;
+  const desc = metaHtml || '';
   return `<main id="main" class="policy-page">
     <div class="container">
       <header class="page-head">
@@ -657,7 +657,7 @@ function ombudsmanInfo(settings) {
 
 export function renderPolicyPage({ settings, categories, banners, tickerItems, lastEdited, kind }) {
   const name = settings.site_name || '본 매체';
-  const contact = [settings.email ? `이메일 ${settings.email}` : '', settings.phone ? `전화 ${settings.phone}` : '', settings.address ? `주소 ${settings.address}` : ''].filter(Boolean).join(', ') || '문의처는 관리자 설정에 등록되어 있습니다.';
+  const contact = [settings.email ? `이메일 ${settings.email}` : '', settings.phone ? `전화 ${settings.phone}` : ''].filter(Boolean).join(', ') || '문의처는 관리자 설정에 등록되어 있습니다.';
   const telHref = settings.phone ? `tel:${esc(settings.phone.replace(/[^0-9+]/g, ''))}` : '';
   const mailHref = settings.email ? `mailto:${esc(settings.email)}` : '';
   let title = ''; let kicker = ''; let paras = []; let canonicalPath = ''; let description = ''; let jsonLd = []; let shellOpts = {};
@@ -689,7 +689,7 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
     paras = [
       ['신문사 소개', aboutParas.map((t) => `<p>${esc(t)}</p>`).join('')],
       ['등록 정보', infoHtml],
-      ['취재·편집 원칙', `<p>${esc(name)}은 사실 확인과 공정성, 편집의 독립성을 원칙으로 지역의 현안을 취재·보도합니다. 보도에 오류가 확인되면 지체 없이 바로잡으며, 독자와 기사로 인한 피해에 대한 고충 및 정정·반론 청구는 고충처리인을 통해 처리합니다.</p><div class="policy-cta"><a class="btn btn-outline btn-sm" href="/ethics">언론윤리강령</a><a class="btn btn-outline btn-sm" href="/ombudsman">고충처리인 안내</a><a class="btn btn-brand btn-sm" href="/report">기사 제보</a></div>`],
+      ['취재·편집 원칙', `<p>${esc(koreanParticle(name,'은','는'))} 사실 확인과 공정성, 편집의 독립성을 원칙으로 지역의 현안을 취재·보도합니다. 보도에 오류가 확인되면 지체 없이 바로잡으며, 독자와 기사로 인한 피해에 대한 고충 및 정정·반론 청구는 고충처리인을 통해 처리합니다.</p><div class="policy-cta"><a class="btn btn-outline btn-sm" href="/ethics">언론윤리강령</a><a class="btn btn-outline btn-sm" href="/ombudsman">고충처리인 안내</a><a class="btn btn-brand btn-sm" href="/report">기사 제보</a></div>`],
     ];
     description = aboutParas.join(' ');
     shellOpts = { metaHtml: settings.tagline ? esc(settings.tagline) : '' };
@@ -717,7 +717,7 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
     const ways = [omContact, phoneLink, '<a href="/report">기사 제보·고충 접수 폼</a>'].filter(Boolean).join(' · ');
     const who = om.name ? `${esc(om.name)}${om.note ? ` <small class="omb-note">(${esc(om.note)})</small>` : ''}` : esc(name);
     paras = [
-      ['', `<p>${esc(name)}은 독자의 고충과 기사로 인한 피해를 신속·공정하게 처리하기 위해 고충처리인을 운영합니다.</p>`],
+      ['', `<p>${esc(koreanParticle(name,'은','는'))} 독자의 고충과 기사로 인한 피해를 신속·공정하게 처리하기 위해 고충처리인을 운영합니다.</p>`],
       ['고충처리인', `<div class="omb-card"><span class="omb-kicker">고충처리인</span><strong class="omb-name">${who}</strong>${ways ? `<p class="omb-contact">${ways}</p>` : ''}</div>`],
       ['고충처리인의 역할', `<ul class="policy-list"><li>독자·이용자의 고충 접수 및 처리</li><li>기사로 인한 권리 침해 상담과 구제 절차 안내</li><li>정정보도·반론보도·추후보도 청구의 접수와 처리</li><li>편집국에 대한 개선 요청 및 언론 윤리 준수 점검</li></ul>`],
       ['정정 · 반론 · 추후보도 청구 절차', `<ol class="policy-steps"><li><strong>접수</strong> 고충처리인에게 전화·이메일·기사 제보 폼으로 청구 내용과 관련 기사를 알려주세요.</li><li><strong>사실 확인</strong> 접수된 내용의 사실관계와 보도 경위를 취재진이 확인합니다.</li><li><strong>처리</strong> 정정·반론·추후보도 요건에 해당하면 관련 법령과 편집규약에 따라 기사를 수정하거나 반론을 게재합니다.</li><li><strong>결과 통지</strong> 처리 결과를 청구인에게 지체 없이 알려드립니다.</li></ol>`],
@@ -728,7 +728,7 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
   } else if (kind === 'ethics') {
     title = '언론윤리강령 · 편집규약'; kicker = 'ETHICS & EDITORIAL CHARTER'; canonicalPath = '/ethics';
     paras = [
-      ['', `<p>${esc(name)}은 헌법이 보장하는 언론의 자유와 사회적 책임을 함께 받아들이며, 공정하고 정확한 보도를 통해 지역 공동체와 공공의 이익에 기여하기 위해 다음과 같은 언론윤리강령과 편집규약을 지킵니다.</p>`],
+      ['', `<p>${esc(koreanParticle(name,'은','는'))} 헌법이 보장하는 언론의 자유와 사회적 책임을 함께 받아들이며, 공정하고 정확한 보도를 통해 지역 공동체와 공공의 이익에 기여하기 위해 다음과 같은 언론윤리강령과 편집규약을 지킵니다.</p>`],
       ['제1조 (정론직필의 원칙)', `<p>공공의 이익을 위해 진실을 추구하고, 권력과 이해관계로부터 독립하여 사실에 근거한 보도를 합니다.</p>`],
       ['제2조 (사실 확인과 공정성)', `<p>기사는 충분한 취재와 사실 확인을 거쳐 작성하며, 당사자에게 의견을 들을 기회를 제공합니다. 사실과 의견을 명확히 구분합니다.</p>`],
       ['제3조 (편집의 독립성)', `<p>광고주, 후원자, 정치적·경제적 이해관계는 취재와 편집에 영향을 미치지 않습니다. 기사 작성과 광고·협찬은 명확히 분리합니다.</p>`],
@@ -744,7 +744,7 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
     title = '저작권보호정책'; kicker = 'COPYRIGHT POLICY'; canonicalPath = '/copyright';
     const copyContact = [mailHref ? `<a href="${mailHref}">${esc(settings.email)}</a>` : '', telHref ? `<a href="${telHref}">${esc(settings.phone)}</a>` : ''].filter(Boolean).join(' 또는 ') || '관리자 설정에 등록된 문의처';
     paras = [
-      ['', `<p>${esc(name)}은 모든 콘텐츠의 저작권을 존중하고 보호하기 위해 다음과 같이 저작권보호정책을 운영합니다.</p>`],
+      ['', `<p>${esc(koreanParticle(name,'은','는'))} 모든 콘텐츠의 저작권을 존중하고 보호하기 위해 다음과 같이 저작권보호정책을 운영합니다.</p>`],
       ['제1조 (저작권의 귀속)', `<p>${esc(name)} 홈페이지에 게재된 기사, 사진, 영상, 카드뉴스, 그래픽, 제호·로고 등 모든 콘텐츠의 저작권은 ${esc(name)} 또는 해당 원저작자에게 있습니다.</p>`],
       ['제2조 (무단 전재·재배포 금지)', `<p>이용자는 콘텐츠를 회사의 사전 승낙 없이 복제, 전재, 배포, 방송, 수정, 변형하거나 상업적으로 이용할 수 없습니다. 출처를 밝히더라도 무단 전재는 허용되지 않습니다.</p>`],
       ['제3조 (AI 크롤링·학습·재배포 금지)', `<p>검색엔진 및 뉴스 수집 서비스의 정상적인 색인을 제외하고, 자동화된 수단(크롤러, 스크래퍼 등)으로 콘텐츠를 대량 수집하거나 인공지능(AI) 학습·생성·재배포에 이용하는 행위를 금지합니다.</p>`],
@@ -766,7 +766,7 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
   } else if (kind === 'privacy') {
     title = '개인정보처리방침'; kicker = 'PRIVACY POLICY'; canonicalPath = '/privacy';
     paras = [
-      ['', `<p>${esc(name)}(이하 “회사”)은 「개인정보 보호법」 등 관련 법령을 준수하며, 이용자의 개인정보를 안전하게 보호하기 위해 다음과 같이 개인정보처리방침을 수립·공개합니다.</p>`],
+      ['', `<p>${esc(name)}(이하 “회사”)는 「개인정보 보호법」 등 관련 법령을 준수하며, 이용자의 개인정보를 안전하게 보호하기 위해 다음과 같이 개인정보처리방침을 수립·공개합니다.</p>`],
       ['제1조 (수집하는 개인정보 항목 및 방법)', `<p>회사는 기사 제보, 문의 응대, 구독 등 서비스 제공 과정에서 이름, 연락처, 이메일 주소 등 이용자가 직접 입력한 정보를 수집합니다.</p>`],
       ['제2조 (개인정보의 수집·이용 목적)', `<p>수집한 정보는 제보 내용 확인 및 취재 연락, 민원 처리, 서비스 품질 개선 목적으로만 이용합니다.</p>`],
       ['제3조 (개인정보의 보유 및 파기)', `<p>개인정보는 수집·이용 목적이 달성되면 지체 없이 파기합니다. 다만, 관련 법령에 따라 보존이 필요한 정보는 해당 기간 동안 보관합니다. 기사 제보 정보는 처리 완료 후 3개월간 보관 후 파기합니다.</p>`],
@@ -777,7 +777,7 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
   } else if (kind === 'terms') {
     title = '이용약관'; kicker = 'TERMS OF SERVICE'; canonicalPath = '/terms';
     paras = [
-      ['', `<p>본 약관은 ${esc(name)}이 제공하는 인터넷신문 서비스의 이용 조건과 절차, 이용자와 회사의 권리·의무를 규정합니다.</p>`],
+      ['', `<p>본 약관은 ${esc(koreanParticle(name,'이','가'))} 제공하는 인터넷신문 서비스의 이용 조건과 절차, 이용자와 회사의 권리·의무를 규정합니다.</p>`],
       ['제1조 (목적)', `<p>이 약관은 회사가 운영하는 웹사이트에서 제공하는 뉴스 콘텐츠 및 관련 서비스의 이용에 관한 사항을 정하는 것을 목적으로 합니다.</p>`],
       ['제2조 (콘텐츠의 저작권)', `<p>회사가 제작·게재한 기사, 사진, 영상 등의 콘텐츠에 대한 저작권은 회사 또는 원저작자에게 있습니다. 이를 무단 전재·복제·배포·변형하는 행위는 저작권법 등 관련 법령에 의해 금지됩니다. 자세한 내용은 <a href="/copyright">저작권보호정책</a>을 참고하세요.</p>`],
       ['제3조 (이용자의 의무)', `<p>이용자는 서비스를 이용하면서 타인의 권리를 침해하거나 법령에 위반되는 행위를 하여서는 안 됩니다.</p>`],
@@ -788,7 +788,7 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
     title = '청소년보호정책'; kicker = 'YOUTH POLICY'; canonicalPath = '/youth';
     const yp = settings.youth_protector || settings.editor || '';
     paras = [
-      ['', `<p>${esc(name)}은 청소년이 건전한 인격체로 성장할 수 있도록 유해 정보로부터 청소년을 보호하기 위하여 다음과 같이 청소년보호정책을 수립·시행합니다.</p>`],
+      ['', `<p>${esc(koreanParticle(name,'은','는'))} 청소년이 건전한 인격체로 성장할 수 있도록 유해 정보로부터 청소년을 보호하기 위하여 다음과 같이 청소년보호정책을 수립·시행합니다.</p>`],
       ['제1조 (청소년보호책임자)', `<p>회사는 청소년 보호 업무를 총괄하는 청소년보호책임자를 지정하고 있습니다.${yp ? ` 청소년보호책임자: ${esc(yp)}` : ''}</p>`],
       ['제2조 (유해 정보의 관리)', `<p>회사는 청소년에게 유해한 정보가 게재되지 않도록 콘텐츠를 관리하며, 청소년 유해 매체물에 대해서는 관련 표시 기준을 준수합니다.</p>`],
       ['제3조 (청소년 보호를 위한 교육 및 상담)', `<p>회사는 임직원을 대상으로 청소년 보호 관련 교육을 실시하고, 청소년 피해 발생 시 신속하게 대응합니다.</p>`],

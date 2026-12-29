@@ -2,7 +2,7 @@
 // ticker, footer (legal notices) and shared UI components.
 
 import {
-  esc, truncate, fmtDateTime, fmtLongDate, fmtDateWithDay, palette, normalizeHex, composeCaption, articleYoutubeId, youtubeThumbUrl,
+  esc, truncate, fmtDateTime, fmtLongDate, fmtDateWithDay, palette, normalizeHex, composeCaption, articleYoutubeId, youtubeThumbUrl, firstBodyImage,
 } from '../util.mjs';
 
 export const ICON = {
@@ -264,7 +264,7 @@ function navBlock(categories, activeSlug, extraClass, settings) {
 export function renderSiteHeader({ settings, categories, activeSlug = '', tickerItems = [], banners = {}, lastEdited = '', todayLabel = '' }) {
   const type = settings.site_type || 'classic';
   const dateLabel = todayLabel || fmtDateWithDay();
-  const edited = lastEdited ? `최종편집 ${fmtDateTime(lastEdited)}` : '';
+  const edited = lastEdited ? `${fmtDateTime(lastEdited)}` : '';
   const headerBanner = bannerSlot('header', banners, 'ad-header');
 
   if (type === 'magazine') {
@@ -272,7 +272,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
     return `<header class="site-header hdr-magazine">
       <div class="topbar">
         <div class="container topbar-in">
-          <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
+          <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit"><span>최종편집</span> <time translate="no" class="notranslate">${esc(edited)}</time></span>` : ''}</div>
           <div class="topbar-right">
             ${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보하기</a><a href="/admin/login">로그인</a>
           </div>
@@ -294,7 +294,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
       ${tickerHtml(tickerItems, { label: '최신 뉴스', variant: 'top' })}
       <div class="topbar">
         <div class="container topbar-in">
-          <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
+          <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit"><span>최종편집</span> <time translate="no" class="notranslate">${esc(edited)}</time></span>` : ''}</div>
           <div class="topbar-right">${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
         </div>
       </div>
@@ -347,7 +347,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
   return `<header class="site-header hdr-classic">
     <div class="topbar">
       <div class="container topbar-in">
-        <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit">${esc(edited)}</span>` : ''}</div>
+        <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${edited ? `<span class="topbar-edit"><span>최종편집</span> <time translate="no" class="notranslate">${esc(edited)}</time></span>` : ''}</div>
         <div class="topbar-right">${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
       </div>
     </div>
@@ -565,8 +565,8 @@ export function setThumbBrand(settings) {
 
 export function thumbHtml(article, { cls = '', eager = false, alt = '' } = {}) {
   const altText = alt || article.image_caption || article.title || '';
-  if (article.image) {
-    return `<img class="${cls}" src="${esc(article.image)}" alt="${esc(altText)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
+  if (article.image || firstBodyImage(article.body)) {
+    return `<img class="${cls}" src="${esc(article.image || firstBodyImage(article.body))}" alt="${esc(altText)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
   }
   const b = thumbBrand;
   const label = `${b.name} 로고`;

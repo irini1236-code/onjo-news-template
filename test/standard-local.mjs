@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { createNewsServer } from '../server.mjs';
+import { tenantDbPath } from '../src/tenant.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { hashPassword } from '../src/auth.mjs';
+const db=new DatabaseSync(tenantDbPath('standard-test'));
+const key=db.prepare("SELECT value FROM settings WHERE key='api_key'").get().value;
+const cat=db.prepare('SELECT id,slug,name FROM categories WHERE parent_id IS NULL LIMIT 1').get();
+db.prepare('INSERT INTO categories(slug,name,parent_id,sort,created_at)VALUES(?,?,?,?,?)').run('region-test','검증지역',cat.id,999,new Date().toISOString());
+db.prepare("INSERT INTO users(username,password_hash,display_name,role,created_at)VALUES(?,?,?,?,?)").run('hqtest',hashPassword('HQonly1234'),'HQ','hq',new Date().toISOString());
+const srv=createNewsServer();await new Promise(r=>srv.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+srv.address().port;
+async function api(method,path,data){return fetch(base+path,{method,headers:{'x-api-key':key,'content-type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});}
+try {
+ let r=await api('POST','/api/onjo/articles',{title:'검증 원고',body:'본문입니다.',category:cat.name+' > 검증지역',is_top:true,status:'published',image_url:'https://example.invalid/photo.jpg',image_layout:'left_420'});
+ assert.equal(r.status,201);let x=await r.json();assert.equal(x.article.category.slug,'region-test');assert.equal(x.article.is_top,false);assert.equal(x.article.image_layout,'left_420');
+ let invalid=await api('POST','/api/onjo/articles',{title:'금지',body:'본문',category:'없는 > 추가',category_create:true});assert.equal(invalid.status,400);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM categories WHERE name LIKE '%>%'").get().n,0);
+ let bodyPic=await api('POST','/api/onjo/articles',{title:'본문사진',body:'<img src="https://example.invalid/body.jpg" onerror="alert(1)">\n\n본문입니다.',category:cat.slug,status:'published'});
+ assert.equal(bodyPic.status,201);let bp=await bodyPic.json();assert.equal(bp.article.image,'https://example.invalid/body.jpg');let h=await (await fetch(base+'/article/'+bp.id)).text();assert(!h.includes('onerror="alert(1)"'));assert(h.includes('body.jpg'));
+ const login=async(username,password)=>{const r=await fetch(base+'/admin/login',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username,password}),redirect:'manual'});assert.equal(r.status,302);return r.headers.get('set-cookie').split(';')[0];};
+ const customer=await login('customer','Customer1234');const hq=await login('hqtest','HQonly1234');
+ for(const path of ['/admin/categories','/admin/type','/admin/api-key/regenerate'])assert.equal((await fetch(base+path,{headers:{cookie:customer}})).status,403);
+ assert.equal((await fetch(base+'/admin/categories',{headers:{cookie:hq}})).status,200);
+ const settingsHtml=await(await fetch(base+'/admin/settings',{headers:{cookie:customer}})).text();assert(!settingsHtml.includes('name="home_video_section"'));assert(!settingsHtml.includes('/admin/type'));
+ const csrf=customer.split('=')[1];const old=db.prepare("SELECT value FROM settings WHERE key='home_video_section'").get()?.value;
+ const save=await fetch(base+'/admin/settings',{method:'POST',headers:{cookie:customer,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({_csrf:csrf,site_name:'온조테스트',home_video_section:'0',hero_right_category_slug:'fake'}),redirect:'manual'});assert.equal(save.status,302);assert.equal(db.prepare("SELECT value FROM settings WHERE key='home_video_section'").get()?.value,old);
+ for(const type of ['classic','magazine','briefing','feed']){db.prepare("UPDATE settings SET value=? WHERE key='site_type'").run(type);const page=await fetch(base+'/');assert.equal(page.status,200);const html=await page.text();assert(html.includes('검증 원고')||html.includes('본문사진'));}
+ const pol=await(await fetch(base+'/terms')).text();assert(!pol.includes('시행일:'));assert(pol.includes('온조테스트가 제공'));
+ console.log('PASS: existing-only mapping, headline, body photo, role routes, forged settings, four home layouts, Korean policy');
+}finally{srv.close();db.close();}

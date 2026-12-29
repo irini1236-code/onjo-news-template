@@ -204,7 +204,7 @@ export function classicHome(d) {
   const poolAll = all && all.length ? all : [top, ...rest];
   const orderedHero = [];
   const seenHero = new Set();
-  for (const a of [...((hero && hero.length) ? hero : [top, ...rest]), ...poolAll]) {
+  for (const a of (hero||[])) {
     if (!a || orderedHero.length >= 6) break;
     if (!seenHero.has(a.id)) { orderedHero.push(a); seenHero.add(a.id); }
   }
@@ -349,7 +349,7 @@ function magazineRoll(roll) {
 
 export function magazineHome(d) {
   const { settings, top, rest, hero, rankingList, banners, sections, photos, videos, opinions } = d;
-  const roll = (hero && hero.length ? hero : [top, ...rest]).slice(0, 5);
+  const roll = (hero || []).slice(0, 5);
   const rollIds = new Set(roll.map((a) => a.id));
   // v6: 최신 뉴스는 롤링 헤드라인에 이미 나온 기사를 빼고 채운다(부족분만 fallback).
   const latest = ((d.latestPool && d.latestPool.length) ? d.latestPool : rest.filter((a) => !rollIds.has(a.id))).slice(0, 8);
@@ -450,9 +450,9 @@ export function magazineHome(d) {
 
 export function briefingHome(d) {
   const { settings, top, rest, rankingList, banners, sections, photos, videos, opinions } = d;
-  const headlines = rest.slice(0, 5);
+  const headlines = (d.hero||[]).slice(1,6);
   // v5: 속보 타임라인을 없애고 굿뉴스365식 기사형 목록(왼쪽 큰 사진 200px · 오른쪽 제목+3~4줄 요약)으로 교체(v7: 날짜·시간 미표시 · v8: 기자명 미표시).
-  const feed = rest.slice(headlines.length, headlines.length + 10);
+  const feed = (d.all||rest).filter(a=>!(d.hero||[]).some(h=>h.id===a.id)).slice(0,10);
   const topBanner = bannerSlot('top', banners, 'ad-top');
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
@@ -480,7 +480,7 @@ export function briefingHome(d) {
     <div class="container">
       <div class="brief-layout">
         <div class="brief-main">
-          <section class="brief-top">
+          ${(d.hero||[]).length ? `<section class="brief-top">
             <header class="brief-sec-head"><div class="sec-title"><h2>헤드라인</h2></div><span class="bsh-desc">오늘의 핵심 이슈</span></header>
             <article class="brief-lead">
               <a class="brief-lead-thumb" href="/article/${top.id}" draggable="false">
@@ -493,7 +493,7 @@ export function briefingHome(d) {
               <li><a href="/article/${a.id}">
                 <span class="bh-title">${esc(a.title)}</span>
               </a></li>`).join('')}</ul>` : ''}
-          </section>
+          </section>` : ''}
 
           ${topBanner ? `<div class="brief-ad">${topBanner}</div>` : ''}
 
@@ -605,48 +605,10 @@ function cleanHomeSummary(a, max = 96) {
 // 탑뉴스 카드 = 톱기사(is_top) 중 아직 커버에 안 나온 기사 → 사진 있는 최신 일반기사 → 사진 있는 기사 → 최신 기사 순으로 채운다.
 // reader.mjs(1면 기사 제외 목록)도 같은 함수를 써서 카테고리 섹션과 겹치지 않게 한다.
 export function pickFeedEditorial(d) {
-  const { top, rest, hero } = d;
-  const poolAll = d.all && d.all.length ? d.all : [top, ...rest].filter(Boolean);
-  const ordered = [];
-  const seen = new Set();
-  for (const a of [...((hero && hero.length) ? hero : [top, ...rest]), ...poolAll]) {
-    if (!a) continue;
-    if (!seen.has(a.id)) { ordered.push(a); seen.add(a.id); }
-    if (ordered.length >= 90) break; // v14.15: 탑뉴스 4×2=8장 + 커버 4장이 사진 있는 카드를 찾을 수 있게 후보 풀 90건
-  }
-  if (!ordered.length) return { heroSlides: [], topNews: [] };
-  const isNews = (a) => (a.article_type || 'news') === 'news';
-  const heroSlides = [ordered[0]];
-  const heroTaken = new Set([ordered[0].id]);
-  const takeHero = (pred, need) => {
-    for (const a of ordered) {
-      if (heroSlides.length >= 4 || need <= 0) break;
-      if (heroTaken.has(a.id) || !pred(a)) continue;
-      heroSlides.push(a); heroTaken.add(a.id); need -= 1;
-    }
-  };
-  takeHero((a) => isNews(a) && !!a.image, 3);
-  takeHero((a) => !!a.image, 4 - heroSlides.length);
-  takeHero(() => true, 4 - heroSlides.length);
-  const restOrdered = ordered.filter((a) => !heroTaken.has(a.id));
-  const picked = new Set();
-  const takeNext = (pred, n) => {
-    const out = [];
-    for (const a of restOrdered) {
-      if (out.length >= n) break;
-      if (picked.has(a.id) || !pred(a)) continue;
-      out.push(a); picked.add(a.id);
-    }
-    return out;
-  };
-  // v14.15 탑뉴스 4열×2줄 = 8장 — 톱기사(is_top, 노출 위치 '헤드라인') 우선(커버 4건과 겹치지 않게), 부족분은 새로 올라오는 최신 기사로 자동으로 채운다.
-  const TOP_NEWS_N = 8;
-  const topNews = [...takeNext((a) => !!a.is_top && isNews(a), TOP_NEWS_N)];
-  if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext((a) => !!a.is_top, TOP_NEWS_N - topNews.length));
-  if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext((a) => isNews(a) && !!a.image, TOP_NEWS_N - topNews.length));
-  if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext((a) => !!a.image, TOP_NEWS_N - topNews.length));
-  if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext(() => true, TOP_NEWS_N - topNews.length));
-  return { heroSlides, topNews };
+ const heroSlides=(d.hero||[]).slice(0,4);
+ const ids=new Set(heroSlides.map(a=>a.id));
+ const pool=d.all||d.rest||[];
+ return {heroSlides,topNews:pool.filter(a=>a&&!ids.has(a.id)).slice(0,8)};
 }
 
 // v14.10 D타입 상단 최신뉴스 티커 — 헤더 바로 아래 한 줄 띠. 한 줄씩 위로 부드럽게 슬라이드·페이드되며 롤링한다.

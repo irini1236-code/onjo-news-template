@@ -472,6 +472,12 @@ export async function settingsPost(ctx) {
   if (!checkCsrf(user, f)) return back(res, '/admin/settings', '보안 토큰이 확인되지 않았습니다.', true);
 
   const cur = getAllSettings(db);
+  if(user.role!=='hq'){
+    const keys=['site_name','site_name_en','tagline','reg_number','reg_date','business_number','publisher','editor','youth_protector','ombudsman','about_text','address','phone','email'];
+    const update={};for(const k of keys)if(Object.hasOwn(f,k))update[k]=str(f[k],k==='about_text'?3000:200);
+    if(Object.hasOwn(update,'site_name')&&!update.site_name)return back(res,'/admin/settings','제호를 입력해 주세요.',true);
+    setSettings(db,update);return back(res,'/admin/settings','언론사 설정이 저장되었습니다.');
+  }
   const siteName = str(f.site_name, 30);
   if (!siteName) return back(res, '/admin/settings', '제호를 입력해 주세요.', true);
 

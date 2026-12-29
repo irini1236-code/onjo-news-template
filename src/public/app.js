@@ -843,3 +843,16 @@
     });
   });
 })();
+
+(function(){
+ function init(){
+  var article=document.querySelector('.article-main');
+  if(article){
+   var dlg=document.createElement('dialog');dlg.className='onjo-photo-lightbox';dlg.setAttribute('aria-label','기사 사진 확대');
+   var close=document.createElement('button');close.textContent='닫기 ×';close.type='button';var large=document.createElement('img');dlg.append(close,large);document.body.appendChild(dlg);close.onclick=function(){dlg.close();};dlg.addEventListener('click',function(e){if(e.target===dlg)dlg.close();});
+   article.querySelectorAll('.art-figure img,.art-body img').forEach(function(img){if(img.closest('.ad-mid,.banner-slot,.onjo-photo-frame'))return;var wrap=document.createElement('span');wrap.className='onjo-photo-frame';img.before(wrap);wrap.append(img);var btn=document.createElement('button');btn.className='onjo-photo-zoom';btn.type='button';btn.setAttribute('aria-label','사진 확대');btn.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="5"/><path d="m13 13 6 6M9 6v6M6 9h6"/></svg>';wrap.append(btn);btn.onclick=function(){large.src=img.currentSrc||img.src;large.alt=img.alt;dlg.showModal();};function fit(){if(img.naturalWidth&&img.naturalHeight>=img.naturalWidth*.85){var figure=img.closest('.art-figure');if(figure&&!figure.classList.contains('art-portrait')){figure.classList.add('art-poster');var body=article.querySelector('.art-body');if(body&&figure.parentNode!==body)body.prepend(figure);}else if(!figure){wrap.style.maxWidth='min(50%,420px)';wrap.style.display='block';wrap.style.marginRight='auto';}}}img.addEventListener('load',fit);if(img.complete)fit();});
+  }
+  var edits=document.querySelectorAll('.topbar-edit time');if(edits.length){var check=async function(){try{var r=await fetch('/api/health',{cache:'no-store'});var j=await r.json();if(j.last_edited){edits.forEach(function(el){if(el.textContent!==j.last_edited)el.textContent=j.last_edited;});}}catch(e){}};setInterval(check,60000);}
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();

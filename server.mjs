@@ -196,6 +196,7 @@ async function handle(req, res) {
       return redirect(res, '/admin/login');
     }
     ctx.user = user;
+    if(user.role!=='hq'&&!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|\d+\/(?:edit|delete)))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|settings|password)$)/.test(decoded))return sendHtml(res,403,'Forbidden');
 
     if (method === 'GET') {
       if (decoded === '/admin') return admin.dashboard(ctx);

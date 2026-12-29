@@ -2,7 +2,7 @@
 // Auth: X-API-Key: <key>  or  Authorization: Bearer <key>.  /api/health is public.
 
 import crypto from 'node:crypto';
-import { nowIso, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation } from '../util.mjs';
+import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage } from '../util.mjs';
 import { parseRequest, sendJson, redirect, clientIp } from '../http.mjs';
 import { checkApiKey } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
@@ -113,19 +113,15 @@ function normArticleType(v) {
   return null;
 }
 
-function resolveCategory(db, raw, { create = true } = {}) {
-  const v = str(raw, 30);
-  if (!v) return { id: null, created: false };
-  let row = db.prepare('SELECT * FROM categories WHERE slug = ?').get(v)
-    || db.prepare('SELECT * FROM categories WHERE lower(name) = lower(?)').get(v);
-  if (row) return { id: row.id, created: false };
-  if (!create) return { id: null, created: false };
-  let name = v.replace(/^[>\s]+/, '').slice(0, 20) || '기타';
-  let slug = slugify(name) || `cat-${Date.now().toString(36)}`;
-  if (db.prepare('SELECT id FROM categories WHERE slug = ?').get(slug)) slug = `${slug}-${Math.floor(Date.now() / 1000) % 1000}`;
-  const sortRow = db.prepare('SELECT COALESCE(MAX(sort), -1) AS m FROM categories').get();
-  const info = db.prepare('INSERT INTO categories (slug, name, sort, created_at) VALUES (?, ?, ?, ?)').run(slug, name, Number(sortRow.m) + 1, nowIso());
-  return { id: Number(info.lastInsertRowid), created: true };
+function resolveCategory(db, raw) {
+ const norm=v=>String(v||'').trim().replace(/\s+/g,'').toLowerCase();
+ const rows=db.prepare('SELECT * FROM categories').all();
+ const parts=String(raw||'').split(/\s*>\s*/).filter(Boolean);
+ if(!parts.length||parts.length>2)return {id:null};
+ const choose=(xs,v)=>{const exact=xs.find(x=>x.slug===v);if(exact)return exact;const matches=xs.filter(x=>norm(x.name)===norm(v));return matches.length===1?matches[0]:null;};
+ let row=parts.length===1?choose(rows,parts[0]):choose(rows.filter(x=>x.parent_id==null),parts[0]);
+ if(row&&parts.length===2)row=choose(rows.filter(x=>x.parent_id===row.id),parts[1]);
+ return {id:row?.id??null};
 }
 
 function parseCaptionCredit(f, existing = {}) {
@@ -211,9 +207,9 @@ export function health(ctx, res) {
     ok: true,
     status: 'ok',
     service: 'news-template',
-    version: '1.0.0', article_image_layouts: ['left_200'], article_body_layouts: ['greeting_box'], article_patch_revision: 'text-v1',
+    version: '1.0.0', article_image_layouts: ['left_200','left_420'], category_mapping: 'existing-only', headline_assignment: 'manual-only', article_body_layouts: ['greeting_box'], article_patch_revision: 'text-v1',
     tenant: { slug: ctx.tenant.slug, name: ctx.settings.site_name, domain: ctx.settings.domain, site_type: ctx.settings.site_type },
-    time: nowIso(),
+    time: nowIso(), last_edited: ctx.lastEd ? fmtDateTime(ctx.lastEd) : "",
   });
 }
 
@@ -248,9 +244,9 @@ export async function createArticle(ctx, res) {
   const embargoAt = parseKstInput(embargoRaw);
   if (status === 'embargo' && !embargoAt) return apiError(res, 400, 'missing_embargo_at', 'status=embargo 일 때 embargo_at(예약 시각)이 필요합니다. 예: "2026-12-28 09:00"');
 
-  const catRaw = pick(f, ['category', 'category_slug', 'categorySlug', 'section'], 30);
+  const catRaw = pick(f, ['category_slug', 'categorySlug', 'category', 'section'], 120);
   let catId = null;
-  if (catRaw) catId = resolveCategory(ctx.db, catRaw, { create: parseBool(f.category_create, true) }).id;
+  if(catRaw){catId=resolveCategory(ctx.db,catRaw).id;if(catId==null)return apiError(res,400,'unknown_category','카테고리 매핑을 확인하세요.');}
 
   let articleType = hasField(f, ['article_type', 'articleType', 'kind', 'media_type']) ? (normArticleType(pick(f, ['article_type', 'articleType', 'kind', 'media_type'], 20)) || 'news') : 'news';
   const videoRaw = pick(f, ['video_url', 'videoUrl', 'video', 'video_iframe', 'videoIframe', 'video_embed', 'videoEmbed'], 2000);
@@ -258,7 +254,7 @@ export async function createArticle(ctx, res) {
 
   const { caption, credit } = parseCaptionCredit(f, {});
   const imageLayout = pick(f, ['image_layout'], 20);
-  if (imageLayout && imageLayout !== 'left_200') return apiError(res, 400, 'invalid_image_layout', '지원하지 않는 사진 배치입니다.');
+  if (imageLayout && !['left_200','left_420'].includes(imageLayout)) return apiError(res, 400, 'invalid_image_layout', '지원하지 않는 사진 배치입니다.');
 
   // media
   let image = '';
@@ -271,7 +267,7 @@ export async function createArticle(ctx, res) {
       return apiError(res, e.status || 400, 'invalid_image', e.message);
     }
   } else {
-    image = extractMediaUrl(f);
+    image = extractMediaUrl(f) || firstBodyImage(bodyText);
   }
 
   if (imageLayout && !image) return apiError(res, 400, 'missing_portrait_image', '좌측 사진 배치에는 이미지가 필요합니다.');
@@ -292,7 +288,7 @@ export async function createArticle(ctx, res) {
   if (articleType === 'video' && !videoOrientation) videoOrientation = videoInputOrientation(videoRaw, videoUrl) || (/shorts/i.test(videoUrl) ? 'shorts' : 'wide');
   if (!['shorts', 'wide'].includes(videoOrientation)) videoOrientation = '';
 
-  const isTop = parseBool(pick(f, ['is_top', 'isTop', 'featured', 'top'], 10), false) ? 1 : 0;
+  const isTop = 0;
   const isBreaking = parseBool(pick(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'], 10), false) ? 1 : 0;
   // v14.14: 노출 위치 — 포토(메인 포토 섹션) · 영상(메인 영상 섹션·영상 템플릿) 각각 분리
   const isMainPhoto = parseBool(pick(f, ['is_main_photo', 'isMainPhoto', 'main_photo', 'mainPhoto'], 10), false) ? 1 : 0;
@@ -372,8 +368,8 @@ export async function patchArticle(ctx, res, id) {
   if (hasField(f, ['reporter', 'author', 'byline'])) setVal('reporter', pick(f, ['reporter', 'author', 'byline'], 40));
   if (hasField(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'])) setVal('reporter_email', pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80));
   if (hasField(f, ['category', 'category_slug', 'categorySlug', 'section'])) {
-    const raw = pick(f, ['category', 'category_slug', 'categorySlug', 'section'], 30);
-    setVal('category_id', raw ? resolveCategory(ctx.db, raw, { create: parseBool(f.category_create, true) }).id : null);
+    const raw = pick(f, ['category_slug', 'categorySlug', 'category', 'section'], 120);
+    const cat=raw?resolveCategory(ctx.db,raw).id:null;if(raw&&cat==null)return apiError(res,400,'unknown_category','카테고리 매핑을 확인하세요.');setVal('category_id',cat);
   }
   if (hasField(f, ['article_type', 'articleType', 'kind'])) {
     const t = normArticleType(pick(f, ['article_type', 'articleType', 'kind'], 20));
@@ -396,7 +392,7 @@ export async function patchArticle(ctx, res, id) {
     if (!o) o = ratioToOrientation(f);
     setVal('video_orientation', ['shorts', 'wide'].includes(o) ? o : '');
   }
-  if (hasField(f, ['is_top', 'isTop', 'featured', 'top'])) setVal('is_top', parseBool(pick(f, ['is_top', 'isTop', 'featured', 'top'], 10), false) ? 1 : 0);
+  // Headline is controlled only by the article editor.
   if (hasField(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'])) setVal('is_breaking', parseBool(pick(f, ['is_breaking', 'isBreaking', 'breaking', 'urgent'], 10), false) ? 1 : 0);
   if (hasField(f, ['is_main_photo', 'isMainPhoto', 'main_photo', 'mainPhoto'])) setVal('is_main_photo', parseBool(pick(f, ['is_main_photo', 'isMainPhoto', 'main_photo', 'mainPhoto'], 10), false) ? 1 : 0);
   if (hasField(f, ['is_main_video', 'isMainVideo', 'main_video', 'mainVideo'])) setVal('is_main_video', parseBool(pick(f, ['is_main_video', 'isMainVideo', 'main_video', 'mainVideo'], 10), false) ? 1 : 0);

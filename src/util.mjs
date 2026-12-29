@@ -208,12 +208,18 @@ export function parseBool(v, fallback = false) {
 }
 
 /** Render plain-text body as paragraphs (blank line separates paragraphs; single newlines become <br>). */
+export function firstBodyImage(text) {
+  const m=/<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>/i.exec(String(text||''));
+  const src=(m&&(m[1]||m[2]||m[3])||'').replace(/&amp;/g,'&');
+  return /^(https?:\/\/[^\s<>]+|\/uploads\/[A-Za-z0-9_.\/-]+)$/i.test(src)?src:'';
+}
 export function bodyToHtml(text, prefixHtml = '') {
   const raw = String(text ?? '').replace(/\r\n/g, '\n').trim();
   if (!raw) return '';
   const paras = raw.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   return paras.map((p, i) => {
-    const inner = esc(p).replace(/\n/g, '<br>');
+    const tokens=p.split(/(<img\b[^>]*>)/gi);
+      const inner=tokens.map(x=>{if(/^<img\b/i.test(x)){const src=firstBodyImage(x);return src?'<img src="'+esc(src)+'" alt="기사 사진" loading="lazy">':esc(x);}return esc(x).replace(/\n/g,'<br>');}).join('');
     const lead = i === 0 && prefixHtml ? `<strong class="lead-prefix">${prefixHtml}</strong> ` : '';
     return `<p>${lead}${inner}</p>`;
   }).join('\n');

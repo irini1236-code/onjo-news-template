@@ -153,15 +153,7 @@ export function breakingItems(db, now, limit = 6) {
  * (새 톱기사를 체크하면 기존 톱기사가 최신순으로 뒤로 밀려 내려온다.) 부족하면 최신 기사로 채운다.
  */
 export function headlineStories(db, now, limit = 4) {
-  const out = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.is_top = 1 ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit);
-  if (out.length >= limit) return out;
-  const seen = new Set(out.map((a) => a.id));
-  const fill = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit + out.length);
-  for (const a of fill) {
-    if (out.length >= limit) break;
-    if (!seen.has(a.id)) { out.push(a); seen.add(a.id); }
-  }
-  return out;
+  const out = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.is_top = 1 ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit); return out;
 }
 
 export function lastEdited(db, now) {
