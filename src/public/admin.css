@@ -607,3 +607,28 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 
 /* v14.33: 번호·조회수 숫자 열 한 줄 고정 — 6자리 기사 번호가 두 줄(347/951)로 깨지지 않게 */
 .td-num { width: auto; min-width: 48px; white-space: nowrap; }
+/* v14.34: 기사 관리 — 필터 바(등록일 기간·카테고리) · 기사 유형 빠른 필터 · 선택 체크박스 · 일괄 작업 바 */
+.adm-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.adm-filters input[type="search"] { width: 220px; height: 38px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; font-size: 13.5px; }
+.adm-filters select, .adm-filters input[type="date"] { height: 38px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; font-size: 13px; color: var(--ink); }
+.adm-filters input[type="search"]:focus, .adm-filters select:focus, .adm-filters input[type="date"]:focus { outline: none; border-color: var(--brand); }
+.adm-date-range { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
+.adm-type-filter { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.adm-type-label { font-size: 12.5px; font-weight: 700; color: var(--ink-3); margin-right: 2px; }
+.adm-type-chip { display: inline-flex; align-items: center; height: 30px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink-2); font-size: 12.5px; font-weight: 700; text-decoration: none; transition: border-color .15s, color .15s, background .15s; }
+.adm-type-chip:hover { border-color: var(--brand); color: var(--brand); }
+.adm-type-chip.is-active { background: var(--brand); border-color: var(--brand); color: #fff; }
+.bulk-form { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--brand-mid); border-radius: 12px; background: var(--brand-tint, #f3f7ff); }
+.bulk-form[hidden] { display: none; }
+.bulk-count { font-size: 13.5px; font-weight: 700; color: var(--brand-dark, var(--brand)); white-space: nowrap; }
+.bulk-count strong { font-size: 16px; }
+.bulk-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bulk-label { font-size: 12px; font-weight: 700; color: var(--ink-3); }
+.bulk-group select { height: 32px; padding: 0 8px; border: 1.5px solid var(--line); border-radius: 8px; background: #fff; font-size: 12.5px; }
+.bulk-delete { margin-left: auto; }
+.th-check, .td-check { width: 46px; min-width: 46px; padding-right: 2px; text-align: center; }
+.art-checkall { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; font-weight: 700; color: var(--ink-3); white-space: nowrap; cursor: pointer; line-height: 1.1; }
+.art-checkall input, .art-check { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); cursor: pointer; }
+.articles-table tbody tr.is-checked { background: var(--brand-tint, #f3f7ff); }
+.adm-top-save { padding: 8px 18px; }
+@media (max-width: 860px) { .adm-filters input[type="search"] { width: 100%; flex: 1 1 180px; } .bulk-delete { margin-left: 0; } }

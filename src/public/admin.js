@@ -306,4 +306,42 @@
     try { input.focus(); } catch (e) { /* ignore */ }
   });
 
+
+  // v14.34: 기사 관리 — 행 체크박스 선택 · 헤더 전체선택 · 선택 시 일괄 작업 바 표시
+  var bulkForm = document.getElementById('bulkForm');
+  if (bulkForm) {
+    var bulkIds = document.getElementById('bulkIds');
+    var bulkCount = document.getElementById('bulkCount');
+    var checkAll = document.getElementById('checkAll');
+    var artChecks = Array.prototype.slice.call(document.querySelectorAll('.art-check'));
+    var syncBulk = function () {
+      var sel = artChecks.filter(function (b) { return b.checked; });
+      if (bulkIds) bulkIds.value = sel.map(function (b) { return b.value; }).join(',');
+      if (bulkCount) bulkCount.textContent = String(sel.length);
+      if (sel.length > 0) bulkForm.removeAttribute('hidden'); else bulkForm.setAttribute('hidden', '');
+      if (checkAll) {
+        checkAll.checked = sel.length > 0 && sel.length === artChecks.length;
+        checkAll.indeterminate = sel.length > 0 && sel.length < artChecks.length;
+      }
+      artChecks.forEach(function (b) {
+        var row = b.closest ? b.closest('tr') : null;
+        if (row) row.classList.toggle('is-checked', b.checked);
+      });
+    };
+    if (checkAll) checkAll.addEventListener('change', function () {
+      artChecks.forEach(function (b) { b.checked = checkAll.checked; });
+      syncBulk();
+    });
+    artChecks.forEach(function (b) { b.addEventListener('change', syncBulk); });
+    bulkForm.addEventListener('submit', function (ev) {
+      if (!bulkIds || !bulkIds.value) { ev.preventDefault(); return; }
+      var btn = ev.submitter || document.activeElement;
+      var msg = btn && btn.getAttribute ? btn.getAttribute('data-confirm') : '';
+      if (msg) {
+        var n = bulkIds.value.split(',').filter(Boolean).length;
+        if (!window.confirm(msg.replace('{n}', String(n)))) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+      }
+    });
+    syncBulk();
+  }
 })();

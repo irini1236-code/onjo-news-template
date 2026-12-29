@@ -205,7 +205,7 @@ async function handle(req, res) {
     // v14.32: role=admin 고객사 관리자도 표준 관리자 메뉴(기사·배너·카테고리·제보·네티즌 의견·설정·비밀번호)와
     //   본사 전용 잠금 화면(/admin/layout)까지 모두 접근한다. 레이아웃 타입 전환(/admin/type)·플랜(/admin/plan)·
     //   API 키 재발급은 온조 본사(hq) 전용으로 계속 잠근다.
-    if(user.role!=='hq'&&!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|\d+\/(?:edit|delete)))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|settings|password|layout(?:\/(?:unlock|lock))?))$/.test(decoded))return sendHtml(res,403,'Forbidden');
+    if(user.role!=='hq'&&!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete)))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|settings|password|layout(?:\/(?:unlock|lock))?))$/.test(decoded))return sendHtml(res,403,'Forbidden');
 
     if (method === 'GET') {
       if (decoded === '/admin') return admin.dashboard(ctx);
@@ -226,6 +226,7 @@ async function handle(req, res) {
     }
     if (method === 'POST') {
       if (decoded === '/admin/articles/save') return admin.articleSave(ctx);
+      if (decoded === '/admin/articles/bulk') return admin.articlesBulk(ctx);
       m = /^\/admin\/articles\/(\d+)\/delete$/.exec(decoded);
       if (m) return admin.articleDelete(ctx, Number(m[1]));
       if (decoded === '/admin/banners/save') return admin.bannerSave(ctx);

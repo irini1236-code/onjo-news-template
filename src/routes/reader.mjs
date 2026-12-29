@@ -97,6 +97,8 @@ function docProps(ctx) {
   return {
     settings: ctx.settings, categories: ctx.categories, tickerItems: ctx.ticker,
     banners: ctx.banners, lastEdited: ctx.lastEd,
+    // v14.34: 독자 화면 상단 바 ‘관리자’ 단추 — 관리자 세션(ns_sid)이 살아 있을 때만 값이 들어온다.
+    viewer: ctx.req ? getSessionUser(ctx.db, ctx.req) : null,
   };
 }
 

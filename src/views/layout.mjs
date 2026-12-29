@@ -139,7 +139,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=47">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=48">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -330,7 +330,17 @@ function navBlock(categories, activeSlug, extraClass, settings) {
 /**
  * Site header for all three layout types.
  */
-export function renderSiteHeader({ settings, categories, activeSlug = '', tickerItems = [], banners = {}, lastEdited = '', todayLabel = '' }) {
+// v14.34: 독자 화면 상단 바 인증 단추 — 관리자 로그인 세션이 살아 있으면 ‘관리자’·(기사 상세에선 ‘기사수정’)·‘로그아웃’을,
+//         아니면 기존처럼 ‘로그인’만 보여 준다. 로그아웃은 관리자 화면과 같은 서버 세션(ns_sid)을 파기한다.
+export function authNavHtml(viewer, articleId = 0, variant = 'topbar') {
+  const feed = variant === 'feed';
+  const cls = feed ? 'feed-util-link ' : '';
+  if (!viewer) return feed ? '<a class="feed-util-link feed-login" href="/admin/login">로그인</a>' : '<a href="/admin/login">로그인</a>';
+  const edit = Number(articleId) > 0 ? `<a class="${cls}rd-edit-btn" href="/admin/articles/${Number(articleId)}/edit" title="보고 있는 기사 수정">기사수정</a>` : '';
+  return `<a class="${cls}rd-admin-btn" href="/admin" title="관리자 페이지로 이동">관리자</a>${edit}<form method="post" action="/admin/logout" class="rd-logout-form"><input type="hidden" name="_csrf" value="${esc(viewer.token || '')}"><input type="hidden" name="back" value="/"><button type="submit" class="${cls}rd-logout-btn">로그아웃</button></form>`;
+}
+
+export function renderSiteHeader({ settings, categories, activeSlug = '', tickerItems = [], banners = {}, lastEdited = '', todayLabel = '', viewer = null, articleId = 0 }) {
   const type = settings.site_type || 'classic';
   const dateLabel = todayLabel || fmtDateWithDay();
   const headerBanner = bannerSlot('header', banners, 'ad-header');
@@ -342,7 +352,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
         <div class="container topbar-in">
           <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${editedHtml()}</div>
           <div class="topbar-right">
-            ${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보하기</a><a href="/location#contact" class="topbar-ad">광고문의</a><a href="/admin/login">로그인</a>
+            ${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보하기</a><a href="/location#contact" class="topbar-ad">광고문의</a>${authNavHtml(viewer, articleId, 'topbar')}
           </div>
         </div>
       </div>
@@ -363,7 +373,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
       <div class="topbar">
         <div class="container topbar-in">
           <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${editedHtml()}</div>
-          <div class="topbar-right">${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보</a><a href="/location#contact" class="topbar-ad">광고문의</a><a href="/admin/login">로그인</a></div>
+          <div class="topbar-right">${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보</a><a href="/location#contact" class="topbar-ad">광고문의</a>${authNavHtml(viewer, articleId, 'topbar')}</div>
         </div>
       </div>
       <div class="mast-brief container">
@@ -395,7 +405,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
             <a class="feed-util-link feed-search" href="/search" aria-label="기사 검색" title="기사 검색">${ICON.search}</a>
             <a class="feed-util-link feed-report" href="/report">제보</a>
             <a class="feed-util-link feed-ad" href="/location#contact">광고문의</a>
-            <a class="feed-util-link feed-login" href="/admin/login">로그인</a>
+            ${authNavHtml(viewer, articleId, 'feed')}
           </div>`;
     // v14.17: PC 왼쪽은 위쪽에 국기 7개, 아래쪽에 ‘최종편집: YYYY-MM-DD HH:mm’(둘 사이 10px 간격). 모바일은 grid-area로 배치.
     // v14.21: 중앙 로고형(D) — B타입(시사픽)처럼 맨 위에 연한 회색 유틸리티 바(국기·최종편집 | 검색·제보·광고문의·로그인)를
@@ -436,7 +446,7 @@ export function renderSiteHeader({ settings, categories, activeSlug = '', ticker
     <div class="topbar">
       <div class="container topbar-in">
         <div class="topbar-left"><span class="topbar-date">${esc(dateLabel)}</span>${editedHtml()}</div>
-        <div class="topbar-right">${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보</a><a href="/admin/login">로그인</a></div>
+        <div class="topbar-right">${langSwitchHtml(settings)}<a href="/report" class="topbar-report">제보</a>${authNavHtml(viewer, articleId, 'topbar')}</div>
       </div>
     </div>
     <div class="mast-classic container">
@@ -498,7 +508,7 @@ export function renderSiteFooter({ settings, categories }) {
 }
 
 /** Full reader document. */
-export function renderDocument({ settings, categories, activeSlug = '', tickerItems = [], banners = {}, lastEdited = '', head, body, bodyClass = '', mainId = 'main' }) {
+export function renderDocument({ settings, categories, activeSlug = '', tickerItems = [], banners = {}, lastEdited = '', head, body, bodyClass = '', mainId = 'main', viewer = null, articleId = 0 }) {
   const type = settings.site_type || 'classic';
   const translateOn = String(settings.enable_translate != null ? settings.enable_translate : '1') !== '0';
   return `<!doctype html>
@@ -508,7 +518,7 @@ ${head}
 </head>
 <body class="site type-${type} ${bodyClass}" data-type="${type}">
 <a class="skip-link" href="#${mainId}">본문 바로가기</a>
-${renderSiteHeader({ settings, categories, activeSlug, tickerItems, banners, lastEdited })}
+${renderSiteHeader({ settings, categories, activeSlug, tickerItems, banners, lastEdited, viewer, articleId })}
 ${body}
 ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}

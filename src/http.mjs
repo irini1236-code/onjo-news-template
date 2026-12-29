@@ -17,6 +17,7 @@ export function parseCookies(req) {
 export function serializeCookie(name, value, opts = {}) {
   let out = `${name}=${encodeURIComponent(value)}`;
   if (opts.maxAge != null) out += `; Max-Age=${Math.floor(opts.maxAge)}`;
+  if (opts.expires) out += `; Expires=${opts.expires}`;
   out += `; Path=${opts.path || '/'}`;
   if (opts.httpOnly !== false) out += '; HttpOnly';
   out += `; SameSite=${opts.sameSite || 'Lax'}`;

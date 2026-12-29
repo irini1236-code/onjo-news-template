@@ -89,16 +89,16 @@ function listCards(articles, settings) {
     </li>`).join('')}</ul>`;
 }
 
-function listingFrame({ settings, categories, banners, rankingList, tickerItems, lastEdited, head, bodyClass, inner, activeSlug = '' }) {
+function listingFrame({ settings, categories, banners, rankingList, tickerItems, lastEdited, head, bodyClass, inner, activeSlug = '', viewer = null }) {
   const headHtml = renderHead({ settings, ...head });
   const body = `${inner}`;
-  return renderDocument({ settings, categories, activeSlug, tickerItems, banners, lastEdited, head: headHtml, body, bodyClass });
+  return renderDocument({ settings, categories, activeSlug, tickerItems, banners, lastEdited, head: headHtml, body, bodyClass, viewer });
 }
 
 /* ---------------------------------- category ---------------------------------- */
 
 export function renderCategoryPage(p) {
-  const { settings, categories, category, children = [], parent = null, siblings = [], articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited } = p;
+  const { settings, categories, category, children = [], parent = null, siblings = [], articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited , viewer = null } = p;
   const canonicalPath = `/category/${encodeURIComponent(category.slug)}${page > 1 ? `?page=${page}` : ''}`;
   // 2차 하위 메뉴가 있는 상위 카테고리는 하위 카테고리 칩을, 하위 카테고리는 같은 상위 메뉴의 칩을 보여준다.
   let subChips = '';
@@ -129,12 +129,13 @@ export function renderCategoryPage(p) {
     head: { title: `${category.name} 뉴스`, description: `${settings.site_name} ${category.name} 섹션 최신 기사`, canonicalPath, og: { type: 'website' } },
     bodyClass: 'page-category',
     inner,
+    viewer,
   });
 }
 
 /* ---------------------------------- all articles (/articles) ---------------------------------- */
 export function renderAllArticlesPage(p) {
-  const { settings, categories, articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited } = p;
+  const { settings, categories, articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited , viewer = null } = p;
   const canonicalPath = `/articles${page > 1 ? `?page=${page}` : ''}`;
   const inner = `<main id="main" class="listing-page all-articles-page">
     <div class="container">
@@ -156,12 +157,13 @@ export function renderAllArticlesPage(p) {
     head: { title: '전체 기사', description: `${settings.site_name} 전체 기사 목록 — 최신 발행순`, canonicalPath, og: { type: 'website' } },
     bodyClass: 'page-articles',
     inner,
+    viewer,
   });
 }
 
 /* ---------------------------------- media list (영상 / 포토) ---------------------------------- */
 export function renderMediaListPage(p) {
-  const { settings, categories, type, articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited } = p;
+  const { settings, categories, type, articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited , viewer = null } = p;
   const isVideo = type === 'video';
   const label = isVideo ? '영상' : '포토';
   const basePath = isVideo ? '/videos' : '/photos';
@@ -187,6 +189,7 @@ export function renderMediaListPage(p) {
     head: { title: `${label} 뉴스`, description: `${settings.site_name} ${label} 최신 기사`, canonicalPath, og: { type: 'website' } },
     bodyClass: `page-media page-media-${type}`,
     inner,
+    viewer,
   });
 }
 
@@ -249,7 +252,7 @@ function videoTheaterFeature(a, settings, pageHeadHtml = '', navCount = 1) {
 }
 
 export function renderVideoListPage(p) {
-  const { settings, categories, category = null, articles = [], featured = null, total = 0, page = 1, totalPages = 1, rankingList, sideSections = [], banners, tickerItems, lastEdited } = p;
+  const { settings, categories, category = null, articles = [], featured = null, total = 0, page = 1, totalPages = 1, rankingList, sideSections = [], banners, tickerItems, lastEdited , viewer = null } = p;
   const label = category ? category.name : '영상';
   // 영상 카테고리(굿뉴스TV 등) 화면은 /category/{slug}, 카테고리 미지정이면 /videos 가 자기 주소다.
   const basePath = category ? `/category/${encodeURIComponent(category.slug)}` : '/videos';
@@ -294,13 +297,14 @@ export function renderVideoListPage(p) {
     head: { title: category ? `${category.name}` : '영상 뉴스', description: `${settings.site_name} ${label} — 영상 뉴스 모음`, canonicalPath, og: { type: 'website' } },
     bodyClass: `page-media page-media-video video-template${category ? ' has-video-category' : ''}${theater ? ' video-theater' : ''}`,
     inner,
+    viewer,
   });
 }
 
 /* ---------------------------------- search ---------------------------------- */
 
 export function renderSearchPage(p) {
-  const { settings, categories, q, articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited } = p;
+  const { settings, categories, q, articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited , viewer = null } = p;
   const canonicalPath = q ? `/search?q=${encodeURIComponent(q)}` : '/search';
   const inner = `<main id="main" class="listing-page search-page">
     <div class="container">
@@ -327,6 +331,7 @@ export function renderSearchPage(p) {
     head: { title: q ? `'${q}' 검색 결과` : '기사 검색', description: q ? `${q} 검색 결과` : '기사 검색', canonicalPath, og: { type: 'website' }, noindex: true },
     bodyClass: 'page-search',
     inner,
+    viewer,
   });
 }
 
@@ -419,7 +424,7 @@ function isColumn200Article(a) {
 }
 
 export function renderArticlePage(p) {
-  const { settings, categories, article: a, related, rankingList, sideSections = [], banners, tickerItems, lastEdited, comments = null, captcha = null, viewerIsAdmin = false, viewerCsrf = '' } = p;
+  const { settings, categories, article: a, related, rankingList, sideSections = [], banners, tickerItems, lastEdited, comments = null, captcha = null, viewerIsAdmin = false, viewerCsrf = '' , viewer = null } = p;
   const siteUrl = siteUrlOf(settings);
   const canonicalPath = `/article/${a.id}`;
   const abs = absUrl(settings, canonicalPath);
@@ -580,13 +585,13 @@ export function renderArticlePage(p) {
   </main>`;
 
   return renderDocument({
-    settings, categories, activeSlug: a.category_slug || '', tickerItems, banners, lastEdited, head, body, bodyClass: 'page-article',
+    settings, categories, activeSlug: a.category_slug || '', tickerItems, banners, lastEdited, head, body, bodyClass: 'page-article', viewer, articleId: a.id,
   });
 }
 
 /* ---------------------------------- report form ---------------------------------- */
 
-export function renderReportPage({ settings, categories, banners, tickerItems, lastEdited, done = null, error = '', values = {} }) {
+export function renderReportPage({ settings, categories, banners, tickerItems, lastEdited, viewer = null, done = null, error = '', values = {} }) {
   const v = { name: '', contact: '', email: '', title: '', body: '', ...values };
   const inner = `<main id="main" class="report-page">
     <div class="container">
@@ -634,7 +639,7 @@ export function renderReportPage({ settings, categories, banners, tickerItems, l
     settings, title: '기사 제보', description: `${settings.site_name} 기사 제보 안내`,
     canonicalPath: '/report', og: { type: 'website' },
   });
-  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: 'page-report' });
+  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: 'page-report', viewer });
 }
 
 /* ---------------------------------- policy pages ---------------------------------- */
@@ -840,7 +845,7 @@ function locationBodyHtml(settings) {
     </section>`;
 }
 
-export function renderPolicyPage({ settings, categories, banners, tickerItems, lastEdited, kind }) {
+export function renderPolicyPage({ settings, categories, banners, tickerItems, lastEdited, viewer = null, kind }) {
   const name = settings.site_name || '본 매체';
   // v14.20: 약관·정책 페이지에는 주소를 넣지 않는다(주소는 매체소개 /about · 찾아오시는 길 /location · 푸터에만).
   const contact = [settings.email ? `이메일 ${settings.email}` : '', settings.phone ? `전화 ${settings.phone}` : ''].filter(Boolean).join(', ') || '문의처는 관리자 설정에 등록되어 있습니다.';
@@ -974,7 +979,7 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
     settings, title, description: description || `${settings.site_name} ${title}`, canonicalPath,
     og: { type: 'website' }, ...(jsonLd.length ? { jsonLd } : {}),
   });
-  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: kind === 'about' ? 'page-policy page-about' : 'page-policy' });
+  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: kind === 'about' ? 'page-policy page-about' : 'page-policy', viewer });
 }
 
 /* ---------------------------------- banner notice (공고·안내 원문 보기) ---------------------------------- */
@@ -983,7 +988,7 @@ export function renderPolicyPage({ settings, categories, banners, tickerItems, l
  * v5: 배너를 눌렀을 때 열리는 ‘공고 · 안내 원문 보기’ 페이지.
  * 배너 이미지·제목·게재 기간과 함께 공고문 내용(notice_body)·원문 포스터 이미지(notice_image)를 깔끔하게 보여 준다.
  */
-export function renderBannerNoticePage({ settings, categories, banners, tickerItems, lastEdited, banner: b }) {
+export function renderBannerNoticePage({ settings, categories, banners, tickerItems, lastEdited, viewer = null, banner: b }) {
   const noticeBody = String(b.notice_body || '').replace(/\r\n/g, '\n').trim();
   const bodyHtml = noticeBody
     ? noticeBody.split(/\n\s*\n/).map((p) => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('\n')
@@ -1019,12 +1024,12 @@ export function renderBannerNoticePage({ settings, categories, banners, tickerIt
     canonicalPath: `/banner/${Number(b.id) || 0}`,
     og: { type: 'article', image: posterSrc || '', imageAlt: posterAlt },
   });
-  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: 'page-notice' });
+  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: 'page-notice', viewer });
 }
 
 /* ---------------------------------- 404 ---------------------------------- */
 
-export function renderNotFoundPage({ settings, categories, banners, tickerItems, lastEdited, message = '' }) {
+export function renderNotFoundPage({ settings, categories, banners, tickerItems, lastEdited, viewer = null, message = '' }) {
   const inner = `<main id="main" class="notfound-page">
     <div class="container">
       <div class="notfound-box">
@@ -1036,7 +1041,7 @@ export function renderNotFoundPage({ settings, categories, banners, tickerItems,
     </div>
   </main>`;
   const head = renderHead({ settings, title: '페이지를 찾을 수 없습니다', canonicalPath: '/', og: { type: 'website' }, noindex: true });
-  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: 'page-404' });
+  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: 'page-404', viewer });
 }
 
 /* ---------------------------------- error ---------------------------------- */

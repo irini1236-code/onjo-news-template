@@ -66,7 +66,7 @@ function adminBrandIcon(settings) {
   return '/favicon.svg';
 }
 
-function adminShell({ settings, user, csrf, title, active, body, query, reportsNew = 0 }) {
+function adminShell({ settings, user, csrf, title, active, body, query, reportsNew = 0, topActions = '' }) {
   const siteName = settings.site_name || '관리자';
   const type = SITE_TYPES[settings.site_type] ? settings.site_type : 'classic';
   const t = SITE_TYPES[type];
@@ -83,7 +83,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=11">
+<link rel="stylesheet" href="/assets/admin.css?v=12">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -100,6 +100,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
       <div class="adm-top-right">
         <span class="adm-user">${esc(user.displayName || user.username)}</span>
         <a class="btn-adm btn-adm-ghost" href="/" target="_blank" rel="noopener">사이트 보기 ↗</a>
+        ${topActions}
         <form method="post" action="/admin/logout" class="adm-logout-form"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-ghost">로그아웃</button></form>
       </div>
     </header>
@@ -109,7 +110,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=7" defer></script>
+<script src="/assets/admin.js?v=8" defer></script>
 </body>
 </html>`;
 }
@@ -129,7 +130,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=11">
+<link rel="stylesheet" href="/assets/admin.css?v=12">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -149,7 +150,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=7" defer></script>
+<script src="/assets/admin.js?v=8" defer></script>
 </body>
 </html>`;
 }
@@ -291,24 +292,71 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
 
 /* ---------------------------------- articles list ---------------------------------- */
 
-export function articlesPage({ settings, user, csrf, rows, total, page, totalPages, status, q, categories, query, counts }) {
-  const tab = (key, label, n) => `<a class="adm-tab${status === key ? ' is-active' : ''}" href="/admin/articles${key ? `?status=${key}` : ''}">${esc(label)}${n != null ? ` <em>${nfmt(n)}</em>` : ''}</a>`;
+export function articlesPage({ settings, user, csrf, rows, total, page, totalPages, status, q, categories, query, counts, type = '', catId = null, fromDate = '', toDate = '' }) {
+  // v14.34: 필터 조합 — 상태 탭 · 기사 유형(빠른 필터) · 카테고리 · 등록일 기간 · 검색어를 모두 유지한 링크를 만든다.
+  const filterQs = (over = {}) => {
+    const p = new URLSearchParams();
+    const v = { status, type, cat: catId || '', from: fromDate, to: toDate, q, page: '', ...over };
+    if (v.status) p.set('status', v.status);
+    if (v.type) p.set('type', v.type);
+    if (v.cat) p.set('cat', String(v.cat));
+    if (v.from) p.set('from', v.from);
+    if (v.to) p.set('to', v.to);
+    if (v.q) p.set('q', v.q);
+    if (v.page) p.set('page', String(v.page));
+    const s = p.toString();
+    return s ? `?${s}` : '';
+  };
+  const tab = (key, label, n) => `<a class="adm-tab${status === key ? ' is-active' : ''}" href="/admin/articles${filterQs({ status: key, page: '' })}">${esc(label)}${n != null ? ` <em>${nfmt(n)}</em>` : ''}</a>`;
+  const typeChip = (key, label) => `<a class="adm-type-chip${type === key ? ' is-active' : ''}" href="/admin/articles${filterQs({ type: key, page: '' })}">${esc(label)}</a>`;
+  // 카테고리 선택지(1차 메뉴 + 그 아래 2차 하위 메뉴)
+  const catOptRows = [];
+  for (const c of topCategories(categories || [])) {
+    catOptRows.push({ c, depth: 0 });
+    for (const k of (categories || []).filter((x) => x.parent_id != null && Number(x.parent_id) === Number(c.id))) catOptRows.push({ c: k, depth: 1 });
+  }
+  const catOptHtml = (sel) => catOptRows.map(({ c, depth }) => `<option value="${c.id}"${sel && Number(sel) === Number(c.id) ? ' selected' : ''}>${depth ? '└ ' : ''}${esc(c.name)}</option>`).join('');
+  const hasFilter = !!(type || catId || fromDate || toDate || q);
+  const pageUrl = (n) => `/admin/articles${filterQs({ page: n > 1 ? n : '' })}`;
   const body = `
   <div class="adm-toolbar">
     <div class="adm-tabs">${tab('', '전체', counts.total)}${tab('published', '즉시출력', counts.published)}${tab('draft', '등록대기', counts.draft)}${tab('embargo', '엠바고 예약', counts.embargo)}</div>
-    <form class="adm-search" method="get" action="/admin/articles">
-      ${status ? `<input type="hidden" name="status" value="${esc(status)}">` : ''}
-      <input type="search" name="q" value="${esc(q)}" placeholder="제목·본문 검색">
-      <button type="submit" class="btn-adm btn-adm-ghost">검색</button>
-    </form>
     <a class="btn-adm btn-adm-primary" href="/admin/articles/new">＋ 새 기사 작성</a>
   </div>
+  <form class="adm-filters" method="get" action="/admin/articles">
+    ${status ? `<input type="hidden" name="status" value="${esc(status)}">` : ''}
+    ${type ? `<input type="hidden" name="type" value="${esc(type)}">` : ''}
+    <input type="search" name="q" value="${esc(q)}" placeholder="제목·본문 검색">
+    <select name="cat" aria-label="카테고리 필터"><option value="">전체 카테고리</option>${catOptHtml(catId)}</select>
+    <span class="adm-date-range"><span>등록일</span><input type="date" name="from" value="${esc(fromDate)}" aria-label="등록일 시작일"> ~ <input type="date" name="to" value="${esc(toDate)}" aria-label="등록일 종료일"></span>
+    <button type="submit" class="btn-adm btn-adm-ghost">검색</button>
+    ${hasFilter ? '<a class="btn-adm btn-adm-ghost" href="/admin/articles">초기화</a>' : ''}
+  </form>
+  <nav class="adm-type-filter" aria-label="기사 유형 빠른 필터"><span class="adm-type-label">기사 유형</span>${typeChip('', '전체')}${typeChip('news', '일반')}${typeChip('photo', '포토')}${typeChip('video', '동영상')}</nav>
+  <form method="post" action="/admin/articles/bulk" id="bulkForm" class="bulk-form" hidden>
+    <input type="hidden" name="_csrf" value="${esc(csrf)}">
+    <input type="hidden" name="ids" id="bulkIds" value="">
+    <input type="hidden" name="back" value="${esc(`/admin/articles${filterQs({ page: page > 1 ? page : '' })}`)}">
+    <span class="bulk-count"><strong id="bulkCount">0</strong>건 선택</span>
+    <div class="bulk-group">
+      <span class="bulk-label">상태 일괄 전환</span>
+      <button type="submit" name="action" value="status:published" class="btn-adm btn-adm-xs btn-adm-primary" data-bulk-btn>즉시출력</button>
+      <button type="submit" name="action" value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn>등록대기</button>
+    </div>
+    <div class="bulk-group">
+      <span class="bulk-label">섹션(카테고리) 이동</span>
+      <select name="category_id" id="bulkCategory" aria-label="이동할 섹션(카테고리)"><option value="">미분류</option>${catOptHtml(null)}</select>
+      <button type="submit" name="action" value="move" class="btn-adm btn-adm-xs btn-adm-primary" data-bulk-btn>카테고리 이동</button>
+    </div>
+    <button type="submit" name="action" value="delete" class="btn-adm btn-adm-xs btn-adm-danger bulk-delete" data-bulk-btn data-confirm="선택한 기사 {n}건을 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">선택 기사 일괄 삭제</button>
+  </form>
   <section class="adm-card">
     ${rows.length ? `<div class="adm-table-wrap"><table class="adm-table articles-table">
-      <thead><tr><th>번호</th><th>기사</th><th>카테고리</th><th>상태</th><th>입력 · 예약 시각</th><th>조회</th><th>관리</th></tr></thead>
+      <thead><tr><th class="th-check"><label class="art-checkall"><input type="checkbox" id="checkAll" aria-label="전체 선택"><span>전체선택</span></label></th><th>번호</th><th>기사</th><th>카테고리</th><th>상태</th><th>입력 · 예약 시각</th><th>조회</th><th>관리</th></tr></thead>
       <tbody>${rows.map((a) => {
         const sv = articleStatusView(a);
         return `<tr>
+          <td class="td-check"><input type="checkbox" class="art-check" value="${a.id}" aria-label="기사 #${a.id} 선택"></td>
           <td class="td-num">${a.id}</td>
           <td class="td-article">
             <a class="td-thumb" href="/admin/articles/${a.id}/edit">${a.image ? `<img src="${esc(a.image)}" alt="">` : '<span class="td-thumb-ph">無</span>'}</a>
@@ -331,12 +379,12 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
           </td>
         </tr>`;
       }).join('')}</tbody>
-    </table></div>` : `<div class="adm-empty">${q ? `‘${esc(q)}’ 검색 결과가 없습니다.` : '등록된 기사가 없습니다.'} <a href="/admin/articles/new">새 기사 작성 →</a></div>`}
+    </table></div>` : `<div class="adm-empty">${hasFilter ? '선택한 조건에 맞는 기사가 없습니다.' : '등록된 기사가 없습니다.'} <a href="/admin/articles/new">새 기사 작성 →</a></div>`}
     <div class="adm-pager">
       <span>총 ${nfmt(total)}건 · ${page} / ${Math.max(1, totalPages)} 페이지</span>
       <div class="adm-pager-btns">
-        ${page > 1 ? `<a class="btn-adm btn-adm-xs" href="/admin/articles?page=${page - 1}${status ? `&status=${esc(status)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}">← 이전</a>` : ''}
-        ${page < totalPages ? `<a class="btn-adm btn-adm-xs" href="/admin/articles?page=${page + 1}${status ? `&status=${esc(status)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}">다음 →</a>` : ''}
+        ${page > 1 ? `<a class="btn-adm btn-adm-xs" href="${pageUrl(page - 1)}">← 이전</a>` : ''}
+        ${page < totalPages ? `<a class="btn-adm btn-adm-xs" href="${pageUrl(page + 1)}">다음 →</a>` : ''}
       </div>
     </div>
   </section>`;
@@ -467,7 +515,9 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
     <button type="submit" class="btn-adm btn-adm-danger btn-adm-ghost">이 기사 삭제</button>
   </form>` : ''}`;
-  return adminShell({ settings, user, csrf, title: isNew ? '새 기사 작성' : `기사 수정 #${a.id}`, active: isNew ? 'new' : 'articles', body, query });
+  // v14.34: 상단 우측 ‘기사 저장’ — 스크롤 없이 바로 저장(아래 고정 저장 단추와 같은 양식 제출)
+  const topSave = `<button type="submit" form="editorForm" class="btn-adm btn-adm-primary adm-top-save">기사 저장</button>`;
+  return adminShell({ settings, user, csrf, title: isNew ? '새 기사 작성' : `기사 수정 #${a.id}`, active: isNew ? 'new' : 'articles', body, query, topActions: topSave });
 }
 
 /* ---------------------------------- banners ---------------------------------- */

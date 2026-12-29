@@ -2478,3 +2478,17 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .brand-feed .logo-img, .feed-brand-center .brand-feed .logo-img { position: relative; z-index: 7; display: block; overflow: visible; vertical-align: middle; }
 .hdr-feed .nav-feed { position: relative; z-index: 2; }
 .site-header.is-nav-pinned .nav-feed { z-index: 88; }
+/* v14.34: 관리자 로그인 세션 — 독자 화면 상단 바 ‘관리자’(파랑)·‘기사수정’(빨강)·‘로그아웃’ 단추 */
+.rd-admin-btn, .rd-edit-btn { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 800; line-height: 1; letter-spacing: -0.01em; white-space: nowrap; text-decoration: none; transition: background .15s, transform .15s; }
+.rd-admin-btn { background: #2563eb !important; color: #fff !important; box-shadow: 0 4px 10px -4px rgba(37, 99, 235, .6); }
+.rd-admin-btn:hover { background: #1d4ed8 !important; color: #fff !important; }
+.rd-edit-btn { background: #dc2626 !important; color: #fff !important; box-shadow: 0 4px 10px -4px rgba(220, 38, 38, .55); }
+.rd-edit-btn:hover { background: #b91c1c !important; color: #fff !important; }
+.rd-logout-form { display: inline-flex; margin: 0; }
+.rd-logout-btn { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink-2); font-size: 12.5px; font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer; font-family: inherit; }
+.rd-logout-btn:hover { border-color: #94a3b8; color: var(--ink); }
+.feed-util-link.rd-admin-btn, .feed-util-link.rd-edit-btn { min-height: 28px; }
+.topbar-dark .rd-logout-btn { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .3); color: #fff; }
+@media (max-width: 640px) {
+  .rd-admin-btn, .rd-edit-btn, .rd-logout-btn { height: 26px; padding: 0 9px; font-size: 11.5px; }
+}

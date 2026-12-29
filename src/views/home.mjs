@@ -989,7 +989,7 @@ export function renderHomePopup(banners) {
 
 /* ---------------------------------- page assembly ---------------------------------- */
 
-export function renderHomePage({ settings, categories, activeSlug, tickerItems, banners, lastEdited, data }) {
+export function renderHomePage({ settings, categories, activeSlug, tickerItems, banners, lastEdited, data, viewer = null }) {
   const type = ['classic', 'magazine', 'briefing', 'feed'].includes(settings.site_type) ? settings.site_type : 'classic';
   data = { ...data, banners: banners || {}, lastEdited: lastEdited || '', tickerItems: tickerItems || [] };
   const empty = !data.top;
@@ -1049,5 +1049,5 @@ export function renderHomePage({ settings, categories, activeSlug, tickerItems, 
     og: { type: 'website', image: settings.og_image || settings.logo_url || (data.top && data.top.image) || '' },
     jsonLd,
   });
-  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body, bodyClass: 'page-home' });
+  return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body, bodyClass: 'page-home', viewer });
 }

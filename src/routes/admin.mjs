@@ -21,7 +21,15 @@ function str(v, max = 500) {
 }
 
 function back(res, path, msg, isErr = false) {
-  return redirect(res, withQuery(path, { msg, ...(isErr ? { err: '1' } : {}) }));
+  // v14.34: 필터 쿼리가 붙은 경로(예: /admin/articles?type=photo)로도 되돌아갈 수 있게 기존 쿼리를 보존하고 msg·err 를 덧붙인다.
+  const s = String(path || '');
+  const i = s.indexOf('?');
+  const base = i >= 0 ? s.slice(0, i) : s;
+  const sp = new URLSearchParams(i >= 0 ? s.slice(i + 1) : '');
+  if (msg) sp.set('msg', msg);
+  if (isErr) sp.set('err', '1');
+  const qs = sp.toString();
+  return redirect(res, qs ? `${base}?${qs}` : base);
 }
 
 function safeLocal(v) {
@@ -70,10 +78,17 @@ export async function loginPost(ctx) {
   return redirect(ctx.res, '/admin');
 }
 
-export function logoutPost(ctx) {
+export async function logoutPost(ctx) {
+  // v14.34: 독자 화면·관리자 화면 어느 쪽에서 로그아웃하든 같은 세션(ns_sid)과 쿠키를 즉시 파기한다.
   if (ctx.user) destroySession(ctx.db, ctx.user.token);
   clearSessionCookie(ctx.req, ctx.res);
-  return redirect(ctx.res, '/admin/login');
+  let back = '';
+  try {
+    const body = await parseRequest(ctx.req, 64 * 1024);
+    back = String((body.fields && body.fields.back) || '');
+  } catch { /* ignore */ }
+  const dest = back.startsWith('/') && !back.startsWith('//') && !back.startsWith('/admin') ? back : '/admin/login';
+  return redirect(ctx.res, dest);
 }
 
 /* ---------------------------------- dashboard ---------------------------------- */
@@ -95,13 +110,23 @@ export function articlesGet(ctx) {
   const settings = getAllSettings(ctx.db);
   const status = ['published', 'draft', 'embargo'].includes(ctx.query.get('status')) ? ctx.query.get('status') : '';
   const q = str(ctx.query.get('q'), 80);
+  // v14.34: 기사 관리 필터 보강 — 기사 유형(빠른 필터) · 카테고리 · 등록일 기간(시작일~종료일, KST 하루 경계)
+  const articleType = ['news', 'photo', 'video'].includes(ctx.query.get('type')) ? ctx.query.get('type') : '';
+  const catRaw = Number(ctx.query.get('cat') || 0);
+  const catId = catRaw > 0 && (ctx.categories || []).some((c) => Number(c.id) === catRaw) ? catRaw : null;
+  const dateOf = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+  const fromDate = dateOf(ctx.query.get('from'));
+  const toDate = dateOf(ctx.query.get('to'));
+  const createdFrom = fromDate ? parseKstInput(fromDate) : '';
+  const createdTo = toDate ? new Date(Date.parse(parseKstInput(toDate)) + 86400000).toISOString() : '';
   const page = Math.max(1, parseInt(ctx.query.get('page') || '1', 10) || 1);
   const limit = 15;
-  const { rows, total } = store.adminArticleList(ctx.db, { status, q, limit, offset: (page - 1) * limit });
+  const { rows, total } = store.adminArticleList(ctx.db, { status, categoryId: catId, q, articleType, createdFrom, createdTo, limit, offset: (page - 1) * limit });
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const counts = store.adminStats(ctx.db, ctx.now);
   const html = articlesPage({
     settings, user: ctx.user, csrf: ctx.user.token, rows, total, page, totalPages, status, q,
+    type: articleType, catId, fromDate, toDate,
     categories: ctx.categories, query: ctx.query, counts,
   });
   sendHtml(ctx.res, 200, html);
@@ -251,6 +276,53 @@ export async function articleDelete(ctx, id) {
   if (a.image && a.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, a.image);
   if (a.video_url && a.video_url.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, a.video_url);
   return back(ctx.res, '/admin/articles', `기사 #${id}을(를) 삭제했습니다.`);
+}
+
+// v14.34: 기사 관리 일괄 작업 — 선택 기사 일괄 삭제 · 카테고리 이동 · 상태 전환(즉시출력/등록대기)
+export async function articlesBulk(ctx) {
+  const { req, res, tenant, db, user } = ctx;
+  if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
+  const body = await readForm(ctx, 256 * 1024);
+  if (body.error) return back(res, '/admin/articles', '요청을 처리할 수 없습니다.', true);
+  const f = body.fields || {};
+  if (!checkCsrf(user, f)) return back(res, '/admin/articles', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  const backRaw = String(f.back || '');
+  const dest = backRaw.startsWith('/admin/articles') ? backRaw : '/admin/articles';
+  const action = str(f.action, 30);
+  const ids = [...new Set(String(f.ids || '').split(',').map((s) => Number(String(s).trim())).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 2000);
+  if (!ids.length) return back(res, dest, '일괄 작업할 기사를 먼저 선택해 주세요.', true);
+  const marks = ids.map(() => '?').join(',');
+  const now = nowIso();
+  if (action === 'delete') {
+    const rows = db.prepare(`SELECT id, image, video_url FROM articles WHERE id IN (${marks})`).all(...ids);
+    if (!rows.length) return back(res, dest, '선택한 기사를 찾을 수 없습니다.', true);
+    db.prepare(`DELETE FROM articles WHERE id IN (${marks})`).run(...ids);
+    for (const a of rows) {
+      if (a.image && a.image.startsWith('/uploads/')) deleteUploadByUrl(tenant, a.image);
+      if (a.video_url && a.video_url.startsWith('/uploads/')) deleteUploadByUrl(tenant, a.video_url);
+    }
+    return back(res, dest, `선택한 기사 ${rows.length}건을 삭제했습니다.`);
+  }
+  if (action === 'move') {
+    const rawCat = String(f.category_id ?? '').trim();
+    let categoryId = rawCat ? Number(rawCat) : null;
+    if (categoryId && !db.prepare('SELECT id FROM categories WHERE id = ?').get(categoryId)) categoryId = null;
+    if (rawCat && !categoryId) return back(res, dest, '이동할 카테고리를 찾을 수 없습니다.', true);
+    const info = db.prepare(`UPDATE articles SET category_id = ?, updated_at = ? WHERE id IN (${marks})`).run(categoryId, now, ...ids);
+    const catName = categoryId ? (db.prepare('SELECT name FROM categories WHERE id = ?').get(categoryId) || {}).name : '미분류';
+    return back(res, dest, `선택한 기사 ${Number(info.changes) || 0}건을 ‘${catName}’(으)로 이동했습니다.`);
+  }
+  if (action === 'status:published' || action === 'status:draft') {
+    const target = action === 'status:published' ? 'published' : 'draft';
+    let changes = 0;
+    if (target === 'published') {
+      changes = Number(db.prepare(`UPDATE articles SET status='published', embargo_at=NULL, published_at = CASE WHEN published_at IS NULL OR published_at = '' OR status <> 'published' THEN ? ELSE published_at END, updated_at = ? WHERE id IN (${marks})`).run(now, now, ...ids).changes) || 0;
+    } else {
+      changes = Number(db.prepare(`UPDATE articles SET status='draft', embargo_at=NULL, updated_at = ? WHERE id IN (${marks})`).run(now, ...ids).changes) || 0;
+    }
+    return back(res, dest, `선택한 기사 ${changes}건을 ${target === 'published' ? '즉시출력' : '등록대기'}(으)로 전환했습니다.`);
+  }
+  return back(res, dest, '알 수 없는 일괄 작업입니다.', true);
 }
 
 /* ---------------------------------- banners ---------------------------------- */

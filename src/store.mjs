@@ -329,11 +329,17 @@ export function reportCounts(db) {
 }
 
 export function recentAdminArticles(db,limit=6){return db.prepare(`${BASE_SELECT} ORDER BY a.id DESC LIMIT ?`).all(limit);}
-export function adminArticleList(db, { status = '', categoryId = null, q = '', limit = 20, offset = 0 } = {}) {
+export function adminArticleList(db, { status = '', categoryId = null, q = '', articleType = '', createdFrom = '', createdTo = '', limit = 20, offset = 0 } = {}) {
   const where = ['1=1'];
   const params = [];
   if (status === 'published' || status === 'draft' || status === 'embargo') { where.push('a.status = ?'); params.push(status); }
   if (categoryId != null) { where.push('(a.category_id = ? OR a.secondary_category_id = ?)'); params.push(categoryId,categoryId); }
+  // v14.34: 기사 유형 빠른 필터 — 일반(news·미지정 포함) / 포토(photo) / 동영상(video)
+  if (articleType === 'news') where.push("(a.article_type IS NULL OR a.article_type = '' OR a.article_type = 'news')");
+  else if (articleType === 'photo' || articleType === 'video') { where.push('a.article_type = ?'); params.push(articleType); }
+  // v14.34: 등록일 기간 검색 — createdFrom 이상(포함), createdTo 미만(다음 날 0시 KST)
+  if (createdFrom) { where.push('a.created_at >= ?'); params.push(createdFrom); }
+  if (createdTo) { where.push('a.created_at < ?'); params.push(createdTo); }
   if (q) {
     const pat = likePattern(q);
     where.push("(a.title LIKE ? ESCAPE '\\' OR a.subtitle LIKE ? ESCAPE '\\' OR a.body LIKE ? ESCAPE '\\')");
