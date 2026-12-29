@@ -18,12 +18,13 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
-- **v14.26 (마우스 따라다니는 온조 친구 캐릭터 · 고객사 설정 ON/OFF·이미지 선택 · 맨 위로 버튼 은은한 매트 다크 · 푸터 위 흰 여백 확대)**: `style.css?v=41` · `cursor-pet.js?v=1`
+- **v14.26 (마우스 따라다니는 온조 친구 캐릭터 · 고객사 설정 ON/OFF·이미지 선택 · 맨 위로 버튼 은은한 매트 다크 · 푸터 위 흰 여백 확대)**: `style.css?v=42` · `cursor-pet.js?v=1`
   - **고객사 설정(`/admin/settings`)**: `마우스 따라다니는 캐릭터 사용` ON/OFF(기본 OFF) + 캐릭터 이미지 4종 선택(미리보기) — 기자 온조새(`onjosae-reporter.png`, 주황 베레모+PRESS 기자증) · 나비넥타이 온조새 · 머리띠 온조새 · 까만 고양이(`mascot-cat.svg`). 설정 키 `cursor_pet_enabled`·`cursor_pet_type`(settings 테이블, 기존 설정과 호환). 고객사(role=admin)·본사(hq) 모두 저장 가능.
   - **독자 화면**: ON인 사이트만 `renderDocument`가 30px 캐릭터(`#cursorPet`, `aria-hidden`, `pointer-events:none`) + `/assets/cursor-pet.js`를 포함 — 데스크톱 포인터 `(hover:hover) and (pointer:fine)`에서만 보이고 모바일·터치·`prefers-reduced-motion: reduce`에서는 자동 숨김. onjo-web(onjo.kr) `mascot.js`와 같은 easing 추적·기울기·좌우 반전·둥둥 떠다니는 동작.
   - **자산**: `src/public/mascots/`(→ `/assets/mascots/`)에 onjo-web 4종 복사.
   - **맨 위로(`^`) 버튼**: 푸터 배경에 ‘있는 듯 없는 듯’ 녹아드는 44px 매트 다크 원(`rgba(3,8,22,.42)`) · 1px `rgba(255,255,255,.08)` 테두리 · 흰 광택·두꺼운 링·강한 그림자 제거 · 호버 시에만 은은히 밝아지며 `translateY(-2px)`.
   - **푸터 위 흰 여백**: `.site-footer` `margin-top` PC 44→68px(A·B·D·C 공통) · 모바일 32→48px — 마지막 섹션(포토 등)과 다크 푸터 사이에 흰 바탕 숨 쉴 공간 확보.
+  - **영상판 반투명 그라데이션**: `.home-feed .video-theater`·`.feed-media.video-section`·`.video-section` 배경을 꽉 찬 `#121826` 대신 맑은 딥 네이비 블루 반투명 그라데이션(`rgba(14,38,78,.86)` → `rgba(30,72,128,.78)` → `rgba(16,78,100,.80)`)으로 — 무겁지 않은 반투명 감성, 제목·‘더보기’ 가독성 유지.
 - **v14.22 (푸터 여백·맨 위로 버튼·POWERED BY ONJO 축소/상향 · 4단 카테고리 박스 규격화·사진 있는 기사 대표 우선 · 칼럼 대표 사진 왼쪽 200px · 사이드바 현장n이슈 가로 목록 · 후원 카드 슬림 · 고정 제목 바 확대 · D타입 로고 바 확대 · 헤드라인 롤링 부제 · 많이 본 뉴스 한 줄 · 영상판 그라데이션, E2E 집계 후 갱신)**: `style.css?v=37` · `app.js?v=18`
   - **푸터**: 맨 아래 바닥 여백 PC 16→40px·모바일 14→34px · `POWERED BY ONJO` 아담하게(로고 15px · POWERED BY 8.5px · ONJO 11.5px) + 위로 6px · 그 바로 위 오른쪽에 **맨 위로(^) 버튼**(누르면 맨 위로 부드럽게).
   - **4단 카테고리 박스(.feed-local-grid·.region-grid)**: 네 칸 카드 높이·썸네일 16/10·`object-position: center 20%`·제목 시작 위치 통일. **사진 없는 기사는 대표 자리에서 내리고 사진(대표 사진 또는 본문 첫 이미지) 있는 기사를 대표로** 올림(`leadWithPhoto`).

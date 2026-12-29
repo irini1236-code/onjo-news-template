@@ -70,5 +70,9 @@ assert.ok(css.includes('.site-footer { margin-top: 68px;'));
 assert.ok(css.includes('.type-feed .site-footer { margin-top: 68px; }'));
 assert.ok(css.includes('.type-feed .site-footer { margin-top: 48px; }'));
 assert.ok(css.includes('  .site-footer { margin-top: 48px; }'));
+
+// 영상판 배경 — 꽉 찬 불투명(#121826) 대신 alpha .72~.86 반투명 그라데이션
+assert.ok(css.includes('linear-gradient(135deg, rgba(14, 38, 78, .86) 0%, rgba(30, 72, 128, .78) 52%, rgba(16, 78, 100, .80) 100%)'));
+assert.ok(!css.includes('border-radius: 30px; background: #121826;'));
 db.close();
 console.log('PASS cursor pet defaults off, admin picks 4 mascots with preview, reader renders selected 30px pet only when enabled, desktop-pointer-only CSS, subtle to-top');
