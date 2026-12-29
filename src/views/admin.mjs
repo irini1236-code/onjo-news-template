@@ -83,7 +83,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=12">
+<link rel="stylesheet" href="/assets/admin.css?v=13">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -130,7 +130,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=12">
+<link rel="stylesheet" href="/assets/admin.css?v=13">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -528,26 +528,27 @@ function bannerMedia(b, cls = '') {
   return `<img class="${cls}" src="${esc(b.image)}" alt="${esc(b.title || '배너')}">`;
 }
 
-// 배너 위치별 노출 자리·권장 사이즈 안내 (BANNER_POSITIONS 6종 + style.css 반응형 규칙 기준).
-// 크기는 온조 임대 홈페이지(와이드 1200px+ 레이아웃) 기준이며, 모바일에서는 이미지가 화면 폭에 맞춰
-// 비율 그대로 자동 축소된다. key 값은 온조 배너 API의 position 값과 동일하다.
+// 배너 위치별 노출 자리·권장 제작 크기 안내 (BANNER_POSITIONS + style.css 표시 크기 기준, 10개 자리).
+// 권장 제작 크기는 레티나(2×) 화면 기준 — 실제 표시 크기는 같은 행의 ‘실제 표시 크기’ 칸에 적었다.
+// key 값은 온조 배너 API의 position 값과 동일하다.
 const BANNER_GUIDE_ROWS = [
-  { key: 'top', no: 1, zone: '헤드라인 아래 · 본문 상단 (메인은 헤드라인 바로 아래, 기사·목록은 본문 맨 위)', size: '728×90', badge: '헤드라인 위 광고 없음', sub: ['첫 화면 맨 위는 헤드라인부터 시원하게', '가로 와이드 970×90도 가능'], mobile: '자동 축소 · 320×80 권장' },
-  { key: 'header', no: 2, zone: '제호(로고) 옆 · 헤더 우측', size: '234×60', sub: ['로고·검색창과 한 줄'], mobile: '모바일에서는 표시 안 됨', mobileOff: true },
-  { key: 'side', no: 3, zone: '사이드바 상단 · 많이 본 뉴스 바로 위 (메인·기사·목록 우측)', size: '300×80', badge: '기본', sub: ['최대 300×250 · 다단 가능', '헤드라인 옆이 아닌 사이드바 상단'], mobile: '자동 축소 · 320×100 권장' },
-  { key: 'strip', no: 4, zone: '헤드라인·섹션 사이 (가로 전체 폭)', size: '970×90', badge: '1개 전체', sub: ['1200×90도 가능', '2개 나란히 — 각 580×90 · 자동 맞춤', 'PC 2열 / 모바일 1열'], mobile: '자동 축소 · 320×80 권장', highlight: true },
-  { key: 'article_mid', no: 5, zone: '기사 본문 2문단 뒤 삽입 (본문 폭)', size: '728×90', sub: ['또는 300×250'], mobile: '자동 축소 · 320×80 권장' },
-  { key: 'article_bottom', no: 6, zone: '기사 본문 아래 · 관련기사 위', size: '728×90', sub: ['본문·관련기사 사이'], mobile: '자동 축소 · 320×80 권장' },
-  { key: 'popup', no: 7, zone: '메인 첫 화면 레이어 팝업 (닫기 전까지 화면 위에 표시)', size: '480×600', badge: '권장', sub: ['500×500 정사각형도 가능', '한 화면 최대 2개 나란히', '오늘 하루 보지 않기 · 닫기(×) 버튼'], mobile: '화면 폭에 맞춰 중앙 정렬', highlight: true },
-  { key: 'wing_left', no: 8, zone: 'PC 넓은 화면 왼쪽 고정 (스크롤 따라감)', size: '160×600', sub: ['뷰포트 1580px 이상(와이드형 1800px+)', '좁은 노트북·태블릿·모바일 자동 숨김'], mobile: '표시 안 됨 (PC 전용)', mobileOff: true },
-  { key: 'wing_right', no: 9, zone: 'PC 넓은 화면 오른쪽 고정 (스크롤 따라감)', size: '160×600', sub: ['뷰포트 1580px 이상(와이드형 1800px+)', '좁은 노트북·태블릿·모바일 자동 숨김'], mobile: '표시 안 됨 (PC 전용)', mobileOff: true },
+  { key: 'top', no: 1, zone: '헤드라인 아래 · 본문 상단 (메인은 헤드라인 바로 아래, 기사·목록은 본문 맨 위)', size: '1200×150', badge: '가로 꽉 참', sub: ['비율 8:1', '헤드라인 위 광고 없음'], disp: '가로 꽉 참 (최대 1,152px · 피드 816px)', mobile: '화면 폭에 맞춰 자동 축소' },
+  { key: 'header', no: 2, zone: '헤더 우측 띠 — 제호(로고) 옆 같은 줄', size: '320×96', badge: '표시 높이 48px', sub: ['높이 최대 48px · 가로 자동', '로고·검색창과 한 줄'], disp: '높이 최대 48px · 가로 자동', mobile: '모바일에서는 표시 안 됨', mobileOff: true },
+  { key: 'side', no: 3, zone: '우측 사이드바 상단 · 많이 본 뉴스 바로 위 (메인·기사·목록)', size: '600×150~180', badge: '표시 폭 300~320px', sub: ['높이는 비율대로 자동', '여러 장이면 세로로 이어서 노출'], disp: '폭 300~320px · 높이 자동', mobile: '표시 안 됨 (≤680px)', mobileOff: true },
+  { key: 'strip', no: 4, zone: '상단 2열 띠배너 — 헤드라인·섹션 사이 (가로 폭)', size: '1120×160', badge: '2열 각 1칸', sub: ['1개면 가로 전체 1칸(1200×160) 가운데', '2개면 한 줄 2열 나란히', 'PC 2열 / 모바일 1열'], disp: '약 568×80 (2열 · 1칸 568px)', mobile: '1열로 쌓임 · 화면 폭 자동', highlight: true },
+  { key: 'section', no: 5, zone: '섹션 아래 띠배너 — 홈 섹션(현장n이슈 등) 바로 아래 2~3열 나란히', size: '746×156', badge: '3열 기준', sub: ['2열이면 같은 이미지가 568×78', '높이 78px 고정 · 원본 비율 유지'], disp: '373×78 고정 (3열) · 568×78 (2열)', mobile: '1열 · 높이 78px 고정', highlight: true },
+  { key: 'article_mid', no: 6, zone: '기사 본문 2문단 뒤 삽입 (본문 폭)', size: '1200×180', badge: '가로 꽉 참', sub: ['본문 폭에 맞춰 비례 축소'], disp: '가로 꽉 참 (본문 804px)', mobile: '화면 폭에 맞춰 자동 축소' },
+  { key: 'article_bottom', no: 7, zone: '기사 본문 아래 · 관련기사 위 (본문 폭)', size: '1200×180', sub: ['본문·관련기사 사이'], disp: '가로 꽉 참 (본문 804px)', mobile: '화면 폭에 맞춰 자동 축소' },
+  { key: 'popup', no: 8, zone: '메인 첫 화면 레이어 팝업 (닫기 전까지 화면 위에 표시)', size: '480×600', badge: '권장', sub: ['500×500 정사각형도 가능', '한 화면 최대 2개 나란히', '오늘 하루 보지 않기 · 닫기(×) 버튼'], disp: '폭 480px(2개면 420px) · 높이 최대 640px', mobile: '화면 폭에 맞춰 중앙 정렬', highlight: true },
+  { key: 'wing_left', no: 9, zone: 'PC 넓은 화면 왼쪽 고정 (스크롤 따라감)', size: '160×600', sub: ['뷰포트 1580px 이상(와이드형 1800px+)', '좁은 노트북·태블릿·모바일 자동 숨김'], disp: '폭 160px · 높이 자동', mobile: '표시 안 됨 (PC 전용)', mobileOff: true },
+  { key: 'wing_right', no: 10, zone: 'PC 넓은 화면 오른쪽 고정 (스크롤 따라감)', size: '160×600', sub: ['뷰포트 1580px 이상(와이드형 1800px+)', '좁은 노트북·태블릿·모바일 자동 숨김'], disp: '폭 160px · 높이 자동', mobile: '표시 안 됨 (PC 전용)', mobileOff: true },
 ];
 
 function bannerWireMain() {
   return `<figure class="bg-wire">
     <figcaption class="bg-wire-cap">메인 페이지 <span>타입 A 기준 · 넓은 PC(1580px+)</span></figcaption>
     <div class="bg-stage">
-      <div class="bg-slot bg-wing"><b>8</b><span class="bg-wing-label">wing_left</span><small>160×600</small></div>
+      <div class="bg-slot bg-wing"><b>9</b><span class="bg-wing-label">wing_left</span><small>160×600</small></div>
       <div class="bg-page">
         <div class="bg-hdr"><span class="bg-logo">제호</span><span class="bg-nav"><i></i><i></i><i></i><i></i></span><span class="bg-slot bg-slot-hdr"><b>2</b>header</span></div>
         <div class="bg-hero">
@@ -556,19 +557,20 @@ function bannerWireMain() {
             <div class="bg-subnews"><i></i><i></i><i></i><i></i><span>헤드라인 3단</span></div>
           </div>
         </div>
-        <div class="bg-bar bg-slot-top"><b>1</b>top<small>728×90</small></div>
+        <div class="bg-bar bg-slot-top"><b>1</b>top<small>1200×150</small></div>
         <div class="bg-lines"><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="bg-bar bg-slot-strip"><b>4</b>strip<small>1개 전체 · 2개 나란히</small></div>
+        <div class="bg-bar bg-slot-strip"><b>4</b>strip<small>1120×160</small></div>
         <div class="bg-cols">
           <div class="bg-col"><span>최신 뉴스 · 섹션별 뉴스</span></div>
           <div class="bg-col-rank">
-            <div class="bg-bar bg-slot-side"><b>3</b>side<small>300×80</small></div>
+            <div class="bg-bar bg-slot-side"><b>3</b>side</div>
             <div class="bg-rankfill"><span>많이 본 뉴스</span></div>
           </div>
         </div>
-        <div class="bg-slot bg-popup-float"><b>7</b><span>popup</span><small>레이어 팝업</small></div>
+        <div class="bg-bar bg-slot-strip"><b>5</b>section<small>746×156</small></div>
+        <div class="bg-slot bg-popup-float"><b>8</b><span>popup</span><small>레이어 팝업</small></div>
       </div>
-      <div class="bg-slot bg-wing"><b>9</b><span class="bg-wing-label">wing_right</span><small>160×600</small></div>
+      <div class="bg-slot bg-wing"><b>10</b><span class="bg-wing-label">wing_right</span><small>160×600</small></div>
     </div>
   </figure>`;
 }
@@ -578,19 +580,19 @@ function bannerWireArticle() {
     <figcaption class="bg-wire-cap">기사 페이지 <span>본문 중간 · 하단</span></figcaption>
     <div class="bg-page">
       <div class="bg-hdr"><span class="bg-logo">제호</span><span class="bg-nav"><i></i><i></i><i></i><i></i></span><span class="bg-slot bg-slot-hdr"><b>2</b>header</span></div>
-      <div class="bg-bar bg-slot-top"><b>1</b>top<small>728×90</small></div>
+      <div class="bg-bar bg-slot-top"><b>1</b>top<small>1200×150</small></div>
       <div class="bg-art">
         <div class="bg-art-main">
           <span class="bg-art-title">기사 제목</span>
           <div class="bg-photo bg-photo-sm"></div>
           <i class="bg-line"></i><i class="bg-line"></i><i class="bg-line short"></i>
-          <div class="bg-bar bg-slot-mid"><b>5</b>article_mid<small>728×90</small></div>
+          <div class="bg-bar bg-slot-mid"><b>6</b>article_mid<small>1200×180</small></div>
           <i class="bg-line"></i><i class="bg-line short"></i>
-          <div class="bg-bar bg-slot-bottom"><b>6</b>article_bottom<small>728×90</small></div>
+          <div class="bg-bar bg-slot-bottom"><b>7</b>article_bottom<small>1200×180</small></div>
           <div class="bg-related">관련기사</div>
         </div>
         <div class="bg-art-side">
-          <div class="bg-bar bg-slot-side"><b>3</b>side<small>300×80</small></div>
+          <div class="bg-bar bg-slot-side"><b>3</b>side</div>
           <div class="bg-rankfill"><span>많이 본 뉴스</span></div>
         </div>
       </div>
@@ -606,13 +608,14 @@ export function bannerGuideHtml() {
       <td><span class="bg-pos"><span class="bg-pos-top"><span class="bg-no">${r.no}</span><strong>${esc(name)}</strong></span><code class="bg-key">${esc(r.key)}</code></span></td>
       <td class="bg-zone">${esc(r.zone)}</td>
       <td class="bg-size-cell"><span class="bg-size">${esc(r.size)}${r.badge ? ` <em>${esc(r.badge)}</em>` : ''}</span>${r.sub.map((s) => `<small class="bg-sub">${esc(s)}</small>`).join('')}</td>
+      <td><span class="bg-disp">${esc(r.disp)}</span></td>
       <td><span class="bg-mob${r.mobileOff ? ' is-off' : ''}">${esc(r.mobile)}</span></td>
     </tr>`;
   }).join('');
   return `<details class="adm-card bg-guide" id="bannerGuide" open>
     <summary class="bg-guide-head">
       <span class="bg-guide-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.2"/><rect x="3" y="11.5" width="10.5" height="8.5" rx="1.2"/><rect x="15.5" y="11.5" width="5.5" height="8.5" rx="1.2"/></svg></span>
-      <span class="bg-guide-title"><strong>배너 위치 · 권장 사이즈 안내</strong><em>9개 노출 자리와 PC·모바일 권장 크기, 온조 배너 API 키를 한눈에 확인하세요.</em></span>
+      <span class="bg-guide-title"><strong>배너 위치 · 권장 사이즈 안내</strong><em>10개 노출 자리와 권장 제작 크기(레티나 2×)·실제 표시 크기, 온조 배너 API 키를 한눈에 확인하세요.</em></span>
       <span class="bg-chev" aria-hidden="true">▾</span>
     </summary>
     <div class="bg-guide-body">
@@ -622,16 +625,19 @@ export function bannerGuideHtml() {
       </div>
       <div class="bg-table-wrap">
         <table class="bg-table">
-          <thead><tr><th>위치</th><th>노출 자리</th><th>PC 권장 사이즈</th><th>모바일 (자동 반응형)</th></tr></thead>
+          <thead><tr><th>위치</th><th>노출 자리</th><th>권장 제작 크기 <small>(레티나 2×)</small></th><th>실제 표시 크기</th><th>모바일 (자동 반응형)</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
       <ul class="bg-notes">
-        <li><b>헤드라인 아래(top)</b> — 메인 첫 화면에는 헤드라인 위에 광고를 두지 않습니다. <code>top</code> 배너는 메인에서 3단 헤드라인 바로 아래 본문 상단에, 기사·목록 페이지에서는 본문 맨 위에 나옵니다.</li>
-        <li><b>모바일 자동 반응형</b> — 스마트폰(390px)에서는 모든 배너가 화면 폭에 맞춰 <b>비율 그대로 자동 축소</b>됩니다. 글씨가 작아 보이면 <code>320×80</code>·<code>320×100</code> 등 모바일용 크기로 따로 만들어 올리면 또렷합니다. <b>헤더 우측(234×60)</b>은 모바일에서 표시되지 않습니다.</li>
-        <li><b>사이드바</b>는 <code>300×80</code>이 기본입니다(최대 <code>300×250</code>, 여러 장이면 세로로 이어서 노출). <b>섹션 사이 띠배너</b>는 1개면 가운데 1열(<code>970×90</code>·<code>1200×90</code>), 2개 이상이면 PC에서 <b>2열 나란히</b>(각 <code>580×90</code> 자동 맞춤) 배치되고 모바일에서는 1열로 쌓입니다. <b>섹션 아래 띠배너</b>(<code>section</code>)는 등록 개수에 따라 <b>2열/3열 자동</b>이고 카드·이미지 <b>높이 78px</b> 고정으로 원본 비율 그대로 가운데 표시됩니다. <b>사이드바 배너</b>는 모바일(≤680px)에서 숨겨집니다.</li>
-        <li><b>메인 팝업</b>(<code>popup</code>)은 메인 첫 화면 위에 뜨는 레이어 팝업(<code>480×600</code>·<code>500×500</code>)입니다. 여러 개면 PC에서 2개까지 나란히, 모바일은 1열 중앙 정렬이며 방문자가 <b>오늘 하루 보지 않기</b>를 누르면 그 팝업의 하루 숨김 기록이 브라우저에 저장됩니다. <b>좌·우 날개 배너</b>(<code>wing_left</code>·<code>wing_right</code>, <code>160×600</code>)는 넓은 PC 화면(1580px 이상, 와이드형 1800px 이상)에서만 본문 양옆에 고정·스크롤 따라감으로 표시되고 좁은 화면에서는 자동 숨김됩니다.</li>
-        <li><b>파일</b> — JPG·PNG·GIF·WebP·MP4, 20MB 이하. <b>온조 배너 API 연동 키</b> — <code>position</code> 값에 표의 영문 키(<code>top</code>·<code>header</code>·<code>side</code>·<code>strip</code>·<code>article_mid</code>·<code>article_bottom</code>·<code>popup</code>·<code>wing_left</code>·<code>wing_right</code>)를 그대로 보내면 됩니다 (<code>POST /api/onjo/banners</code>).</li>
+        <li><b>권장 제작 크기는 레티나(2×) 기준</b> — 표의 크기는 고해상도 화면에서도 또렷하도록 실제 표시 크기의 <b>두 배 픽셀</b>로 적었습니다. 같은 행의 ‘실제 표시 크기’가 화면에 보이는 크기(px)입니다.</li>
+        <li><b>헤더 띠배너(header)</b> 320×96 → 헤더 오른쪽에 <b>높이 최대 48px</b>로 들어갑니다. 모바일에서는 표시되지 않습니다.</li>
+        <li><b>상단 2열 띠배너(strip)</b> 1120×160 → 1개면 가로 전체 1칸, 2개 이상이면 PC에서 <b>2열 나란히</b>(각 568×80), 모바일은 1열로 쌓입니다.</li>
+        <li><b>섹션 아래 띠배너(section)</b> 746×156 → 홈 섹션 바로 아래 2~3열 자동 배치. 높이 78px 고정이라 3열이면 373×78, 2열이면 568×78로 원본 비율을 지켜 가운데 표시됩니다(피드 D형 홈).</li>
+        <li><b>우측 사이드바 배너(side)</b> 600×150~180 → <b>표시 폭 300~320px</b>, 높이는 비율대로 자동입니다. 여러 장이면 세로로 이어서 노출되고 모바일(≤680px)에서는 숨겨집니다.</li>
+        <li><b>기사 본문 배너(article_mid·article_bottom)</b> 1200×180 → 기사 본문 2문단 뒤·하단에서 본문 폭(804px)에 <b>가로 꽉 차게</b> 비례 축소됩니다.</li>
+        <li><b>메인 팝업</b>(popup) 480×600·500×500 → 폭 480px(2개 나란히면 420px), 높이 최대 640px. 방문자가 <b>오늘 하루 보지 않기</b>를 누르면 그 팝업의 하루 숨김 기록이 브라우저에 저장됩니다. <b>좌·우 날개 배너</b>(wing_left·wing_right) 160×600 → 넓은 PC 화면(1580px 이상)에서만 본문 양옆에 고정·스크롤 따라감.</li>
+        <li><b>파일</b> — JPG·PNG·GIF·WebP·MP4, 20MB 이하. <b>온조 배너 API 연동 키</b> — <code>position</code> 값에 표의 영문 키(<code>top</code>·<code>header</code>·<code>side</code>·<code>strip</code>·<code>section</code>·<code>article_mid</code>·<code>article_bottom</code>·<code>popup</code>·<code>wing_left</code>·<code>wing_right</code>)를 그대로 보내면 됩니다 (<code>POST /api/onjo/banners</code>).</li>
       </ul>
     </div>
   </details>`;
@@ -647,7 +653,7 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
   };
   const body = `
   <div class="adm-toolbar">
-    <p class="adm-toolbar-note">배너 슬롯: 상단 리더보드 · 헤더 우측 · 사이드바 · 섹션 띠배너 · 본문 중간 · 기사 하단. 이미지·GIF·MP4를 모두 지원합니다.</p>
+    <p class="adm-toolbar-note">배너 슬롯: 헤드라인 아래(top) · 헤더 띠배너(header) · 우측 사이드바(side) · 상단 2열 띠배너(strip) · 섹션 아래 띠배너(section) · 기사 본문 배너(article_mid·article_bottom) · 메인 팝업 · 날개. 이미지·GIF·MP4를 모두 지원합니다.</p>
     <a class="btn-adm btn-adm-primary" href="/admin/banners/new">＋ 새 배너 등록</a>
   </div>
   <section class="adm-card">
@@ -710,7 +716,7 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
               <label class="adm-field"><span>또는 이미지/영상 URL</span><input type="url" name="image_url" value="${/^https?:\/\//i.test(b.image || '') ? esc(b.image) : ''}" placeholder="https://..."></label>
             </div>
           </div>
-          <p class="adm-hint">권장 규격 — 상단 리더보드 728×90, 헤더 우측 234×60, 사이드바 300×80(최대 300×250), 섹션 사이 띠배너 970×90(1개 전체) / 580×90(2개 나란히), 섹션 아래 띠배너 370×78(2~3열 자동), 본문 중간 728×90(또는 300×250), 기사 하단 728×90. 모바일에서는 화면 폭에 맞춰 자동 축소됩니다. 온조 배너에서 만든 GIF·MP4를 그대로 올릴 수 있습니다.</p>
+          <p class="adm-hint">권장 규격(제작 2× 기준) — 헤더 띠배너 320×96(표시 높이 48px), 상단 2열 띠배너 1120×160(표시 568×80), 섹션 아래 띠배너 746×156(3열 표시 373×78 고정), 우측 사이드바 600×150~180(표시 폭 300~320px·높이 자동), 기사 본문 배너 1200×180(가로 꽉 참), 상단 리더보드 1200×150, 메인 팝업 480×600. 모바일에서는 화면 폭에 맞춰 자동 축소됩니다. 온조 배너에서 만든 GIF·MP4를 그대로 올릴 수 있습니다.</p>
         </section>
       </div>
       <aside class="editor-side">

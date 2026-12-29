@@ -358,6 +358,8 @@ ul { list-style: none; margin: 0; padding: 0; }
 .bg-sub { display: block; margin-top: 2px; font-size: 11.5px; color: var(--ink-3); line-height: 1.45; }
 .bg-mob { display: inline-block; font-size: 12.5px; color: var(--ink-2); }
 .bg-mob.is-off { color: var(--ink-4); }
+.bg-disp { display: inline-block; font-size: 12.5px; color: var(--ink-2); line-height: 1.45; }
+.bg-table th small { font-weight: 600; color: var(--ink-4); }
 .bg-notes { list-style: disc; padding: 12px 14px 12px 30px; border-radius: 12px; background: var(--bg); font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
 .bg-notes li + li { margin-top: 5px; }
 .bg-notes li::marker { color: var(--brand-mid); }
