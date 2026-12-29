@@ -652,7 +652,7 @@ export function pickFeedEditorial(d, { heroCount = 4, topCount = 8 } = {}) {
   //   (v14.20 최종 기준: 헤드라인 = 신문사가 체크한 기사 / 탑뉴스 = 최신 발행순 자동)
   const TOP_NEWS_N = Math.max(4, Math.min(12, Number(topCount) || 8));
   const topNews = [...takeNext((a) => isNews(a) && !!a.image, TOP_NEWS_N)];
-  if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext(() => !!a.image, TOP_NEWS_N - topNews.length));
+  if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext((a) => !!a.image, TOP_NEWS_N - topNews.length));
   if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext(() => true, TOP_NEWS_N - topNews.length));
   return { heroSlides, topNews };
 }
