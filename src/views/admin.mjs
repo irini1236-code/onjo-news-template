@@ -629,7 +629,7 @@ export function bannerGuideHtml() {
       <ul class="bg-notes">
         <li><b>헤드라인 아래(top)</b> — 메인 첫 화면에는 헤드라인 위에 광고를 두지 않습니다. <code>top</code> 배너는 메인에서 3단 헤드라인 바로 아래 본문 상단에, 기사·목록 페이지에서는 본문 맨 위에 나옵니다.</li>
         <li><b>모바일 자동 반응형</b> — 스마트폰(390px)에서는 모든 배너가 화면 폭에 맞춰 <b>비율 그대로 자동 축소</b>됩니다. 글씨가 작아 보이면 <code>320×80</code>·<code>320×100</code> 등 모바일용 크기로 따로 만들어 올리면 또렷합니다. <b>헤더 우측(234×60)</b>은 모바일에서 표시되지 않습니다.</li>
-        <li><b>사이드바</b>는 <code>300×80</code>이 기본입니다(최대 <code>300×250</code>, 여러 장이면 세로로 이어서 노출). <b>섹션 사이 띠배너</b>는 1개면 가운데 1열(<code>970×90</code>·<code>1200×90</code>), 2개 이상이면 PC에서 <b>2열 나란히</b>(각 <code>580×90</code> 자동 맞춤) 배치되고 모바일에서는 1열로 쌓입니다.</li>
+        <li><b>사이드바</b>는 <code>300×80</code>이 기본입니다(최대 <code>300×250</code>, 여러 장이면 세로로 이어서 노출). <b>섹션 사이 띠배너</b>는 1개면 가운데 1열(<code>970×90</code>·<code>1200×90</code>), 2개 이상이면 PC에서 <b>2열 나란히</b>(각 <code>580×90</code> 자동 맞춤) 배치되고 모바일에서는 1열로 쌓입니다. <b>섹션 아래 띠배너</b>(<code>section</code>)는 등록 개수에 따라 <b>2열/3열 자동</b>이고 카드·이미지 <b>높이 78px</b> 고정으로 원본 비율 그대로 가운데 표시됩니다. <b>사이드바 배너</b>는 모바일(≤680px)에서 숨겨집니다.</li>
         <li><b>메인 팝업</b>(<code>popup</code>)은 메인 첫 화면 위에 뜨는 레이어 팝업(<code>480×600</code>·<code>500×500</code>)입니다. 여러 개면 PC에서 2개까지 나란히, 모바일은 1열 중앙 정렬이며 방문자가 <b>오늘 하루 보지 않기</b>를 누르면 그 팝업의 하루 숨김 기록이 브라우저에 저장됩니다. <b>좌·우 날개 배너</b>(<code>wing_left</code>·<code>wing_right</code>, <code>160×600</code>)는 넓은 PC 화면(1580px 이상, 와이드형 1800px 이상)에서만 본문 양옆에 고정·스크롤 따라감으로 표시되고 좁은 화면에서는 자동 숨김됩니다.</li>
         <li><b>파일</b> — JPG·PNG·GIF·WebP·MP4, 20MB 이하. <b>온조 배너 API 연동 키</b> — <code>position</code> 값에 표의 영문 키(<code>top</code>·<code>header</code>·<code>side</code>·<code>strip</code>·<code>article_mid</code>·<code>article_bottom</code>·<code>popup</code>·<code>wing_left</code>·<code>wing_right</code>)를 그대로 보내면 됩니다 (<code>POST /api/onjo/banners</code>).</li>
       </ul>
@@ -710,7 +710,7 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
               <label class="adm-field"><span>또는 이미지/영상 URL</span><input type="url" name="image_url" value="${/^https?:\/\//i.test(b.image || '') ? esc(b.image) : ''}" placeholder="https://..."></label>
             </div>
           </div>
-          <p class="adm-hint">권장 규격 — 상단 리더보드 728×90, 헤더 우측 234×60, 사이드바 300×80(최대 300×250), 섹션 사이 띠배너 970×90(1개 전체) / 580×90(2개 나란히), 본문 중간 728×90(또는 300×250), 기사 하단 728×90. 모바일에서는 화면 폭에 맞춰 자동 축소됩니다. 온조 배너에서 만든 GIF·MP4를 그대로 올릴 수 있습니다.</p>
+          <p class="adm-hint">권장 규격 — 상단 리더보드 728×90, 헤더 우측 234×60, 사이드바 300×80(최대 300×250), 섹션 사이 띠배너 970×90(1개 전체) / 580×90(2개 나란히), 섹션 아래 띠배너 370×78(2~3열 자동), 본문 중간 728×90(또는 300×250), 기사 하단 728×90. 모바일에서는 화면 폭에 맞춰 자동 축소됩니다. 온조 배너에서 만든 GIF·MP4를 그대로 올릴 수 있습니다.</p>
         </section>
       </div>
       <aside class="editor-side">

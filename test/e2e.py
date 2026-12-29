@@ -1579,10 +1579,8 @@ def run_admin_tests(browser, reader):
     sd2b = rpg.evaluate("""(() => ({ listingSide: document.querySelectorAll('.listing-side .ad-slot, .listing-side .ad-item').length, boxes: document.querySelectorAll('.listing-side > .side-box').length }))()""")
     check("v14.15 서브면(전체기사 목록) 우측 사이드바에도 side 광고 배너 없음", bool(sd2b) and sd2b["listingSide"] == 0 and sd2b["boxes"] >= 2, sd2b)
     mpg.goto(BASE + "/", wait_until="networkidle")
-    mpg.locator(".home-side .ad-side").scroll_into_view_if_needed()
-    mpg.wait_for_timeout(800)
-    sd3 = mpg.evaluate("""(() => { const img = Array.from(document.querySelectorAll('.ad-side img')).find(i => i.naturalWidth === 300 && i.naturalHeight === 80); if (!img) return null; const r = img.getBoundingClientRect(); return { w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10, vw: innerWidth, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
-    check("모바일: 사이드바 300×80 배너 화면 안에 비율 유지 출력", bool(sd3) and abs(sd3["w"] / sd3["h"] - 300 / 80) / (300 / 80) < 0.02 and sd3["w"] <= sd3["vw"] - 24 and sd3["overflow"] == 0, sd3)
+    sd3 = mpg.evaluate("""(() => { const slot = document.querySelector('.ad-side'); const hidden = slot ? (getComputedStyle(slot).display === 'none' || slot.getBoundingClientRect().height === 0) : true; const rank = document.querySelector('.home-side .side-box, .feed-side-rank, .listing-side .side-box'); return { hidden, rankVisible: !!rank && rank.getBoundingClientRect().height > 0, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()""")
+    check("v14.38 모바일: 오른쪽 사이드바 배너(.ad-side) 숨김 · 많이 본 뉴스 등 콘텐츠 유지", bool(sd3) and sd3["hidden"] and sd3["rankVisible"] and sd3["overflow"] == 0, sd3)
 
     # --- 섹션 사이 띠배너 1개(가운데 1열) → 2개(PC 2열 나란히 · 모바일 1열)
     rpg.goto(BASE + "/", wait_until="networkidle")
@@ -3740,7 +3738,7 @@ def run_translate_tests(browser):
     # body에 강제되는 인라인 top:40px를 무력화하는 CSS 검증(구글 스크립트가 주입하는 DOM 구조를 그대로 재현)
     css_v = pg.evaluate("(document.querySelector('link[href*=\"/assets/style.css\"]') || {}).getAttribute ? document.querySelector('link[href*=\"/assets/style.css\"]').getAttribute('href') : ''")
     app_v = pg.evaluate("(document.querySelector('script[src*=\"app.js\"]') || {}).src || ''")
-    check("v14.35 스타일시트·스크립트 캐시 버전 갱신(style.css?v=51 · app.js?v=20)", css_v == "/assets/style.css?v=51" and app_v.endswith("/assets/app.js?v=20"), (css_v, app_v))
+    check("v14.38 스타일시트·스크립트 캐시 버전 갱신(style.css?v=52 · app.js?v=20)", css_v == "/assets/style.css?v=52" and app_v.endswith("/assets/app.js?v=20"), (css_v, app_v))
     sim = pg.evaluate("""(() => {
       const wrap = document.createElement('div'); wrap.className = 'skiptranslate';
       const f = document.createElement('iframe'); f.id = ':1.container'; f.className = 'VIpgJd-ZVi9od-ORHb-OEVmcd skiptranslate'; f.style.cssText = 'visibility:visible;position:fixed;top:0;left:0;width:100%;height:39px;z-index:10000001';

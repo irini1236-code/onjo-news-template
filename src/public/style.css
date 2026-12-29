@@ -316,6 +316,17 @@ iframe.VIpgJd-ZVi9od-xl07Ob-OEVmcd, .VIpgJd-ZVi9od-xl07Ob-OEVmcd,
 .ad-strip.is-2col .ad-item { width: 100%; }
 .ad-strip.is-2col .ad-link, .ad-strip.is-2col img, .ad-strip.is-2col video { width: 100%; height: auto; }
 .ad-strip.is-2col .ad-item:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 8px); }
+/* v14.38: 섹션 아래 띠배너(section) — 등록 개수에 따라 2열/3열 자동, 카드·이미지 높이 78px(75~80px 범위)로 통일.
+   이미지는 원본 배너 비율 그대로(찌그러짐·흐림 없이) 카드 가운데에 배치한다. */
+.ad-strip.is-3col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; align-items: center; justify-items: stretch; }
+.ad-strip.is-3col .ad-item { width: 100%; }
+.ad-strip.ad-section .ad-item { display: flex; align-items: center; justify-content: center; width: 100%; height: 78px; }
+.ad-strip.ad-section .ad-link { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; line-height: 0; }
+.ad-strip.ad-section img, .ad-strip.ad-section video { display: block; width: auto; height: 78px; max-width: 100%; object-fit: contain; }
+/* v14.38: 모바일(≤680px)에서는 오른쪽 사이드바 광고 배너 열을 숨긴다 — 많이 본 뉴스·제보 등 콘텐츠는 그대로 유지 */
+@media (max-width: 680px) {
+  .ad-side, .feed-side-ads, .home-side > .ad-slot, .brief-side > .ad-slot { display: none !important; }
+}
 .strip-wrap { padding-top: 26px; }
 .ad-mid { margin: 26px 0; padding: 16px 0; border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); }
 .ad-bottom { margin-top: 26px; }
@@ -2105,7 +2116,7 @@ a.chip:hover { background: var(--brand-soft); }
   .type-magazine .lc-title { font-size: 21px; }
   .vt-feature { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .vt-grid, .vt-grid.vt-grid-home { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 16px; }
-  .ad-strip.is-2col { grid-template-columns: minmax(0, 1fr); }
+  .ad-strip.is-2col, .ad-strip.is-3col { grid-template-columns: minmax(0, 1fr); }
   .ad-strip.is-2col .ad-item:last-child:nth-child(odd) { width: 100%; }
 }
 @media (max-width: 680px) {

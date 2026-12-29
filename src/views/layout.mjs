@@ -139,7 +139,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=51">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=52">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -568,9 +568,12 @@ export function bannerSlot(position, banners, extraClass = '') {
       : media;
     return `<div class="ad-item${isVideo ? ' ad-video' : ''}${link && link.notice ? ' ad-notice' : ''}" data-banner-id="${Number(b.id) || 0}">${inner}</div>`;
   }).join('');
-  // 섹션 사이 띠배너(strip)는 2개 이상이면 PC에서 2열 나란히 배치한다(.ad-strip.is-2col).
-  const isTwoCol = (position === 'strip' || position === 'section') && list.length > 1;
-  return `<div class="ad-slot ad-${esc(position)}${position === 'section' ? ' ad-strip' : ''}${extraClass ? ' ' + extraClass : ''}${isTwoCol ? ' is-2col' : ''}" aria-label="광고">${items}</div>`;
+  // 섹션 사이 띠배너(strip/section)는 2개면 PC 2열(.is-2col), 3개 이상이면 3열(.is-3col)로 나란히 배치한다.
+  // v14.38: section 배너는 등록 개수에 따라 1~3열 자동(2개=2열, 3번째 추가=3열).
+  const isStrip = position === 'strip' || position === 'section';
+  const isTwoCol = isStrip && list.length === 2;
+  const isThreeCol = isStrip && list.length >= 3;
+  return `<div class="ad-slot ad-${esc(position)}${position === 'section' ? ' ad-strip' : ''}${extraClass ? ' ' + extraClass : ''}${isTwoCol ? ' is-2col' : ''}${isThreeCol ? ' is-3col' : ''}" aria-label="광고">${items}</div>`;
 }
 
 /**
