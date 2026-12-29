@@ -139,7 +139,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=49">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=50">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -500,9 +500,10 @@ export function renderSiteFooter({ settings, categories }) {
         <p class="copyright">COPYRIGHT © ${esc(settings.copyright_year || year)} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
         <div class="footer-end">
           <button type="button" class="to-top" aria-label="맨 위로" title="맨 위로"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 14.5 12 8l6.5 6.5"/></svg></button>
-          <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO · 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo" src="/assets/onjo-logo.svg" alt="" aria-hidden="true" width="17" height="17"><span class="pb-name">ONJO</span></a>
+          <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO · 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo-full" src="/assets/onjo-calli-basic-white.svg" alt="온조(Onjo)" width="52" height="21"></a>
         </div>
       </div>
+      ${String(settings.footer_inc_badge || '') === '1' ? `<div class="footer-inc-row"><a class="footer-inc-badge" href="https://inc.or.kr/main/" target="_blank" rel="noopener noreferrer" title="인터넷신문윤리위원회 자율심의 준수서약사 (새 창)"><img src="/assets/inc-badge.gif" alt="인터넷신문윤리위원회 자율심의 준수서약사" height="32" loading="lazy"></a></div>` : ''}
     </div>
   </footer>`;
 }
@@ -524,7 +525,7 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=19" defer></script>
+<script src="/assets/app.js?v=20" defer></script>
 ${String(settings.donation_enabled ?? '1') === '1' && settings.donation_account ? '<script src="/assets/donation.js?v=1" defer></script>' : ''}
 ${String(settings.cursor_pet_enabled ?? '0') === '1' ? `<img class="cursor-pet" id="cursorPet" src="/assets/mascots/${esc(CURSOR_PET_TYPES[cursorPetType(settings)].file)}" alt="" aria-hidden="true" width="30" height="30" decoding="async" hidden>
 <script src="/assets/cursor-pet.js?v=1" defer></script>` : ''}
@@ -568,8 +569,8 @@ export function bannerSlot(position, banners, extraClass = '') {
     return `<div class="ad-item${isVideo ? ' ad-video' : ''}${link && link.notice ? ' ad-notice' : ''}" data-banner-id="${Number(b.id) || 0}">${inner}</div>`;
   }).join('');
   // 섹션 사이 띠배너(strip)는 2개 이상이면 PC에서 2열 나란히 배치한다(.ad-strip.is-2col).
-  const isTwoCol = position === 'strip' && list.length > 1;
-  return `<div class="ad-slot ad-${esc(position)}${extraClass ? ' ' + extraClass : ''}${isTwoCol ? ' is-2col' : ''}" aria-label="광고">${items}</div>`;
+  const isTwoCol = (position === 'strip' || position === 'section') && list.length > 1;
+  return `<div class="ad-slot ad-${esc(position)}${position === 'section' ? ' ad-strip' : ''}${extraClass ? ' ' + extraClass : ''}${isTwoCol ? ' is-2col' : ''}" aria-label="광고">${items}</div>`;
 }
 
 /**

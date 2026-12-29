@@ -131,7 +131,6 @@ function photoShowcase(photos) {
         <div class="ps-track" data-ps-track>${slides}</div>
         <button type="button" class="ps-arrow ps-prev" data-ps-prev aria-label="이전 포토">${ICON.chevron}</button>
         <button type="button" class="ps-arrow ps-next" data-ps-next aria-label="다음 포토">${ICON.chevron}</button>
-        <span class="photo-tag ps-tag">포토</span>
         <span class="ps-count" data-ps-count>1 / ${list.length}</span>
       </div>
       <div class="ps-copies">${copies}</div>
@@ -802,6 +801,7 @@ function renderFeedModule(m, d) {
   const opts = m.opts || {};
   const editorial = d.editorial || pickFeedEditorial(d, editorialCounts(d.modules || []));
   const strip = bannerSlot('strip', banners);
+  const sectionBanner = bannerSlot('section', banners);
   const sideBanner = bannerSlot('side', banners);
   const topBanner = bannerSlot('top', banners);
   switch (m.type) {
@@ -811,6 +811,9 @@ function renderFeedModule(m, d) {
     }
     case 'strip_banner': {
       return strip ? { kind, html: `<div class="strip-wrap feed-strip">${strip}</div>` } : null;
+    }
+    case 'section_banner': {
+      return sectionBanner ? { kind, html: `<div class="strip-wrap feed-strip feed-strip-section">${sectionBanner}</div>` } : null;
     }
     case 'side_banner': {
       return sideBanner ? { kind, html: `<div class="feed-side-ads">${sideBanner}</div>` } : null;

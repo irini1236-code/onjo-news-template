@@ -45,6 +45,7 @@ export const BANNER_POSITIONS = {
   header: { name: '헤더 우측', where: '로고 옆/헤더 영역 (권장 234×60)' },
   side: { name: '사이드바', where: '사이드바 상단 · 많이 본 뉴스 바로 위 (메인·기사·목록 우측, 기본 300×80 ~ 300×250, 다단 가능)' },
   strip: { name: '섹션 사이 띠배너', where: '헤드라인·섹션 사이 (1개 전체 970×90·1200×90 / 2개 나란히 각 580×90·자동 맞춤)' },
+  section: { name: '섹션 아래 2열 띠배너', where: '홈 섹션(현장n이슈 등) 바로 아래 2열 나란히 (660×150 안팎 · 자동 맞춤)' }, // v14.36
   article_mid: { name: '본문 중간', where: '기사 본문 2문단 뒤 삽입 (권장 728×90 / 300×250)' },
   article_bottom: { name: '기사 하단', where: '기사 본문 아래·관련기사 위 (권장 728×90)' },
   popup: { name: '메인 팝업', where: '메인 첫 화면 레이어 팝업 (권장 480×600 · 500×500, 오늘 하루 안 보기 지원)' },
@@ -76,6 +77,7 @@ export const DEFAULT_SETTINGS = {
   logo_has_tagline: '',
   copyright_year: '',
   open_reporting: '',
+  footer_inc_badge: '', // v14.36: 푸터 맨 아래 인터넷신문윤리위원회 자율심의 배지(1=표시 · 기본 숨김)
   header_logo_center: '',
   header_logo_pos: '',
   favicon_url: '',

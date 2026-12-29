@@ -985,6 +985,7 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
         </label>
         <label class="adm-check"><input type="checkbox" name="header_logo_center" value="1" ${String(s.header_logo_center || '') === '1' ? 'checked' : ''}><span>1단 흰 바 정중앙에 큰 로고(명함식) — D타입 (위치 선택이 ‘자동’일 때 적용)</span></label>
         <label class="adm-check"><input type="checkbox" name="logo_has_tagline" value="1" ${String(s.logo_has_tagline || '') === '1' ? 'checked' : ''}><span>로고 이미지에 슬로건이 포함되어 있음 — 상단 슬로건을 따로 표시하지 않음</span></label>
+        <label class="adm-check"><input type="checkbox" name="footer_inc_badge" value="1" ${String(s.footer_inc_badge || '') === '1' ? 'checked' : ''}><span>푸터 맨 아래 <strong>인터넷신문윤리위원회(자율심의) 배지</strong> 표시 — 높이 32px 작은 배지 (기본 OFF)</span></label>
       </div>
       <div class="adm-row-3">
         <label class="adm-field"><span>공식 유튜브 주소 <small>(선택) — 최신뉴스 오른쪽 유튜브 단추 · 푸터 아이콘</small></span><input type="url" name="sns_youtube_url" value="${/^https?:\/\//i.test(s.sns_youtube_url || '') ? esc(s.sns_youtube_url) : ''}" maxlength="500" placeholder="https://www.youtube.com/@채널"></label>

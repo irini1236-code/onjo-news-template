@@ -234,18 +234,20 @@ function videoTheaterFeature(a, settings, pageHeadHtml = '', navCount = 1) {
   const embed = videoEmbed(settings, a) || (a.image ? `<div class="vt-theater-poster"><img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}"></div>` : '');
   return `<section class="vt-theater" data-video-feature data-article-id="${Number(a.id) || 0}"${yt ? ` data-youtube-id="${esc(yt)}"` : ''}>
       <div class="vt-theater-head"><div class="container wide">${pageHeadHtml}</div></div>
-      <div class="vt-theater-screen" data-vt-screen>${embed}</div>
+      <div class="vt-theater-stage">
+        <div class="vt-theater-screen" data-vt-screen>${embed}</div>
+        <div class="vt-theater-nav vt-theater-nav-side" data-vt-nav>
+          <button type="button" class="vt-nav-btn vt-nav-side-btn vt-nav-prev" data-vt-prev aria-label="이전 영상"><span class="vt-nav-ico" aria-hidden="true">‹</span><span class="vt-nav-lbl">이전</span></button>
+          <button type="button" class="vt-nav-btn vt-nav-side-btn vt-nav-next" data-vt-next aria-label="다음 영상"><span class="vt-nav-lbl">다음</span><span class="vt-nav-ico" aria-hidden="true">›</span></button>
+        </div>
+      </div>
       <div class="vt-theater-bar">
         <div class="container wide vt-theater-info">
           <div class="vt-theater-copy">
             <h2 class="vt-theater-title" data-vt-title><a href="/article/${a.id}">${esc(a.title)}</a></h2>
             <div class="vt-theater-meta" data-vt-meta>${listMeta(a)}</div>
           </div>
-          <div class="vt-theater-nav" data-vt-nav>
-            <button type="button" class="vt-nav-btn" data-vt-prev aria-label="이전 영상"><span class="vt-nav-ico" aria-hidden="true">‹</span> 이전</button>
-            <span class="vt-nav-count" data-vt-count aria-live="polite">1 / ${Number(navCount) || 1}</span>
-            <button type="button" class="vt-nav-btn" data-vt-next aria-label="다음 영상">다음 <span class="vt-nav-ico" aria-hidden="true">›</span></button>
-          </div>
+          <span class="vt-nav-count vt-nav-count-bar" data-vt-count aria-live="polite">1 / ${Number(navCount) || 1}</span>
         </div>
       </div>
     </section>`;

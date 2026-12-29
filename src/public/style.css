@@ -1044,7 +1044,8 @@ a.chip:hover { background: var(--brand-soft); }
 .vt-theater .page-head .page-desc { margin: 0; font-size: 13px; color: rgba(255, 255, 255, .68); }
 .vt-theater .page-head .page-desc strong { color: #fff; }
 .vt-theater-head .container.wide, .vt-theater-bar .container.wide { max-width: 1108px; padding-left: 24px; padding-right: 24px; }
-.vt-theater-screen { position: relative; width: calc(100% - 48px); max-width: 1060px; margin: 0 auto; background: #000; border-radius: 18px; overflow: hidden; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .9); }
+.vt-theater-stage { position: relative; width: calc(100% - 48px); max-width: 1060px; margin: 0 auto; }
+.vt-theater-screen { position: relative; width: 100%; background: #000; border-radius: 18px; overflow: hidden; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .9); }
 .vt-theater-screen .video-embed { width: 100%; margin: 0; border-radius: 0; aspect-ratio: 16 / 9; }
 .vt-theater-screen .video-embed.is-shorts { max-width: 100%; aspect-ratio: 16 / 9; margin: 0; }
 .vt-theater-poster { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #000; }
@@ -1077,7 +1078,8 @@ a.chip:hover { background: var(--brand-soft); }
   .vt-theater .page-head { padding: 10px 0 8px; }
   .vt-theater .page-head h1 { font-size: 26px; }
   .vt-theater-head .container.wide, .vt-theater-bar .container.wide { padding-left: 16px; padding-right: 16px; }
-  .vt-theater-screen { width: 100%; max-width: 100%; border-radius: 0; }
+  .vt-theater-stage { width: 100%; max-width: 100%; }
+  .vt-theater-screen { width: 100%; border-radius: 0; }
   .vt-theater-bar { padding: 12px 0 14px; }
   .vt-theater-title { margin-bottom: 6px; font-size: 19px; }
   .vt-theater .lc-meta { font-size: 12px; }
@@ -1281,7 +1283,8 @@ a.chip:hover { background: var(--brand-soft); }
 .feed-photo .ps-stage, .photo-section .ps-stage { aspect-ratio: 16 / 9; }
 .feed-photo .ps-slide img, .photo-section .ps-slide img { width: 100%; height: 100%; object-fit: cover; }
 /* v14.30: 포토 슬라이더 — 16:9 유지, 가로 최대 840px 가운데 정렬(높이 약 472px)로 낮춰 노트북 한 화면에 제목·사진·캡션이 함께 들어오게 */
-.photo-section .photo-showcase { max-width: 840px; margin-left: auto; margin-right: auto; }
+/* v14.36: 포토 판을 더 넓고 시원하게 — 가로 최대 840→1040px(16:9 유지, 높이 약 585px) 가운데 정렬 */
+.photo-section .photo-showcase { max-width: 1040px; margin-left: auto; margin-right: auto; }
 
 /* v14.30: 영상판(굿뉴스TV·영상·쇼츠) — 어둡게 가라앉힌 딥 네이비 + 쿨 차콜 그레이 입체 그라데이션(위쪽 은은한 빛 + 아래 어두운 그림자) + 카드 입체감 + 헤더 상하 정가운데 */
 .home-feed .video-theater, .home-feed .feed-media.video-section, .home-classic .video-section, .home-briefing .video-section, .home-magazine .mag-gallery-block.video-section {
@@ -1495,6 +1498,12 @@ a.chip:hover { background: var(--brand-soft); }
 .fl-open { margin-top: 6px; color: rgba(255, 255, 255, .55); }
 .fl-links a { font-weight: 500; color: rgba(255, 255, 255, .72); }
 .copyright { margin-top: 12px; letter-spacing: .02em; color: rgba(255, 255, 255, .4); }
+/* v14.36: 푸터 맨 아래 작게 — 인터넷신문윤리위원회 자율심의 준수서약사 배지(높이 32px · 폭 약 146px · 관리자 설정 footer_inc_badge=1, 기본 OFF) */
+.footer-inc-row { margin-top: 10px; display: flex; align-items: center; }
+.footer-inc-badge { display: inline-block; line-height: 0; border-radius: 6px; overflow: hidden; opacity: .95; transition: opacity .15s, transform .15s; }
+.footer-inc-badge:hover { opacity: 1; transform: translateY(-1px); }
+.footer-inc-badge img { display: block; height: 32px; width: auto; }
+@media (max-width: 680px) { .footer-inc-badge img { height: 30px; } }
 /* v5: 푸터 우측 하단 제작사 크레딧 — POWERED BY + 온조 로고(흰 칩) + ONJO */
 /* v14.22: 푸터 맨 아래 — POWERED BY ONJO 바로 위에 맨 위로(^) 버튼 · 아래끝 정렬 */
 .footer-bottom-row { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; }
@@ -1513,13 +1522,13 @@ a.chip:hover { background: var(--brand-soft); }
 .to-top:hover svg { transform: translateY(-1px); opacity: 1; }
 .to-top:active { transform: translateY(0) scale(.96); }
 .to-top:focus-visible { outline: 2px solid rgba(255, 255, 255, .4); outline-offset: 3px; }
-/* v14.22: POWERED BY ONJO 아담하게(넷프로보다 조금 크게 읽히는 크기 — POWERED BY 8.5px · ONJO 11.5px · 로고 15px) + 조금 더 위로 */
-.powered-by { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 0 2px; color: #fff; transform: translateY(-6px); }
-.powered-by .pb-label { font-size: 8.5px; font-weight: 700; letter-spacing: .1em; color: rgba(255, 255, 255, .55); }
-.powered-by .pb-logo { display: block; width: 15px; height: 15px; padding: 2px; border-radius: 4px; background: #fff; box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); }
-.powered-by .pb-name { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; line-height: 1; color: #fff; }
-.powered-by:hover .pb-name { color: var(--brand-accent); }
-.powered-by:hover .pb-label { color: rgba(255, 255, 255, .8); }
+/* v14.22: POWERED BY ONJO 아담하게 + 조금 더 위로 → v14.36: POWERED BY + 공식 온조 로고(파란 펜촉-재생 심볼·온조 Onjo 금색 곡선) 전체를 단일 링크로 */
+.powered-by { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 0 2px; color: #fff; transform: translateY(-6px); }
+.powered-by .pb-label { font-size: 8.5px; font-weight: 700; letter-spacing: .1em; line-height: 1; color: rgba(255, 255, 255, .55); transition: color .15s; }
+.powered-by .pb-logo-full { display: block; width: auto; height: 21px; flex: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); transition: filter .15s, transform .15s; }
+.powered-by:hover .pb-logo-full { filter: brightness(1.14) drop-shadow(0 0 6px rgba(255, 154, 61, .45)); transform: translateY(-1px); }
+.powered-by:hover .pb-label { color: rgba(255, 255, 255, .85); }
+@media (max-width: 680px) { .powered-by .pb-logo-full { height: 19px; } }
 
 /* ---------------------------------- toast ---------------------------------- */
 .toast { position: fixed; left: 50%; bottom: 28px; z-index: 100; padding: 11px 20px; border-radius: 999px; background: rgba(17, 24, 39, .92); color: #fff; font-size: 14px; box-shadow: var(--shadow-lg); opacity: 0; transform: translateX(-50%) translateY(16px); transition: opacity .25s, transform .25s; pointer-events: none; }
@@ -2458,6 +2467,21 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .vt-nav-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .vt-nav-ico { font-size: 19px; line-height: 1; margin-top: -2px; }
 .vt-nav-count { min-width: 46px; text-align: center; font-size: 12.5px; font-weight: 700; color: rgba(255, 255, 255, .72); font-variant-numeric: tabular-nums; }
+/* v14.36: 영상 시어터 ‹ 이전 / 다음 › — 스크롤 없이 바로 누르게 플레이어 양옆 세로 가운데로 이동 · 1 / N은 정보 바 오른쪽에 작게 */
+.vt-theater-nav-side { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.vt-nav-side-btn { position: absolute; top: 50%; transform: translateY(-50%); pointer-events: auto; height: 44px; padding: 0 14px; gap: 3px; background: rgba(10, 18, 34, .62); backdrop-filter: blur(4px); box-shadow: 0 6px 18px -6px rgba(0, 0, 0, .6); }
+.vt-nav-side-btn:hover { background: rgba(10, 18, 34, .86); border-color: rgba(255, 255, 255, .5); }
+.vt-nav-side-btn:active { transform: translateY(-50%) scale(.96); }
+.vt-nav-prev { left: 14px; }
+.vt-nav-next { right: 14px; }
+.vt-theater-info .vt-nav-count-bar { flex: none; min-width: 0; text-align: right; }
+@media (max-width: 680px) {
+  .vt-nav-side-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .vt-nav-side-btn .vt-nav-lbl { display: none; }
+  .vt-nav-side-btn .vt-nav-ico { margin-top: 0; font-size: 22px; }
+  .vt-nav-prev { left: 8px; }
+  .vt-nav-next { right: 8px; }
+}
 .vt-grid-theater .vt-card.is-playing .vt-thumb { outline: 3px solid var(--brand); outline-offset: 2px; }
 .vt-grid-theater .vt-card.is-playing .vt-badge { background: var(--brand); color: #fff; }
 @media (max-width: 680px) {

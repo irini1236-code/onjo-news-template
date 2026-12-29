@@ -32,6 +32,10 @@ export const HOME_MODULE_CATALOG = [
     desc: '헤드라인 아래 가로 띠 광고 — 등록된 띠배너가 없으면 자동으로 숨김', opts: [],
   },
   {
+    type: 'section_banner', label: '섹션 아래 2열 띠배너', kind: 'full',
+    desc: '‘섹션 아래 2열 띠배너’ 위치의 배너를 좌우 2열로 나란히 — 배너가 없으면 자동으로 숨김', opts: [],
+  },
+  {
     type: 'side_banner', label: '오른쪽 기관 배너', kind: 'side',
     desc: '우측 300px 칼럼 — 바로 뒤의 본문 모듈들과 나란히(일반 흐름 · 잘림·겹침 없음)', opts: [],
   },

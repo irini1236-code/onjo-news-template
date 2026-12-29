@@ -191,7 +191,7 @@
     var screen = theater ? theater.querySelector('[data-vt-screen]') : null;
     var titleBox = theater ? theater.querySelector('[data-vt-title]') : null;
     var metaBox = theater ? theater.querySelector('[data-vt-meta]') : null;
-    var countEl = nav.querySelector('[data-vt-count]');
+    var countEl = theater ? theater.querySelector('[data-vt-count]') : null;
     var cards = Array.prototype.slice.call(document.querySelectorAll('.video-theater-page [data-video-card]'));
     if (!theater || !screen || !titleBox || !cards.length) return;
     var titleLink = titleBox.querySelector('a');

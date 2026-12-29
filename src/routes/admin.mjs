@@ -631,6 +631,7 @@ export async function settingsPost(ctx) {
     header_logo_center: f.header_logo_center === '1' ? '1' : '0',
     header_logo_pos: ['center', 'left', 'right'].includes(String(f.header_logo_pos || '')) ? String(f.header_logo_pos) : '',
     logo_has_tagline: f.logo_has_tagline === '1' ? '1' : '0',
+    footer_inc_badge: f.footer_inc_badge === '1' ? '1' : '0',
     og_image: ogInput,
     site_verification_naver: str(f.site_verification_naver, 120),
     site_verification_google: str(f.site_verification_google, 120),
