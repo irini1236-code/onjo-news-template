@@ -234,6 +234,7 @@ async function handle(req, res) {
       if (m) return admin.bannerEdit(ctx, Number(m[1]));
       if (decoded === '/admin/comments') return admin.commentsGet(ctx);
       if (decoded === '/admin/media') return admin.mediaGet(ctx);
+      if (decoded === '/admin/image-proxy') return admin.imageProxy(ctx); // v14.47 자르기용 외부·R2 이미지 서버 대리 요청(GET)
       if (decoded === '/admin/categories') return admin.categoriesGet(ctx);
       if (decoded === '/admin/reports') return admin.reportsGet(ctx);
       if (decoded === '/admin/settings') return admin.settingsGet(ctx);
@@ -245,7 +246,6 @@ async function handle(req, res) {
       if (decoded === '/admin/articles/bulk') return admin.articlesBulk(ctx);
       if (decoded === '/admin/media/upload') return admin.mediaUpload(ctx);
       if (decoded === '/admin/image-crop') return admin.imageCropUpload(ctx); // v14.47 대표 이미지 자르기 결과 업로드
-      if (decoded === '/admin/image-proxy') return admin.imageProxy(ctx); // v14.47 자르기용 R2 이미지 서버 대리 요청
       m = /^\/admin\/media\/(\d+)\/(delete|update)$/.exec(decoded);
       if (m) return m[2] === 'delete' ? admin.mediaDelete(ctx, Number(m[1])) : admin.mediaUpdate(ctx, Number(m[1]));
       m = /^\/admin\/articles\/(\d+)\/delete$/.exec(decoded);

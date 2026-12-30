@@ -59,6 +59,7 @@ assert.ok(adminSrc.includes('articlePhoto: true'));
 const srv = read('server.mjs');
 assert.ok(srv.includes("decoded === '/admin/image-crop'"));
 assert.ok(srv.includes("decoded === '/admin/image-proxy'"));
+assert.ok(/if \(method === 'GET'\) \{[\s\S]*?decoded === '\/admin\/image-proxy'[\s\S]*?\n    \}\n    if \(method === 'POST'\)/.test(srv), 'image-proxy 는 GET 라우트');
 assert.ok(/image-crop\|image-proxy\|media\(/.test(srv), 'role=admin 허용 목록에 image-crop·image-proxy');
 
 /* 3) HTTP — POST /admin/image-crop (세션+CSRF, multipart) */
