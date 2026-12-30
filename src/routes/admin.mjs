@@ -261,10 +261,14 @@ export async function articleSave(ctx) {
   let regionPrimary = existing ? String(existing.region_primary || '') : '';
   let regionSecondary = existing ? String(existing.region_secondary || '') : '';
   if (Object.hasOwn(f, 'region_primary') || Object.hasOwn(f, 'region_secondary')) {
-    const checked = validateRegion(f.region_primary, f.region_secondary);
-    if (!checked.ok) return back(res, backPath, checked.error, true);
-    regionPrimary = checked.regionPrimary;
-    regionSecondary = checked.regionSecondary;
+    // 배포 직전 옛 편집 화면(카테고리 id 를 region_primary 로 보내던 폼)은 조용히 무시하고 저장된 지역 값을 보존한다.
+    const legacyForm = /^\d+$/.test(String(f.region_primary ?? '').trim());
+    if (!legacyForm) {
+      const checked = validateRegion(f.region_primary, f.region_secondary);
+      if (!checked.ok) return back(res, backPath, checked.error, true);
+      regionPrimary = checked.regionPrimary;
+      regionSecondary = checked.regionSecondary;
+    }
   }
 
   const articleType = ['news', 'photo', 'video'].includes(f.article_type) ? f.article_type : 'news';

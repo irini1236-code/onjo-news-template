@@ -198,6 +198,10 @@ try {
   row = store.getArticle(db, saved.id);
   assert.equal(row.region_primary, '충남'); assert.equal(row.region_secondary, '홍성군');
   assert.equal(row.secondary_category_id, cIssue, '기존 2차 카테고리 값 보존');
+  // 배포 직전 옛 편집 화면(카테고리 id 를 지역으로 전송)은 조용히 무시하고 저장된 지역 값을 보존한다
+  await postForm({ _csrf: adminUser.token, id: String(saved.id), title: '지역 왕복 검증', body: '본문입니다.', status: 'draft', category_primary: String(cNews), region_primary: '1', region_secondary: '2' });
+  row = store.getArticle(db, saved.id);
+  assert.equal(row.region_primary, '충남'); assert.equal(row.region_secondary, '홍성군', '옛 화면의 카테고리 id 는 지역으로 저장되지 않는다');
   // 지역 없는 기존 기사가 secondary_category_id 를 갖고 있어도 지역 드롭다운은 미분류로 열리고, 저장해도 지역 값은 비어 있다
   db.prepare("INSERT INTO articles (title, body, status, category_id, secondary_category_id, created_at, updated_at, source) VALUES ('기존 일반 기사','본문','draft',?,?,?,?,'admin')").run(cNews, cCheonan, now, now);
   const oldArt = db.prepare("SELECT * FROM articles WHERE title='기존 일반 기사'").get();
