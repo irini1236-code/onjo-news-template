@@ -18,6 +18,7 @@ import { MEDIA_CATEGORIES, normalizeMediaCategory, normalizeKeywords, listMedia,
 import { loginPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage, mediaPage } from '../views/admin.mjs';
 import { getAiQuota } from '../ai.mjs';
 import { normalizeAdsenseClientId } from '../views/layout.mjs';
+import { clearHomeCache } from '../home-cache.mjs';
 
 function str(v, max = 500) {
   return String(v ?? '').trim().slice(0, max);
@@ -268,6 +269,8 @@ export async function articleSave(ctx) {
   // `헤드라인 톱기사`는 여러 기사를 동시에 체크할 수 있다 — 체크된 기사들이 최신순으로 1→2→3→4위로 자동 배치된다.
   // (새 톱기사를 체크하면 기존 톱기사가 최신순으로 가운데 카드로 밀려 내려온다.)
 
+  // v14.51: 기사 저장 → 홈 캐시 즉시 무효화
+  clearHomeCache(tenant && tenant.slug);
   const msg = existing ? '기사가 수정 저장되었습니다.' : (status === 'embargo' ? '엠바고 예약 기사가 저장되었습니다. 지정한 시각에 자동 공개됩니다.' : status === 'draft' ? '기사가 등록대기로 저장되었습니다.' : '기사가 즉시출력되었습니다.');
   return back(res, existing ? `/admin/articles/${articleId}/edit` : '/admin/articles', msg);
 }
@@ -281,6 +284,7 @@ export async function articleDelete(ctx, id) {
   ctx.db.prepare('DELETE FROM articles WHERE id = ?').run(id);
   if (a.image && a.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, a.image);
   if (a.video_url && a.video_url.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, a.video_url);
+  clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 기사 삭제 → 홈 캐시 즉시 무효화
   return back(ctx.res, '/admin/articles', `기사 #${id}을(를) 삭제했습니다.`);
 }
 
@@ -307,6 +311,7 @@ export async function articlesBulk(ctx) {
       if (a.image && a.image.startsWith('/uploads/')) deleteUploadByUrl(tenant, a.image);
       if (a.video_url && a.video_url.startsWith('/uploads/')) deleteUploadByUrl(tenant, a.video_url);
     }
+    clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 삭제 → 홈 캐시 즉시 무효화
     return back(res, dest, `선택한 기사 ${rows.length}건을 삭제했습니다.`);
   }
   if (action === 'move') {
@@ -316,6 +321,7 @@ export async function articlesBulk(ctx) {
     if (rawCat && !categoryId) return back(res, dest, '이동할 카테고리를 찾을 수 없습니다.', true);
     const info = db.prepare(`UPDATE articles SET category_id = ?, image_empty_confirmed=0, updated_at = ? WHERE id IN (${marks})`).run(categoryId, now, ...ids);
     const catName = categoryId ? (db.prepare('SELECT name FROM categories WHERE id = ?').get(categoryId) || {}).name : '미분류';
+    clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 카테고리 이동 → 홈 캐시 즉시 무효화
     return back(res, dest, `선택한 기사 ${Number(info.changes) || 0}건을 ‘${catName}’(으)로 이동했습니다.`);
   }
   if (action === 'status:published' || action === 'status:draft') {
@@ -326,6 +332,7 @@ export async function articlesBulk(ctx) {
     } else {
       changes = Number(db.prepare(`UPDATE articles SET status='draft', image_empty_confirmed=0, embargo_at=NULL, updated_at = ? WHERE id IN (${marks})`).run(now, ...ids).changes) || 0;
     }
+    clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 상태 전환 → 홈 캐시 즉시 무효화
     return back(res, dest, `선택한 기사 ${changes}건을 ${target === 'published' ? '즉시출력' : '등록대기'}(으)로 전환했습니다.`);
   }
   return back(res, dest, '알 수 없는 일괄 작업입니다.', true);
@@ -655,10 +662,12 @@ export async function bannerSave(ctx) {
   if (existing) {
     db.prepare('UPDATE banners SET title=?, position=?, media_type=?, image=?, link_url=?, notice_body=?, notice_image=?, ad_type=?, ad_slot=?, ad_width=?, ad_height=?, ad_format=?, device=?, starts_at=?, ends_at=?, active=?, sort=? WHERE id=?')
       .run(title, position, mediaType, image, linkUrl, noticeBody, noticeImage, adType, adSlot, adWidth, adHeight, adFormat, device, startsAt, endsAt, active, sort, id);
+    clearHomeCache(tenant && tenant.slug); // v14.51: 배너 수정 → 홈 캐시 즉시 무효화
     return back(res, '/admin/banners', '배너가 수정되었습니다.');
   }
   db.prepare('INSERT INTO banners (title, position, media_type, image, link_url, notice_body, notice_image, ad_type, ad_slot, ad_width, ad_height, ad_format, device, starts_at, ends_at, active, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run(title, position, mediaType, image, linkUrl, noticeBody, noticeImage, adType, adSlot, adWidth, adHeight, adFormat, device, startsAt, endsAt, active, sort, nowIso());
+  clearHomeCache(tenant && tenant.slug); // v14.51: 배너 등록 → 홈 캐시 즉시 무효화
   return back(res, '/admin/banners', '배너가 등록되었습니다.');
 }
 
@@ -671,6 +680,7 @@ export async function bannerDelete(ctx, id) {
   ctx.db.prepare('DELETE FROM banners WHERE id = ?').run(id);
   if (b.image && b.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, b.image);
   if (b.notice_image && b.notice_image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, b.notice_image);
+  clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 배너 삭제 → 홈 캐시 즉시 무효화
   return back(ctx.res, '/admin/banners', `배너 #${id}을(를) 삭제했습니다.`);
 }
 
@@ -682,6 +692,7 @@ export async function bannerToggle(ctx, id) {
   if (!b) return back(ctx.res, '/admin/banners', '배너를 찾을 수 없습니다.', true);
   const next = b.active ? 0 : 1;
   ctx.db.prepare('UPDATE banners SET active = ? WHERE id = ?').run(next, id);
+  clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 배너 게재 ON/OFF → 홈 캐시 즉시 무효화
   return back(ctx.res, '/admin/banners', `배너 #${id} ${next ? '게재 ON' : '게재 OFF'} 처리했습니다.`);
 }
 
@@ -723,9 +734,11 @@ export async function categorySave(ctx) {
     const exists = ctx.db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
     if (!exists) return back(ctx.res, '/admin/categories', '카테고리를 찾을 수 없습니다.', true);
     ctx.db.prepare('UPDATE categories SET name = ?, slug = ?, sort = ?, parent_id = ? WHERE id = ?').run(name, slug, sort, parentId, id);
+    clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 카테고리(메뉴) 변경 → 홈 캐시 즉시 무효화
     return back(ctx.res, '/admin/categories', `‘${name}’ 카테고리를 저장했습니다.`);
   }
   ctx.db.prepare('INSERT INTO categories (slug, name, sort, parent_id, created_at) VALUES (?, ?, ?, ?, ?)').run(slug, name, sort, parentId, nowIso());
+  clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 카테고리(메뉴) 추가 → 홈 캐시 즉시 무효화
   return back(ctx.res, '/admin/categories', parentId ? `‘${name}’ 하위 카테고리를 추가했습니다.` : `‘${name}’ 카테고리를 추가했습니다.`);
 }
 
@@ -739,6 +752,7 @@ export async function categoryDelete(ctx, id) {
   // 하위 메뉴가 있으면 삭제 전에 1차 메뉴로 올려 데이터를 잃지 않게 한다.
   if (kids > 0) ctx.db.prepare('UPDATE categories SET parent_id = NULL WHERE parent_id = ?').run(id);
   ctx.db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+  clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 카테고리(메뉴) 삭제 → 홈 캐시 즉시 무효화
   return back(ctx.res, '/admin/categories', `‘${cat.name}’ 카테고리를 삭제했습니다.${kids ? ` 하위 카테고리 ${kids}개는 1차 메뉴로 옮겼습니다.` : ''} 소속 기사는 미분류로 남습니다.`);
 }
 
@@ -925,6 +939,7 @@ export async function settingsPost(ctx) {
   };
   // v14.20: 홈 모듈(home_modules)은 일반 고객사 설정 저장으로는 바꿀 수 없다 — 온조 본사 전용 /admin/layout 에서만 수정한다.
   setSettings(db, update);
+  clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 설정(테마·메뉴·배너 등) 변경 → 홈 캐시 즉시 무효화
   return back(res, '/admin/settings', '설정이 저장되었습니다.');
 }
 
@@ -936,6 +951,7 @@ export async function typePost(ctx) {
   const t = str(f.site_type, 20);
   if (!SITE_TYPES[t]) return back(ctx.res, '/admin/settings', '알 수 없는 레이아웃 타입입니다.', true);
   setSetting(ctx.db, 'site_type', t);
+  clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 레이아웃 타입 전환 → 홈 캐시 즉시 무효화
   return back(ctx.res, '/admin/settings', `홈페이지 레이아웃이 ‘${SITE_TYPES[t].name} (타입 ${SITE_TYPES[t].code})’으로 전환되었습니다.`);
 }
 
@@ -1044,5 +1060,6 @@ export async function hqLayoutPost(ctx) {
   const json = stringifyHomeModules(parsed);
   if (!json) return back(res, '/admin/layout', '모듈 목록이 비어 있거나 형식이 올바르지 않습니다.', true);
   setSetting(db, 'home_modules', json);
+  clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 홈 모듈 변경 → 홈 캐시 즉시 무효화
   return back(res, '/admin/layout', '홈 모듈이 저장되었습니다. 고객사 홈 화면에 바로 반영됩니다.');
 }

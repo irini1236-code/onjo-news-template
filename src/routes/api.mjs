@@ -10,6 +10,7 @@ import { saveMedia, validatePhotoJpeg, deleteUploadByUrl, decodeBase64, sniffExt
 import { MEDIA_CATEGORIES, MEDIA_AUTO_PRIORITY, normalizeMediaCategory, normalizeKeywords, listMedia, insertMedia, mediaPublic } from '../media.mjs';
 import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot, getAllSettings } from '../db.mjs';
 import * as store from '../store.mjs';
+import { clearHomeCache } from '../home-cache.mjs';
 import { siteUrlOf } from '../views/layout.mjs';
 import {
   AI_SOURCE_MIN_CHARS, AI_SOURCE_MAX_CHARS, AI_NOT_CONFIGURED_MESSAGE,
@@ -395,6 +396,7 @@ export async function createArticle(ctx, res) {
   // 헤드라인 톱기사는 여러 기사를 동시에 지정할 수 있다(최신순 1→2→3→4위 자동 배치).
 
   const created = store.getArticle(ctx.db, id);
+  clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 홈 캐시 즉시 무효화
   return sendJson(res, 201, { ok: true, id, status, url: articleFullUrl(ctx.settings, id), article: { ...articlePublic(ctx.settings, created), ...photoReceipt(created) } });
 }
 
@@ -487,6 +489,7 @@ async function patchPhotoOnly(ctx,res,id,body) {
     if(ctx.db.prepare('UPDATE articles SET image=?,image_caption=?,image_credit=?,image_alt=?,image_sha256=?,image_input_sha256=?,image_empty_confirmed=0,updated_at=? WHERE id=? AND external_id=? AND source=?').run(saved.url,j.image_caption,j.image_credit,j.image_alt,saved.sha256,saved.inputSha256,nowIso(),id,j.expected_external_id,'onjo-api').changes!==1)throw new Error('photo changed');
     const fresh=store.getArticle(ctx.db,id);
     ctx.db.exec('COMMIT');
+    clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 후착 사진 CAS 교체 → 홈 캐시 즉시 무효화
     return sendJson(res,200,{ok:true,id,updated:['image','image_caption','image_credit','image_alt'],article:{...articlePublic(ctx.settings,fresh),...photoReceipt(fresh)}});
   }catch{try{ctx.db.exec('ROLLBACK')}catch{}return apiError(res,500,'photo_patch_failed','사진 교체 결과를 확인할 수 없습니다.');}
 }
@@ -513,6 +516,7 @@ export async function patchArticle(ctx, res, id) {
       return apiError(res,400,'invalid_article_text','제목·부제·본문 규격을 확인하세요.');
     ctx.db.prepare('UPDATE articles SET title=?,subtitle=?,body=?,ai_summary=?,image_empty_confirmed=0,updated_at=? WHERE id=?').run(title,subtitle,text,summary,nowIso(),id);
     const fresh=store.getArticle(ctx.db,id);
+    clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 기사 텍스트 수정 → 홈 캐시 즉시 무효화
     return sendJson(res,200,{ok:true,id,updated:['title','subtitle','body','ai_summary'],article:{...articlePublic(ctx.settings,fresh),body:fresh.body,revision:withdrawalToken(fresh)}});
   }
   const updated = [];
@@ -661,6 +665,7 @@ export async function patchArticle(ctx, res, id) {
   setVal('updated_at', now, 'updated_at');
   params.push(id);
   ctx.db.prepare(`UPDATE articles SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+  clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 기사 수정 → 홈 캐시 즉시 무효화
   const fresh = store.getArticle(ctx.db, id);
   return sendJson(res, 200, { ok: true, id, updated, url: articleFullUrl(ctx.settings, id), article: articlePublic(ctx.settings, fresh) });
 }
@@ -692,6 +697,7 @@ export async function deleteOnjoArticle(ctx,res,id){
     if(ctx.db.prepare("DELETE FROM articles WHERE id = ? AND external_id = ? AND status = 'draft'").run(id,a.external_id).changes!==1)throw Error('article changed');
     if(store.getArticle(ctx.db,id))throw Error('article remained');
     ctx.db.exec('COMMIT');
+    clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 기사 삭제 → 홈 캐시 즉시 무효화
     return sendJson(res,200,{ok:true,deleted:true,id,external_id:a.external_id});
   }catch(e){try{ctx.db.exec('ROLLBACK');}catch{}return apiError(res,409,'withdrawal_not_verified','안전한 삭제를 확인할 수 없습니다.');}
 }
@@ -806,6 +812,7 @@ export async function createBanner(ctx, res) {
     .run(title, position, mediaType, image, linkUrl, noticeBody, noticeImage, adType, adSlot, adWidth, adHeight, adFormat, device, startsAt, endsAt, active, sort, nowIso());
   const id = Number(info.lastInsertRowid);
   const hasNotice = !!(noticeBody || noticeImage);
+  clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 배너 등록 → 홈 캐시 즉시 무효화
   return sendJson(res, 201, { ok: true, id, position, media_type: mediaType, ad_type: adType, ad_slot: adSlot, ad_width: adWidth, ad_height: adHeight, ad_format: adFormat, device, image, link_url: linkUrl, notice_body: noticeBody, notice_image: noticeImage, notice_url: hasNotice && !linkUrl ? `/banner/${id}` : null, active: !!active, starts_at: startsAt, ends_at: endsAt });
 }
 

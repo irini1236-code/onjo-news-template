@@ -5,6 +5,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { initSchema } from './db.mjs';
 import { hashPassword } from './auth.mjs';
+import { attachHomeCacheInvalidation } from './home-cache.mjs';
 
 export const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT_DIR, 'data'));
@@ -104,6 +105,8 @@ export function getTenant(slug) {
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000; PRAGMA cache_size = -65536;');
   initSchema(db);
+  // v14.51: 홈 데이터(articles·banners·settings·categories) 쓰기가 일어나면 그 테넌트의 홈 캐시를 즉시 비운다.
+  attachHomeCacheInvalidation(db, slug);
   const hqBootstrap=bootstrapHq(db,slug);if(hqBootstrap==='created')console.log('[news-template] HQ account initialized');
   const uploadsDir = tenantUploadsDir(slug);
   fs.mkdirSync(uploadsDir, { recursive: true });

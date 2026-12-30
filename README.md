@@ -18,6 +18,12 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.51 (3곳 공통 공개 홈 메모리 캐시 — TTL 60초 · 쓰기 시 즉시 무효화 · `X-Home-Cache` 헤더)**: 신규 `src/home-cache.mjs`
+  - **대상**: 공개 홈 `GET/HEAD /` HTML만. 쿼리스트링이 없거나 안전 파라미터(`utm_*`·`fbclid`·`gclid`·`_ga` 등)만 있을 때. 캐시 키는 `tenant.slug|PC·모바일`(수동 AdSense 배너 기기 분기).
+  - **제외(바이패스)**: 관리자 세션 쿠키(`ns_sid`)·미리보기/드래프트 쿠키, `?preview=`·`?draft=`·`?page=`·임의 쿼리스트링, GET/HEAD 외 메서드 → 이 경우 `X-Home-Cache: BYPASS`(캐시 읽지도 쓰지도 않음).
+  - **응답 헤더**: `Cache-Control: no-cache` 유지 + 디버그용 `X-Home-Cache: HIT | MISS | BYPASS`. 엔트리 상한 32개·4MB LRU, TTL 은 `HOME_CACHE_TTL_MS`(≤10분) 또는 `setHomeCacheTtl(ms)`로 주입.
+  - **즉시 무효화** `clearHomeCache(tenantSlug?)`: 온조 API 기사 등록·수정·삭제·후착 사진 CAS(`photo_only`), 관리자 기사 저장·삭제·일괄(삭제/이동/상태), 배너 등록·수정·삭제·게재 ON/OFF, 카테고리 저장·삭제, 설정 저장·레이아웃 타입 전환·홈 모듈 저장. 조회수 증가(`UPDATE articles SET views = views + 1`)는 무효화하지 않음. `attachHomeCacheInvalidation(db, slug)`(tenant DB `prepare` 래퍼)가 `articles`·`banners`·`settings`·`categories` 쓰기를 자동 감지해 한 번 더 비운다.
+  - 단위테스트 `test/home-cache.test.mjs`(MISS→HIT 동일 HTML · 모바일 키 분리 · 관리자/미리보기 바이패스 · 기사 등록/수정/사진/삭제 · 배너 등록/관리자 저장/토글/삭제 무효화 · 조회수 비무효화 · TTL 만료).
 - **v14.50 (온조 후착 사진 연동 — 사진 전용 CAS · 빈 사진 확인 영수증 · `image_alt`)**: DB `articles.image_alt` · `image_sha256` · `image_input_sha256` · `image_empty_confirmed`(기본 0) 자동 `ALTER TABLE`
   - **사진 전용 CAS 패치** `PATCH /api/onjo/articles/:id` (`photo_only: true` + `expected_photo_revision` · `expected_external_id` · `expected_image_url` · `expected_image_sha256` · 선택 `expected_image_state: 'empty-confirmed'`): 글값(제목·본문·정렬 등)은 바꾸지 않고 대표 사진·캡션·출처·alt·해시만 교체. 업로드 전후 각각 영수증(`photo_revision` — 기사 값 전체 + 사진 필드, 조회수 제외)을 대조해 기자 수동 수정·동시 수정이면 409 `article_changed`. JPEG(800×1000 이내, Pillow 디코드 검증)는 WebP 재압축 없이 원본 그대로 보관(`saveMedia(..., preserveJpeg:true)`), 이전 사진은 삭제하지 않는다.
   - **빈 사진 확인 영수증** (`image_state`: `empty-confirmed` / `present-confirmed` / `unknown`): 사진 없이 갓 생성된 온조 기사(`POST`, 미디어 입력 없음·본문 `<img>` 없음·`news`·영상 없음)만 `image_empty_confirmed=1`로 인증하고, 그 영수증으로만 첫 사진을 CAS 교체할 수 있다. 기존 빈 기사·본문 이미지 폴백·관리자/텍스트 수정·동시 수정은 인증하지 않는다. `GET` 응답에도 `photo_revision`·`image_state`·`image_sha256`·`image_input_sha256`·`image_alt`·`photo_origin_onjo` 포함.

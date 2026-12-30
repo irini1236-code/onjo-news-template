@@ -20,6 +20,7 @@ import { setThumbBrand, normalizeAdsenseClientId } from './src/views/layout.mjs'
 import { nowIso, isMobileUa } from './src/util.mjs';
 import { handleLegacyRedirect } from './src/legacy.mjs';
 import * as pwa from './src/pwa.mjs';
+import { homeCacheKey, homeCacheGet } from './src/home-cache.mjs';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -131,6 +132,17 @@ async function handle(req, res) {
     }
   }
 
+  // v14.51: 공개 홈 메모리 캐시 — 적중하면 DB 조회·렌더를 건너뛰고 즉시 응답한다.
+  //        관리자 세션·미리보기·임의 쿼리스트링·GET/HEAD 외 메서드는 homeCacheKey 가 null 을 돌려줘 바이패스된다.
+  let homeKey = null;
+  if ((method === 'GET' || method === 'HEAD') && decoded === '/') {
+    homeKey = homeCacheKey({ req, tenant, method, path: decoded, url });
+    if (homeKey) {
+      const cachedHome = homeCacheGet(homeKey);
+      if (cachedHome != null) return sendHtml(res, 200, cachedHome, { 'X-Home-Cache': 'HIT' });
+    }
+  }
+
   const db = tenant.db;
   const now = nowIso();
   const settings = getAllSettings(db);
@@ -148,6 +160,7 @@ async function handle(req, res) {
     lastEd: store.lastEdited(db, now),
     ticker: store.breakingItems(db, now, 8),
     user: null,
+    homeCacheKey: homeKey,
   };
 
   /* ----------------------- v13: GoodNews365 옛 주소 301 리다이렉트 ----------------------- */

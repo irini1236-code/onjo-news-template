@@ -17,6 +17,7 @@ import {
 import { robotsTxt, sitemapXml, sitemapPagesXml, sitemapChunkXml, rssXml, faviconSvg } from '../views/seo.mjs';
 import { sendHtml, sendText, redirect, parseRequest, clientIp } from '../http.mjs';
 import { setThumbBrand, isVideoCategory, videoCategorySlug, normalizeAdsenseClientId } from '../views/layout.mjs';
+import { homeCacheKey, homeCacheGet, homeCacheSet } from '../home-cache.mjs';
 
 // v14.22: 홈 카드(4단 카테고리 박스·카테고리 섹션)의 대표(썸네일) 자리에 사진이 없는 기사가 올라 로고 자리표시가 뜨지 않도록,
 //        대표 사진(image — 비어 있으면 저장소에서 본문 첫 <img> 로 채워진 값)이 있는 기사를 앞으로 올린다.
@@ -110,6 +111,12 @@ export function notFound(ctx, res, message = '') {
 }
 
 export function home(ctx, res) {
+  // v14.51: 공개 홈 메모리 캐시(TTL 60초) — 쓰기 시 즉시 무효화. 캐시 대상이 아니면(관리자·미리보기 등) BYPASS.
+  const cacheKey = ctx.homeCacheKey !== undefined ? ctx.homeCacheKey : homeCacheKey(ctx);
+  if (ctx.homeCacheKey === undefined && cacheKey) {
+    const cached = homeCacheGet(cacheKey);
+    if (cached != null) { sendHtml(res, 200, cached, { 'X-Home-Cache': 'HIT' }); return; }
+  }
   const { db, now } = ctx;
   const all = store.visibleArticles(db, now, { limit: 120 });
   // 헤드라인 톱기사 묶음(최신순) — 타입 A: 1~3위 슬라이드 캐러셀 + 4~6위 가운데 카드 3장. 타입 B: 1~5위 롤링.
@@ -298,7 +305,8 @@ export function home(ctx, res) {
       : [],
   };
   const html = renderHomePage({ ...docProps(ctx), activeSlug: '', data });
-  sendHtml(res, 200, html);
+  if (cacheKey) homeCacheSet(cacheKey, html);
+  sendHtml(res, 200, html, { 'X-Home-Cache': cacheKey ? 'MISS' : 'BYPASS' });
 }
 
 export function category(ctx, res, slug, query) {
