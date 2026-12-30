@@ -139,6 +139,26 @@
     syncEmbargo();
   }
 
+  // v14.47: 기사 본문 정렬 — ‘양쪽 정렬’(기본)·‘왼쪽 정렬’ 선택을 편집 중인 본문 textarea 미리보기에 즉시 반영
+  (function initBodyAlign() {
+    var form = document.getElementById('editorForm');
+    if (!form) return;
+    var ta = form.querySelector('textarea[name="body"]');
+    var radios = form.querySelectorAll('input[name="body_align"]');
+    if (!ta || !radios.length) return;
+    var sync = function () {
+      var checked = form.querySelector('input[name="body_align"]:checked');
+      var left = !!(checked && checked.value === 'left');
+      ta.style.textAlign = left ? 'left' : 'justify';
+      ta.style.textJustify = 'inter-word';
+      ta.style.wordBreak = 'keep-all';
+      ta.style.overflowWrap = 'break-word';
+      ta.setAttribute('data-body-align', left ? 'left' : 'justify');
+    };
+    Array.prototype.forEach.call(radios, function (r) { r.addEventListener('change', sync); });
+    sync();
+  })();
+
   // v14.14: 동영상뉴스(article_type=video) 선택 시에만 동영상 iframe·유튜브 URL 입력 칸을 연다.
   var videoField = document.getElementById('videoField');
   var typeRadios = document.querySelectorAll('input[name="article_type"]');
@@ -512,6 +532,171 @@
       qInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(timer); load(); } });
     }
     if (catSel) catSel.addEventListener('change', load);
+  })();
+
+  /* ---------------------------------- v14.47: ✂ 대표 이미지 자르기(위·아래·왼쪽·오른쪽 %) ---------------------------------- */
+  (function initImageCrop() {
+    var dlg = document.getElementById('cropModal');
+    var form = document.getElementById('editorForm');
+    if (!dlg || !form || typeof dlg.showModal !== 'function') return;
+    var canvas = dlg.querySelector('[data-crop-canvas]');
+    var dimsEl = dlg.querySelector('[data-crop-dims]');
+    var msgEl = dlg.querySelector('[data-crop-msg]');
+    var applyBtn = dlg.querySelector('[data-crop-apply]');
+    var urlField = form.querySelector('[name="image_url"]');
+    var fileInput = form.querySelector('input[type="file"][name="image"]');
+    var prev = document.getElementById('imgPreview');
+    var keys = ['top', 'bottom', 'left', 'right'];
+    var pct = { top: 0, bottom: 0, left: 0, right: 0 };
+    var img = null;
+    var srcUrl = '';
+    var busy = false;
+    var CORS_MSG = '외부 주소의 이미지는 브라우저 보안(CORS) 때문에 바로 자를 수 없습니다. 이미지를 내려받아 아래 ‘파일 업로드’로 올린 뒤 자르거나, 사진방에 등록해 고르세요.';
+
+    var showMsg = function (m) { if (!msgEl) return; msgEl.textContent = m || ''; msgEl.hidden = !m; };
+    var clampPct = function (v) { var n = parseInt(String(v == null ? '0' : v).replace(/[^0-9-]/g, ''), 10); if (!isFinite(n)) n = 0; return Math.min(45, Math.max(0, n)); };
+
+    var syncInputs = function () {
+      keys.forEach(function (k) {
+        var r = dlg.querySelector('[data-crop-range="' + k + '"]');
+        var n = dlg.querySelector('[data-crop-num="' + k + '"]');
+        if (r) r.value = String(pct[k]);
+        if (n) n.value = String(pct[k]);
+      });
+    };
+
+    var cropRect = function () {
+      var w = img ? img.naturalWidth : 0, h = img ? img.naturalHeight : 0;
+      var sx = Math.round(w * pct.left / 100), sy = Math.round(h * pct.top / 100);
+      var sw = Math.max(1, Math.round(w * (100 - pct.left - pct.right) / 100));
+      var sh = Math.max(1, Math.round(h * (100 - pct.top - pct.bottom) / 100));
+      if (sx + sw > w) sw = Math.max(1, w - sx);
+      if (sy + sh > h) sh = Math.max(1, h - sy);
+      return { sx: sx, sy: sy, sw: sw, sh: sh, w: w, h: h };
+    };
+
+    var draw = function () {
+      if (!canvas) return;
+      if (!img) { var cx = canvas.getContext('2d'); cx.clearRect(0, 0, canvas.width, canvas.height); if (dimsEl) dimsEl.textContent = ''; return; }
+      var c = cropRect();
+      var scale = Math.min(420 / c.sw, 300 / c.sh, 1);
+      var cw = Math.max(1, Math.round(c.sw * scale)), ch = Math.max(1, Math.round(c.sh * scale));
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
+      var ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+      try { ctx.drawImage(img, c.sx, c.sy, c.sw, c.sh, 0, 0, cw, ch); } catch (e) { showMsg(CORS_MSG); }
+      if (dimsEl) dimsEl.textContent = c.sw + '×' + c.sh + 'px (원본 ' + c.w + '×' + c.h + ')';
+    };
+
+    var loadSource = function () {
+      img = null;
+      showMsg('');
+      var src = '';
+      var pimg = prev ? prev.querySelector('img') : null;
+      if (pimg && pimg.getAttribute('src')) src = pimg.getAttribute('src');
+      else if (urlField && String(urlField.value || '').trim()) src = String(urlField.value).trim();
+      srcUrl = src;
+      if (!src) { syncInputs(); draw(); showMsg('먼저 대표 이미지를 업로드하거나 사진방에서 고르세요.'); return; }
+      var probe = new Image();
+      var cross = /^https?:\/\//i.test(src) && src.indexOf(location.origin) !== 0;
+      probe.onload = function () { img = probe; showMsg(''); draw(); };
+      probe.onerror = function () {
+        if (cross) { showMsg(CORS_MSG); }
+        else { showMsg('이미지를 불러오지 못했습니다. 주소가 올바른지 확인해 주세요.'); }
+        draw();
+      };
+      if (cross) probe.crossOrigin = 'anonymous';
+      probe.src = src;
+    };
+
+    var open = function () {
+      pct = { top: 0, bottom: 0, left: 0, right: 0 };
+      syncInputs();
+      try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
+      loadSource();
+    };
+    var close = function () { try { dlg.close(); } catch (e) { dlg.removeAttribute('open'); } };
+
+    keys.forEach(function (k) {
+      var r = dlg.querySelector('[data-crop-range="' + k + '"]');
+      var n = dlg.querySelector('[data-crop-num="' + k + '"]');
+      var onVal = function (v) { pct[k] = clampPct(v); syncInputs(); draw(); };
+      if (r) r.addEventListener('input', function () { onVal(r.value); });
+      if (n) n.addEventListener('input', function () { onVal(n.value); });
+    });
+
+    dlg.addEventListener('click', function (ev) {
+      var t = ev.target;
+      if (!t || !t.closest) return;
+      if (t.closest('[data-crop-close]') || t === dlg) { ev.preventDefault(); close(); return; }
+      var pre = t.closest('[data-crop-preset]');
+      if (pre) {
+        ev.preventDefault();
+        var kind = pre.getAttribute('data-crop-preset');
+        pct = { top: 0, bottom: 0, left: 0, right: 0 };
+        if (kind === 'tb15') { pct.top = 15; pct.bottom = 15; }
+        else if (kind === 'lr15') { pct.left = 15; pct.right = 15; }
+        else if (kind === 'square' && img && img.naturalWidth && img.naturalHeight) {
+          var w = img.naturalWidth, h = img.naturalHeight;
+          if (w > h) { var lr = Math.floor((1 - h / w) * 50); pct.left = lr; pct.right = lr; }
+          else if (h > w) { var tb = Math.floor((1 - w / h) * 50); pct.top = tb; pct.bottom = tb; }
+        }
+        syncInputs(); draw(); return;
+      }
+      if (t.closest('[data-crop-apply]')) { ev.preventDefault(); apply(); return; }
+    });
+
+    function apply() {
+      if (busy) return;
+      if (!img) { showMsg('자를 수 있는 대표 이미지가 없습니다. 먼저 이미지를 올리거나 선택해 주세요.'); return; }
+      var c = cropRect();
+      var out = document.createElement('canvas');
+      out.width = c.sw; out.height = c.sh;
+      var ctx = out.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.sw, c.sh);
+      try { ctx.drawImage(img, c.sx, c.sy, c.sw, c.sh, 0, 0, c.sw, c.sh); } catch (e) { showMsg(CORS_MSG); return; }
+      var done = function (blob) {
+        if (!blob) { showMsg(CORS_MSG); return; }
+        busy = true;
+        if (applyBtn) { applyBtn.disabled = true; applyBtn.textContent = '적용 중…'; }
+        var csrfEl = form.querySelector('input[name="_csrf"]');
+        var csrf = csrfEl ? csrfEl.value : '';
+        var fd = new FormData();
+        fd.append('_csrf', csrf);
+        fd.append('image', blob, 'crop-' + Date.now() + '.jpg');
+        fetch('/admin/image-crop', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch' }, body: fd })
+          .then(function (r) { return r.json().catch(function () { return { ok: false, message: '서버 응답을 읽을 수 없습니다.' }; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+          .then(function (res) {
+            busy = false;
+            if (applyBtn) { applyBtn.disabled = false; applyBtn.textContent = '자르기 적용'; }
+            var d = res.d || {};
+            if (!res.ok || !d.ok || !d.url) { showMsg(d.message || '잘라 낸 이미지를 올리지 못했습니다.'); return; }
+            if (urlField) { urlField.value = d.url; urlField.dispatchEvent(new Event('input', { bubbles: true })); urlField.dispatchEvent(new Event('change', { bubbles: true })); }
+            if (fileInput) { try { fileInput.value = ''; } catch (e) { /* ignore */ } }
+            var rm = form.querySelector('input[name="remove_image"]'); if (rm) rm.checked = false;
+            if (prev) { prev.innerHTML = ''; var ni = document.createElement('img'); ni.src = d.url; ni.alt = '대표 이미지'; prev.appendChild(ni); }
+            flash('잘라 낸 이미지를 대표 이미지로 적용했습니다. 저장하면 반영됩니다.');
+            close();
+          })
+          .catch(function () {
+            busy = false;
+            if (applyBtn) { applyBtn.disabled = false; applyBtn.textContent = '자르기 적용'; }
+            showMsg('네트워크 오류로 잘라 낸 이미지를 올리지 못했습니다. 잠시 후 다시 시도해 주세요.');
+          });
+      };
+      try {
+        if (out.toBlob) out.toBlob(done, 'image/jpeg', 0.9);
+        else { var du = out.toDataURL('image/jpeg', 0.9); var bin = atob(du.split(',')[1]); var arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i); done(new Blob([arr], { type: 'image/jpeg' })); }
+      } catch (e) { showMsg(CORS_MSG); }
+    }
+
+    document.addEventListener('click', function (ev) {
+      var t = ev.target;
+      if (!t || !t.closest) return;
+      if (t.closest('[data-crop-open]')) { ev.preventDefault(); open(); }
+    });
   })();
 
 })();

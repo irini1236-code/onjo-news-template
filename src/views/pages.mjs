@@ -432,6 +432,8 @@ export function renderArticlePage(p) {
   const abs = absUrl(settings, canonicalPath);
   const publishedTime = a.effective_at || a.published_at || a.created_at;
   const greetingBox=a.body_layout==='greeting_box';
+  // v14.47: 기사 본문 정렬 — 기본 양쪽(justify), 기자가 'left'를 고른 기사만 왼쪽 정렬
+  const alignLeft=String(a.body_align||'').trim().toLowerCase()==='left';
   const usePrefix = !greetingBox && (a.body_prefix==null?settings.use_name_prefix!=='0':Number(a.body_prefix)===1);
   // v14.14: 본문에 섞인 <iframe> 태그(옛 굿뉴스365 영상 기사)는 본문 글자로 내보내지 않는다 —
   //        유튜브 영상은 위의 videoEmbed(articleYoutubeId)가 안전한 임베드로 재생한다.
@@ -560,7 +562,7 @@ export function renderArticlePage(p) {
           </div>
           ${videoHtml}
           ${videoHtml || portraitLeft ? '' : picture}
-          ${aiSummaryHtml}<div class="art-body${greetingBox?' art-greeting':''}" itemprop="articleBody">
+          ${aiSummaryHtml}<div class="art-body${greetingBox?' art-greeting':''}${alignLeft?' align-left':''}" itemprop="articleBody">
             ${!videoHtml && portraitLeft ? picture : ''}${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}
           </div>
           ${videoHtml&&picture?`<div class="art-post-video-photo">${picture}</div>`:''}

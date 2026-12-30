@@ -685,6 +685,13 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .ml-pick-btn { white-space: nowrap; }
 .ml-body-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; }
 .ml-body-bar small { font-size: 12px; color: var(--ink-3); }
+/* v14.47: 본문 정렬 선택(양쪽 정렬 기본 / 왼쪽 정렬) — 기사 작성·수정 화면 본문 위 툴 바 */
+.body-align-field { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 9px; border: 1.5px solid var(--line); border-radius: 999px; background: #fff; }
+.body-align-label { font-size: 12px; font-weight: 700; color: var(--ink-3); white-space: nowrap; }
+.body-align-opt { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1.5px solid transparent; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--ink-2); cursor: pointer; user-select: none; white-space: nowrap; transition: border-color .15s, background .15s, color .15s; }
+.body-align-opt input { width: 13px; height: 13px; margin: 0; accent-color: var(--brand); }
+.body-align-opt:has(input:checked) { border-color: var(--brand); background: var(--brand-tint); color: var(--brand-dark); }
+.body-align-opt:hover { border-color: var(--brand-mid); }
 
 /* ‘사진방에서 고르기’ 모달 */
 .ml-modal { width: min(1040px, 94vw); max-height: 88vh; padding: 0; border: 0; border-radius: 18px; background: #fff; color: var(--ink); box-shadow: 0 30px 80px -20px rgba(15, 23, 42, .55); overflow: hidden; }
@@ -717,3 +724,26 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .banner-adsense-ph span { font-weight: 600; color: #4F46E5; font-size: 10px; }
 #adsenseFields .adm-form-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
 @media (max-width: 680px) { #adsenseFields .adm-form-2col { grid-template-columns: minmax(0, 1fr); } }
+
+/* v14.47: 기사 작성·수정 ‘대표 이미지’ 자르기(위·아래·왼쪽·오른쪽 %) 버튼·모달 */
+.ed-img-left { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ed-crop-btn { width: 100%; justify-content: center; padding: 3px 4px; font-size: 11px; white-space: nowrap; }
+.crop-modal { width: min(680px, 94vw); max-height: 90vh; padding: 0; border: 0; border-radius: 18px; background: #fff; color: var(--ink); box-shadow: 0 30px 80px -20px rgba(15, 23, 42, .55); overflow: auto; }
+.crop-modal:not([open]) { display: none; }
+.crop-modal[open] { display: block; }
+.crop-modal::backdrop { background: rgba(15, 23, 42, .55); }
+.crop-modal .ml-modal-head { padding: 16px 20px 8px; }
+.crop-hint { padding: 0 20px 12px; font-size: 12px; color: var(--ink-3); line-height: 1.55; }
+.crop-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; padding: 0 20px 10px; }
+.crop-stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 200px; padding: 10px; border-radius: 12px; background: repeating-conic-gradient(#eef0f3 0% 25%, #fff 0% 50%) 50% / 16px 16px; border: 1px solid var(--line-2); }
+.crop-canvas { max-width: 100%; height: auto; border-radius: 6px; box-shadow: 0 2px 10px rgba(15, 23, 42, .15); }
+.crop-dims { font-size: 12px; color: var(--ink-3); }
+.crop-controls { display: flex; flex-direction: column; gap: 8px; }
+.crop-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 54px 14px; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 700; color: var(--ink-2); margin: 0; }
+.crop-row input[type="range"] { width: 100%; accent-color: var(--brand); }
+.crop-row input[type="number"] { height: 30px; padding: 0 6px; border: 1.5px solid var(--line); border-radius: 8px; font-size: 12.5px; text-align: right; }
+.crop-row em { font-style: normal; color: var(--ink-3); font-size: 12px; }
+.crop-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.crop-msg { margin: 0 20px 10px; padding: 9px 12px; border-radius: 10px; background: #FEF2F2; color: #B91C1C; font-size: 12.5px; line-height: 1.5; }
+.crop-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line-2); }
+@media (max-width: 680px) { .crop-body { grid-template-columns: minmax(0, 1fr); } }

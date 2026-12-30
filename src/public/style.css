@@ -1178,8 +1178,12 @@ a.chip:hover { background: var(--brand-soft); }
 .ai-summary.is-single .ai-summary-list { gap: 0; }
 .ai-summary.is-single .ai-summary-list li { font-size: 17px; font-weight: 700; line-height: 1.5; letter-spacing: -0.02em; }
 .ai-summary.is-single .ai-summary-dot { margin-top: 9px; }
-.art-body { font-size: var(--art-fs, 18px); line-height: 1.9; color: #1f2937; letter-spacing: -0.012em; }
+/* v14.47: 기사 본문 기본 정렬 = 양쪽(좌우) 정렬(justify) · 기자가 ‘왼쪽 정렬’을 고른 기사만 .align-left */
+.art-body { font-size: var(--art-fs, 18px); line-height: 1.9; color: #1f2937; letter-spacing: -0.012em; text-align: justify; text-justify: inter-word; word-break: keep-all; overflow-wrap: break-word; text-align-last: left; }
+.art-body.align-left { text-align: left; }
 .art-body p { margin: 0 0 1.25em; }
+/* 사진·캡션·인용 박스 등 본문 안의 틀은 양쪽 정렬에 휩쓸리지 않게 왼쪽 정렬 유지 */
+.art-body figure, .art-body figcaption { text-align: left; }
 .art-body::after { content: ""; display: block; clear: both; }
 /* v14.22: 칼럼·기자수첩·기고·동정·신년사·송년사 대표 사진 = 왼쪽 정렬 200px 통일(본문이 오른쪽으로 흐름 · 강제 확대 없음) */
 .art-body .art-portrait { float: left; width: 200px; max-width: 45%; margin: 4px 20px 14px 0; }

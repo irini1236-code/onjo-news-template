@@ -93,7 +93,7 @@ function articlePublic(settings, a) {
     reporter: a.reporter,
     article_type: a.article_type,
     video_url: a.video_url || null, video_orientation: a.video_orientation || '', representative_image: a.image || null,
-    image: a.image || null, image_layout: a.image_layout || "", body_layout: a.body_layout || "",
+    image: a.image || null, image_layout: a.image_layout || "", body_layout: a.body_layout || "", body_align: a.body_align === 'left' ? 'left' : 'justify',
     is_top: !!a.is_top,
     is_breaking: !!a.is_breaking,
     is_main_photo: !!a.is_main_photo,
@@ -122,6 +122,14 @@ function normArticleType(v) {
   if (['video', '영상', 'shorts', '쇼츠', 'youtube', '유튜브'].includes(s)) return 'video';
   if (['news', 'article', '기사', '일반'].includes(s)) return 'news';
   return null;
+}
+
+// v14.47: 본문 정렬 — 'justify'(양쪽 정렬·기본) | 'left'(왼쪽 정렬). 빈 값은 기본(justify), 그 밖의 값은 'invalid'.
+function normBodyAlign(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (!s || ['justify', 'both', 'full', '양쪽', '양쪽정렬', '양쪽 정렬'].includes(s)) return 'justify';
+  if (['left', 'align-left', 'align_left', '왼쪽', '왼쪽정렬', '왼쪽 정렬'].includes(s)) return 'left';
+  return 'invalid';
 }
 
 function resolveCategory(db, raw, { create = true } = {}) {
@@ -257,7 +265,7 @@ export function health(ctx, res) {
     ok: true,
     status: 'ok',
     service: 'news-template',
-    version: '1.0.0', article_image_layouts: ['left_200','left_420'], article_video_urls: 'https-youtube-or-local-upload', article_video_photo_layout: 'video-body-photo', category_mapping: 'existing-only', secondary_category_mapping: true, headline_assignment: 'manual-only', article_body_layouts: ['greeting_box'], article_patch_revision: 'text-v1',
+    version: '1.0.0', article_image_layouts: ['left_200','left_420'], article_video_urls: 'https-youtube-or-local-upload', article_video_photo_layout: 'video-body-photo', category_mapping: 'existing-only', secondary_category_mapping: true, headline_assignment: 'manual-only', article_body_layouts: ['greeting_box'], article_body_aligns: ['justify','left'], article_patch_revision: 'text-v1',
     tenant: { slug: ctx.tenant.slug, name: ctx.settings.site_name, domain: ctx.settings.domain, site_type: ctx.settings.site_type },
     time: nowIso(), last_edited: ctx.lastEd ? fmtDateTime(ctx.lastEd) : "",
   });
@@ -279,6 +287,9 @@ export async function createArticle(ctx, res) {
   const bodyText = pick(f, ['body', 'content', 'text'], 100000);
   const bodyLayout = pick(f, ['body_layout'], 20);
   if(bodyLayout && bodyLayout !== 'greeting_box')return apiError(res,400,'invalid_body_layout','지원하지 않는 본문 배치입니다.');
+  // v14.47: 본문 정렬(선택 필드) — 생략하면 기본 'justify'(양쪽 정렬), 'left'만 왼쪽 정렬
+  const bodyAlign = normBodyAlign(pick(f, ['body_align', 'bodyAlign'], 20));
+  if (bodyAlign === 'invalid') return apiError(res, 400, 'invalid_body_align', 'body_align 값은 justify(양쪽 정렬) 또는 left(왼쪽 정렬)만 허용합니다.');
   if (!bodyText) return apiError(res, 400, 'missing_body', 'body(본문)는 필수입니다.');
 
   const externalId = pick(f, ['external_id', 'externalId', 'source_id', 'sourceId'], 120) || null;
@@ -371,9 +382,9 @@ export async function createArticle(ctx, res) {
   const tags = pick(f, ['tags', 'tag', 'keywords'], 300);
   const legacyIdxno = parseLegacyIdxno(f);
 
-  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_layout, body_layout, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
-    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, secId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageLayout, bodyLayout, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
+  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_layout, body_layout, body_align, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
+    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, secId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageLayout, bodyLayout, bodyAlign, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
   const id = Number(info.lastInsertRowid);
   // 헤드라인 톱기사는 여러 기사를 동시에 지정할 수 있다(최신순 1→2→3→4위 자동 배치).
 
@@ -467,6 +478,12 @@ export async function patchArticle(ctx, res, id) {
   if (hasField(f, ['is_main_photo', 'isMainPhoto', 'main_photo', 'mainPhoto'])) setVal('is_main_photo', parseBool(pick(f, ['is_main_photo', 'isMainPhoto', 'main_photo', 'mainPhoto'], 10), false) ? 1 : 0);
   if (hasField(f, ['is_main_video', 'isMainVideo', 'main_video', 'mainVideo'])) setVal('is_main_video', parseBool(pick(f, ['is_main_video', 'isMainVideo', 'main_video', 'mainVideo'], 10), false) ? 1 : 0);
   if (hasField(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'])) setVal('body_prefix', existing.body_layout==='greeting_box' ? 0 : parseBool(pick(f, ['body_prefix', 'bodyPrefix', 'use_name_prefix', 'useNamePrefix'], 10), true) ? 1 : 0);
+  // v14.47: 본문 정렬 변경(선택) — 'justify' | 'left' 외 값은 400
+  if (hasField(f, ['body_align', 'bodyAlign'])) {
+    const ba = normBodyAlign(pick(f, ['body_align', 'bodyAlign'], 20));
+    if (ba === 'invalid') return apiError(res, 400, 'invalid_body_align', 'body_align 값은 justify(양쪽 정렬) 또는 left(왼쪽 정렬)만 허용합니다.');
+    setVal('body_align', ba);
+  }
   if (hasField(f, ['legacy_idxno', 'legacyIdxno', 'idxno', 'wr_4'])) {
     const lv = parseLegacyIdxno(f);
     setVal('legacy_idxno', lv === undefined ? null : lv);

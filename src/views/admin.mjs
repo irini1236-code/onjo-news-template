@@ -85,7 +85,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=16">
+<link rel="stylesheet" href="/assets/admin.css?v=17">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -112,7 +112,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=11" defer></script>
+<script src="/assets/admin.js?v=12" defer></script>
 </body>
 </html>`;
 }
@@ -132,7 +132,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=16">
+<link rel="stylesheet" href="/assets/admin.css?v=17">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -152,7 +152,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=11" defer></script>
+<script src="/assets/admin.js?v=12" defer></script>
 </body>
 </html>`;
 }
@@ -449,6 +449,38 @@ function mediaPickerModal(selected = '') {
   </dialog>`;
 }
 
+// v14.47: 기사 작성·수정 화면 ‘대표 이미지’ 자르기 모달 — 위·아래·왼쪽·오른쪽 % 로 잘라 Canvas 결과를 /admin/image-crop 으로 올린다.
+function cropModal() {
+  const row = (k, label) => `<label class="crop-row"><span class="crop-row-label">${label}</span><input type="range" data-crop-range="${k}" min="0" max="45" step="1" value="0" aria-label="${label} 자르기 범위"><input type="number" data-crop-num="${k}" min="0" max="45" step="1" value="0" aria-label="${label} 자르기 비율"><em>%</em></label>`;
+  return `<dialog class="crop-modal" id="cropModal" aria-labelledby="cropTitle">
+    <div class="ml-modal-head">
+      <strong id="cropTitle">✂ 대표 이미지 자르기</strong>
+      <button type="button" class="ml-modal-close" data-crop-close aria-label="닫기">×</button>
+    </div>
+    <p class="crop-hint">위·아래·왼쪽·오른쪽 가장자리에서 잘라 낼 비율(%)을 조절하면 오른쪽 미리보기가 바로 바뀝니다. <strong>자르기 적용</strong>을 누르면 잘린 이미지가 대표 이미지로 올라가고, 기사를 저장할 때 반영됩니다.</p>
+    <div class="crop-body">
+      <div class="crop-stage"><canvas class="crop-canvas" data-crop-canvas width="420" height="300"></canvas><div class="crop-dims" data-crop-dims></div></div>
+      <div class="crop-controls">
+        ${row('top', '위')}
+        ${row('bottom', '아래')}
+        ${row('left', '왼쪽')}
+        ${row('right', '오른쪽')}
+        <div class="crop-presets">
+          <button type="button" class="btn-adm btn-adm-ghost btn-adm-xs" data-crop-preset="tb15">위·아래 15%</button>
+          <button type="button" class="btn-adm btn-adm-ghost btn-adm-xs" data-crop-preset="lr15">좌우 15%</button>
+          <button type="button" class="btn-adm btn-adm-ghost btn-adm-xs" data-crop-preset="square">정사각형(가운데)</button>
+          <button type="button" class="btn-adm btn-adm-ghost btn-adm-xs" data-crop-preset="reset">초기화</button>
+        </div>
+      </div>
+    </div>
+    <p class="crop-msg" data-crop-msg role="alert" hidden></p>
+    <div class="crop-actions">
+      <button type="button" class="btn-adm btn-adm-ghost" data-crop-close>취소</button>
+      <button type="button" class="btn-adm btn-adm-primary" data-crop-apply>자르기 적용</button>
+    </div>
+  </dialog>`;
+}
+
 export function editorPage({ settings, user, csrf, article, categories, isNew, query, reporterOptions = [], aiQuota = null }) {
   // 새 기사 기본 기자명·이메일: 로그인한 사용자 → 설정값
   const userDisplay = String((user && (user.display_name || user.displayName || user.name)) || '').trim();
@@ -458,10 +490,12 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const a = article || {
     id: 0, title: '', subtitle: '', body: '', ai_summary: '', tags: '', category_id: categories[0] ? categories[0].id : '', reporter: defaultReporter, reporter_email: defaultReporterEmail,
     status: 'published', embargo_at: '', published_at: '', created_at: '', updated_at: '',
-    image: '', image_caption: '', image_credit: '', is_top: 0, is_breaking: 0, is_main_photo: 0, is_main_video: 0, body_prefix: 1,
+    image: '', image_caption: '', image_credit: '', is_top: 0, is_breaking: 0, is_main_photo: 0, is_main_video: 0, body_prefix: 1, body_align: 'justify',
     article_type: 'news', video_url: '', video_orientation: '', views: 0,
   };
   const status = a.status || 'published';
+  // v14.47: 본문 정렬 — 기본 양쪽(justify), 기자가 'left'를 고르면 왼쪽 정렬로 저장
+  const bodyAlign = a.body_align === 'left' ? 'left' : 'justify';
   const sv = articleStatusView(a);
   // 저장된 엠바고 시각이 있으면 그대로, 없으면(새 기사 포함) 오늘 날짜·다음 정각 기본값
   const embargoValue = toKstInput(a.embargo_at) || nextFullHourKstInput();
@@ -487,7 +521,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
           <label class="adm-field"><span>부제</span><textarea name="subtitle" rows="2" maxlength="300" placeholder="부제 또는 요약 (선택)">${esc(a.subtitle)}</textarea></label>
           <label class="adm-field"><span>✨ AI 핵심 한 줄 요약 <small>기사 상세 맨 위 ‘AI 핵심 한 줄 요약’ 박스(설정 ON 시)</small></span>
             <textarea name="ai_summary" rows="2" maxlength="1000" placeholder="예: 세종시의회가 내년도 예산안 1조 2천억 원을 편성해 복지·교통·행정수도에 집중한다.">${esc(a.ai_summary || '')}</textarea></label>
-          <div class="ml-body-bar"><button type="button" class="btn-adm btn-adm-ghost btn-adm-xs ml-pick-btn" data-media-open="body">📷 사진방에서 고르기</button><small>본문 커서 자리에 고른 사진과 캡션(<code>설명 / 사진=기관명</code>)을 넣습니다.</small></div>
+          <div class="ml-body-bar"><button type="button" class="btn-adm btn-adm-ghost btn-adm-xs ml-pick-btn" data-media-open="body">📷 사진방에서 고르기</button><span class="body-align-field" role="radiogroup" aria-label="본문 정렬"><span class="body-align-label">본문 정렬</span><label class="body-align-opt"><input type="radio" name="body_align" value="justify" ${bodyAlign === 'justify' ? 'checked' : ''}><span>양쪽 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="left" ${bodyAlign === 'left' ? 'checked' : ''}><span>왼쪽 정렬</span></label></span><small>본문 커서 자리에 고른 사진과 캡션(<code>설명 / 사진=기관명</code>)을 넣습니다. · 기본 ‘양쪽 정렬’, 누르면 편집 본문 미리보기 정렬이 바로 바뀝니다.</small></div>
           <label class="adm-field"><span>본문 <em>*</em> <small>빈 줄로 문단 구분 · 첫 문단 앞 [${esc(settings.site_name || '제호')}] 말머리 자동(아래 옵션)</small></span>
             <textarea name="body" rows="12" required placeholder="본문을 입력하세요.&#10;&#10;문단과 문단 사이는 빈 줄로 구분합니다.">${esc(a.body)}</textarea></label>
           <label class="adm-field"><span>태그 <small>(선택 · 쉼표 구분 — 태그가 겹치는 기사를 하단 ‘관련기사’에 묶습니다)</small></span><input type="text" name="tags" value="${esc(a.tags || '')}" maxlength="300" placeholder="예: 세종시의회, 예산안, 복지"></label>
@@ -502,7 +536,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
         <section class="adm-card" id="imageCard">
           <header class="adm-card-head"><h2>대표 이미지</h2><span class="ml-head-tools"><button type="button" class="btn-adm btn-adm-ghost btn-adm-xs ml-pick-btn" data-media-open="featured">📷 사진방에서 고르기</button>${a.image ? `<label class="adm-check ed-img-remove"><input type="checkbox" name="remove_image" value="1"><span>현재 이미지 삭제</span></label>` : ''}</span></header>
           <div class="img-edit ed-img">
-            <div class="img-preview" id="imgPreview">${a.image ? `<img src="${esc(a.image)}" alt="대표 이미지">` : '<span>이미지 없음</span>'}</div>
+            <div class="ed-img-left"><div class="img-preview" id="imgPreview">${a.image ? `<img src="${esc(a.image)}" alt="대표 이미지">` : '<span>이미지 없음</span>'}</div><button type="button" class="btn-adm btn-adm-ghost btn-adm-xs ed-crop-btn" data-crop-open title="대표 이미지를 위·아래·왼쪽·오른쪽에서 잘라 내기">✂ 자르기</button></div>
             <div class="img-fields">
               <label class="adm-field"><span>파일 업로드</span><input type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp"></label>
               <label class="adm-field"><span>또는 이미지 URL</span><input type="text" name="image_url" value="${/^https?:\/\//i.test(a.image || '') || /^\/uploads\//.test(a.image || '') ? esc(a.image) : ''}" placeholder="https://... 또는 사진방에서 고르기" autocomplete="off"></label>
@@ -565,7 +599,8 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
     <button type="submit" class="btn-adm btn-adm-danger btn-adm-ghost">이 기사 삭제</button>
   </form>` : ''}
-  ${mediaPickerModal('')}`;
+  ${mediaPickerModal('')}
+  ${cropModal()}`;
   // v14.34: 상단 우측 ‘기사 저장’ — 스크롤 없이 바로 저장(아래 고정 저장 단추와 같은 양식 제출)
   const topSave = `<button type="submit" form="editorForm" class="btn-adm btn-adm-primary adm-top-save">기사 저장</button>`;
   return adminShell({ settings, user, csrf, title: isNew ? '새 기사 작성' : `기사 수정 #${a.id}`, active: isNew ? 'new' : 'articles', body, query, topActions: topSave });

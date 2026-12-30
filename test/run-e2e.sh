@@ -27,6 +27,14 @@ RC=$?
 python3 test/media-library-e2e.py
 MRC=$?
 if [ "$MRC" -ne 0 ]; then RC=1; fi
+# v14.47 기사 본문 정렬 E2E — 양쪽 정렬(기본) · 왼쪽 정렬 버튼 · textarea 미리보기 즉시 반영
+python3 test/body-align-e2e.py
+ARC=$?
+if [ "$ARC" -ne 0 ]; then RC=1; fi
+# v14.47 ✂ 대표 이미지 자르기 E2E — 버튼·모달·실시간 미리보기·적용 업로드
+python3 test/image-crop-e2e.py
+CRC=$?
+if [ "$CRC" -ne 0 ]; then RC=1; fi
 echo "--- server log tail ---"
 tail -n 12 .server-e2e.log
 cleanup

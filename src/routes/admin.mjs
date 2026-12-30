@@ -6,7 +6,7 @@ import { stringifyHomeModules } from '../home-modules.mjs';
 import crypto from 'node:crypto';
 import * as store from '../store.mjs';
 import {
-  sendHtml, redirect, parseRequest, isSameOrigin, withQuery, clientIp,
+  sendHtml, redirect, parseRequest, isSameOrigin, withQuery, clientIp, sendJson,
 } from '../http.mjs';
 import {
   hashPassword, verifyPassword, createSession, setSessionCookie, clearSessionCookie, destroySession,
@@ -249,16 +249,18 @@ export async function articleSave(ctx) {
   const isMainPhoto = f.is_main_photo === '1' ? 1 : 0;
   const isMainVideo = f.is_main_video === '1' ? 1 : 0;
   const bodyPrefix = f.body_prefix === '1' ? 1 : 0;
+  // v14.47: 본문 정렬 — 기본 양쪽 정렬('justify'), 기자가 'left'를 고른 경우만 왼쪽 정렬
+  const bodyAlign = f.body_align === 'left' ? 'left' : 'justify';
 
   let articleId;
   if (existing) {
-    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, is_top=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, id);
+    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, is_top=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, body_align=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
     articleId = id;
   } else {
-    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, views, source)
-      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation);
+    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
+      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
     articleId = Number(info.lastInsertRowid);
   }
   // `헤드라인 톱기사`는 여러 기사를 동시에 체크할 수 있다 — 체크된 기사들이 최신순으로 1→2→3→4위로 자동 배치된다.
@@ -351,6 +353,24 @@ export function mediaGet(ctx) {
     category, q, categories: MEDIA_CATEGORIES, query: ctx.query,
   });
   sendHtml(ctx.res, 200, html);
+}
+
+/** v14.47: POST /admin/image-crop — 기사 대표 이미지 ‘위·아래·왼쪽·오른쪽 자르기’ 결과를 기존 업로드(R2/WebP) 파이프라인으로 저장하고 URL을 돌려준다. */
+export async function imageCropUpload(ctx) {
+  const { req, res, tenant, user } = ctx;
+  if (!isSameOrigin(req)) return sendJson(res, 403, { ok: false, message: 'Forbidden' });
+  const body = await readForm(ctx, 25 * 1024 * 1024);
+  if (body.error) return sendJson(res, body.error.status === 413 ? 413 : 400, { ok: false, message: body.error.status === 413 ? '이미지가 너무 큽니다. (최대 20MB)' : '요청을 처리할 수 없습니다.' });
+  const f = body.fields || {};
+  if (!checkCsrf(user, f)) return sendJson(res, 403, { ok: false, message: '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.' });
+  const file = (body.files && (body.files.image || body.files.file)) || (body.fileList || []).find((x) => x.name === 'image' || x.name === 'file');
+  if (!file || !file.data || !file.data.length) return sendJson(res, 400, { ok: false, message: '자른 이미지가 없습니다.' });
+  try {
+    const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true });
+    return sendJson(res, 200, { ok: true, url: saved.url, width: saved.width || 0, height: saved.height || 0, storage: saved.storage || '' });
+  } catch (e) {
+    return sendJson(res, e.status || 400, { ok: false, message: e && e.message ? e.message : '이미지를 저장하지 못했습니다.' });
+  }
 }
 
 /** POST /admin/media/upload — 파일 여러 장(또는 한 장)을 기존 R2/WebP 업로드 파이프라인으로 저장하고 사진방에 등록 */
