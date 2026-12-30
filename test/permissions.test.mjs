@@ -519,6 +519,38 @@ try {
     // 하위 호환: author_user_id 없이 들어온 기존 요청은 현행 이름+이메일 유일 매칭 유지(3-4c 결과 그대로)
     assert.equal(Number(dbRow('SELECT author_user_id FROM articles WHERE id=?', apiMatch.j.id).author_user_id), rep3Id);
     assert.equal(dbRow('SELECT author_user_id FROM articles WHERE id=?', apiNoName.j.id).author_user_id, null);
+    // ⑥ reporter_id 별칭 — author_user_id 와 같은 의미로 검증 · 둘 다 다르면 400 conflicting_author_user_id
+    const byAlias = await apiCreateArticle({ title: 'API reporter_id 별칭', body: '본문', status: 'draft', reporter_id: rep4Id });
+    assert.equal(byAlias.status, 201, JSON.stringify(byAlias.j));
+    assert.equal(byAlias.j.article.author_user_id, rep4Id, 'reporter_id → author_user_id 기록·반환');
+    row = dbRow('SELECT author_user_id, reporter, reporter_email FROM articles WHERE id=?', byAlias.j.id);
+    assert.equal(Number(row.author_user_id), rep4Id);
+    assert.equal(row.reporter, '김두한', 'reporter_id 별칭도 빈 reporter 보조');
+    assert.equal(row.reporter_email, 'goodnews@goodnews365.net', 'reporter_id 별칭도 빈 reporter_email 보조');
+    const sameBoth = await apiCreateArticle({ title: 'API author_user_id·reporter_id 동일', body: '본문', status: 'draft', author_user_id: rep3Id, reporter_id: String(rep3Id) });
+    assert.equal(sameBoth.status, 201, JSON.stringify(sameBoth.j));
+    assert.equal(sameBoth.j.article.author_user_id, rep3Id, '같은 값이면 둘 다 허용');
+    const conflict = await apiCreateArticle({ title: 'API 작성자 충돌', body: '본문', status: 'draft', author_user_id: rep3Id, reporter_id: rep4Id });
+    assert.equal(conflict.status, 400, JSON.stringify(conflict.j));
+    assert.equal(conflict.j.error, 'conflicting_author_user_id');
+    assert.equal(dbRow('SELECT id FROM articles WHERE title=?', 'API 작성자 충돌'), undefined, '충돌 시 기사 생성 없음');
+    for (const [label, val] of [['reader', readerId], ['hq', hqId], ['미존재', 888888], ['비정수', 'abc']]) {
+      const badAlias = await apiCreateArticle({ title: `API reporter_id 거부 ${label}`, body: '본문', status: 'draft', reporter_id: val });
+      assert.equal(badAlias.status, 400, `reporter_id ${label} → 400`);
+      assert.equal(badAlias.j.error, 'invalid_author_user_id');
+      assert.equal(dbRow('SELECT id FROM articles WHERE title=?', `API reporter_id 거부 ${label}`), undefined);
+    }
+    const aliasPatch = await fetch(base + `/api/onjo/articles/${blank.j.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-api-key': API_KEY }, body: JSON.stringify({ reporter_id: rep5Id }) });
+    const apj = await aliasPatch.json();
+    assert.equal(aliasPatch.status, 200, JSON.stringify(apj));
+    assert.equal(apj.article.author_user_id, rep5Id, 'PATCH reporter_id → author_user_id');
+    const aliasConflict = await fetch(base + `/api/onjo/articles/${blank.j.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-api-key': API_KEY }, body: JSON.stringify({ author_user_id: rep3Id, reporter_id: rep4Id }) });
+    assert.equal(aliasConflict.status, 400);
+    assert.equal((await aliasConflict.json()).error, 'conflicting_author_user_id');
+    const aliasReader = await fetch(base + `/api/onjo/articles/${blank.j.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-api-key': API_KEY }, body: JSON.stringify({ reporter_id: readerId }) });
+    assert.equal(aliasReader.status, 400);
+    assert.equal((await aliasReader.json()).error, 'invalid_author_user_id');
+    assert.equal(Number(dbRow('SELECT author_user_id FROM articles WHERE id=?', blank.j.id).author_user_id), rep5Id, '거부된 PATCH 후에도 작성자 유지');
   }
 
   /* ---------- 3-5) 고객사 admin: /admin/users 목록·드롭다운에서 hq 절대 제외 · hq 수정 403 ---------- */

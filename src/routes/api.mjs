@@ -63,6 +63,20 @@ function pickLines(f, keys, max = 4000) {
   return '';
 }
 
+// v14.58: 온조 API 작성자 지정 입력 — author_user_id(정본)와 reporter_id(별칭)를 같은 의미로 받는다.
+//   둘 이상이 함께 왔는데 값이 서로 다르면 충돌(conflicting_author_user_id)로 거부한다.
+function apiAuthorIdInput(f) {
+  const keys = ['author_user_id', 'authorUserId', 'reporter_id', 'reporterId'];
+  const vals = [];
+  for (const k of keys) {
+    if (Object.prototype.hasOwnProperty.call(f, k) && f[k] !== undefined && f[k] !== null) vals.push({ k, v: String(f[k]).trim() });
+  }
+  if (!vals.length) return { present: false, conflict: false, value: '' };
+  const uniq = [...new Set(vals.map((x) => x.v))];
+  if (uniq.length > 1) return { present: true, conflict: true, value: '', keys: vals.map((x) => x.k) };
+  return { present: true, conflict: false, value: uniq[0] };
+}
+
 function apiKeyFromReq(req) {
   const h = req.headers['x-api-key'];
   if (h) return String(h).trim();
@@ -344,14 +358,15 @@ export async function createArticle(ctx, res) {
   const imageWidth = normImageWidth(pick(f, ['image_width', 'imageWidth'], 10));
   if (imageWidth === 'invalid') return apiError(res, 400, 'invalid_image_width', 'image_width 값은 160·200·320·450·550·600·100 만 허용합니다.');
 
-  // v14.58: 온조 API 가 author_user_id(기자 고유 ID)를 직접 보내면 사진 저장 전에 먼저 검증한다.
-  //   활성 reporter/admin 계정만 허용(reader·hq·미존재·비활성·비정수 → 400 invalid_author_user_id).
+  // v14.58: 온조 API 가 author_user_id(정본) 또는 reporter_id(별칭)로 기자 고유 ID를 직접 보내면 사진 저장 전에 먼저 검증한다.
+  //   활성 reporter/admin 계정만 허용(reader·hq·미존재·비활성·비정수 → 400 invalid_author_user_id) · 두 값이 다르면 400 conflicting_author_user_id.
   let authorUserId;
   let authorAccount = null;
-  const authorFieldKey = ['author_user_id', 'authorUserId'].find((k) => Object.prototype.hasOwnProperty.call(f, k) && f[k] !== undefined && f[k] !== null);
-  if (authorFieldKey) {
-    authorAccount = store.findActiveAuthorAccount(ctx.db, str(f[authorFieldKey], 40));
-    if (!authorAccount) return apiError(res, 400, 'invalid_author_user_id', 'author_user_id는 이 고객사의 활성 기자(reporter)·관리자(admin) 계정의 양의 정수 ID여야 합니다.');
+  const authorInput = apiAuthorIdInput(f);
+  if (authorInput.conflict) return apiError(res, 400, 'conflicting_author_user_id', 'author_user_id와 reporter_id 값이 서로 다릅니다.');
+  if (authorInput.present) {
+    authorAccount = store.findActiveAuthorAccount(ctx.db, str(authorInput.value, 40));
+    if (!authorAccount) return apiError(res, 400, 'invalid_author_user_id', 'author_user_id(또는 reporter_id)는 이 고객사의 활성 기자(reporter)·관리자(admin) 계정의 양의 정수 ID여야 합니다.');
     authorUserId = Number(authorAccount.id);
   }
 
@@ -601,12 +616,13 @@ export async function patchArticle(ctx, res, id) {
   }
   if (hasField(f, ['reporter', 'author', 'byline'])) setVal('reporter', pick(f, ['reporter', 'author', 'byline'], 40));
   if (hasField(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'])) setVal('reporter_email', pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80));
-  // v14.58: author_user_id 직접 지정(PATCH) — 활성 reporter/admin 계정인지 검증. reporter/reporter_email 이 비어 있을 때만 보조로 채운다.
+  // v14.58: author_user_id/reporter_id 직접 지정(PATCH) — 활성 reporter/admin 계정인지 검증. reporter/reporter_email 이 비어 있을 때만 보조로 채운다.
   {
-    const authorKey = ['author_user_id', 'authorUserId'].find((k) => Object.prototype.hasOwnProperty.call(f, k) && f[k] !== undefined && f[k] !== null);
-    if (authorKey) {
-      const acct = store.findActiveAuthorAccount(ctx.db, str(f[authorKey], 40));
-      if (!acct) return apiError(res, 400, 'invalid_author_user_id', 'author_user_id는 이 고객사의 활성 기자(reporter)·관리자(admin) 계정의 양의 정수 ID여야 합니다.');
+    const authorInput = apiAuthorIdInput(f);
+    if (authorInput.conflict) return apiError(res, 400, 'conflicting_author_user_id', 'author_user_id와 reporter_id 값이 서로 다릅니다.');
+    if (authorInput.present) {
+      const acct = store.findActiveAuthorAccount(ctx.db, str(authorInput.value, 40));
+      if (!acct) return apiError(res, 400, 'invalid_author_user_id', 'author_user_id(또는 reporter_id)는 이 고객사의 활성 기자(reporter)·관리자(admin) 계정의 양의 정수 ID여야 합니다.');
       setVal('author_user_id', Number(acct.id));
       const repIdx = updated.indexOf('reporter');
       if (repIdx >= 0) { if (!String(params[repIdx] || '').trim() && acct.name) params[repIdx] = String(acct.name).slice(0, 40); }
