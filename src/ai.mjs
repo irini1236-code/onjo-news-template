@@ -525,11 +525,38 @@ export async function generateArticleDraft({ source, type = 'straight', siteName
 
 // Safety gate for explicit editorial rewrites; never settle a rejected result as successful.
 // This is a mechanical check, not a substitute for the mandatory editor preview.
+// v14.59: 연락처·문서번호 머릿말 숫자(전화/팩스/(일)/(휴)/(직통)/(내선)/(사무실), [2026] 태그,
+// 담당자·문의처 라벨 행)는 AI가 기사를 다듬으며 지워도 되는 숫자로 보고 핵심 기사 수치만 대조한다.
+// 단, 원문에 없는 새 숫자 생성·인용문·유보 표현 누락·<img>/<script> 삽입은 그대로 차단한다.
+const RW_PHONE_RE = /(?<!\d)(?:(?:\(0\d{1,2}\)\s?|(?:01[016789]|050\d|0\d{1,2})[-.\s]?)\d{3,4}[-.\s]?\d{4}|1[568]\d{2}[-.\s]?\d{4})(?!\d)/g;
+const RW_TAG_LINE_RE = /^\s*(?:\[\s*(?:제\s*)?20\d{2}(?:[-./]\d{1,4}){0,2}(?:\s*호)?\s*\]\s*)+$/;
+const RW_BRACKET_TAG_RE = /\[\s*(?:제\s*)?20\d{2}(?:[-./]\d{1,4}){0,2}(?:\s*호)?\s*\]/g;
+const RW_CONTACT_LABEL_RE = /담당자|문의처|문의|연락처|전화|휴대폰|팩스|이메일|배포일시|제공일|보도요망일|자료제공|제공부서|담당부서|문서번호|e-?mail|(?:^|[^a-z])(?:tel|fax)(?![a-z])|\(\s*(?:일|휴|직통|내선|사무실|팩스|전화|휴대|tel|fax)\s*\)/i;
+function rwIsContactLine(line) {
+  const t = String(line || '').trim();
+  if (!t || t.length > 80 || !/\d/.test(t)) return false;
+  if (!RW_CONTACT_LABEL_RE.test(t)) return false;
+  // 서술형 문장(예: '…문의는 …한다.', '담당자는 …였다.')은 제외해 본문 문장 속 핵심 수치를 보호한다.
+  if (/(?:다|요|죠|까|네|음|함|임)(?:\s*[.!?])?\s*$/.test(t)) return false;
+  if (/(?:다|요|죠|까|네)[.!?]\s+/.test(t)) return false;
+  return true;
+}
+function rwRequiredNumbers(text) {
+  const stripped = String(text || '').split('\n').map((line) => {
+    const t = line.trim();
+    if (!t) return line;
+    if (RW_TAG_LINE_RE.test(t) || rwIsContactLine(t)) return '';
+    return line.replace(RW_BRACKET_TAG_RE, ' ').replace(RW_PHONE_RE, ' ');
+  }).join('\n');
+  return (stripped.match(/\d[\d,]*(?:\.\d+)?/g) || []).map((x) => x.replace(/,/g, ''));
+}
 export function validateRewrite(source, draft) {
   const before=String(source||'').normalize('NFKC'), after=[draft?.title,draft?.subtitle,draft?.body].join('\n').normalize('NFKC');
   const numbers=s=>new Set((s.match(/\d[\d,]*(?:\.\d+)?/g)||[]).map(x=>x.replace(/,/g,'')));
-  const a=numbers(before), b=numbers(after);
-  if([...a].some(x=>!b.has(x))||[...b].some(x=>!a.has(x)))return false;
+  const aAll=numbers(before), b=numbers(after);
+  if([...b].some(x=>!aAll.has(x)))return false; // 원문에 없는 새 숫자 생성은 절대 허용하지 않는다
+  const aRequired=new Set(rwRequiredNumbers(before));
+  if([...aRequired].some(x=>!b.has(x)))return false; // 핵심 기사 수치 누락만 취소 사유
   const quotes=s=>[...s.replace(/[“”]/g,'"').matchAll(/"([^"\n]+)"/g)].map(m=>m[1].trim());
   const quoteOut=quotes(after);if(quotes(before).some(x=>!quoteOut.includes(x)))return false;
   for(const phrase of ['확인되지 않았다','확인되지 않은','검토 중','검토하고 있다','추정된다','알려졌다','가능성이 있다','것으로 알고'])if(before.includes(phrase)&&!after.includes(phrase))return false;
