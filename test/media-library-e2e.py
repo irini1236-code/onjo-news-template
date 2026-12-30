@@ -108,7 +108,7 @@ def run(browser):
     pg.wait_for_load_state("networkidle")
     check("관리자 로그인 → /admin", "/admin" in pg.url, pg.url)
     nav = pg.locator('.adm-nav-item[href="/admin/media"]')
-    check("사이드바에 ‘📷 사진방’ 메뉴(9개 메뉴 중 하나)", nav.count() == 1 and "📷 사진방" in nav.inner_text() and pg.locator(".adm-nav-item").count() == 9, (nav.count(), pg.locator(".adm-nav-item").count()))
+    check("사이드바에 ‘📷 사진방’ 메뉴(10개 메뉴 중 하나 · v14.55 회원·권한 관리 추가)", nav.count() == 1 and "📷 사진방" in nav.inner_text() and pg.locator(".adm-nav-item").count() == 10, (nav.count(), pg.locator(".adm-nav-item").count()))
     nav.click()
     pg.wait_for_load_state("networkidle")
     check("/admin/media 화면: 제목 ‘📷 사진방’ · 사진 등록 폼 · 내비 활성", pg.url.endswith("/admin/media") and "📷 사진방" in pg.locator("h1").inner_text() and pg.locator("#uploadCard form[action='/admin/media/upload']").count() == 1 and pg.locator('.adm-nav-item.is-active[href="/admin/media"]').count() == 1)
