@@ -344,6 +344,32 @@ function mockReq({ headers = {}, body = '' } = {}) {
   assert.equal(called, 1, 'AI provider must not be called after quota is exhausted');
   assert.equal(countLocalUsage(db, kstMonthKey()), 2, 'no record beyond limit');
 
+  const editBody='세종시가 청년 1500가구에 지원한다고 밝혔다. 지원 결과는 확인되지 않았다.';
+  const nowEdit=new Date().toISOString();
+  const aid=Number(db.prepare("INSERT INTO articles (title,body,status,created_at,updated_at,source) VALUES (?,?,'draft',?,?,'admin')").run('청년 지원 계획',editBody,nowEdit,nowEdit).lastInsertRowid);
+  const editPayload={article_id:aid,title:'청년 지원 계획',subtitle:'',article_body:editBody,type:'standard_news'};
+  let summaryCalls=0;
+  globalThis.fetch=async()=>{summaryCalls++;return openaiRes(JSON.stringify({ai_summary:'세종시가 청년 1500가구 지원 계획을 밝혔다.'}));};
+  res=await call(baseHeaders(),JSON.stringify({...editPayload,mode:'summary'}));
+  assert.equal(res.status,200);assert.equal(res.json().charged,0);assert.equal(res.json().usage.remaining,0);assert.equal(countLocalUsage(db,kstMonthKey()),2);
+  res=await call(baseHeaders(),JSON.stringify({...editPayload,mode:'summary'}));
+  assert.equal(res.status,200);assert.equal(summaryCalls,1,'same summary uses cache');
+  res=await call(baseHeaders(),JSON.stringify({...editPayload,mode:'rewrite'}));
+  assert.equal(res.status,429);assert.equal(summaryCalls,1);
+  setSetting(db,'ai_monthly_limit','3');clearAiQuotaCache();
+  globalThis.fetch=async()=>openaiRes(JSON.stringify({title:'청년 지원 계획',subtitle:'',body:'세종시가 청년 1600가구 지원을 밝혔다.',ai_summary:'요약'}));
+  res=await call(baseHeaders(),JSON.stringify({...editPayload,mode:'rewrite'}));
+  assert.equal(res.status,502,'altered number or qualifier rejected');assert.equal(countLocalUsage(db,kstMonthKey()),2);
+  globalThis.fetch=async()=>openaiRes(JSON.stringify({title:'청년 지원 계획',subtitle:'',body:'세종시가 청년 1500가구에 지원한다고 밝혔다. 지원 결과는 확인되지 않았다.',ai_summary:'요약'}));
+  res=await call(baseHeaders(),JSON.stringify({...editPayload,mode:'rewrite'}));
+  assert.equal(res.status,200);assert.equal(res.json().usage.used,3);assert.equal(countLocalUsage(db,kstMonthKey()),3);
+  assert.equal(db.prepare('SELECT body FROM articles WHERE id=?').get(aid).body,editBody,'AI preview does not save');
+  res=await call(baseHeaders(),JSON.stringify({...editPayload,mode:'rewrite',article_body:editBody+' <img src="/uploads/a.jpg">'}));
+  assert.equal(res.status,400);assert.equal(res.json().error,'embedded_media_protected');
+  res=await call(baseHeaders(),JSON.stringify({...editPayload,mode:'rewrite',title:'[신년사] 홍길동'}));
+  assert.equal(res.status,400);assert.equal(res.json().error,'greeting_protected');
+  console.log('PASS edit summary zero at quota, cache, rewrite success 1, rejected 0, no automatic save');
+
   // (i) 비밀번호 눈 버튼이 있는 로그인/설정 화면은 서버 렌더 단계에서도 인증이 필요 없다
   assert.ok(loginPage({ settings: getAllSettings(db) }).includes('data-pw-toggle'));
 
@@ -395,6 +421,8 @@ function mockReq({ headers = {}, body = '' } = {}) {
   // 수정 화면에는 패널이 없다
   const edit = editorPage({ settings: st, user, csrf: user.token, article: { id: 7, title: '기존', subtitle: '', body: '본문', ai_summary: '', tags: '', category_id: 1, reporter: '', reporter_email: '', status: 'published', created_at: '', updated_at: '', image: '', image_caption: '', image_credit: '', is_top: 0, is_breaking: 0, is_main_photo: 0, is_main_video: 0, body_prefix: 1, article_type: 'news', video_url: '', video_orientation: '', views: 0 }, categories: cats, isNew: false, query: q, reporterOptions: [] });
   assert.ok(!edit.includes('id="aiDraftPanel"'));
+  for(const x of ['aiEditorTools','aiEditorSummary','aiEditorRewrite','aiEditorApply','aiEditorClearSummary','온조 표준형','간결 팩트형','생활·체감형','정책·해설형','지역 밀착형']) assert.ok(edit.includes(x),x);
+  assert.ok(!edit.includes('goodnews-straight'),'private house template not exposed');
 
   // 비밀번호 입력칸 눈 버튼 — 로그인 1개 · 설정 비밀번호 변경 3개
   const loginHtml = loginPage({ settings: st });

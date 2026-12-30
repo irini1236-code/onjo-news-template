@@ -14,7 +14,7 @@ import { clearHomeCache } from '../home-cache.mjs';
 import { siteUrlOf } from '../views/layout.mjs';
 import {
   AI_SOURCE_MIN_CHARS, AI_SOURCE_MAX_CHARS, AI_NOT_CONFIGURED_MESSAGE,
-  normalizeDraftType, getAiQuota, publicUsage, recordAiUsage, generateArticleDraft,
+  normalizeDraftType, getAiQuota, publicUsage, recordAiUsage, generateArticleDraft, generateArticleSummary, validateRewrite, AI_EDIT_ALLOWED,
   aiConfigured, licenseConfig, generateLicensedDraft, clearAiQuotaCache,
 } from '../ai.mjs';
 
@@ -897,6 +897,24 @@ export async function adminAiUsage(ctx,res){
  const q=await getAiQuota(db,getAllSettings(db),{tenantSlug:ctx.tenant?.slug||'',useCache:false});
  return sendJson(res,q.source==='license_unavailable'?503:200,{ok:q.source!=='license_unavailable',usage:publicUsage(q)});
 }
+// Free summary requests are separate from the article counter. Limit repeated calls per tenant.
+const summaryStates = new WeakMap();
+async function freeEditorSummary(db,source){
+  let state=summaryStates.get(db);
+  if(!state){state={cache:new Map(),busy:new Set(),times:[]};summaryStates.set(db,state);}
+  const id=crypto.createHash('sha256').update(source).digest('hex'), now=Date.now();
+  const cached=state.cache.get(id);if(cached&&now-cached.time<600000)return {status:200,summary:cached.summary};
+  state.times=state.times.filter(t=>now-t<60000);
+  if(state.busy.has(id)||state.times.length>=6||state.busy.size>=2)return {status:429,error:'summary_rate_limit'};
+  state.times.push(now);state.busy.add(id);
+  try{
+    const result=await generateArticleSummary({source});
+    if(!result.ok)return {status:502,error:result.error};
+    if(state.cache.size>=200)state.cache.delete(state.cache.keys().next().value);
+    state.cache.set(id,{summary:result.summary,time:now});
+    return {status:200,summary:result.summary};
+  }finally{state.busy.delete(id);}
+}
 export async function adminAiDraft(ctx, res) {
   const { req, db } = ctx;
   const user = getSessionUser(db, req);
@@ -910,10 +928,26 @@ export async function adminAiDraft(ctx, res) {
   const csrf = String((req.headers && req.headers['x-csrf-token']) || f._csrf || '').trim();
   if (!checkCsrf(user, { _csrf: csrf })) return sendJson(res, 403, { ok: false, error: 'csrf', message: '보안 토큰이 확인되지 않았습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.' });
 
-  const source = String(f.source ?? f.text ?? f.prompt ?? '').trim();
+  const mode = String(f.mode || 'draft');
+  if (!['draft','rewrite','summary'].includes(mode)) return sendJson(res,400,{ok:false,error:'invalid_mode'});
+  let source = String(f.source ?? f.text ?? f.prompt ?? '').trim();
+  let type = normalizeDraftType(f.type ?? f.draft_type ?? f.article_type ?? '');
+  if(mode!=='draft'){
+    const article=store.getArticle(db,Number(f.article_id)||0);
+    if(!article)return sendJson(res,404,{ok:false,error:'article_not_found',message:'수정할 기사를 찾을 수 없습니다.'});
+    const title=String(f.title||'').trim(), subtitle=String(f.subtitle||'').trim(), text=String(f.article_body||'').trim();
+    if(text.length<AI_SOURCE_MIN_CHARS)return sendJson(res,400,{ok:false,error:'missing_source',message:'본문을 먼저 입력해 주세요.'});
+    if(mode==='rewrite'){
+      if(!AI_EDIT_ALLOWED.has(String(f.type||''))||!AI_EDIT_ALLOWED.has(type))return sendJson(res,400,{ok:false,error:'unsupported_style',message:'지원하는 기사 유형을 선택해 주세요.'});
+      if(article.body_layout==='greeting_box'||/^(?:\[)?(?:신년사|송년사|인사말)/.test(article.title)||/^(?:\[)?(?:신년사|송년사|인사말)/.test(title))return sendJson(res,400,{ok:false,error:'greeting_protected',message:'신년사·송년사·인사말은 원문 보존 기사이므로 AI 재작성하지 않습니다.'});
+      if(/<\/?[a-z][^>]*>/i.test(text))return sendJson(res,400,{ok:false,error:'embedded_media_protected',message:'본문 사진·영상 또는 HTML이 있는 기사는 자동 재교정 대신 직접 편집해 주세요. 사진과 영상 보호를 위한 제한입니다.'});
+    }
+    // HTML may contain internal image URLs. Do not send them to the AI summary service.
+    const cleanText=mode==='summary'?text.replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi,'').replace(/<[^>]+>/g,' '):text;
+    source=[title,subtitle,cleanText].filter(Boolean).join('\n\n');
+  }
   if (source.length < AI_SOURCE_MIN_CHARS) return sendJson(res, 400, { ok: false, error: 'missing_source', message: '보도자료나 메모 원문을 입력해 주세요.' });
   if (source.length > AI_SOURCE_MAX_CHARS) return sendJson(res, 400, { ok: false, error: 'source_too_long', message: `원문은 최대 ${AI_SOURCE_MAX_CHARS.toLocaleString('ko-KR')}자까지 입력할 수 있습니다.` });
-  const type = normalizeDraftType(f.type ?? f.draft_type ?? f.article_type ?? '');
 
   // 1) 월 한도 — 서버에서만 조회·검증한다. (초과 시 429, 생성·기록 없음)
   const settings = getAllSettings(db);
@@ -923,12 +957,25 @@ export async function adminAiDraft(ctx, res) {
   const usage = publicUsage(quota);
   // v14.42: 본사 무제한(ONJO_AI_UNLIMITED=1·한도 0/unlimited) — 한도 차단·라이선스 게이트 없이 작성하고 사용 건수만 기록한다.
   const unlimited = !!quota.unlimited;
+  if(mode==='summary'){
+    if(quota.source==='license_unavailable')return sendJson(res,503,{ok:false,error:'license_not_configured',message:'온조 라이선스 연결을 확인해 주세요.',usage});
+    if(!aiConfigured(process.env))return sendJson(res,503,{ok:false,error:'ai_not_configured',message:AI_NOT_CONFIGURED_MESSAGE,usage});
+    const r=await freeEditorSummary(db,source);
+    if(r.status!==200)return sendJson(res,r.status,{ok:false,error:r.error,message:r.status===429?'잠시 후 다시 요약해 주세요.':'AI 요약 생성에 실패했습니다.',usage});
+    return sendJson(res,200,{ok:true,ai_summary:r.summary,usage,charged:0});
+  }
+  const generate = async args=>{
+    const gen=await generateArticleDraft({...args,rewrite:mode==='rewrite',oneCall:mode==='rewrite'||!!args.oneCall});
+    if(mode==='rewrite'&&gen.ok&&!validateRewrite(source,gen.draft))return {ok:false,error:'rewrite_validation',message:'수치·인용·단서가 일치하지 않아 재교정을 취소했습니다.'};
+    return gen;
+  };
   if(cfg.configured && !unlimited){
     if(!aiConfigured(process.env))return sendJson(res,503,{ok:false,error:'ai_not_configured',message:AI_NOT_CONFIGURED_MESSAGE,usage});
     if(!cfg.writeReady)return sendJson(res,503,{ok:false,error:'license_not_configured',message:'온조 상용 라이선스 연결을 확인해 주세요.',usage});
-    const result=await generateLicensedDraft(db,cfg,{source,type,siteName:settings.site_name||''});
+    const result=await generateLicensedDraft(db,cfg,{source,type,siteName:settings.site_name||'',purpose:mode==='rewrite'?'rewrite':'article',generate});
     if(result.status!==200)return sendJson(res,result.status,{ok:false,error:result.error,message:'온조 AI 사용량 또는 작성 상태를 확인해 주세요.',usage});
     const gen=result.gen;
+    if(mode==='rewrite')return sendJson(res,200,{ok:true,draft:{title:gen.draft.title,subtitle:gen.draft.subtitle,body:gen.draft.body},usage:result.usage,charged:result.reused?0:1});
     return sendJson(res,200,{ok:true,...gen.draft,draft:gen.draft,usage:result.usage,provider:gen.provider,model:gen.model,type:gen.type});
   }
   if (!unlimited && quota.used >= quota.limit) {
@@ -941,7 +988,7 @@ export async function adminAiDraft(ctx, res) {
   }
 
   // 3) 온조 기본지침으로 기사 초안 생성 (키는 응답·로그에 남기지 않는다)
-  const gen = await generateArticleDraft({ source, type, siteName: settings.site_name || '', env: process.env });
+  const gen = await generate({ source, type, siteName: settings.site_name || '', env: process.env });
   if (!gen.ok) {
     if (gen.error === 'ai_not_configured') return sendJson(res, 503, { ok: false, error: 'ai_not_configured', message: gen.message || AI_NOT_CONFIGURED_MESSAGE, usage });
     console.warn('[ai-draft] 생성 실패:', gen.detail || gen.error || gen.message);
@@ -961,6 +1008,7 @@ export async function adminAiDraft(ctx, res) {
   const nextUsage = unlimited
     ? { month: quota.month, limit: null, used: rec.used, remaining: null, source: 'unlimited', unlimited: true }
     : { month: quota.month, limit: rec.limit, used: rec.used, remaining: rec.remaining, source: quota.source };
+  if(mode==='rewrite')return sendJson(res,200,{ok:true,draft:{title:gen.draft.title,subtitle:gen.draft.subtitle,body:gen.draft.body},usage:nextUsage,charged:1});
   return sendJson(res, 200, {
     ok: true,
     title: gen.draft.title, subtitle: gen.draft.subtitle, ai_summary: gen.draft.ai_summary, body: gen.draft.body, tags: gen.draft.tags,

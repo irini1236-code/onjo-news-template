@@ -379,6 +379,45 @@
     hmSerialize();
   }
 
+  // Manual edit assistant. Never save or publish automatically; preserve all other editor fields.
+  (function initAiEditor(){
+    var panel=document.getElementById('aiEditorTools'), form=document.getElementById('editorForm');
+    if(!panel||!form)return;
+    var get=function(id){return document.getElementById(id);};
+    var field=function(n){return form.querySelector('[name="'+n+'"]');};
+    var val=function(n){var e=field(n);return e?String(e.value||''):'';};
+    var set=function(n,v){var e=field(n);if(e&&v!==undefined){e.value=String(v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}};
+    var result=null, pending=false, original=null, status=get('aiEditorStatus');
+    var clear=function(){result=null;get('aiEditorPreview').hidden=true;};
+    var busy=function(on){pending=on;get('aiEditorSummary').disabled=on;get('aiEditorRewrite').disabled=on;get('aiEditorClearSummary').disabled=on;};
+    var run=function(mode){
+      if(pending)return;
+      if(mode==='rewrite'&&!window.confirm('AI 재교정에 성공하면 월 기사 사용량에서 1건 차감됩니다. 계속할까요?'))return;
+      clear();busy(true);
+      original={title:val('title'),subtitle:val('subtitle'),article_body:val('body'),ai_summary:val('ai_summary')};
+      status.textContent='AI 작업 중입니다…';
+      var payload=Object.assign({mode:mode,type:get('aiEditorStyle').value,article_id:panel.dataset.articleId,_csrf:panel.dataset.csrf},original);
+      fetch('/api/admin/ai-draft',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':panel.dataset.csrf},body:JSON.stringify(payload)}).then(function(r){return r.json();}).then(function(d){
+        if(!d.ok){status.textContent=d.message||'AI 작업에 실패했습니다.';return;}
+        var draft=d.draft||d;result={mode:mode,draft:draft};get('aiEditorResult').value=mode==='summary'?String(d.ai_summary||''):[draft.title,draft.subtitle,draft.body].filter(Boolean).join('\n\n');
+        get('aiEditorPreview').hidden=false;status.textContent=(mode==='summary'?'요약 생성 완료 (0건 차감)':('재교정 완료 ('+(d.charged===0?'기존 결과 재사용, 추가 차감 없음':'1건 차감')+')'))+(d.usage&&d.usage.remaining!=null?' · 잔여 '+d.usage.remaining+'건':'')+'. 확인 후 적용해 주세요.';
+      }).catch(function(){status.textContent='서버 응답을 확인하지 못했습니다. 자동 재호출하지 않습니다.';}).finally(function(){busy(false);});
+    };
+    get('aiEditorSummary').addEventListener('click',function(){run('summary');});
+    get('aiEditorRewrite').addEventListener('click',function(){run('rewrite');});
+    get('aiEditorClearSummary').addEventListener('click',function(){if(!pending){set('ai_summary','');clear();status.textContent='요약을 제외했습니다. 저장해야 반영됩니다.';}});
+    get('aiEditorDiscard').addEventListener('click',function(){clear();status.textContent='결과를 적용하지 않았습니다.';});
+    get('aiEditorApply').addEventListener('click',function(){
+      if(!result)return;
+      if(val('title')!==original.title||val('subtitle')!==original.subtitle||val('body')!==original.article_body||val('ai_summary')!==original.ai_summary){
+        status.textContent='AI 실행 후 편집한 내용이 있습니다. 안전을 위해 덮어쓰지 않습니다.';clear();return;
+      }
+      if(result.mode==='summary')set('ai_summary',result.draft.ai_summary);
+      else{set('title',result.draft.title);set('subtitle',result.draft.subtitle);set('body',result.draft.body);}
+      clear();status.textContent='편집창에 반영했습니다. 검토 후 기사 저장을 눌러 주세요.';
+    });
+  })();
+
   /* ---------------------------------- v14.33: AI 기사 자동 작성 패널 (POST /api/admin/ai-draft) ---------------------------------- */
   // 새 기사 작성 화면(#aiDraftPanel)에서만 동작한다. 서버 세션 쿠키 + CSRF 토큰을 함께 보내고,
   // AI API 키는 브라우저에 내려오지 않는다(서버가 생성한 결과 JSON만 반환).
@@ -451,7 +490,7 @@
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch' },
         body: JSON.stringify({ source: source, type: type, _csrf: csrf })
       }).then(function (r) {
-        return r.json().catch(function () { return { ok: false, message: '서버 응답을 읽을 수 없습니다.' }; }).then(function (d) { return { status: r.status, data: d }; });
+        return r.json().catch(function () { return { ok: false, message: '서버 응답을 읽을 수 없습니다.' }; }).then(function (d) { return { status: r.status, ok: r.ok, data: d }; });
       }).then(function (res) {
         aiSetBusy(false);
         var d = res.data || {};

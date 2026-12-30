@@ -3,7 +3,7 @@
 import { esc, fmtDateTime, fmtShort, fmtDate, toKstInput, formatBytes, palette, truncate, composeCaption, parseKstInput } from '../util.mjs';
 import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
 import { HOME_MODULE_CATALOG, HOME_MODULE_BY_TYPE, resolveHomeModules, moduleLabel } from '../home-modules.mjs';
-import { AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_SOURCE_MAX_CHARS, kstMonthKey, settingMonthlyLimit } from '../ai.mjs';
+import { AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_EDIT_STYLES, AI_SOURCE_MAX_CHARS, kstMonthKey, settingMonthlyLimit } from '../ai.mjs';
 import { MEDIA_CATEGORIES } from '../media.mjs';
 
 export const BRAND_PRESETS = [
@@ -556,6 +556,14 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
           <label class="adm-field"><span>부제</span><textarea name="subtitle" rows="2" maxlength="300" placeholder="부제 또는 요약 (선택)">${esc(a.subtitle)}</textarea></label>
           <label class="adm-field"><span>✨ AI 핵심 한 줄 요약 <small>기사 상세 맨 위 ‘AI 핵심 한 줄 요약’ 박스(설정 ON 시)</small></span>
             <textarea name="ai_summary" rows="2" maxlength="1000" placeholder="예: 세종시의회가 내년도 예산안 1조 2천억 원을 편성해 복지·교통·행정수도에 집중한다.">${esc(a.ai_summary || '')}</textarea></label>
+          ${isNew ? '' : `<section class="adm-card ai-editor-tools" id="aiEditorTools" data-csrf="${esc(csrf)}" data-article-id="${Number(a.id)}">
+            <div class="ai-file-picker"><button type="button" class="btn-adm btn-adm-ghost btn-adm-sm" id="aiEditorSummary">✨ 핵심 한 줄 요약 생성 (0건)</button><button type="button" class="btn-adm btn-adm-ghost btn-adm-sm" id="aiEditorClearSummary">요약 제외</button></div>
+            <label class="adm-field"><span>온조 AI 문체·기사 유형</span><select id="aiEditorStyle"><optgroup label="온조 문체">${AI_EDIT_STYLES.map(t=>`<option value="${esc(t.key)}">${esc(t.label)}</option>`).join('')}</optgroup><optgroup label="기사 유형">${AI_DRAFT_TYPES.filter(t=>t.key!=='greeting').map(t=>`<option value="${esc(t.key)}">${esc(t.label)}</option>`).join('')}</optgroup></select></label>
+            <button type="button" class="btn-adm btn-adm-primary btn-adm-sm" id="aiEditorRewrite">✨ AI 기사 다시 다듬기 (성공 시 1건)</button>
+            <p class="adm-hint">핵심 요약은 월 기사 사용량 0건. 재교정은 성공한 경우만 1건 차감됩니다. 결과를 확인하고 적용한 뒤 따로 저장해야 합니다. 신년사·송년사와 본문 삽입 사진·영상은 보호합니다.</p>
+            <p id="aiEditorStatus" role="status" aria-live="polite"></p>
+            <div id="aiEditorPreview" hidden><label class="adm-field"><span>AI 결과 미리보기</span><textarea id="aiEditorResult" rows="8" readonly></textarea></label><button type="button" class="btn-adm btn-adm-primary btn-adm-sm" id="aiEditorApply">이 결과 적용</button> <button type="button" class="btn-adm btn-adm-ghost btn-adm-sm" id="aiEditorDiscard">취소</button></div>
+          </section>`}
           <div class="ml-body-bar"><button type="button" class="btn-adm btn-adm-ghost btn-adm-xs ml-pick-btn" data-media-open="body">📷 사진방에서 고르기</button><span class="body-align-field" role="radiogroup" aria-label="본문 정렬"><span class="body-align-label">본문 정렬</span><label class="body-align-opt"><input type="radio" name="body_align" value="justify" ${bodyAlignVal === 'justify' ? 'checked' : ''}><span>양쪽 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="left" ${bodyAlignVal === 'left' ? 'checked' : ''}><span>왼쪽 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="center" ${bodyAlignVal === 'center' ? 'checked' : ''}><span>가운데 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="right" ${bodyAlignVal === 'right' ? 'checked' : ''}><span>오른쪽 정렬</span></label></span><small>본문 커서 자리에 고른 사진과 캡션(<code>설명 / 사진=기관명</code>)을 넣습니다. · 기본 ‘양쪽’, 누르면 편집 본문 미리보기 정렬이 바로 바뀝니다.</small></div>
           <label class="adm-field"><span>본문 <em>*</em> <small>빈 줄로 문단 구분 · 첫 문단 앞 [${esc(settings.site_name || '제호')}] 말머리 자동(아래 옵션)</small></span>
             <textarea name="body" rows="12" required placeholder="본문을 입력하세요.&#10;&#10;문단과 문단 사이는 빈 줄로 구분합니다.">${esc(a.body)}</textarea></label>
