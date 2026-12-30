@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { initSchema, getAllSettings, DEFAULT_SETTINGS } from '../src/db.mjs';
 import { renderArticlePage } from '../src/views/pages.mjs';
 import { editorPage } from '../src/views/admin.mjs';
+import { normalizeArticleBody } from '../src/util.mjs';
 import { createArticle, patchArticle, getArticleApi, health } from '../src/routes/api.mjs';
 
 const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
@@ -52,12 +53,31 @@ assert.ok(hLeft.includes('<div class="art-body align-left" itemprop="articleBody
 const hGreetingLeft = render({ body_layout: 'greeting_box', body_align: 'left' });
 assert.ok(hGreetingLeft.includes('class="art-body art-greeting align-left"'), '신년사 + left');
 
+/* 2b) v14.48 본문 말머리·연속 공백 정규화 — [제호] 뒤 정확히 1칸 · 줄 안 연속 공백 1칸 · 줄바꿈 유지 */
+assert.equal(normalizeArticleBody('[굿뉴스365]    (재)섬비엔날레조직위원회가'), '[굿뉴스365] (재)섬비엔날레조직위원회가');
+assert.equal(normalizeArticleBody('[굿뉴스365]\u00a0\u3000\t(재)섬비'), '[굿뉴스365] (재)섬비');
+assert.equal(normalizeArticleBody('[시사픽]첫 문장'), '[시사픽] 첫 문장', '공백 없어도 1칸');
+assert.equal(normalizeArticleBody('첫 문단  문장입니다.\n\n둘째  문단입니다.'), '첫 문단 문장입니다.\n\n둘째 문단입니다.', '줄 안 연속 공백 정리 · 문단 빈 줄 유지');
+assert.equal(normalizeArticleBody('그림 설명\n캡션  두번째'), '그림 설명\n캡션 두번째', '줄바꿈 유지');
+assert.equal(normalizeArticleBody('일반 본문은 그대로.'), '일반 본문은 그대로.');
+// 렌더 시에도 정리 — 저장된 본문에 공백이 여러 칸이어도 공개 기사엔 [굿뉴스365] 정확히 1칸
+const hSpace = render({ body: '[굿뉴스365]\u00a0\u00a0\u00a0(재)섬비엔날레조직위원회가' });
+assert.ok(hSpace.includes('[굿뉴스365] (재)섬비엔날레조직위원회가'), '렌더 시 말머리 1칸 정규화');
+assert.ok(!/\[굿뉴스365\][ \u00a0]{2,}/.test(hSpace), '렌더 결과 2칸 이상 공백 없음');
+// 관리자 저장 라우트·API에서도 같은 정규화
+assert.ok(read('src/routes/admin.mjs').includes('normalizeArticleBody(String(f.body'), '관리자 저장 시 정규화');
+assert.ok(read('src/routes/api.mjs').includes('normalizeArticleBody(pick(f, [\'body\''), 'API 저장 시 정규화');
+
 /* 3) CSS — 기본 양쪽 정렬 · left 클래스 · 한국어 가독성 · 캡션/사진 틀 보호 */
 const css = read('src/public/style.css');
 assert.match(css, /\.art-body \{[^}]*text-align: justify;/, '기본 justify');
 assert.match(css, /\.art-body \{[^}]*text-align-last: left;/, '마지막 줄 왼쪽');
-assert.match(css, /\.art-body \{[^}]*word-break: keep-all;/, '단어 단위 줄바꿈');
+assert.match(css, /\.art-body \{[^}]*word-break: normal;/, 'keep-all 덮어쓰기(word-break: normal) — 단어 사이 간격이 넓어지지 않게');
+assert.ok(!/\.art-body \{[^}]*word-break: keep-all;/.test(css), 'keep-all 제거');
 assert.match(css, /\.art-body \{[^}]*overflow-wrap: break-word;/, '긴 낱말 넘침 방지');
+// v14.48: 세로형 대표 이미지(포스터) 왼쪽 float → 본문이 오른쪽으로 감싸 흐름 · 모바일은 float:none
+assert.match(css, /\.art-figure:not\(\.art-portrait\):not\(\.art-poster\):has\(> \.art-zoom-wrap\.is-portrait\) \{ float: left; width: auto; max-width: min\(420px, 50%\); margin: 4px 24px 16px 0; \}/, '세로형 대표 이미지 float:left');
+assert.match(css, /@media \(max-width: 720px\) \{\s*\.art-figure:not\(\.art-portrait\):not\(\.art-poster\):has\(> \.art-zoom-wrap\.is-portrait\) \{ float: none; width: 100%; max-width: 100%; margin: 6px 0 22px; \}/, '모바일 float:none');
 assert.match(css, /\.art-body\.align-left \{ text-align: left; \}/, 'align-left → 왼쪽');
 assert.match(css, /\.art-body figure, \.art-body figcaption \{ text-align: left; \}/, '본문 안 사진·캡션 보호');
 if (css.includes('.art-figure.art-portrait')) assert.match(css, /\.art-figure\.art-portrait \{[^}]*text-align: left;/, '세로 사진 틀 왼쪽 유지');
@@ -122,11 +142,12 @@ const req = async (method, p, body, headers = H) => {
 try {
   // 키 없음 401
   assert.equal((await req('POST', '/api/onjo/articles', { title: 'x', body: 'b' }, { 'Content-Type': 'application/json' })).status, 401);
-  // body_align 생략 → 기본 justify
-  const c1 = await req('POST', '/api/onjo/articles', { title: '정렬 기본 기사', body: '첫 문단.\n\n둘째 문단.' });
+  // body_align 생략 → 기본 justify · 본문 말머리·연속 공백 정규화
+  const c1 = await req('POST', '/api/onjo/articles', { title: '정렬 기본 기사', body: '[굿뉴스365]\u00a0\u00a0  첫 문단.  두번째 문장.\n\n둘째 문단.' });
   assert.equal(c1.status, 201, JSON.stringify(c1.j));
   assert.equal(c1.j.article.body_align, 'justify');
   assert.equal(hdb.prepare('SELECT body_align FROM articles WHERE id = ?').get(c1.j.id).body_align, 'justify');
+  assert.equal(hdb.prepare('SELECT body FROM articles WHERE id = ?').get(c1.j.id).body, '[굿뉴스365] 첫 문단. 두번째 문장.\n\n둘째 문단.', 'API 저장 시 말머리 1칸·연속 공백 1칸');
   // body_align left → 저장 + 응답
   const c2 = await req('POST', '/api/onjo/articles', { title: '정렬 왼쪽 기사', body: '첫 문단.', body_align: 'left' });
   assert.equal(c2.status, 201, JSON.stringify(c2.j));

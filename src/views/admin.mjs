@@ -85,7 +85,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=17">
+<link rel="stylesheet" href="/assets/admin.css?v=18">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -112,7 +112,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=12" defer></script>
+<script src="/assets/admin.js?v=13" defer></script>
 </body>
 </html>`;
 }
@@ -132,7 +132,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=17">
+<link rel="stylesheet" href="/assets/admin.css?v=18">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -152,7 +152,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=12" defer></script>
+<script src="/assets/admin.js?v=13" defer></script>
 </body>
 </html>`;
 }

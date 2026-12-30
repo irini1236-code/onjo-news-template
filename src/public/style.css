@@ -1113,8 +1113,8 @@ a.chip:hover { background: var(--brand-soft); }
 .art-tags { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
 /* v14.22: 기사 제목 한 줄 수용량 — PC 30~31px·자간 -0.025em(공백 포함 27자까지 한 줄) */
 .art-title { margin-bottom: 12px; font-size: clamp(26px, 2.4vw, 31px); font-weight: 700; line-height: 1.3; letter-spacing: -0.025em; }
-.art-sub { white-space:pre-line; margin-bottom: 16px; font-size: clamp(17px, 1.5vw, 20px); font-weight: 500; line-height: 1.55; color: var(--ink-2); }
-.art-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding-bottom: 16px; border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--ink-3); }
+.art-sub { white-space:pre-line; margin-bottom: 27px; font-size: clamp(17px, 1.5vw, 20px); font-weight: 500; line-height: 1.55; color: var(--ink-2); }
+.art-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-top: 0; padding-bottom: 16px; border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--ink-3); }
 .art-reporter strong { font-weight: 700; color: var(--ink-2); }
 .art-times { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .art-tools { padding: 12px 0; }
@@ -1179,7 +1179,7 @@ a.chip:hover { background: var(--brand-soft); }
 .ai-summary.is-single .ai-summary-list li { font-size: 17px; font-weight: 700; line-height: 1.5; letter-spacing: -0.02em; }
 .ai-summary.is-single .ai-summary-dot { margin-top: 9px; }
 /* v14.47: 기사 본문 기본 정렬 = 양쪽(좌우) 정렬(justify) · 기자가 ‘왼쪽 정렬’을 고른 기사만 .align-left */
-.art-body { font-size: var(--art-fs, 18px); line-height: 1.9; color: #1f2937; letter-spacing: -0.012em; text-align: justify; text-justify: inter-word; word-break: keep-all; overflow-wrap: break-word; text-align-last: left; }
+.art-body { font-size: var(--art-fs, 18px); line-height: 1.9; color: #1f2937; letter-spacing: -0.012em; text-align: justify; word-break: normal; overflow-wrap: break-word; text-align-last: left; }
 .art-body.align-left { text-align: left; }
 .art-body p { margin: 0 0 1.25em; }
 /* 사진·캡션·인용 박스 등 본문 안의 틀은 양쪽 정렬에 휩쓸리지 않게 왼쪽 정렬 유지 */
@@ -1189,6 +1189,12 @@ a.chip:hover { background: var(--brand-soft); }
 .art-body .art-portrait { float: left; width: 200px; max-width: 45%; margin: 4px 20px 14px 0; }
 .art-body .art-portrait img { width: auto; max-width: 100%; height: auto; }
 .art-figure.art-portrait { float: left; width: 200px; max-width: min(200px, 45%); margin: 4px 20px 14px 0; text-align: left; }
+/* v14.48: 대표 이미지가 세로형(포스터·세로 사진, .art-zoom-wrap.is-portrait)이면 왼쪽에 띄워 본문이 그림 오른쪽으로 감싸 흐르게 */
+.art-figure:not(.art-portrait):not(.art-poster):has(> .art-zoom-wrap.is-portrait) { float: left; width: auto; max-width: min(420px, 50%); margin: 4px 24px 16px 0; }
+.art-figure:not(.art-portrait):not(.art-poster):has(> .art-zoom-wrap.is-portrait) figcaption { margin-top: 8px; }
+@media (max-width: 720px) {
+  .art-figure:not(.art-portrait):not(.art-poster):has(> .art-zoom-wrap.is-portrait) { float: none; width: 100%; max-width: 100%; margin: 6px 0 22px; }
+}
 .art-body.art-greeting { background: #f2f2f2; border: 1px solid #e2e2e2; padding: 18px; border-radius: 5px; display: flow-root; }
 .art-body .lead-prefix { font-weight: 700; color: var(--brand); }
 .art-body .ad-slot { margin: 26px 0; }

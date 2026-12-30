@@ -1,7 +1,7 @@
 // Reader pages: category list, search, article detail, report form, policy pages, 404.
 
 import {
-  esc, truncate, fmtDateTime, fmtDate, bodyToHtml, composeCaption, youtubeEmbed, parseAiSummary,
+  esc, truncate, fmtDateTime, fmtDate, bodyToHtml, normalizeArticleBody, composeCaption, youtubeEmbed, parseAiSummary,
   articleYoutubeId, youtubeThumbUrl, josa, firstBodyImage, reporterLabel, cleanReporterName,
 } from '../util.mjs';
 import {
@@ -439,6 +439,8 @@ export function renderArticlePage(p) {
   //        유튜브 영상은 위의 videoEmbed(articleYoutubeId)가 안전한 임베드로 재생한다.
   const videoHtml = videoEmbed(settings,a);
   let rawBody = greetingBox ? String(a.body || '') : String(a.body || '').replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '').replace(/<iframe\b[^>]*\/?>/gi, '').trim();
+  // v14.48: 본문 앞 [제호] 말머리 뒤 공백을 정확히 1칸으로, 줄 안의 연속 공백도 1칸으로(저장 안 된 옛 기사도 렌더 시 정리)
+  rawBody = normalizeArticleBody(rawBody).trim();
   const representativeImage=a.image||firstBodyImage(rawBody);
   // Keep stored article untouched; render the representative photo once, after the text if video exists.
   if((videoHtml||isColumn200Article(a))&&representativeImage&&!greetingBox)rawBody=rawBody.replace(/<img\b[^>]*>/gi,tag=>firstBodyImage(tag)===representativeImage?'':tag).trim();

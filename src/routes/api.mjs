@@ -2,7 +2,7 @@
 // Auth: X-API-Key: <key>  or  Authorization: Bearer <key>.  /api/health is public.
 
 import crypto from 'node:crypto';
-import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage } from '../util.mjs';
+import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody } from '../util.mjs';
 import { parseRequest, sendJson, redirect, clientIp, isSameOrigin } from '../http.mjs';
 import { checkApiKey, checkCsrf, getSessionUser } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
@@ -284,7 +284,8 @@ export async function createArticle(ctx, res) {
 
   const title = pick(f, ['title', 'headline', 'subject'], 200);
   if (!title) return apiError(res, 400, 'missing_title', 'title(제목)은 필수입니다.');
-  const bodyText = pick(f, ['body', 'content', 'text'], 100000);
+  // v14.48: 본문 앞 [제호] 말머리 뒤 공백 1칸 · 줄 안 연속 공백 1칸 정리
+  const bodyText = normalizeArticleBody(pick(f, ['body', 'content', 'text'], 100000));
   const bodyLayout = pick(f, ['body_layout'], 20);
   if(bodyLayout && bodyLayout !== 'greeting_box')return apiError(res,400,'invalid_body_layout','지원하지 않는 본문 배치입니다.');
   // v14.47: 본문 정렬(선택 필드) — 생략하면 기본 'justify'(양쪽 정렬), 'left'만 왼쪽 정렬
@@ -409,7 +410,7 @@ export async function patchArticle(ctx, res, id) {
     const current=store.getArticle(ctx.db,id);
     if(!current || current.source!=='onjo-api' || current.external_id!==f.expected_external_id || withdrawalToken(current)!==f.expected_revision)
       return apiError(res,409,'article_changed','기자가 수정했거나 원본 영수증이 달라 자동 교체하지 않습니다.');
-    const title=f.title, subtitle=f.subtitle??'', text=f.body, summary=f.ai_summary??'';
+    const title=f.title, subtitle=f.subtitle??'', text=normalizeArticleBody(f.body), summary=f.ai_summary??'';
     if(typeof title!=='string'||!title.trim()||title.length>30||/[\r\n]/.test(title)||typeof subtitle!=='string'||subtitle.split(/\r?\n/).length>2||subtitle.split(/\r?\n/).some(x=>x.length>40)||typeof text!=='string'||!text.trim()||text.length>100000||typeof summary!=='string'||summary.length>60)
       return apiError(res,400,'invalid_article_text','제목·부제·본문 규격을 확인하세요.');
     ctx.db.prepare('UPDATE articles SET title=?,subtitle=?,body=?,ai_summary=?,updated_at=? WHERE id=?').run(title,subtitle,text,summary,nowIso(),id);
@@ -433,7 +434,7 @@ export async function patchArticle(ctx, res, id) {
   }
   if (hasField(f, ['tags', 'tag', 'keywords'])) setVal('tags', pick(f, ['tags', 'tag', 'keywords'], 300));
   if (hasField(f, ['body', 'content', 'text'])) {
-    const b = pick(f, ['body', 'content', 'text'], 100000);
+    const b = normalizeArticleBody(pick(f, ['body', 'content', 'text'], 100000));
     if (!b) return apiError(res, 400, 'invalid_body', '본문은 비울 수 없습니다.');
     setVal('body', b);
   }

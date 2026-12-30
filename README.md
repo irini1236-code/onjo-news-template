@@ -18,6 +18,12 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.48 (본문 공백 정리 · 세로 대표 이미지 float · 부제–기자 줄 간격 · ✂ 자르기 이미지 프록시)**: `style.css?v=57` · `admin.css?v=18` · `admin.js?v=13`
+  - **본문 공백 정규화** `normalizeArticleBody` (`src/util.mjs`): 관리자 저장·온조 API(POST/PATCH)·공개 렌더 시 맨 앞 `[제호]` 말머리 뒤 공백(스페이스·전각공백·`\u00a0`)을 정확히 1칸으로, 한 줄 안의 2칸 이상 연속 공백도 1칸으로 정리(줄바꿈·문단 빈 줄 유지).
+  - **양쪽 정렬 가독성**: `.art-body`에서 `word-break: keep-all` 제거(긴 단어 앞 간격이 벌어지지 않게) · 편집 textarea 미리보기도 `word-break: normal`·`text-align-last: left`.
+  - **세로형 대표 이미지 float**: `.art-figure:has(> .art-zoom-wrap.is-portrait)`를 `float: left; max-width: min(420px, 50%); margin: 4px 24px 16px 0`으로 띄워 본문이 그림 오른쪽으로 감싸 흐름 · ≤720px에서는 `float: none; width: 100%`(기존처럼 위아래 배치).
+  - **부제–기자 줄 간격**: `.art-sub` `margin-bottom` 16px → 27px.
+  - **✂ 자르기 이미지 프록시** `GET /admin/image-proxy?url=…` (관리자 세션 전용): 외부·R2 이미지를 same-origin으로 받아 Canvas 크롭 가능 · http/https만 · 사설/루프백/링크로컬/`.internal` 차단(DNS 포함) · 리다이렉트 재검사 · `image/*`만 · 최대 15MB · `Cache-Control: private, max-age=60`. 자르기 모달 라벨 한 줄 고정(`.crop-row-label`).
 - **v14.47 (3곳 공통 기사 본문 양쪽 정렬 기본 + 기자 선택 버튼 · ✂ 대표 이미지 자르기)**: `style.css?v=56` · `admin.css?v=17` · `admin.js?v=12` (굿뉴스365 `style.css?v=56`·`admin.css?v=17`·`admin.js?v=11` / 시사픽 `style.css?v=50`·`admin.css?v=17`·`admin.js?v=11`)
   - **기본 공통사항 — 기사 본문 양쪽(좌우) 정렬**: `.art-body` 기본 `text-align: justify; text-align-last: left; word-break: keep-all; overflow-wrap: break-word;` · 사진·캡션 틀(`.art-body figure, .art-body figcaption`)은 왼쪽 정렬 유지. 기존 기사는 `body_align` 값이 없어도 기본 양쪽 정렬로 출력된다.
   - **기자 선택 버튼**: 기사 작성·수정 화면 본문 칸 위(`📷 사진방에서 고르기` 옆)에 **`양쪽 정렬`(기본) / `왼쪽 정렬`** 선택 → 본문 textarea 미리보기 정렬이 즉시 바뀐다. DB `articles.body_align`(`justify` 기본 | `left`) 자동 `ALTER TABLE`, 공개 기사 `left`면 `.art-body.align-left { text-align: left }`.

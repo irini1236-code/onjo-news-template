@@ -249,6 +249,21 @@ export function parseBool(v, fallback = false) {
 }
 
 /** Render plain-text body as paragraphs (blank line separates paragraphs; single newlines become <br>). */
+/**
+ * v14.48: 기사 본문 공백 정리 —
+ *  · 맨 앞 [제호] 말머리 뒤의 공백(스페이스·전각공백·\u00a0·탭)을 정확히 1칸(' ')으로 정규화한다.
+ *  · 한 줄 안의 2칸 이상 연속 공백도 1칸으로 줄인다. (줄바꿈·문단 빈 줄은 그대로 유지)
+ */
+export function normalizeArticleBody(text) {
+  let s = String(text ?? '').replace(/\r\n?/g, '\n');
+  s = s.replace(/^([ \t\u00a0\u3000]*)(\[[^\]\r\n]{1,40}\])(?:[ \t\u00a0\u3000]+)?/, '$1$2 ');
+  s = s.split('\n').map((line) => {
+    if (!line.trim()) return '';
+    return line.replace(/[\u00a0\u3000]/g, ' ').replace(/[ \t]{2,}/g, ' ');
+  }).join('\n');
+  return s;
+}
+
 export function bodyToHtml(text, prefixHtml = '') {
   const raw = String(text ?? '').replace(/\r\n/g, '\n').trim();
   if (!raw) return '';

@@ -1,9 +1,10 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
-import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage } from '../util.mjs';
+import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody } from '../util.mjs';
 import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories } from '../db.mjs';
 import { stringifyHomeModules } from '../home-modules.mjs';
 import crypto from 'node:crypto';
+import { lookup as dnsLookup } from 'node:dns/promises';
 import * as store from '../store.mjs';
 import {
   sendHtml, redirect, parseRequest, isSameOrigin, withQuery, clientIp, sendJson,
@@ -164,7 +165,8 @@ export async function articleSave(ctx) {
   const backPath = id ? `/admin/articles/${id}/edit` : '/admin/articles/new';
 
   const title = str(f.title, 200);
-  const bodyText = String(f.body || '').trim();
+  // v14.48: 저장 시 본문 앞 [제호] 말머리 뒤 공백을 정확히 1칸으로, 줄 안 연속 공백도 1칸으로 정리
+  const bodyText = normalizeArticleBody(String(f.body || '')).trim();
   if (!title) return back(res, backPath, '제목을 입력해 주세요.', true);
   if (!bodyText) return back(res, backPath, '본문을 입력해 주세요.', true);
 
@@ -353,6 +355,85 @@ export function mediaGet(ctx) {
     category, q, categories: MEDIA_CATEGORIES, query: ctx.query,
   });
   sendHtml(ctx.res, 200, html);
+}
+
+/** v14.47: GET /admin/image-proxy?url=… — 관리자 전용 same-origin 이미지 프록시.
+ *  자르기 모달이 R2(media.onjo.kr) 등 외부 이미지를 CORS 없이 불러오도록 서버가 대신 받아 준다.
+ *  보안: 관리자 세션 필수 · http/https만 · 사설/루프백/링크로컬/.internal 차단(DNS 포함) · 리다이렉트 재검사 · image/* 만 · 최대 15MB. */
+function isPrivateIp(ip) {
+  const s = String(ip || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!s) return true;
+  if (s.includes(':')) {
+    if (s === '::' || s === '::1') return true;
+    if (/^f[cd]/.test(s)) return true; // fc00::/7 unique local
+    if (/^fe[89ab]/.test(s)) return true; // fe80::/10 link local
+    if (s.startsWith('::ffff:')) return isPrivateIp(s.slice(7));
+    return false;
+  }
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
+  if (!m) return false;
+  const a = Number(m[1]), b = Number(m[2]);
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  if (a >= 224) return true; // 멀티캐스트·예약
+  return false;
+}
+function hostLooksBlocked(hostname) {
+  const h = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h.endsWith('.local')) return true;
+  if (isPrivateIp(h)) return true;
+  return false;
+}
+async function hostResolvesPublic(u) {
+  if (hostLooksBlocked(u.hostname)) return false;
+  // IP 리터럴은 위에서 이미 검사
+  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(u.hostname) || u.hostname.includes(':')) return true;
+  try {
+    const addrs = await dnsLookup(u.hostname, { all: true, verbatim: true });
+    if (!addrs || !addrs.length) return false;
+    return addrs.every((a) => !isPrivateIp(a.address));
+  } catch { return false; }
+}
+export async function imageProxy(ctx) {
+  const { res, query } = ctx;
+  if (!ctx.user) return sendJson(res, 401, { ok: false, message: '로그인이 필요합니다.' });
+  const raw = String((query && query.get && query.get('url')) || '').trim();
+  let current = null;
+  try { current = new URL(raw); } catch { return sendJson(res, 400, { ok: false, message: '이미지 주소가 올바르지 않습니다.' }); }
+  if (!/^https?:$/.test(current.protocol)) return sendJson(res, 403, { ok: false, message: '허용되지 않은 주소입니다.' });
+  const MAX_BYTES = 15 * 1024 * 1024;
+  try {
+    for (let hop = 0; hop <= 3; hop += 1) {
+      if (!(await hostResolvesPublic(current))) return sendJson(res, 403, { ok: false, message: '이 주소의 이미지는 보안상 불러올 수 없습니다.' });
+      const r = await fetch(current.href, { redirect: 'manual', headers: { 'User-Agent': 'onjo-cms-image-proxy' } });
+      if ([301, 302, 303, 307, 308].includes(r.status)) {
+        const loc = r.headers.get('location');
+        if (!loc || hop === 3) return sendJson(res, 502, { ok: false, message: '이미지를 불러오지 못했습니다.' });
+        let next = null;
+        try { next = new URL(loc, current); } catch { return sendJson(res, 403, { ok: false, message: '허용되지 않은 주소입니다.' }); }
+        if (!/^https?:$/.test(next.protocol)) return sendJson(res, 403, { ok: false, message: '허용되지 않은 주소입니다.' });
+        current = next;
+        continue;
+      }
+      if (!r.ok) return sendJson(res, 502, { ok: false, message: '이미지를 불러오지 못했습니다.' });
+      const ct = String(r.headers.get('content-type') || '').toLowerCase();
+      if (!ct.startsWith('image/')) return sendJson(res, 415, { ok: false, message: '이미지 파일이 아닙니다.' });
+      const len = Number(r.headers.get('content-length') || 0);
+      if (len && len > MAX_BYTES) return sendJson(res, 413, { ok: false, message: '이미지가 너무 큽니다. (최대 15MB)' });
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > MAX_BYTES) return sendJson(res, 413, { ok: false, message: '이미지가 너무 큽니다. (최대 15MB)' });
+      res.writeHead(200, { 'Content-Type': ct, 'Content-Length': String(buf.length), 'Cache-Control': 'private, max-age=60', 'X-Content-Type-Options': 'nosniff' });
+      res.end(buf);
+      return;
+    }
+    return sendJson(res, 502, { ok: false, message: '이미지를 불러오지 못했습니다.' });
+  } catch {
+    return sendJson(res, 502, { ok: false, message: '이미지를 불러오지 못했습니다.' });
+  }
 }
 
 /** v14.47: POST /admin/image-crop — 기사 대표 이미지 ‘위·아래·왼쪽·오른쪽 자르기’ 결과를 기존 업로드(R2/WebP) 파이프라인으로 저장하고 URL을 돌려준다. */

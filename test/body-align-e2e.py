@@ -116,7 +116,7 @@ def run(browser):
     pg.goto(BASE + "/article/%d" % aid, wait_until="networkidle")
     s_j = body_style(pg)
     check("공개 기사: .art-body(align-left 없음) · text-align justify · 문단 justify", s_j and "align-left" not in s_j["cls"].split() and s_j["align"] == "justify" and s_j["pAlign"] == "justify", s_j)
-    check("양쪽 정렬 설정: 마지막 줄 왼쪽(text-align-last: left) · word-break keep-all · overflow-wrap break-word", s_j and s_j["last"] == "left" and s_j["wb"] == "keep-all" and s_j["ow"] == "break-word", s_j)
+    check("양쪽 정렬 설정: 마지막 줄 왼쪽(text-align-last: left) · keep-all 아님(word-break normal) · overflow-wrap break-word", s_j and s_j["last"] == "left" and s_j["wb"] == "normal" and s_j["ow"] == "break-word", s_j)
 
     # 모바일 390px — 로그인하지 않은 독자 화면(새 컨텍스트)으로 확인(관리자 로그인 상단 바는 별개)
     mctx = browser.new_context(viewport={"width": 390, "height": 844}, locale="ko-KR", device_scale_factor=1)

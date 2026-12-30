@@ -150,8 +150,8 @@
       var checked = form.querySelector('input[name="body_align"]:checked');
       var left = !!(checked && checked.value === 'left');
       ta.style.textAlign = left ? 'left' : 'justify';
-      ta.style.textJustify = 'inter-word';
-      ta.style.wordBreak = 'keep-all';
+      ta.style.textAlignLast = 'left';
+      ta.style.wordBreak = 'normal';
       ta.style.overflowWrap = 'break-word';
       ta.setAttribute('data-body-align', left ? 'left' : 'justify');
     };
@@ -608,7 +608,8 @@
         draw();
       };
       if (cross) probe.crossOrigin = 'anonymous';
-      probe.src = src;
+      // 외부(R2 media.onjo.kr 등) 이미지는 CORS를 피하도록 서버 대리(/admin/image-proxy)로 받아 온다
+      probe.src = cross ? ('/admin/image-proxy?url=' + encodeURIComponent(src)) : src;
     };
 
     var open = function () {
