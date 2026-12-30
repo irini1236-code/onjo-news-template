@@ -21,7 +21,7 @@ delete process.env.ONJO_HQ_BOOTSTRAP_TENANT;
 
 const { initSchema, setSetting } = await import('../src/db.mjs');
 const { hashPassword, SESSION_COOKIE } = await import('../src/auth.mjs');
-const { clearHomeCache, resetHomeCache, setHomeCacheTtl, homeCacheStats, homeCacheKey, affectsHomeData } = await import('../src/home-cache.mjs');
+const { clearHomeCache, resetHomeCache, setHomeCacheTtl, homeCacheStats, homeCacheKey, homeCacheGet, homeCacheSet, affectsHomeData, attachHomeCacheInvalidation } = await import('../src/home-cache.mjs');
 const { createNewsServer } = await import('../server.mjs');
 
 const API_KEY = 'fixture-home-cache-key';
@@ -252,6 +252,24 @@ try {
   assert.equal((await home()).cache, 'HIT');
   clearHomeCache('fixture');
   assert.equal((await home()).cache, 'MISS');
+
+  // 16) DB 핸들 래퍼 안전망 — 홈 데이터 테이블 쓰기만 무효화(조회수 증가 제외)
+  {
+    const mdb = new DatabaseSync(':memory:'); initSchema(mdb);
+    attachHomeCacheInvalidation(mdb, 'hooktest');
+    resetHomeCache({ ttl: 60_000 });
+    homeCacheSet('hooktest|d', '<html>hook</html>');
+    assert.ok(homeCacheGet('hooktest|d'));
+    mdb.prepare('UPDATE articles SET views = views + 1').run();
+    assert.ok(homeCacheGet('hooktest|d'), 'views update keeps cache');
+    mdb.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('site_name', '훅 시험');
+    assert.equal(homeCacheGet('hooktest|d'), null, 'settings write invalidates via db hook');
+    homeCacheSet('hooktest|d', '<html>hook</html>');
+    mdb.prepare('INSERT INTO banners (title, created_at) VALUES (?, ?)').run('훅 배너', new Date().toISOString());
+    assert.equal(homeCacheGet('hooktest|d'), null, 'banner write invalidates via db hook');
+    mdb.prepare('DELETE FROM categories WHERE id = ?').run(99999);
+    mdb.close();
+  }
 
   console.log('PASS home memory cache: MISS→HIT identical HTML, mobile key split, admin/preview bypass, article create/patch/photo/delete + banner create/save/toggle/delete invalidate, views no-invalidate, TTL expiry');
 } finally {
