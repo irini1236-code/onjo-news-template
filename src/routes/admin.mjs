@@ -210,6 +210,30 @@ export async function articleSave(ctx) {
     }
   }
 
+  // Second independent classification. Missing fields from old clients preserve the saved value.
+  let secondaryCategoryId = existing ? (existing.secondary_category_id ?? null) : null;
+  if (Object.hasOwn(f, 'region_primary')) {
+    const rootRaw = String(f.region_primary ?? '').trim();
+    const childRaw = String(f.region_secondary ?? '').trim();
+    secondaryCategoryId = null;
+    if (rootRaw) {
+      const rootId = Number(rootRaw);
+      const rootCat = Number.isSafeInteger(rootId) && rootId > 0
+        ? db.prepare('SELECT id, parent_id FROM categories WHERE id = ?').get(rootId) : null;
+      if (!rootCat || rootCat.parent_id != null) return back(res, backPath, '지역 분류를 확인해 주세요.', true);
+      secondaryCategoryId = rootCat.id;
+      if (childRaw) {
+        const childId = Number(childRaw);
+        const childCat = Number.isSafeInteger(childId) && childId > 0
+          ? db.prepare('SELECT id, parent_id FROM categories WHERE id = ?').get(childId) : null;
+        if (!childCat || Number(childCat.parent_id) !== rootId) return back(res, backPath, '지역 하위분류를 확인해 주세요.', true);
+        secondaryCategoryId = childCat.id;
+      }
+    } else if (childRaw) {
+      return back(res, backPath, '지역을 먼저 선택해 주세요.', true);
+    }
+  }
+
   const articleType = ['news', 'photo', 'video'].includes(f.article_type) ? f.article_type : 'news';
   let videoOrientation = ['shorts', 'wide'].includes(f.video_orientation) ? f.video_orientation : '';
 
@@ -292,13 +316,13 @@ export async function articleSave(ctx) {
 
   let articleId;
   if (existing) {
-    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, image_align=?, image_width=?, image_alt=?, image_sha256=?, image_input_sha256=?, image_empty_confirmed=0, is_top=?, is_top_news=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, body_align=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, imageAlign, imageWidth, image===existing.image ? existing.image_alt : '', image===existing.image ? existing.image_sha256 : '', image===existing.image ? existing.image_input_sha256 : '', isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
+    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, secondary_category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, image_align=?, image_width=?, image_alt=?, image_sha256=?, image_input_sha256=?, image_empty_confirmed=0, is_top=?, is_top_news=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, body_align=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, secondaryCategoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, imageAlign, imageWidth, image===existing.image ? existing.image_alt : '', image===existing.image ? existing.image_sha256 : '', image===existing.image ? existing.image_input_sha256 : '', isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
     articleId = id;
   } else {
-    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_align, image_width, is_top, is_top_news, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
-      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
+    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_align, image_width, is_top, is_top_news, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
+      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, secondaryCategoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
     articleId = Number(info.lastInsertRowid);
   }
   // v14.52: 수동 관련기사(related_ids) — 정수 id 만, 중복·자기 자신·없는 기사 제거 후 고른 순서 그대로 저장

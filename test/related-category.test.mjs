@@ -164,6 +164,37 @@ try {
   r = await postForm({ _csrf: user.token, id: String(selfId), title: '불일치 카테고리 기사', body: '본문입니다.', status: 'published', category_primary: String(cNews), related_ids: `${selfId},${a2}` });
   assert.equal(db.prepare('SELECT related_ids FROM articles WHERE id = ?').get(selfId).related_ids, String(a2), '자기 자신 제외');
 
+  // Four dropdowns: two independent category paths, persisted in existing columns.
+  const regionRoot = Number(mkCat.run('local', '지역 보도자료', 5, null, now).lastInsertRowid);
+  const regionChild = Number(mkCat.run('hongseong', '홍성군', 6, regionRoot, now).lastInsertRowid);
+  const fourCats = [...cats, {id:regionRoot, name:'지역 보도자료', parent_id:null}, {id:regionChild, name:'홍성군', parent_id:regionRoot}];
+  const fields = {_csrf:user.token, title:'지역 분류 검증', body:'본문입니다.', status:'draft', category_primary:String(cNews), category_secondary:String(cPol), region_primary:String(regionRoot), region_secondary:String(regionChild)};
+  r=await postForm(fields);
+  assert.equal(r.status,302);
+  const dual=db.prepare("SELECT * FROM articles WHERE title='지역 분류 검증'").get();
+  assert.equal(dual.category_id,cPol);
+  assert.equal(dual.secondary_category_id,regionChild);
+  assert.equal(dual.status,'draft');
+  const htmlDual=editorPage({settings:getAllSettings(db),user,csrf:user.token,article:store.getArticle(db,dual.id),categories:fourCats,isNew:false,query:new URLSearchParams()});
+  for(const [sel, value] of [['catPrimary',cNews],['catSecondary',cPol],['regionPrimary',regionRoot],['regionSecondary',regionChild]]) {
+    const start=htmlDual.indexOf('id="'+sel+'"');
+    assert.ok(start>0,sel+' present');
+    assert.ok(htmlDual.slice(start,htmlDual.indexOf('</select>',start)).includes('value="'+value+'" selected'),sel+' preselected');
+  }
+  const oldClient={...fields,id:String(dual.id)};
+  delete oldClient.region_primary; delete oldClient.region_secondary;
+  await postForm(oldClient);
+  assert.equal(store.getArticle(db,dual.id).secondary_category_id,regionChild,'legacy save preserves region');
+  await postForm({...fields,id:String(dual.id),region_secondary:String(cSoc)});
+  assert.equal(store.getArticle(db,dual.id).secondary_category_id,regionChild,'invalid cross-parent cannot overwrite region');
+  await postForm({...fields,id:String(dual.id),region_secondary:''});
+  assert.equal(store.getArticle(db,dual.id).secondary_category_id,regionRoot,'root-only selection');
+  await postForm({...fields,id:String(dual.id),region_primary:'',region_secondary:''});
+  assert.equal(store.getArticle(db,dual.id).secondary_category_id,null,'explicit clear');
+  assert.equal(store.getArticle(db,dual.id).category_id,cPol,'primary unaffected');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM categories').get().n,6,'no categories created by form');
+  console.log('PASS: independent region dropdown / save / reopen / legacy preservation / invalid pair / clear');
+
   // 관리자 찾기 API
   const sr = await fetch(base + '/admin/api/articles/search?q=' + encodeURIComponent('아산시') + '&exclude=' + a1);
   const sj = await sr.json();

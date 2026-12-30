@@ -163,12 +163,12 @@
 
   // v14.52: 카테고리 1차 → 2차 연동 드롭다운 — 1차를 바꾸면 2차 목록이 그 하위 카테고리로 즉시 갱신된다.
   (function initCategoryCascade() {
-    var pri = document.getElementById('catPrimary');
-    var sec = document.getElementById('catSecondary');
     var dataEl = document.getElementById('catTreeData');
-    if (!pri || !sec || !dataEl) return;
+    if (!dataEl) return;
     var tree = [];
     try { tree = JSON.parse(dataEl.textContent || '[]'); } catch (e) { tree = []; }
+    function bind(pri, sec) {
+    if (!pri || !sec) return;
     var fill = function (keep) {
       var node = null;
       for (var i = 0; i < tree.length; i++) if (String(tree[i].id) === String(pri.value)) { node = tree[i]; break; }
@@ -189,7 +189,10 @@
       if (!kids.length) sec.value = '';
     };
     pri.addEventListener('change', function () { fill(''); });
-    if (pri.value && tree.length) fill(sec.value);
+    if (tree.length) fill(sec.value);
+    }
+    bind(document.getElementById('catPrimary'), document.getElementById('catSecondary'));
+    bind(document.getElementById('regionPrimary'), document.getElementById('regionSecondary'));
   })();
 
   // v14.52: 기자명 선택 드롭다운 — 고르면 기자 이메일 칸을 그 기자의 이메일로 즉시 채운다(직접 입력도 가능).

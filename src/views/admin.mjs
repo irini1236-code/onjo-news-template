@@ -515,6 +515,13 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const primaryOptions = roots.map((c) => `<option value="${c.id}" ${Number(curPrimary) === Number(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const curChildren = curPrimary ? childrenOf(curPrimary) : [];
   const secondaryOptions = `<option value="" ${curSecondary ? '' : 'selected'}>없음 (1차만 적용)</option>` + curChildren.map((k) => `<option value="${k.id}" ${Number(curSecondary) === Number(k.id) ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
+  // Independent second classification: keep existing secondary_category_id, not the primary child.
+  const regCat = (categories || []).find((c) => Number(c.id) === Number(a.secondary_category_id)) || null;
+  const regPrimary = regCat ? (regCat.parent_id != null ? Number(regCat.parent_id) : Number(regCat.id)) : '';
+  const regSecondary = regCat && regCat.parent_id != null ? Number(regCat.id) : '';
+  const regRoots = roots.map((c) => `<option value="${c.id}" ${Number(regPrimary) === Number(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  const regChildren = regPrimary ? childrenOf(regPrimary) : [];
+  const regOptions = '<option value="">없음 (지역만 적용)</option>' + regChildren.map((k) => `<option value="${k.id}" ${Number(regSecondary) === Number(k.id) ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
   const catTreeJson = JSON.stringify(roots.map((c) => ({ id: Number(c.id), name: c.name, children: childrenOf(c.id).map((k) => ({ id: Number(k.id), name: k.name })) }))).replace(/</g, '\\u003c');
   // v14.52: 본문 정렬 4종 · 대표 이미지 배치/크기 프리셋
   const bodyAlignVal = ['justify', 'left', 'center', 'right'].includes(a.body_align) ? a.body_align : 'justify';
@@ -553,9 +560,11 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
           <label class="adm-field"><span>본문 <em>*</em> <small>빈 줄로 문단 구분 · 첫 문단 앞 [${esc(settings.site_name || '제호')}] 말머리 자동(아래 옵션)</small></span>
             <textarea name="body" rows="12" required placeholder="본문을 입력하세요.&#10;&#10;문단과 문단 사이는 빈 줄로 구분합니다.">${esc(a.body)}</textarea></label>
           <label class="adm-field"><span>태그 <small>(선택 · 쉼표 구분 — 기사 분류·검색용 키워드)</small></span><input type="text" name="tags" value="${esc(a.tags || '')}" maxlength="300" placeholder="예: 세종시의회, 예산안, 복지"></label>
-          <div class="ed-inline-row" aria-label="분류 · 기자">
+          <div class="ed-inline-row ed-category-row" aria-label="분류 · 기자">
             <label class="adm-field"><span>1차 카테고리</span><select name="category_primary" id="catPrimary" data-cat-primary aria-label="1차 카테고리"><option value="">미분류</option>${primaryOptions}</select></label>
             <label class="adm-field"><span>2차 카테고리</span><select name="category_secondary" id="catSecondary" data-cat-secondary aria-label="2차 카테고리"${curChildren.length ? '' : ' disabled'}>${secondaryOptions}</select></label>
+            <label class="adm-field"><span>지역</span><select name="region_primary" id="regionPrimary" aria-label="지역"><option value="">미분류</option>${regRoots}</select></label>
+            <label class="adm-field"><span>하위분류</span><select name="region_secondary" id="regionSecondary" aria-label="하위분류"${regChildren.length ? '' : ' disabled'}>${regOptions}</select></label>
             <input type="hidden" name="category_id" id="categoryIdLegacy" value="">
             <label class="adm-field"><span>기자명 <small>현직 기자 계정만 — 고르면 이메일 자동 입력 · 아래 칸에 직접 입력도 가능</small></span><select id="reporterPick" data-reporter-pick aria-label="기자 선택"><option value="">— 직접 입력 —</option>${repOptions}</select><input type="text" name="reporter" id="reporterName" value="${esc(a.reporter)}" maxlength="40" placeholder="예: 김세종 기자" list="reporterNameList" autocomplete="off"><datalist id="reporterNameList">${reporterOptions.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
             <label class="adm-field"><span>기자 이메일</span><input type="email" name="reporter_email" id="reporterEmail" value="${esc(a.reporter_email)}" maxlength="80" placeholder="기사 하단에 표시"></label>
