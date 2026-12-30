@@ -256,8 +256,8 @@ export async function articleSave(ctx) {
 
   let articleId;
   if (existing) {
-    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, is_top=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, body_align=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
+    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, image_alt=?, image_sha256=?, image_input_sha256=?, image_empty_confirmed=0, is_top=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, body_align=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, image===existing.image ? existing.image_alt : '', image===existing.image ? existing.image_sha256 : '', image===existing.image ? existing.image_input_sha256 : '', isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
     articleId = id;
   } else {
     const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
@@ -314,7 +314,7 @@ export async function articlesBulk(ctx) {
     let categoryId = rawCat ? Number(rawCat) : null;
     if (categoryId && !db.prepare('SELECT id FROM categories WHERE id = ?').get(categoryId)) categoryId = null;
     if (rawCat && !categoryId) return back(res, dest, '이동할 카테고리를 찾을 수 없습니다.', true);
-    const info = db.prepare(`UPDATE articles SET category_id = ?, updated_at = ? WHERE id IN (${marks})`).run(categoryId, now, ...ids);
+    const info = db.prepare(`UPDATE articles SET category_id = ?, image_empty_confirmed=0, updated_at = ? WHERE id IN (${marks})`).run(categoryId, now, ...ids);
     const catName = categoryId ? (db.prepare('SELECT name FROM categories WHERE id = ?').get(categoryId) || {}).name : '미분류';
     return back(res, dest, `선택한 기사 ${Number(info.changes) || 0}건을 ‘${catName}’(으)로 이동했습니다.`);
   }
@@ -322,9 +322,9 @@ export async function articlesBulk(ctx) {
     const target = action === 'status:published' ? 'published' : 'draft';
     let changes = 0;
     if (target === 'published') {
-      changes = Number(db.prepare(`UPDATE articles SET status='published', embargo_at=NULL, published_at = CASE WHEN published_at IS NULL OR published_at = '' OR status <> 'published' THEN ? ELSE published_at END, updated_at = ? WHERE id IN (${marks})`).run(now, now, ...ids).changes) || 0;
+      changes = Number(db.prepare(`UPDATE articles SET status='published', image_empty_confirmed=0, embargo_at=NULL, published_at = CASE WHEN published_at IS NULL OR published_at = '' OR status <> 'published' THEN ? ELSE published_at END, updated_at = ? WHERE id IN (${marks})`).run(now, now, ...ids).changes) || 0;
     } else {
-      changes = Number(db.prepare(`UPDATE articles SET status='draft', embargo_at=NULL, updated_at = ? WHERE id IN (${marks})`).run(now, ...ids).changes) || 0;
+      changes = Number(db.prepare(`UPDATE articles SET status='draft', image_empty_confirmed=0, embargo_at=NULL, updated_at = ? WHERE id IN (${marks})`).run(now, ...ids).changes) || 0;
     }
     return back(res, dest, `선택한 기사 ${changes}건을 ${target === 'published' ? '즉시출력' : '등록대기'}(으)로 전환했습니다.`);
   }

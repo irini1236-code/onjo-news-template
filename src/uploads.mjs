@@ -210,7 +210,14 @@ async function r2SignedFetch(cfg, method, key, { body = null, contentType = '', 
  *  · R2 미설정(또는 MP4·R2 업로드 실패)이면 로컬 uploads/YYYYMM/ 에 저장한다.
  * Throws Error with .status (400/413) when invalid.
  */
-export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 1024 * 1024, articlePhoto = false } = {}) {
+// Reject undecodable input on the production Docker image (Pillow is installed). No re-encoding.
+export function validatePhotoJpeg(data) {
+  if (webpEncoder() !== 'python3-pil') return process.env.NODE_ENV !== 'production';
+  const script = "import sys,io; from PIL import Image,ImageOps; b=sys.stdin.buffer.read(); im=Image.open(io.BytesIO(b)); assert im.format=='JPEG'; im.verify(); im=Image.open(io.BytesIO(b)); im.load(); im=ImageOps.exif_transpose(im); assert 0 < im.width <= 800 and 0 < im.height <= 1000";
+  const check=spawnSync('python3',['-c',script],{input:data,timeout:10000,maxBuffer:4096,windowsHide:true});
+  return check.status===0;
+}
+export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 1024 * 1024, articlePhoto = false, preserveJpeg = false } = {}) {
   if (!data || !data.length) { const e = new Error('empty file'); e.status = 400; throw e; }
   if (data.length > maxBytes) { const e = new Error('file too large'); e.status = 413; throw e; }
   const ext = sniffExt(data);
@@ -224,7 +231,7 @@ export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes =
   let compressed = false;
   let originalSize = data.length;
   let dims = null;
-  if (WEBP_EXTS.includes(ext)) {
+  if (WEBP_EXTS.includes(ext) && !(preserveJpeg && ext === 'jpg')) {
     const conv = compressToWebp(data, articlePhoto ? { maxWidth: 800, maxHeight: 1000 } : {});
     if (conv) {
       outData = conv.data;
@@ -237,7 +244,7 @@ export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes =
   const mediaType = outExt === 'mp4' ? 'video' : (outExt === 'gif' ? 'gif' : 'image');
   const base = {
     ext: outExt, mime: extMime(outExt), size: outData.length, mediaType,
-    compressed, originalSize, ...(dims ? { width: dims.width, height: dims.height } : {}),
+    compressed, originalSize, sha256: sha256Hex(outData), inputSha256: sha256Hex(data), ...(dims ? { width: dims.width, height: dims.height } : {}),
   };
 
   // v13: R2 이미지 스토리지 (선택적 환경변수)

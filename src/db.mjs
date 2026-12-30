@@ -201,6 +201,10 @@ CREATE TABLE IF NOT EXISTS articles (
   image TEXT NOT NULL DEFAULT '',
   image_caption TEXT NOT NULL DEFAULT '',
   image_credit TEXT NOT NULL DEFAULT '',
+  image_alt TEXT NOT NULL DEFAULT '',
+  image_sha256 TEXT NOT NULL DEFAULT '',
+  image_input_sha256 TEXT NOT NULL DEFAULT '',
+  image_empty_confirmed INTEGER NOT NULL DEFAULT 0,
   image_layout TEXT NOT NULL DEFAULT '',
   body_layout TEXT NOT NULL DEFAULT '',
   body_align TEXT NOT NULL DEFAULT 'justify',
@@ -306,6 +310,10 @@ CREATE INDEX IF NOT EXISTS idx_media_library_category ON media_library(category)
 
 // Columns added after the first release — applied to existing tenant DBs on open.
 const ARTICLE_MIGRATIONS = [
+  ['image_alt', "TEXT NOT NULL DEFAULT ''"],
+  ['image_sha256', "TEXT NOT NULL DEFAULT ''"],
+  ['image_input_sha256', "TEXT NOT NULL DEFAULT ''"],
+  ['image_empty_confirmed', 'INTEGER NOT NULL DEFAULT 0'],
   ['secondary_category_id','INTEGER REFERENCES categories(id) ON DELETE SET NULL'],
   ['ai_summary', "TEXT NOT NULL DEFAULT ''"],
   ['tags', "TEXT NOT NULL DEFAULT ''"],

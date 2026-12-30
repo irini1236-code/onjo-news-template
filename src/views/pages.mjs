@@ -213,7 +213,7 @@ function videoTheaterMode(settings) {
 // A·C 타입 — 콤팩트 대표 플레이어(왼쪽 16:9 플레이어 + 오른쪽 제목·요약) + 우측 사이드바.
 function videoTemplateFeature(a, settings) {
   const yt = articleYoutubeId(a);
-  const embed = videoEmbed(settings, a) || (a.image ? `<div class="vt-feature-poster"><img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}"></div>` : '');
+  const embed = videoEmbed(settings, a) || (a.image ? `<div class="vt-feature-poster"><img src="${esc(a.image)}" alt="${esc(a.image_alt || a.image_caption || a.title)}"></div>` : '');
   const sum = listSummary(a, settings, 140);
   return `<section class="vt-feature" data-video-feature data-article-id="${Number(a.id) || 0}"${yt ? ` data-youtube-id="${esc(yt)}"` : ''}>
       <div class="vt-feature-player">${embed}</div>
@@ -231,7 +231,7 @@ function videoTemplateFeature(a, settings) {
 // v14.30: 큰 시어터 스크린에 ‹ 이전 / 다음 › 영상 넘기기 단추 추가 — app.js가 iframe·제목·메타를 즉시 전환하고 재생 중 카드(.is-playing)를 표시한다.
 function videoTheaterFeature(a, settings, pageHeadHtml = '', navCount = 1) {
   const yt = articleYoutubeId(a);
-  const embed = videoEmbed(settings, a) || (a.image ? `<div class="vt-theater-poster"><img src="${esc(a.image)}" alt="${esc(a.image_caption || a.title)}"></div>` : '');
+  const embed = videoEmbed(settings, a) || (a.image ? `<div class="vt-theater-poster"><img src="${esc(a.image)}" alt="${esc(a.image_alt || a.image_caption || a.title)}"></div>` : '');
   return `<section class="vt-theater" data-video-feature data-article-id="${Number(a.id) || 0}"${yt ? ` data-youtube-id="${esc(yt)}"` : ''}>
       <div class="vt-theater-head"><div class="container wide">${pageHeadHtml}</div></div>
       <div class="vt-theater-stage">
@@ -454,7 +454,7 @@ export function renderArticlePage(p) {
   const imageLayout = ['left_200','left_420'].includes(a.image_layout) ? a.image_layout : (col200 ? 'left_200' : '');
   const portraitLeft = representativeImage && !!imageLayout;
   const picture = representativeImage && (videoHtml||col200||firstBodyImage(rawBody)!==representativeImage) ? `<figure class="art-figure${portraitLeft ? (imageLayout==='left_200'?' art-portrait':' art-poster') : ''}">
-            <img src="${esc(representativeImage)}" alt="${esc(a.image_caption || a.title)}" ${portraitLeft ? (imageLayout==='left_200'?'width="200"':'width="420"') : ''} fetchpriority="high">
+            <img src="${esc(representativeImage)}" alt="${esc(a.image_alt || a.image_caption || a.title)}" ${portraitLeft ? (imageLayout==='left_200'?'width="200"':'width="420"') : ''} fetchpriority="high">
             ${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}
           </figure>` : '';
   // ✨ AI 핵심 한 줄 요약 — shown at the top of the body when enabled in admin settings and present on the article.
@@ -501,7 +501,7 @@ export function renderArticlePage(p) {
       type: 'article',
       title: `${a.title}${a.subtitle ? ` - ${a.subtitle}` : ''}`,
       image: a.image || firstBodyImage(rawBody) || settings.og_image || '',
-      imageAlt: a.image_caption || a.title,
+      imageAlt: a.image_alt || a.image_caption || a.title,
       publishedTime: new Date(publishedTime).toISOString(),
       modifiedTime: new Date(a.updated_at || publishedTime).toISOString(),
       section: a.category_name || '',

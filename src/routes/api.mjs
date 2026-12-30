@@ -6,7 +6,7 @@ import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, split
 import { parseRequest, sendJson, redirect, clientIp, isSameOrigin } from '../http.mjs';
 import { checkApiKey, checkCsrf, getSessionUser } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
-import { saveMedia, deleteUploadByUrl, decodeBase64, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
+import { saveMedia, validatePhotoJpeg, deleteUploadByUrl, decodeBase64, sniffExt, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
 import { MEDIA_CATEGORIES, MEDIA_AUTO_PRIORITY, normalizeMediaCategory, normalizeKeywords, listMedia, insertMedia, mediaPublic } from '../media.mjs';
 import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot, getAllSettings } from '../db.mjs';
 import * as store from '../store.mjs';
@@ -265,7 +265,7 @@ export function health(ctx, res) {
     ok: true,
     status: 'ok',
     service: 'news-template',
-    version: '1.0.0', article_image_layouts: ['left_200','left_420'], article_video_urls: 'https-youtube-or-local-upload', article_video_photo_layout: 'video-body-photo', category_mapping: 'existing-only', secondary_category_mapping: true, headline_assignment: 'manual-only', article_body_layouts: ['greeting_box'], article_body_aligns: ['justify','left'], article_patch_revision: 'text-v1',
+    version: '1.0.0', article_image_layouts: ['left_200','left_420'], article_video_urls: 'https-youtube-or-local-upload', article_video_photo_layout: 'video-body-photo', category_mapping: 'existing-only', secondary_category_mapping: true, headline_assignment: 'manual-only', article_body_layouts: ['greeting_box'], article_body_aligns: ['justify','left'], article_patch_revision: 'text-v1', article_photo_patch: 'photo-v1', article_photo_empty: 'empty-v1',
     tenant: { slug: ctx.tenant.slug, name: ctx.settings.site_name, domain: ctx.settings.domain, site_type: ctx.settings.site_type },
     time: nowIso(), last_edited: ctx.lastEd ? fmtDateTime(ctx.lastEd) : "",
   });
@@ -321,16 +321,18 @@ export async function createArticle(ctx, res) {
   if(videoRaw&&!videoUrl)return apiError(res,400,'invalid_video_url','HTTPS 유튜브 주소 또는 유튜브 iframe을 입력해 주세요.');
 
   const { caption, credit } = parseCaptionCredit(f, {});
+  const imageAlt = pick(f,['image_alt'],250);
   const imageLayout = pick(f, ['image_layout'], 20);
   if (imageLayout && !['left_200','left_420'].includes(imageLayout)) return apiError(res, 400, 'invalid_image_layout', '지원하지 않는 사진 배치입니다.');
 
   // media
-  let image = '';
+  let image = '', imageSha = '', imageInputSha = '';
   const media = extractMediaData(f, files);
   if (media) {
     try {
       const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true });
       image = saved.url;
+      imageSha = saved.sha256 || ''; imageInputSha = saved.inputSha256 || '';
     } catch (e) {
       return apiError(res, e.status || 400, 'invalid_image', e.message);
     }
@@ -383,16 +385,111 @@ export async function createArticle(ctx, res) {
   const tags = pick(f, ['tags', 'tag', 'keywords'], 300);
   const legacyIdxno = parseLegacyIdxno(f);
 
-  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_layout, body_layout, body_align, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
-    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, secId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageLayout, bodyLayout, bodyAlign, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
+  // Certify only an explicitly media-free fresh API creation; never infer from a legacy blank URL.
+  const requestedPhoto=['representative_image_base64','image_base64','imageBase64','photo_base64','photoBase64','banner_base64','bannerBase64','representative_image_url','representativeImageUrl','image_url','imageUrl','photo_url','photoUrl','banner_url','bannerUrl','image','photo','banner'].some(k=>f[k]!=null&&String(f[k]).trim()!=='');
+  const emptyConfirmed=/^onjo-[a-f0-9]{64}$/.test(externalId||'')&&!image&&!media&&!requestedPhoto&&!Object.keys(files).length&&!/<img\b/i.test(bodyText)&&!firstBodyImage(bodyText)&&articleType==='news'&&!videoUrl?1:0;
+  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_alt, image_sha256, image_input_sha256, image_empty_confirmed, image_layout, body_layout, body_align, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
+    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, secId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageAlt, imageSha, imageInputSha, emptyConfirmed, imageLayout, bodyLayout, bodyAlign, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
   const id = Number(info.lastInsertRowid);
   // 헤드라인 톱기사는 여러 기사를 동시에 지정할 수 있다(최신순 1→2→3→4위 자동 배치).
 
   const created = store.getArticle(ctx.db, id);
-  return sendJson(res, 201, { ok: true, id, status, url: articleFullUrl(ctx.settings, id), article: articlePublic(ctx.settings, created) });
+  return sendJson(res, 201, { ok: true, id, status, url: articleFullUrl(ctx.settings, id), article: { ...articlePublic(ctx.settings, created), ...photoReceipt(created) } });
 }
 
+function photoRevision(a) {
+  if (!a) return '';
+  // All editorial values and the exact persisted representative image. Views are intentionally excluded.
+  return crypto.createHash('sha256').update(JSON.stringify([
+    a.id,a.external_id,a.source,a.title,a.subtitle,a.body,a.ai_summary,a.tags,a.reporter,a.reporter_email,
+    a.category_id,a.secondary_category_id,a.status,a.embargo_at,a.published_at,a.created_at,a.updated_at,
+    a.image,a.image_caption,a.image_credit,a.image_alt,a.image_sha256,a.image_input_sha256,a.image_layout,a.body_layout,a.body_align,
+    a.body_prefix,a.article_type,a.video_url,a.video_orientation,a.legacy_idxno,a.is_top,a.is_breaking,a.is_main_photo,a.is_main_video,...(a.image_empty_confirmed===1?["empty-confirmed-v1"]:[])
+  ])).digest('hex');
+}
+function photoState(a) {
+  if(!a||a.source!=='onjo-api'||!/^onjo-[a-f0-9]{64}$/.test(a.external_id||''))return 'unknown';
+  if(a.image&&/^[a-f0-9]{64}$/.test(a.image_sha256||'')&&/^[a-f0-9]{64}$/.test(a.image_input_sha256||''))return 'present-confirmed';
+  if(a.image_empty_confirmed===1&&!a.image&&!a.image_sha256&&!a.image_input_sha256&&!/<img\b/i.test(a.body||'')&&!firstBodyImage(a.body)&&a.article_type==='news'&&!a.video_url)return 'empty-confirmed';
+  return 'unknown';
+}
+function photoReceipt(a) {
+  const state=photoState(a);
+  return {body:a.body,photo_revision:photoRevision(a),image_state:state,...(state==='empty-confirmed'?{image:'',representative_image:''}:{}),image_sha256:a.image_sha256||'',image_input_sha256:a.image_input_sha256||'',
+    image_caption:a.image_caption||'',image_credit:a.image_credit||'',image_alt:a.image_alt||'',photo_origin_onjo:a.source==='onjo-api'};
+}
+function validPhotoBaseline(a,j) {
+  if(!a||a.source!=='onjo-api'||!/^onjo-[a-f0-9]{64}$/.test(a.external_id||'')||a.external_id!==j.expected_external_id||photoRevision(a)!==j.expected_photo_revision)return false;
+  const state=photoState(a);
+  if(j.expected_image_state==='empty-confirmed')return state==='empty-confirmed'&&j.expected_image_url===''&&j.expected_image_sha256==='';
+  return state==='present-confirmed'&&(!j.expected_image_state||j.expected_image_state==='present-confirmed')&&a.image===j.expected_image_url&&a.image_sha256===j.expected_image_sha256;
+}
+function jpegSize(b) {
+  if(!b||b.length<18||b[0]!==255||b[1]!==216||b.at(-2)!==255||b.at(-1)!==217)return null;
+  let i=2,dims=null,scanned=false;
+  const sof=new Set([192,193,194,195,197,198,199,201,202,203,205,206,207]);
+  while(i<b.length-1) {
+    if(b[i++]!==255)return null;
+    while(i<b.length&&b[i]===255)i++;
+    const marker=b[i++];
+    if(marker===217)return i===b.length&&scanned?dims:null;
+    if(marker===0||marker===216||(marker>=208&&marker<=215))return null;
+    if(i+2>b.length)return null;
+    const n=b.readUInt16BE(i);if(n<2||i+n>b.length)return null;
+    if(sof.has(marker)){
+      if(dims||n<11||n!==8+3*b[i+7])return null;
+      dims={height:b.readUInt16BE(i+3),width:b.readUInt16BE(i+5)};
+      if(dims.width<1||dims.width>800||dims.height<1||dims.height>1000)return null;
+    }
+    i+=n;
+    if(marker===218){
+      if(!dims||n<8)return null;
+      let entropy=0;
+      while(i<b.length-1){
+        if(b[i]!==255){entropy++;i++;continue;}
+        if(b[i+1]===0){entropy++;i+=2;continue;}
+        if(b[i+1]>=208&&b[i+1]<=215){i+=2;continue;}
+        if(b[i+1]===255){i++;continue;}
+        break;
+      }
+      if(!entropy)return null;
+      scanned=true;
+    }
+  }
+  return null;
+}
+// Photo-only CAS: do NOT use generic PATCH; upload before the short transaction, then compare again under the write lock.
+async function patchPhotoOnly(ctx,res,id,body) {
+  const j=body.json;
+  const allowed=['photo_only','expected_photo_revision','expected_external_id','expected_image_url','expected_image_sha256','expected_image_state','image_base64','image_caption','image_credit','image_alt'];
+  const text=(k,max)=>typeof j?.[k]==='string'&&j[k].length<=max&&!/[\u0000-\u001f\u007f]/.test(j[k]);
+  if(!j||j.photo_only!==true||Object.keys(j).some(k=>!allowed.includes(k))||Object.keys(body.files||{}).length||
+    !/^onjo-[a-f0-9]{64}$/.test(j.expected_external_id||'')||!/^[a-f0-9]{64}$/.test(j.expected_photo_revision||'')||
+    !text('expected_image_url',600)||!(j.expected_image_state==='empty-confirmed'?j.expected_image_url===''&&j.expected_image_sha256==='':(j.expected_image_state===undefined||j.expected_image_state==='present-confirmed')&&!!j.expected_image_url&&/^[a-f0-9]{64}$/.test(j.expected_image_sha256||''))||
+    !text('image_caption',200)||!text('image_credit',80)||!text('image_alt',250)||!j.image_alt.trim()||
+    !text('image_base64',28*1024*1024)||!j.image_base64)
+    return apiError(res,400,'invalid_photo_patch','원본 사진 영수증과 사진 전용 수정값을 확인해 주세요.');
+  if(!validPhotoBaseline(store.getArticle(ctx.db,id),j))return apiError(res,409,'article_changed','기자가 수정했거나 원본 사진 영수증이 달라 교체하지 않습니다.');
+  const bytes=decodeBase64(j.image_base64);
+  const dims=jpegSize(bytes);
+  if(!bytes||sniffExt(bytes)!=='jpg'||!dims||dims.width<1||dims.height<1||dims.width>800||dims.height>1000||!validatePhotoJpeg(bytes))return apiError(res,400,'invalid_image','800×1000 이내 JPEG 사진이 필요합니다.');
+  let saved;
+  try{saved=await saveMedia(ctx.tenant,bytes,{allowed:['jpg'],maxBytes:20*1024*1024,articlePhoto:true,preserveJpeg:true});}
+  catch{return apiError(res,400,'invalid_image','사진을 저장하지 못했습니다.');}
+  if(!saved?.url||!(/^[a-f0-9]{64}$/.test(saved.sha256||''))||!(/^[a-f0-9]{64}$/.test(saved.inputSha256||'')))
+    return apiError(res,500,'photo_receipt_unavailable','저장된 사진을 검증하지 못했습니다.');
+  // Never remove the previous image. If a user edits during upload, this new unreferenced media is safe to review/clean later.
+  ctx.db.exec('BEGIN IMMEDIATE');
+  try{
+    const current=store.getArticle(ctx.db,id);
+    if(!validPhotoBaseline(current,j)){ctx.db.exec('ROLLBACK');return apiError(res,409,'article_changed','사진 저장 중 기사가 변경되어 교체하지 않습니다.');}
+    if(ctx.db.prepare('UPDATE articles SET image=?,image_caption=?,image_credit=?,image_alt=?,image_sha256=?,image_input_sha256=?,image_empty_confirmed=0,updated_at=? WHERE id=? AND external_id=? AND source=?').run(saved.url,j.image_caption,j.image_credit,j.image_alt,saved.sha256,saved.inputSha256,nowIso(),id,j.expected_external_id,'onjo-api').changes!==1)throw new Error('photo changed');
+    const fresh=store.getArticle(ctx.db,id);
+    ctx.db.exec('COMMIT');
+    return sendJson(res,200,{ok:true,id,updated:['image','image_caption','image_credit','image_alt'],article:{...articlePublic(ctx.settings,fresh),...photoReceipt(fresh)}});
+  }catch{try{ctx.db.exec('ROLLBACK')}catch{}return apiError(res,500,'photo_patch_failed','사진 교체 결과를 확인할 수 없습니다.');}
+}
 export async function patchArticle(ctx, res, id) {
   if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
   const existing = store.getArticle(ctx.db, id);
@@ -403,6 +500,7 @@ export async function patchArticle(ctx, res, id) {
   }
   const f = body.fields || {};
   const files = body.files || {};
+  if (Object.prototype.hasOwnProperty.call(f,'photo_only') || Object.prototype.hasOwnProperty.call(f,'expected_photo_revision')) return patchPhotoOnly(ctx,res,id,body);
   if (Object.prototype.hasOwnProperty.call(f,'expected_revision') || Object.prototype.hasOwnProperty.call(f,'expected_external_id')) {
     const allowed = ['expected_revision','expected_external_id','title','subtitle','body','ai_summary'];
     if (Object.keys(f).some(k=>!allowed.includes(k)) || Object.keys(files).length || !/^[a-f0-9]{64}$/.test(String(f.expected_revision||'')) || !String(f.expected_external_id||'').startsWith('onjo-'))
@@ -413,7 +511,7 @@ export async function patchArticle(ctx, res, id) {
     const title=f.title, subtitle=f.subtitle??'', text=normalizeArticleBody(f.body), summary=f.ai_summary??'';
     if(typeof title!=='string'||!title.trim()||title.length>30||/[\r\n]/.test(title)||typeof subtitle!=='string'||subtitle.split(/\r?\n/).length>2||subtitle.split(/\r?\n/).some(x=>x.length>40)||typeof text!=='string'||!text.trim()||text.length>100000||typeof summary!=='string'||summary.length>60)
       return apiError(res,400,'invalid_article_text','제목·부제·본문 규격을 확인하세요.');
-    ctx.db.prepare('UPDATE articles SET title=?,subtitle=?,body=?,ai_summary=?,updated_at=? WHERE id=?').run(title,subtitle,text,summary,nowIso(),id);
+    ctx.db.prepare('UPDATE articles SET title=?,subtitle=?,body=?,ai_summary=?,image_empty_confirmed=0,updated_at=? WHERE id=?').run(title,subtitle,text,summary,nowIso(),id);
     const fresh=store.getArticle(ctx.db,id);
     return sendJson(res,200,{ok:true,id,updated:['title','subtitle','body','ai_summary'],article:{...articlePublic(ctx.settings,fresh),body:fresh.body,revision:withdrawalToken(fresh)}});
   }
@@ -557,7 +655,9 @@ export async function patchArticle(ctx, res, id) {
     if (p) setVal('published_at', p);
   }
 
+  if (updated.includes('image')) { setVal('image_alt',''); setVal('image_sha256',''); setVal('image_input_sha256',''); }
   if (!sets.length) return sendJson(res, 200, { ok: true, id, updated: [], article: articlePublic(ctx.settings, existing) });
+  sets.push('image_empty_confirmed=0');
   setVal('updated_at', now, 'updated_at');
   params.push(id);
   ctx.db.prepare(`UPDATE articles SET ${sets.join(', ')} WHERE id = ?`).run(...params);
@@ -599,7 +699,7 @@ export function getArticleApi(ctx, res, id) {
   if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
   const a = store.getArticle(ctx.db, id);
   if (!a) return apiError(res, 404, 'not_found', `기사 #${id}을(를) 찾을 수 없습니다.`);
-  sendJson(res, 200, { ok: true, article: {...articlePublic(ctx.settings, a),body:a.body,revision:withdrawalToken(a),withdrawal_token:withdrawalToken(a)} });
+  sendJson(res, 200, { ok: true, article: {...articlePublic(ctx.settings, a),...photoReceipt(a),revision:withdrawalToken(a),withdrawal_token:withdrawalToken(a)} });
 }
 
 /* ---------------------------------- banners ---------------------------------- */

@@ -18,6 +18,11 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.50 (온조 후착 사진 연동 — 사진 전용 CAS · 빈 사진 확인 영수증 · `image_alt`)**: DB `articles.image_alt` · `image_sha256` · `image_input_sha256` · `image_empty_confirmed`(기본 0) 자동 `ALTER TABLE`
+  - **사진 전용 CAS 패치** `PATCH /api/onjo/articles/:id` (`photo_only: true` + `expected_photo_revision` · `expected_external_id` · `expected_image_url` · `expected_image_sha256` · 선택 `expected_image_state: 'empty-confirmed'`): 글값(제목·본문·정렬 등)은 바꾸지 않고 대표 사진·캡션·출처·alt·해시만 교체. 업로드 전후 각각 영수증(`photo_revision` — 기사 값 전체 + 사진 필드, 조회수 제외)을 대조해 기자 수동 수정·동시 수정이면 409 `article_changed`. JPEG(800×1000 이내, Pillow 디코드 검증)는 WebP 재압축 없이 원본 그대로 보관(`saveMedia(..., preserveJpeg:true)`), 이전 사진은 삭제하지 않는다.
+  - **빈 사진 확인 영수증** (`image_state`: `empty-confirmed` / `present-confirmed` / `unknown`): 사진 없이 갓 생성된 온조 기사(`POST`, 미디어 입력 없음·본문 `<img>` 없음·`news`·영상 없음)만 `image_empty_confirmed=1`로 인증하고, 그 영수증으로만 첫 사진을 CAS 교체할 수 있다. 기존 빈 기사·본문 이미지 폴백·관리자/텍스트 수정·동시 수정은 인증하지 않는다. `GET` 응답에도 `photo_revision`·`image_state`·`image_sha256`·`image_input_sha256`·`image_alt`·`photo_origin_onjo` 포함.
+  - **관리자 저장·일괄작업·텍스트 패치**: 사진이 바뀌면 `image_alt`/해시를 비우고 `image_empty_confirmed=0`, 사진 그대로면 기존 alt·해시 유지. 공개 렌더 `<img alt>`·OG `imageAlt`는 `image_alt || image_caption || 제목`.
+  - `GET /api/health`에 `article_photo_patch: 'photo-v1'`, `article_photo_empty: 'empty-v1'` 추가 · 단위테스트 `test/protected-photo-cas.test.mjs`.
 - **v14.49 (푸터 하단 컴팩트 — COPYRIGHT·인터넷신문윤리위원회 배지 줄을 열린보도원칙 바로 아래로)**: `style.css?v=58`
   - `.footer-bottom-row` `align-items: flex-start; margin-top: 12px` · `.footer-bottom-left`(COPYRIGHT + 배지) 칸을 새로 두어 열린보도원칙(`.fl-open`) 줄과 COPYRIGHT 줄 사이를 약 18~20px로 축소(기존 70~120px). 오른쪽 앱 설치 · 맨 위로 · POWERED BY 온조 묶음(`.footer-end`)은 위끝 정렬 그대로, 모바일은 세로 배치 유지.
 - **v14.48 (본문 공백 정리 · 세로 대표 이미지 float · 부제–기자 줄 간격 · ✂ 자르기 이미지 프록시)**: `style.css?v=57` · `admin.css?v=18` · `admin.js?v=13`
