@@ -1244,7 +1244,7 @@ export function usersPage({ settings, user, csrf, users = [], query }) {
       <thead><tr><th>아이디</th><th>이름</th><th>이메일</th><th>역할</th><th>기자 추가 권한 (ON/OFF)</th><th>저장</th></tr></thead>
       <tbody>${list.map(rowHtml).join('')}</tbody>
     </table></div>` : '<div class="adm-empty">등록된 회원이 없습니다.</div>'}
-    <p class="adm-hint">· 비밀번호는 이 화면에서 바뀌지 않습니다. · 관리자·온조 본사 계정과 본인 계정은 보호되어 역할을 바꿀 수 없습니다.</p>
+    <p class="adm-hint">· 비밀번호는 이 화면에서 바뀌지 않습니다. · ${actorIsHq ? '관리자·온조 본사 계정과 본인 계정은' : '관리자·본인 계정은'} 보호되어 역할을 바꿀 수 없습니다.</p>
   </section>`;
   return adminShell({ settings, user, csrf, title: '회원 · 권한 관리', active: 'users', body, query });
 }
