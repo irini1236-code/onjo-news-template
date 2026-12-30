@@ -510,6 +510,17 @@ export function reporterDirectory(db) {
   return activeReporterUsers(db);
 }
 
+// v14.58: 온조 API 가 author_user_id(기자 고유 ID)를 직접 지정할 때의 검증 — 활성 reporter/admin 계정만 허용한다.
+//   · 양의 정수(10진수 문자열/숫자)만 인정 · reader · hq · 비활성 · 미존재 ID → null.
+export function findActiveAuthorAccount(db, raw) {
+  const s = String(raw ?? '').trim();
+  if (!/^[1-9]\d{0,15}$/.test(s)) return null;
+  const id = Number(s);
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const found = activeReporterAccounts(db).find((a) => Number(a.id) === id);
+  return found || null;
+}
+
 // v14.57: 온조 API 로 새 기사가 들어올 때 작성자 계정(author_user_id)을 확정하는 유일 매칭.
 //   · 활성 reporter/admin 계정 중 이름(display_name)과 이메일이 **둘 다 정확히 같은** 계정이 단 1명일 때만 그 id 를 돌려준다.
 //   · 공용 이메일을 여러 계정이 함께 쓰더라도 이름이 다르면 각각 1명으로 확인된다.

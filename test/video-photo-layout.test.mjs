@@ -14,7 +14,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
 const send=(p,id=null,key='fixture-test-key')=>fetch(base+'/api/onjo/articles'+(id?'/'+id:''),{method:id?'PATCH':'POST',headers:{'content-type':'application/json','X-API-Key':key},body:JSON.stringify(p)});
 const photo='https://news.example.kr/actual-photo.jpg',title='Fixture article',body='First article sentence.\n\nSecond article sentence.';
-const orig={title,body,image_url:photo,image_caption:'Actual photo',image_credit:'Agency',status:'draft'};
+const orig={title,body,image_url:photo,image_caption:'Actual photo',image_credit:'Agency',status:'published'};
 const yt='https://www.youtube.com/watch?v=Qqgp8ermPPQ',embed='https://www.youtube.com/embed/Qqgp8ermPPQ';
 const render=id=>renderArticlePage({settings,categories:[],article:getArticle(db,id),related:[],rankingList:[],banners:[],tickerItems:[],lastEdited:''});
 const position=(html,needle)=>{const n=html.indexOf(needle,html.indexOf('<article class="article article-main"'));assert.ok(n>=0,needle);return n;};
@@ -37,6 +37,6 @@ try{
  const inlineBody='<img src="'+photo+'">\n\n'+body;
  r=await send({title,body:inlineBody,video_url:yt,status:'draft',image_layout:'left_420'});assert.equal(r.status,201);d=await r.json();assert.equal(d.article.image,photo);html=render(d.id);assert.ok(position(html,'Second article sentence.')<position(html,'class="art-post-video-photo"'));assert.equal((html.match(/<img src="https:\/\/news.example.kr\/actual-photo.jpg"/g)||[]).length,1);assert.equal(getArticle(db,d.id).body,inlineBody);
  // Legacy iframe is rendered via safe canonical embed, never raw markup.
- r=await send({title,body:'<iframe src="'+embed+'"></iframe>\n\n'+body,image_url:photo,status:'draft'});assert.equal(r.status,201);d=await r.json();html=render(d.id);assert.ok(position(html,'src="'+embed+'"')<position(html,'First article sentence.'));assert.ok(position(html,'Second article sentence.')<position(html,'class="art-post-video-photo"'));
+ r=await send({title,body:'<iframe src="'+embed+'"></iframe>\n\n'+body,image_url:photo,status:'published'});assert.equal(r.status,201);d=await r.json();html=render(d.id);assert.ok(position(html,'src="'+embed+'"')<position(html,'First article sentence.'));assert.ok(position(html,'Second article sentence.')<position(html,'class="art-post-video-photo"'));
  console.log('PASS video HTTPS validation, authorized POST/PATCH, separate image, shorts orientation, video/body/photo order, legacy embeds, unchanged text and ordinary layout');
 }finally{server.close();db.close();}

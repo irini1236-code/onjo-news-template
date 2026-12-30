@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { lookup as dnsLookup } from 'node:dns/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { KST_OFFSET_MS, nowIso } from './util.mjs';
@@ -385,6 +386,146 @@ export async function sweepDueEmbargoImages(tenant, db, now = null, limit = 20) 
     try { const u = await promoteArticleImage(tenant, db, r); if (u) n += 1; } catch { /* ignore */ }
   }
   return n;
+}
+
+/* ------------------------- v14.58: 외부 이미지 안전 다운로드(SSRF 방지) · 비공개 사본 ------------------------- */
+
+/** 사설·루프백·링크로컬·예약 IP 인지 여부(IPv4/IPv6). */
+export function isPrivateIp(ip) {
+  const s = String(ip || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!s) return true;
+  if (s.includes(':')) {
+    if (s === '::' || s === '::1') return true;
+    if (/^f[cd]/.test(s)) return true; // fc00::/7 unique local
+    if (/^fe[89ab]/.test(s)) return true; // fe80::/10 link local
+    if (s.startsWith('::ffff:')) return isPrivateIp(s.slice(7));
+    return false;
+  }
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
+  if (!m) return false;
+  const a = Number(m[1]), b = Number(m[2]);
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  if (a >= 224) return true; // 멀티캐스트·예약
+  return false;
+}
+/** 호스트 이름 자체가 차단 대상인가(localhost · .internal · .local · 사설 IP 리터럴). */
+export function hostLooksBlocked(hostname) {
+  const h = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h.endsWith('.local')) return true;
+  if (isPrivateIp(h)) return true;
+  return false;
+}
+/** DNS 까지 풀어 모든 주소가 공개 IP 인지 확인한다. */
+export async function hostResolvesPublic(u) {
+  if (hostLooksBlocked(u.hostname)) return false;
+  // IP 리터럴은 위에서 이미 검사
+  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(u.hostname) || u.hostname.includes(':')) return true;
+  try {
+    const addrs = await dnsLookup(u.hostname, { all: true, verbatim: true });
+    if (!addrs || !addrs.length) return false;
+    return addrs.every((a) => !isPrivateIp(a.address));
+  } catch { return false; }
+}
+
+/**
+ * 외부 이미지 URL 을 SSRF 검증과 함께 내려받는다(관리자 image-proxy 와 같은 검증 규칙).
+ *  · http/https 만 · 사설/루프백/링크로컬/.internal 차단(DNS 포함) · 리다이렉트 최대 3회 매번 재검사
+ *  · Content-Type image/* 필수 · Content-Length·실제 크기 상한
+ * Throws Error with .status/.code/.message.
+ */
+export async function fetchGuardedImage(rawUrl, { maxBytes = 15 * 1024 * 1024, tenant = null, timeoutMs = 20000 } = {}) {
+  const fail = (status, code, message) => { const e = new Error(message); e.status = status; e.code = code; throw e; };
+  let current;
+  try { current = new URL(String(rawUrl || '').trim()); } catch { fail(400, 'invalid_image_url', '이미지 주소가 올바르지 않습니다.'); }
+  if (!/^https?:$/.test(current.protocol)) fail(400, 'invalid_image_url', '허용되지 않은 주소입니다.');
+  if (tenant && foreignTenantId(tenant, current.href)) fail(403, 'forbidden_tenant_media', '다른 고객사의 미디어 경로는 사용할 수 없습니다.');
+  for (let hop = 0; hop <= 3; hop += 1) {
+    if (!(await hostResolvesPublic(current))) fail(400, 'blocked_image_url', '보안상 불러올 수 없는 이미지 주소입니다.');
+    let r;
+    try { r = await fetch(current.href, { redirect: 'manual', headers: { 'User-Agent': 'onjo-cms-image-proxy' }, signal: AbortSignal.timeout(timeoutMs) }); }
+    catch { fail(502, 'image_fetch_failed', '이미지를 불러오지 못했습니다.'); }
+    if ([301, 302, 303, 307, 308].includes(r.status)) {
+      const loc = r.headers.get('location');
+      if (!loc || hop === 3) fail(502, 'image_fetch_failed', '이미지를 불러오지 못했습니다.');
+      let next;
+      try { next = new URL(loc, current); } catch { fail(400, 'invalid_image_url', '허용되지 않은 주소입니다.'); }
+      if (!/^https?:$/.test(next.protocol)) fail(400, 'invalid_image_url', '허용되지 않은 주소입니다.');
+      if (tenant && foreignTenantId(tenant, next.href)) fail(403, 'forbidden_tenant_media', '다른 고객사의 미디어 경로는 사용할 수 없습니다.');
+      current = next;
+      continue;
+    }
+    if (!r.ok) fail(502, 'image_fetch_failed', '이미지를 불러오지 못했습니다.');
+    const ct = String(r.headers.get('content-type') || '').toLowerCase();
+    if (!ct.startsWith('image/')) fail(400, 'invalid_image', '이미지 파일이 아닙니다.');
+    const len = Number(r.headers.get('content-length') || 0);
+    if (len && len > maxBytes) fail(413, 'image_too_large', '이미지가 너무 큽니다. (최대 15MB)');
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > maxBytes) fail(413, 'image_too_large', '이미지가 너무 큽니다. (최대 15MB)');
+    return buf;
+  }
+  fail(502, 'image_fetch_failed', '이미지를 불러오지 못했습니다.');
+}
+
+/**
+ * v14.58: 비공개(등록대기·엠바고) 기사의 대표 사진을 URL 로 지정할 때 — 그 이미지를 읽어
+ * 테넌트 비공개 영역(private-media/)에 사본으로 저장하고 비공개 라우트 URL 을 돌려준다.
+ *  · 다른 고객사 경로(tenants/<other>/…) → 403 · 외부 URL 은 SSRF 검증(fetchGuardedImage) 재사용
+ *  · 같은 고객사의 로컬 /uploads/ 파일·같은 사이트 /uploads/ 주소는 디스크에서 바로 읽는다.
+ *  · 원본 공개 파일(사진방 등)은 지우지 않고 그대로 보존한다.
+ * Returns saveMedia() 결과 { url, privateName, ... }. Throws Error with .status/.code/.message.
+ */
+export async function copyImageToPrivateMedia(tenant, db, url, { baseUrl = '', maxBytes = 15 * 1024 * 1024 } = {}) {
+  const fail = (status, code, message) => { const e = new Error(message); e.status = status; e.code = code; throw e; };
+  const raw = String(url || '').trim();
+  if (!raw) fail(400, 'invalid_image', '이미지 주소가 비어 있습니다.');
+  if (foreignTenantId(tenant, raw)) fail(403, 'forbidden_tenant_media', '다른 고객사의 미디어 경로는 사용할 수 없습니다.');
+  let data = null;
+  if (isPrivateMediaUrl(raw)) {
+    // 이미 비공개 사진이면 그 바이트를 새 비공개 사본으로 복사한다(기사끼리 승격이 서로 영향을 주지 않게).
+    const name = privateMediaName(raw);
+    const file = name ? privateMediaFile(tenant, name) : null;
+    if (!file || !fs.existsSync(file)) fail(400, 'invalid_image', '비공개 사진을 찾을 수 없습니다.');
+    data = fs.readFileSync(file);
+  } else if (raw.startsWith('/uploads/')) {
+    const file = resolveUploadPath(tenant, raw.split(/[?#]/)[0]);
+    if (!file || !fs.existsSync(file)) fail(400, 'invalid_image', '서버의 사진 파일을 찾을 수 없습니다.');
+    if (fs.statSync(file).size > maxBytes) fail(413, 'image_too_large', '이미지가 너무 큽니다. (최대 15MB)');
+    data = fs.readFileSync(file);
+  } else if (/^https?:\/\//i.test(raw)) {
+    // 같은 사이트의 /uploads/ 주소면 로컬 저장본을 먼저 찾는다(로컬 저장 모드).
+    let localFile = '';
+    try {
+      const u = new URL(raw);
+      const base = String(baseUrl || '').replace(/\/+$/, '');
+      if (base) {
+        const bu = new URL(base);
+        if (u.origin === bu.origin) {
+          const sub = bu.pathname.replace(/\/+$/, '');
+          let rel = u.pathname;
+          if (sub && rel.startsWith(sub + '/')) rel = rel.slice(sub.length);
+          if (rel.startsWith('/uploads/')) localFile = resolveUploadPath(tenant, rel.split(/[?#]/)[0]) || '';
+        }
+      }
+    } catch { /* ignore */ }
+    if (localFile && fs.existsSync(localFile)) {
+      if (fs.statSync(localFile).size > maxBytes) fail(413, 'image_too_large', '이미지가 너무 큽니다. (최대 15MB)');
+      data = fs.readFileSync(localFile);
+    } else {
+      data = await fetchGuardedImage(raw, { maxBytes, tenant });
+    }
+  } else {
+    fail(400, 'invalid_image_url', '이미지 주소는 http(s) 또는 /uploads/ 경로여야 합니다.');
+  }
+  const ext = sniffExt(data);
+  if (!ext || !IMAGE_EXTS.includes(ext)) fail(400, 'invalid_image', '이미지 파일(JPG·PNG·GIF·WebP)이 아닙니다.');
+  const saved = await saveMedia(tenant, data, { allowed: IMAGE_EXTS, maxBytes: Math.max(maxBytes, 20 * 1024 * 1024), articlePhoto: true, visibility: 'private', baseUrl });
+  try { if (db && saved.privateName) registerPrivateMedia(db, saved.privateName, null); } catch { /* ignore */ }
+  return saved;
 }
 
 /**

@@ -8,7 +8,7 @@ import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, split
 import { parseRequest, sendJson, redirect, clientIp, isSameOrigin } from '../http.mjs';
 import { checkApiKey, checkCsrf, getSessionUser, normalizeRole, canAccessAdmin, isAdminRole, canEditArticle, canDeleteComment } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
-import { saveMedia, validatePhotoJpeg, deleteUploadByUrl, decodeBase64, sniffExt, extMime, IMAGE_EXTS, MEDIA_EXTS, registerPrivateMedia, deletePrivateMediaByUrl, promoteArticleImage, sweepDueEmbargoImages, isPrivateMediaUrl, privateMediaName, privateMediaRow, privateMediaFile, foreignTenantId } from '../uploads.mjs';
+import { saveMedia, validatePhotoJpeg, deleteUploadByUrl, decodeBase64, sniffExt, extMime, IMAGE_EXTS, MEDIA_EXTS, registerPrivateMedia, deletePrivateMediaByUrl, promoteArticleImage, sweepDueEmbargoImages, isPrivateMediaUrl, privateMediaName, privateMediaRow, privateMediaFile, foreignTenantId, copyImageToPrivateMedia } from '../uploads.mjs';
 import { MEDIA_CATEGORIES, MEDIA_AUTO_PRIORITY, normalizeMediaCategory, normalizeKeywords, listMedia, insertMedia, mediaPublic } from '../media.mjs';
 import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot, getAllSettings } from '../db.mjs';
 import * as store from '../store.mjs';
@@ -94,6 +94,7 @@ function articlePublic(settings, a) {
     category: a.category_slug ? { slug: a.category_slug, name: a.category_name } : null,
     secondary_category: a.secondary_category_slug ? {slug:a.secondary_category_slug,name:a.secondary_category_name} : null,
     reporter: a.reporter,
+    author_user_id: a.author_user_id == null || a.author_user_id === '' ? null : Number(a.author_user_id),
     article_type: a.article_type,
     video_url: a.video_url || null, video_orientation: a.video_orientation || '', representative_image: a.image || null,
     image: a.image || null, image_layout: a.image_layout || "", image_align: a.image_align || '', image_width: Number(a.image_width || 0) || 0, body_layout: a.body_layout || "", body_align: ['left','center','right'].includes(a.body_align) ? a.body_align : 'justify',
@@ -249,6 +250,8 @@ function extractMediaUrl(f) {
     if (typeof v !== 'string') continue;
     const t = v.trim();
     if (/^https?:\/\/[^\s]+$/i.test(t)) return t.slice(0, 600);
+    // v14.58: 이 사이트 안의 사진방·업로드 경로(/uploads/…)도 사진 URL 로 받는다.
+    if (/^\/uploads\/[A-Za-z0-9_\-./]+$/.test(t)) return t.slice(0, 600);
   }
   return '';
 }
@@ -276,7 +279,7 @@ export function health(ctx, res) {
     status: 'ok',
     service: 'news-template',
     version: '1.0.0', article_image_layouts: ['left_200','left_420'], article_video_urls: 'https-youtube-or-local-upload', article_video_photo_layout: 'video-body-photo', category_mapping: 'existing-only', secondary_category_mapping: true, headline_assignment: 'manual-only', article_body_layouts: ['greeting_box'], article_body_aligns: ['justify','left','center','right'], article_image_aligns: ['left','center','right'], article_image_widths: [160,200,320,450,550,600,100], article_patch_revision: 'text-v1', article_photo_patch: 'photo-v1', article_photo_empty: 'empty-v1',
-    reporters_api: 'v1', private_media: 'auth-v1', tenant_media_path: 'tenants/<tenant_id>/v1', host_guard: 'v1',
+    reporters_api: 'v1', private_media: 'auth-v1', tenant_media_path: 'tenants/<tenant_id>/v1', host_guard: 'v1', author_user_id_api: 'v1',
     tenant: { slug: ctx.tenant.slug, name: ctx.settings.site_name, domain: ctx.settings.domain, site_type: ctx.settings.site_type },
     time: nowIso(), last_edited: ctx.lastEd ? fmtDateTime(ctx.lastEd) : "",
   });
@@ -341,6 +344,17 @@ export async function createArticle(ctx, res) {
   const imageWidth = normImageWidth(pick(f, ['image_width', 'imageWidth'], 10));
   if (imageWidth === 'invalid') return apiError(res, 400, 'invalid_image_width', 'image_width 값은 160·200·320·450·550·600·100 만 허용합니다.');
 
+  // v14.58: 온조 API 가 author_user_id(기자 고유 ID)를 직접 보내면 사진 저장 전에 먼저 검증한다.
+  //   활성 reporter/admin 계정만 허용(reader·hq·미존재·비활성·비정수 → 400 invalid_author_user_id).
+  let authorUserId;
+  let authorAccount = null;
+  const authorFieldKey = ['author_user_id', 'authorUserId'].find((k) => Object.prototype.hasOwnProperty.call(f, k) && f[k] !== undefined && f[k] !== null);
+  if (authorFieldKey) {
+    authorAccount = store.findActiveAuthorAccount(ctx.db, str(f[authorFieldKey], 40));
+    if (!authorAccount) return apiError(res, 400, 'invalid_author_user_id', 'author_user_id는 이 고객사의 활성 기자(reporter)·관리자(admin) 계정의 양의 정수 ID여야 합니다.');
+    authorUserId = Number(authorAccount.id);
+  }
+
   // media
   // v14.56: 등록대기(draft)·엠바고(embargo) 기사 사진은 비공개 보관(인증 라우트로만) — 공개(published) 기사만 공개 경로에 올린다.
   let image = '', imageSha = '', imageInputSha = '';
@@ -358,7 +372,17 @@ export async function createArticle(ctx, res) {
   } else {
     const refUrl = extractMediaUrl(f);
     if (foreignTenantId(ctx.tenant, refUrl)) return apiError(res, 403, 'forbidden_tenant_media', '다른 고객사의 미디어 경로는 사용할 수 없습니다.');
-    image = refUrl || firstBodyImage(bodyText);
+    if (refUrl && mediaVisibility === 'private' && !isPrivateMediaUrl(refUrl)) {
+      // v14.58: 등록대기·엠바고 기사 대표 사진을 URL(사진방 선택·직접 지정·외부)로 받으면 비공개 사본으로 보관한다.
+      try {
+        const copied = await copyImageToPrivateMedia(ctx.tenant, ctx.db, refUrl, { baseUrl: mediaBaseUrl });
+        image = copied.url;
+      } catch (e) {
+        return apiError(res, e.status || 400, e.code || 'invalid_image', e.message || '이미지를 비공개 보관하지 못했습니다.');
+      }
+    } else {
+      image = refUrl || firstBodyImage(bodyText);
+    }
   }
 
   if (imageLayout && !image) return apiError(res, 400, 'missing_portrait_image', '좌측 사진 배치에는 이미지가 필요합니다.');
@@ -399,11 +423,18 @@ export async function createArticle(ctx, res) {
   else if (status === 'embargo') publishedAt = embargoAt;
   else publishedAt = null;
 
-  const reporter = pick(f, ['reporter', 'author', 'byline'], 40);
-  const reporterEmail = pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80);
-  // v14.57: 작성자 계정(author_user_id) — 이름과 이메일이 둘 다 정확히 같은 활성 reporter/admin 계정이 단 1명일 때만 기록한다.
-  //   공용 이메일을 함께 쓰는 계정끼리 섞이지 않도록, 모호하거나 맞는 계정이 없으면 NULL(→ 관리자 편집 전용)로 둔다.
-  const authorUserId = store.resolveUniqueAuthorUserId(ctx.db, reporter, reporterEmail);
+  let reporter = pick(f, ['reporter', 'author', 'byline'], 40);
+  let reporterEmail = pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80);
+  // v14.58: author_user_id 가 있으면 그 계정을 기록하고, reporter/reporter_email 이 비어 있을 때만 계정 값으로 보조로 채운다
+  //   (이미 보낸 값은 그대로 보존 — 데스크가 공용 이메일을 보내도 고유 ID 로 정확히 구분).
+  if (authorAccount) {
+    if (!reporter && authorAccount.name) reporter = String(authorAccount.name).slice(0, 40);
+    if (!reporterEmail && authorAccount.email) reporterEmail = String(authorAccount.email).slice(0, 80);
+  } else {
+    // v14.57: 작성자 계정(author_user_id) — 이름과 이메일이 둘 다 정확히 같은 활성 reporter/admin 계정이 단 1명일 때만 기록한다.
+    //   공용 이메일을 함께 쓰는 계정끼리 섞이지 않도록, 모호하거나 맞는 계정이 없으면 NULL(→ 관리자 편집 전용)로 둔다.
+    authorUserId = store.resolveUniqueAuthorUserId(ctx.db, reporter, reporterEmail);
+  }
 
   const aiSummary = normalizeAiSummary(pickLines(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'], 4000));
   const tags = pick(f, ['tags', 'tag', 'keywords'], 300);
@@ -570,6 +601,21 @@ export async function patchArticle(ctx, res, id) {
   }
   if (hasField(f, ['reporter', 'author', 'byline'])) setVal('reporter', pick(f, ['reporter', 'author', 'byline'], 40));
   if (hasField(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'])) setVal('reporter_email', pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80));
+  // v14.58: author_user_id 직접 지정(PATCH) — 활성 reporter/admin 계정인지 검증. reporter/reporter_email 이 비어 있을 때만 보조로 채운다.
+  {
+    const authorKey = ['author_user_id', 'authorUserId'].find((k) => Object.prototype.hasOwnProperty.call(f, k) && f[k] !== undefined && f[k] !== null);
+    if (authorKey) {
+      const acct = store.findActiveAuthorAccount(ctx.db, str(f[authorKey], 40));
+      if (!acct) return apiError(res, 400, 'invalid_author_user_id', 'author_user_id는 이 고객사의 활성 기자(reporter)·관리자(admin) 계정의 양의 정수 ID여야 합니다.');
+      setVal('author_user_id', Number(acct.id));
+      const repIdx = updated.indexOf('reporter');
+      if (repIdx >= 0) { if (!String(params[repIdx] || '').trim() && acct.name) params[repIdx] = String(acct.name).slice(0, 40); }
+      else if (!String(existing.reporter || '').trim() && acct.name) setVal('reporter', String(acct.name).slice(0, 40));
+      const emIdx = updated.indexOf('reporter_email');
+      if (emIdx >= 0) { if (!String(params[emIdx] || '').trim() && acct.email) params[emIdx] = String(acct.email).slice(0, 80); }
+      else if (!String(existing.reporter_email || '').trim() && acct.email) setVal('reporter_email', String(acct.email).slice(0, 80));
+    }
+  }
   if (hasField(f, ['category', 'category_slug', 'categorySlug', 'section'])) {
     const raw = pick(f, ['category_slug', 'categorySlug', 'category', 'section'], 120);
     const cat=raw?resolveCategory(ctx.db,raw).id:null;if(raw&&cat==null)return apiError(res,400,'unknown_category','카테고리 매핑을 확인하세요.');setVal('category_id',cat);
@@ -661,8 +707,19 @@ export async function patchArticle(ctx, res, id) {
     const url = extractMediaUrl(f);
     if (url) {
       if (foreignTenantId(ctx.tenant, url)) return apiError(res, 403, 'forbidden_tenant_media', '다른 고객사의 미디어 경로는 사용할 수 없습니다.');
-      if (isPrivateMediaUrl(existing.image) && existing.image !== url) deletePrivateMediaByUrl(ctx.tenant, ctx.db, existing.image);
-      setVal('image', url);
+      const prevImage = existing.image || '';
+      let nextImageUrl = url;
+      if (nextStatusForMedia !== 'published' && url !== prevImage && !isPrivateMediaUrl(url)) {
+        // v14.58: 등록대기·엠바고 기사의 대표 사진을 URL(사진방 선택·직접 지정·외부)로 바꾸면 비공개 사본으로 보관한다.
+        try {
+          const copied = await copyImageToPrivateMedia(ctx.tenant, ctx.db, url, { baseUrl: siteUrlOf(ctx.settings) });
+          nextImageUrl = copied.url;
+        } catch (e) {
+          return apiError(res, e.status || 400, e.code || 'invalid_image', e.message || '이미지를 비공개 보관하지 못했습니다.');
+        }
+      }
+      if (isPrivateMediaUrl(prevImage) && prevImage !== nextImageUrl) deletePrivateMediaByUrl(ctx.tenant, ctx.db, prevImage);
+      setVal('image', nextImageUrl);
     }
   }
   // v14.19: 수정 뒤 대표 사진이 비어 있으면(지운 경우 포함) 본문 첫 <img> 를 대표 사진으로 자동 저장

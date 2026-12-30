@@ -16,7 +16,7 @@ const server=http.createServer((req,res)=>req.url==='/api/health'?health({tenant
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
 const send=(p,key='fixture-test-key')=>fetch(base+'/api/onjo/articles',{method:'POST',headers:{'content-type':'application/json','X-API-Key':key},body:JSON.stringify(p)});
-const source={title:'가상인 아산시장, 행사 참석',body:'가상인 아산시장은 오는 30일 행사에 참석한다.',image_url:'https://news.example.kr/logo.png',image_caption:'아산시 로고',image_credit:'아산시',status:'draft',external_id:'fixture-left'};
+const source={title:'가상인 아산시장, 행사 참석',body:'가상인 아산시장은 오는 30일 행사에 참석한다.',image_url:'https://news.example.kr/logo.png',image_caption:'아산시 로고',image_credit:'아산시',status:'published',external_id:'fixture-left'};
 try{
  let res=await fetch(base+'/api/health');assert.ok((await res.json()).article_image_layouts.includes('left_200'));
  assert.equal((await send({...source,image_layout:'left_200'},'wrong')).status,401);

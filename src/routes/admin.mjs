@@ -4,7 +4,6 @@ import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalize
 import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories } from '../db.mjs';
 import { stringifyHomeModules } from '../home-modules.mjs';
 import crypto from 'node:crypto';
-import { lookup as dnsLookup } from 'node:dns/promises';
 import * as store from '../store.mjs';
 import {
   sendHtml, redirect, parseRequest, isSameOrigin, withQuery, clientIp, sendJson,
@@ -16,7 +15,7 @@ import {
   canAccessAdmin, canCreateArticle, canEditArticle, canPublishArticle, canDeleteArticle,
   canManageBanners, canManageUsers, canManageSettings, isAdminRole, isHq, isArticleOwner, ROLES as ROLE_KEYS,
 } from '../auth.mjs';
-import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS, r2Config, r2DeleteObject, registerPrivateMedia, deletePrivateMediaByUrl, promoteArticleImage, isPrivateMediaUrl, privateMediaName, foreignTenantId, tenantOwnsR2Key } from '../uploads.mjs';
+import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS, r2Config, r2DeleteObject, registerPrivateMedia, deletePrivateMediaByUrl, promoteArticleImage, isPrivateMediaUrl, privateMediaName, foreignTenantId, tenantOwnsR2Key, isPrivateIp, hostLooksBlocked, hostResolvesPublic, copyImageToPrivateMedia } from '../uploads.mjs';
 import { MEDIA_CATEGORIES, normalizeMediaCategory, normalizeKeywords, listMedia, getMedia, insertMedia, updateMedia, deleteMedia, mediaPublic } from '../media.mjs';
 import { loginPage, signupPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage, mediaPage, usersPage } from '../views/admin.mjs';
 import { getAiQuota, transcriptionConfigured, transcribeAudio, AUDIO_TRANSCRIBE_MAX_BYTES } from '../ai.mjs';
@@ -296,22 +295,36 @@ export async function articleSave(ctx) {
   const imageUrl = validMediaUrl(f.image_url);
   // v14.56: 다른 고객사의 media 경로(tenants/<other>/…)는 참조할 수 없다.
   if (imageUrl && foreignTenantId(tenant, imageUrl)) return forbidden(res);
+  const prevImage = image;
+  let urlImageChanged = false;
   if (imageUrl && imageUrl !== image) {
-    if (isPrivateMediaUrl(image)) deletePrivateMediaByUrl(tenant, db, image);
     image = imageUrl;
+    urlImageChanged = true;
   }
+  let uploadedNewImage = false;
   const file = body.files && body.files.image;
   if (file && file.data && file.data.length) {
     try {
       // v14.56: 출력(published) 기사 사진만 공개 경로에 올리고, 등록대기·엠바고 기사 사진은 비공개 보관
       const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true, visibility: status === 'published' ? 'public' : 'private', baseUrl: siteUrlOf(ctx.settings || {}) });
-      if (image && image.startsWith('/uploads/')) deleteUploadByUrl(tenant, image);
-      if (isPrivateMediaUrl(image) && image !== saved.url) deletePrivateMediaByUrl(tenant, db, image);
       image = saved.url;
+      uploadedNewImage = true;
     } catch (e) {
       return back(res, backPath, `이미지 업로드 실패: ${e.message}`, true);
     }
+  } else if (urlImageChanged && status !== 'published' && image) {
+    // v14.58: 등록대기·엠바고 기사 대표 사진 — 파일 업로드뿐 아니라 사진방에서 고른 URL·직접 지정한 URL 도
+    //         비공개 사본으로 보관한다(원본 공개 파일은 그대로 보존). SSRF·타 고객사 차단 검증 포함.
+    try {
+      const copied = await copyImageToPrivateMedia(tenant, db, image, { baseUrl: siteUrlOf(ctx.settings || {}) });
+      image = copied.url;
+    } catch (e) {
+      return back(res, backPath, `이미지 비공개 보관 실패: ${e.message}`, true);
+    }
   }
+  // 이전 사진 정리 — 비공개 사진은 새 사진이 정해진 뒤에만 지운다. 로컬 /uploads/ 는 새 파일을 올렸을 때만 정리(원본 보존).
+  if (isPrivateMediaUrl(prevImage) && prevImage !== image) deletePrivateMediaByUrl(tenant, db, prevImage);
+  if (uploadedNewImage && prevImage && prevImage.startsWith('/uploads/') && prevImage !== image) deleteUploadByUrl(tenant, prevImage);
 
   // v14.19: 대표 사진 칸을 비워 두어도 본문 HTML의 첫 이미지를 대표 사진으로 자동 저장(목록·헤드라인·OG까지 사진 표시)
   if (!image) {
@@ -631,44 +644,7 @@ export function mediaGet(ctx) {
 /** v14.47: GET /admin/image-proxy?url=… — 관리자 전용 same-origin 이미지 프록시.
  *  자르기 모달이 R2(media.onjo.kr) 등 외부 이미지를 CORS 없이 불러오도록 서버가 대신 받아 준다.
  *  보안: 관리자 세션 필수 · http/https만 · 사설/루프백/링크로컬/.internal 차단(DNS 포함) · 리다이렉트 재검사 · image/* 만 · 최대 15MB. */
-function isPrivateIp(ip) {
-  const s = String(ip || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
-  if (!s) return true;
-  if (s.includes(':')) {
-    if (s === '::' || s === '::1') return true;
-    if (/^f[cd]/.test(s)) return true; // fc00::/7 unique local
-    if (/^fe[89ab]/.test(s)) return true; // fe80::/10 link local
-    if (s.startsWith('::ffff:')) return isPrivateIp(s.slice(7));
-    return false;
-  }
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
-  if (!m) return false;
-  const a = Number(m[1]), b = Number(m[2]);
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
-  if (a >= 224) return true; // 멀티캐스트·예약
-  return false;
-}
-function hostLooksBlocked(hostname) {
-  const h = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
-  if (!h) return true;
-  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h.endsWith('.local')) return true;
-  if (isPrivateIp(h)) return true;
-  return false;
-}
-async function hostResolvesPublic(u) {
-  if (hostLooksBlocked(u.hostname)) return false;
-  // IP 리터럴은 위에서 이미 검사
-  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(u.hostname) || u.hostname.includes(':')) return true;
-  try {
-    const addrs = await dnsLookup(u.hostname, { all: true, verbatim: true });
-    if (!addrs || !addrs.length) return false;
-    return addrs.every((a) => !isPrivateIp(a.address));
-  } catch { return false; }
-}
+// v14.58: isPrivateIp · hostLooksBlocked · hostResolvesPublic 은 src/uploads.mjs 로 합쳐 비공개 사진 복사와 같은 SSRF 검증을 쓴다.
 export async function imageProxy(ctx) {
   if (!canAccessAdmin(ctx.user)) return forbidden(ctx.res);
   const { res, query } = ctx;

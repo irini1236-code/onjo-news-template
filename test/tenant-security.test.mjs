@@ -188,9 +188,11 @@ const privatePathOf = (url) => new URL(url, base).pathname;
 
 let mockFetch = null;
 let r2Calls = [];
+let imageFetchCalls = [];
 const realFetch = nativeFetch;
 globalThis.fetch = async (url, opts) => {
   if (mockFetch && String(url).startsWith('https://storage.example.invalid/')) { r2Calls.push({ url: String(url), method: opts?.method || 'GET' }); return new Response('', { status: 200, headers: { etag: 'mock' } }); }
+  if (mockFetch === 'image' && String(url).startsWith('https://93.184.216.34/')) { imageFetchCalls.push(String(url)); return new Response(PNG, { status: 200, headers: { 'Content-Type': 'image/png' } }); }
   return realFetch(url, opts);
 };
 
@@ -426,6 +428,130 @@ try {
     } });
     assert.equal(legacy.status, 201, legacy.text);
     assert.equal(legacy.j.article.image, legacyImg, '기존 공개 URL 그대로 유지');
+  }
+
+  /* ---- E) v14.58 비공개(등록대기·엠바고) 기사의 사진방 선택·URL 지정 사진 → 비공개 사본 · 공개 승격 ---- */
+  {
+    mockFetch = 'image'; imageFetchCalls = [];
+    const adminSession = await login('gnadmin');
+    // ⑤ 사진방(공개 업로드) 사진 한 장 — 이 원본은 다른 공개 기사에서도 쓰므로 계속 보존돼야 한다
+    const mediaPost = await api('POST', '/api/media-library', { json: { title: '사진방 원본 사진', category: '기관 전경', image_base64: PNG_B64 } });
+    assert.equal(mediaPost.status, 201, mediaPost.text);
+    const mediaUrl = mediaPost.j.item.url;
+    assert.ok(mediaUrl.startsWith('/uploads/'), '사진방 공개 URL: ' + mediaUrl);
+    const mediaFile = path.join(uploadsDir, mediaUrl.replace('/uploads/', ''));
+    assert.equal(fs.existsSync(mediaFile), true, '사진방 원본 파일 존재');
+
+    // ① draft 기사 생성 — image_url 로 사진방(같은 고객사 공개) 사진 지정 → 비공개 사본 저장
+    const d1 = await api('POST', '/api/onjo/articles', { json: {
+      external_id: 'onjo-' + '8'.repeat(64), title: '등록대기 사진방 선택 기사', body: '본문입니다.', status: 'draft', image_url: mediaUrl, image_caption: '설명', image_credit: '기관', image_alt: '대체',
+    } });
+    assert.equal(d1.status, 201, d1.text);
+    const d1Id = d1.j.id;
+    const d1Img = d1.j.article.image;
+    assert.ok(d1Img.includes('/api/onjo/private-media/'), 'draft 사진방 사진은 비공개 사본 URL: ' + d1Img);
+    assert.notEqual(d1Img, mediaUrl, '공개 URL 을 그대로 쓰지 않는다');
+    const d1Name = uploads.privateMediaName(d1Img);
+    const d1File = path.join(tenantDir, 'private-media', d1Name);
+    assert.equal(fs.existsSync(d1File), true, 'private-media 폴더에 비공개 사본 저장');
+    assert.equal(fs.existsSync(mediaFile), true, '⑤ 사진방 원본 공개 파일은 그대로 보존');
+    assert.equal((await nativeFetch(base + mediaUrl)).status, 200, '⑤ 사진방 원본은 공개 URL 로 계속 200');
+    // 익명 401 · X-API-Key 200 · 관리자 세션 200
+    const d1Path = privatePathOf(d1Img);
+    assert.equal((await nativeFetch(base + d1Path)).status, 401, '비공개 사본 익명 401');
+    const d1Key = await nativeFetch(base + d1Path, { headers: { 'x-api-key': API_KEY } });
+    assert.equal(d1Key.status, 200, '비공개 사본 X-API-Key 200');
+    assert.ok(Buffer.from(await d1Key.arrayBuffer()).length > 100);
+    assert.equal((await nativeFetch(base + d1Path, { headers: { cookie: adminSession.cookie } })).status, 200, '관리자 세션 200');
+    assert.equal(dbRow('SELECT article_id FROM private_media WHERE name=?', d1Name).article_id, d1Id, 'private_media 등록');
+    // ② 공개(published) 전환 → 공개 경로로 승격, 익명 200
+    const d1Pub = await api('PATCH', `/api/onjo/articles/${d1Id}`, { json: { status: 'published' } });
+    assert.equal(d1Pub.status, 200, d1Pub.text);
+    const d1PubUrl = d1Pub.j.article.image;
+    assert.ok(d1PubUrl.startsWith('/uploads/') && !d1PubUrl.includes('/private-media/'), '공개 전환 → 공개 경로 승격: ' + d1PubUrl);
+    assert.equal((await nativeFetch(base + d1PubUrl)).status, 200, '승격된 공개 사진 200');
+    assert.equal(fs.existsSync(d1File), false, '승격 후 비공개 사본 정리');
+    assert.equal(fs.existsSync(mediaFile), true, '⑤ 승격 후에도 사진방 원본은 보존');
+    const oldAnon = await nativeFetch(base + d1Path, { redirect: 'manual' });
+    assert.equal(oldAnon.status, 302, '옛 비공개 주소 → 공개 주소 302');
+    assert.equal(oldAnon.headers.get('location'), d1PubUrl);
+
+    // ①-b PATCH — 등록대기 기사에 image_url 로 외부(공개 IP) 사진 지정 → SSRF 검증 통과 후 비공개 사본
+    const d2 = await api('POST', '/api/onjo/articles', { json: { external_id: 'onjo-' + '9'.repeat(64), title: '등록대기 외부 사진 PATCH', body: '본문입니다.', status: 'draft' } });
+    assert.equal(d2.status, 201, d2.text);
+    const extUrl = 'https://93.184.216.34/news/photo.png';
+    const d2p = await api('PATCH', `/api/onjo/articles/${d2.j.id}`, { json: { image_url: extUrl } });
+    assert.equal(d2p.status, 200, d2p.text);
+    assert.ok(d2p.j.article.image.includes('/api/onjo/private-media/'), 'PATCH 외부 사진 → 비공개 사본: ' + d2p.j.article.image);
+    assert.ok(imageFetchCalls.includes(extUrl), '외부 URL 을 SSRF 검증 후 내려받음');
+    assert.equal((await nativeFetch(base + privatePathOf(d2p.j.article.image))).status, 401, '익명 401');
+    assert.equal((await nativeFetch(base + privatePathOf(d2p.j.article.image), { headers: { 'x-api-key': API_KEY } })).status, 200, 'X-API-Key 200');
+    const d2Pub = await api('PATCH', `/api/onjo/articles/${d2.j.id}`, { json: { status: 'published' } });
+    assert.equal(d2Pub.status, 200);
+    assert.ok(d2Pub.j.article.image.startsWith('/uploads/'), '② 공개 승격: ' + d2Pub.j.article.image);
+    assert.equal((await nativeFetch(base + d2Pub.j.article.image)).status, 200, '공개 사진 200');
+
+    // ①-c 엠바고(embargo) 기사도 같은 비공개 정책 — 사진방 사진 선택 시 비공개 사본
+    const embFuture = new Date(Date.now() + 3600 * 1000).toISOString();
+    const d3 = await api('POST', '/api/onjo/articles', { json: { external_id: 'onjo-' + 'a'.repeat(64), title: '엠바고 사진방 선택', body: '본문입니다.', status: 'embargo', embargo_at: embFuture, image_url: mediaUrl } });
+    assert.equal(d3.status, 201, d3.text);
+    assert.ok(d3.j.article.image.includes('/api/onjo/private-media/'), '엠바고 사진방 사진도 비공개 사본: ' + d3.j.article.image);
+    assert.equal((await nativeFetch(base + privatePathOf(d3.j.article.image))).status, 401, '엠바고 비공개 사본 익명 401');
+    assert.equal((await nativeFetch(base + mediaUrl)).status, 200, '⑤ 사진방 원본은 계속 공개');
+
+    // ①-d 관리자 편집창(/admin/articles/save) — 등록대기 기사에서 사진방 사진(image_url) 선택 → 비공개 사본 · 이후 즉시출력 저장 시 공개 승격
+    const admSave = await postForm('/admin/articles/save', { _csrf: adminSession.token, id: '', title: '관리자 사진방 선택 등록대기', body: '본문입니다.', status: 'draft', image_url: mediaUrl }, adminSession.cookie);
+    assert.equal(admSave.status, 302, admSave.body.slice(0, 200));
+    const admRow = dbRow("SELECT id, image, status FROM articles WHERE title='관리자 사진방 선택 등록대기'");
+    assert.equal(admRow.status, 'draft');
+    assert.ok(String(admRow.image).includes('/api/onjo/private-media/'), '관리자 편집창 사진방 선택 → 비공개 사본: ' + admRow.image);
+    const admPrivPath = privatePathOf(admRow.image);
+    assert.equal((await nativeFetch(base + admPrivPath)).status, 401, '관리자 편집창 비공개 사본 익명 401');
+    assert.equal((await nativeFetch(base + admPrivPath, { headers: { 'x-api-key': API_KEY } })).status, 200, 'X-API-Key 200');
+    assert.equal(fs.existsSync(mediaFile), true, '⑤ 사진방 원본 보존(관리자 편집창)');
+    const admPub = await postForm('/admin/articles/save', { _csrf: adminSession.token, id: String(admRow.id), title: '관리자 사진방 선택 등록대기', body: '본문입니다.', status: 'published', image_url: admRow.image }, adminSession.cookie);
+    assert.equal(admPub.status, 302, admPub.body.slice(0, 200));
+    const admPubRow = dbRow('SELECT image, status FROM articles WHERE id=?', admRow.id);
+    assert.equal(admPubRow.status, 'published');
+    assert.ok(String(admPubRow.image).startsWith('/uploads/') && !String(admPubRow.image).includes('/private-media/'), '관리자 즉시출력 → 공개 승격: ' + admPubRow.image);
+    assert.equal((await nativeFetch(base + admPubRow.image)).status, 200, '승격 공개 사진 200');
+
+    // ③ SSRF(사설 IP·루프백) 차단 → 400, 실제 요청 없음 · 기사 생성/변경 없음
+    imageFetchCalls = [];
+    for (const badUrl of ['http://127.0.0.1/secret.png', 'http://10.0.0.5/a.png', 'http://169.254.169.254/latest/meta-data', 'http://[::1]/a.png', 'http://localhost/a.png', 'http://foo.internal/a.png']) {
+      const ssrf = await api('POST', '/api/onjo/articles', { json: { external_id: 'onjo-' + 'b'.repeat(64), title: 'SSRF 차단 시험', body: '본문입니다.', status: 'draft', image_url: badUrl } });
+      assert.equal(ssrf.status, 400, `SSRF 차단 400: ${badUrl} (${ssrf.text})`);
+      assert.equal(ssrf.j.ok, false);
+    }
+    assert.equal(dbRow("SELECT id FROM articles WHERE title='SSRF 차단 시험'"), undefined, 'SSRF 차단 시 기사 생성 없음');
+    const ssrfPatch = await api('PATCH', `/api/onjo/articles/${d3.j.id}`, { json: { image_url: 'http://127.0.0.1/secret.png' } });
+    assert.equal(ssrfPatch.status, 400, 'PATCH SSRF 400');
+    assert.equal(dbRow('SELECT image FROM articles WHERE id=?', d3.j.id).image, d3.j.article.image, 'PATCH 차단 시 기존 사진 유지');
+    const ssrfAdmin = await postForm('/admin/articles/save', { _csrf: adminSession.token, id: String(admRow.id), title: '관리자 사진방 선택 등록대기', body: '본문입니다.', status: 'draft', image_url: 'http://127.0.0.1/secret.png' }, adminSession.cookie);
+    assert.equal(ssrfAdmin.status, 302);
+    assert.ok(String(ssrfAdmin.location).includes('err=1'), '관리자 편집창 SSRF → 오류로 되돌림');
+    assert.ok(!dbRow('SELECT image FROM articles WHERE id=?', admRow.id).image.includes('127.0.0.1'), '관리자 편집창 SSRF — 저장 안 됨');
+    assert.equal(imageFetchCalls.length, 0, '차단 주소로 fetch 요청 없음');
+
+    // ④ 타 고객사 tenants/<other>/ 경로 → 403 (draft 생성·PATCH·관리자 편집창 모두)
+    const foreign2 = 'https://media.onjo.kr/gn365/tenants/sisapick/uploads/2026/12/other2.webp';
+    const fCreateDraft = await api('POST', '/api/onjo/articles', { json: { external_id: 'onjo-' + 'c'.repeat(64), title: '타 고객사 사진 draft', body: '본문입니다.', status: 'draft', image_url: foreign2 } });
+    assert.equal(fCreateDraft.status, 403, fCreateDraft.text);
+    assert.equal(fCreateDraft.j.error, 'forbidden_tenant_media');
+    const fPatchDraft = await api('PATCH', `/api/onjo/articles/${d3.j.id}`, { json: { image_url: foreign2 } });
+    assert.equal(fPatchDraft.status, 403, 'draft PATCH 타 고객사 사진 403');
+    const fAdmin = await postForm('/admin/articles/save', { _csrf: adminSession.token, id: '', title: '타 고객사 사진 관리자', body: '본문입니다.', status: 'draft', image_url: foreign2 }, adminSession.cookie);
+    assert.equal(fAdmin.status, 403, '관리자 편집창 타 고객사 사진 403');
+    assert.equal(dbRow("SELECT id FROM articles WHERE title='타 고객사 사진 관리자'"), undefined);
+
+    // 공개(published) 기사에서는 기존처럼 공개 URL 그대로 유지(비공개 복사 없음)
+    const pubKeep = await api('POST', '/api/onjo/articles', { json: { external_id: 'onjo-' + 'd'.repeat(64), title: '공개 기사 사진방 사진', body: '본문입니다.', status: 'published', image_url: mediaUrl } });
+    assert.equal(pubKeep.status, 201, pubKeep.text);
+    assert.equal(pubKeep.j.article.image, mediaUrl, 'published 기사는 공개 URL 그대로');
+    // 과거 이관 기사의 기존 공개 URL(비공개 복사·변경 없음)
+    assert.equal((await nativeFetch(base + mediaUrl)).status, 200, '사진방 원본 최종 보존');
+    assert.equal(fs.existsSync(mediaFile), true, '⑤ 사진방 원본 최종 파일 보존');
+    mockFetch = null;
   }
 } finally {
   globalThis.fetch = nativeFetch;

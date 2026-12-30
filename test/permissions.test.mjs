@@ -188,7 +188,7 @@ const { createNewsServer } = await import('../server.mjs');
 
 const API_KEY = 'fixture-permissions-key';
 const PW = 'pw-test-1234';
-let hqId, adminId, rep1Id, rep2Id, rep3Id, rep4Id, rep5Id, readerId, categoryId, articleRep1Draft, articleRep1Published, articleRep2, articleRep3, articleLegacyShared, articleLegacyUnique;
+let hqId, adminId, rep1Id, rep2Id, rep3Id, rep4Id, rep5Id, rep6InactiveId, readerId, categoryId, articleRep1Draft, articleRep1Published, articleRep2, articleRep3, articleLegacyShared, articleLegacyUnique;
 {
   const db = new DatabaseSync(path.join(tenantDir, 'site.db'));
   initSchema(db);
@@ -207,6 +207,10 @@ let hqId, adminId, rep1Id, rep2Id, rep3Id, rep4Id, rep5Id, readerId, categoryId,
   rep3Id = Number(insUser.run('parkms', hashPassword(PW), '박무숙', 'goodnews@goodnews365.net', 'reporter', now).lastInsertRowid);
   rep4Id = Number(insUser.run('kimdh', hashPassword(PW), '김두한', 'goodnews@goodnews365.net', 'reporter', now).lastInsertRowid);
   rep5Id = Number(insUser.run('parkhs', hashPassword(PW), '박희숙', 'goodnews@goodnews365.net', 'reporter', now).lastInsertRowid);
+  // v14.58: author_user_id 검증용 비활성 기자(active=0)
+  db.exec('ALTER TABLE users ADD COLUMN active INTEGER DEFAULT 1');
+  rep6InactiveId = Number(insUser.run('leaver', hashPassword(PW), '퇴사기자', 'leaver@goodnews365.net', 'reporter', now).lastInsertRowid);
+  db.prepare('UPDATE users SET active = 0 WHERE id = ?').run(rep6InactiveId);
   const insArt = db.prepare('INSERT INTO articles (title, body, status, category_id, reporter, reporter_email, author_user_id, published_at, created_at, updated_at, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   articleRep1Draft = Number(insArt.run('송경화 초안', '본문', 'draft', categoryId, '송경화', 'song@goodnews365.net', rep1Id, null, now, now, 'admin').lastInsertRowid);
   articleRep1Published = Number(insArt.run('송경화 출력 기사', '본문', 'published', categoryId, '송경화', 'song@goodnews365.net', rep1Id, now, now, now, 'admin').lastInsertRowid);
@@ -443,6 +447,79 @@ try {
   // API 로 들어온 박무숙 기사는 박무숙만 편집하고, 김두한은 403
   assert.equal((await getPage(`/admin/articles/${apiMatch.j.id}/edit`, parkms.cookie)).status, 200, 'API 로 들어온 본인 기사 편집 200');
   assert.equal((await getPage(`/admin/articles/${apiMatch.j.id}/edit`, kimdh.cookie)).status, 403, 'API 로 들어온 공용 이메일 타인 기사 편집 403');
+
+  /* ---------- 3-4d) v14.58 온조 API author_user_id 직접 전달·검증 ---------- */
+  {
+    const health = await (await fetch(base + '/api/health')).json();
+    assert.equal(health.author_user_id_api, 'v1', '/api/health author_user_id_api=v1');
+    // ① 활성 기자 ID — reporter/email 비어 있으면 계정 값으로 보조, 응답 article 에 author_user_id 포함
+    const direct = await apiCreateArticle({ title: 'API author_user_id 기자 지정', body: '본문', status: 'draft', author_user_id: rep3Id });
+    assert.equal(direct.status, 201, JSON.stringify(direct.j));
+    assert.equal(direct.j.article.author_user_id, rep3Id, '응답 article.author_user_id');
+    let row = dbRow('SELECT author_user_id, reporter, reporter_email FROM articles WHERE id=?', direct.j.id);
+    assert.equal(Number(row.author_user_id), rep3Id);
+    assert.equal(row.reporter, '박무숙', '빈 reporter 는 계정 이름으로 보조');
+    assert.equal(row.reporter_email, 'goodnews@goodnews365.net', '빈 reporter_email 은 계정 이메일로 보조');
+    // ② 이미 전달한 reporter/reporter_email 은 그대로 보존(데스크 공용 이메일 포함)
+    const keep = await apiCreateArticle({ title: 'API author_user_id 값 보존', body: '본문', status: 'draft', author_user_id: String(rep4Id), reporter: '김두한 기자', reporter_email: 'desk@goodnews365.net' });
+    assert.equal(keep.status, 201, JSON.stringify(keep.j));
+    assert.equal(keep.j.article.author_user_id, rep4Id, '문자열 정수도 허용');
+    row = dbRow('SELECT author_user_id, reporter, reporter_email FROM articles WHERE id=?', keep.j.id);
+    assert.equal(Number(row.author_user_id), rep4Id);
+    assert.equal(row.reporter, '김두한 기자', '전달한 reporter 보존');
+    assert.equal(row.reporter_email, 'desk@goodnews365.net', '전달한 reporter_email 보존');
+    // ③ admin 계정도 허용
+    const adm = await apiCreateArticle({ title: 'API author_user_id 관리자', body: '본문', status: 'draft', author_user_id: adminId, reporter: '편집국' });
+    assert.equal(adm.status, 201, JSON.stringify(adm.j));
+    assert.equal(adm.j.article.author_user_id, adminId);
+    row = dbRow('SELECT reporter, reporter_email FROM articles WHERE id=?', adm.j.id);
+    assert.equal(row.reporter, '편집국', '전달한 reporter 보존');
+    assert.equal(row.reporter_email, 'admin@goodnews365.net', '빈 reporter_email 만 보조');
+    // ④ 거부: reader · hq · 비활성 · 미존재 · 비정수 · 0/음수 → 400 invalid_author_user_id
+    for (const [label, val] of [['reader', readerId], ['hq', hqId], ['비활성', rep6InactiveId], ['미존재', 999999], ['문자', 'abc'], ['소수', '1.5'], ['0', 0], ['음수', -3], ['빈 문자열', '']]) {
+      const bad = await apiCreateArticle({ title: `API author_user_id 거부 ${label}`, body: '본문', status: 'draft', author_user_id: val });
+      assert.equal(bad.status, 400, `author_user_id ${label} → 400`);
+      assert.equal(bad.j.error, 'invalid_author_user_id', `author_user_id ${label} error code`);
+      assert.equal(dbRow('SELECT id FROM articles WHERE title=?', `API author_user_id 거부 ${label}`), undefined, `author_user_id ${label} — 기사 생성되지 않음`);
+    }
+    // ⑤ PATCH 로 author_user_id 변경 — 활성 계정이면 기록, reporter/email 은 비어 있을 때만 보조
+    const blank = await apiCreateArticle({ title: 'API PATCH 작성자 변경 대상', body: '본문', status: 'draft' });
+    assert.equal(blank.status, 201, JSON.stringify(blank.j));
+    assert.equal(blank.j.article.author_user_id, null);
+    const pr = await fetch(base + `/api/onjo/articles/${blank.j.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-api-key': API_KEY }, body: JSON.stringify({ author_user_id: rep5Id }) });
+    const pj = await pr.json();
+    assert.equal(pr.status, 200, JSON.stringify(pj));
+    assert.equal(pj.article.author_user_id, rep5Id, 'PATCH 응답 author_user_id');
+    row = dbRow('SELECT author_user_id, reporter, reporter_email FROM articles WHERE id=?', blank.j.id);
+    assert.equal(Number(row.author_user_id), rep5Id);
+    assert.equal(row.reporter, '박희숙', '비어 있던 reporter 보조');
+    assert.equal(row.reporter_email, 'goodnews@goodnews365.net', '비어 있던 reporter_email 보조');
+    // 이미 적힌 reporter/reporter_email 은 PATCH 로 작성자만 바꿔도 보존
+    const pr2 = await fetch(base + `/api/onjo/articles/${blank.j.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-api-key': API_KEY }, body: JSON.stringify({ author_user_id: rep3Id, reporter: '박무숙', reporter_email: 'goodnews@goodnews365.net' }) });
+    assert.equal(pr2.status, 200);
+    row = dbRow('SELECT author_user_id, reporter, reporter_email FROM articles WHERE id=?', blank.j.id);
+    assert.equal(Number(row.author_user_id), rep3Id);
+    assert.equal(row.reporter, '박무숙');
+    const pr3 = await fetch(base + `/api/onjo/articles/${blank.j.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-api-key': API_KEY }, body: JSON.stringify({ author_user_id: rep4Id }) });
+    assert.equal(pr3.status, 200);
+    row = dbRow('SELECT author_user_id, reporter, reporter_email FROM articles WHERE id=?', blank.j.id);
+    assert.equal(Number(row.author_user_id), rep4Id);
+    assert.equal(row.reporter, '박무숙', '이미 전달된 reporter 보존');
+    assert.equal(row.reporter_email, 'goodnews@goodnews365.net', '이미 전달된 reporter_email 보존');
+    // PATCH 거부: reader·hq·비활성·비정수 → 400, DB 변경 없음
+    for (const [label, val] of [['reader', readerId], ['hq', hqId], ['비활성', rep6InactiveId], ['문자', 'xyz']]) {
+      const badP = await fetch(base + `/api/onjo/articles/${blank.j.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-api-key': API_KEY }, body: JSON.stringify({ author_user_id: val, title: '바뀌면 안 되는 제목' }) });
+      const bj = await badP.json();
+      assert.equal(badP.status, 400, `PATCH author_user_id ${label} → 400`);
+      assert.equal(bj.error, 'invalid_author_user_id');
+    }
+    row = dbRow('SELECT author_user_id, title FROM articles WHERE id=?', blank.j.id);
+    assert.equal(Number(row.author_user_id), rep4Id, '거부된 PATCH 로 작성자 변경 없음');
+    assert.equal(row.title, 'API PATCH 작성자 변경 대상', '거부된 PATCH 로 제목 변경 없음');
+    // 하위 호환: author_user_id 없이 들어온 기존 요청은 현행 이름+이메일 유일 매칭 유지(3-4c 결과 그대로)
+    assert.equal(Number(dbRow('SELECT author_user_id FROM articles WHERE id=?', apiMatch.j.id).author_user_id), rep3Id);
+    assert.equal(dbRow('SELECT author_user_id FROM articles WHERE id=?', apiNoName.j.id).author_user_id, null);
+  }
 
   /* ---------- 3-5) 고객사 admin: /admin/users 목록·드롭다운에서 hq 절대 제외 · hq 수정 403 ---------- */
   const adminUsers = await getPage('/admin/users', admin.cookie);
