@@ -189,10 +189,11 @@ const privatePathOf = (url) => new URL(url, base).pathname;
 let mockFetch = null;
 let r2Calls = [];
 let imageFetchCalls = [];
+let imageFetchHook = null;
 const realFetch = nativeFetch;
 globalThis.fetch = async (url, opts) => {
   if (mockFetch && String(url).startsWith('https://storage.example.invalid/')) { r2Calls.push({ url: String(url), method: opts?.method || 'GET' }); return new Response('', { status: 200, headers: { etag: 'mock' } }); }
-  if (mockFetch === 'image' && String(url).startsWith('https://93.184.216.34/')) { imageFetchCalls.push(String(url)); return new Response(PNG, { status: 200, headers: { 'Content-Type': 'image/png' } }); }
+  if (mockFetch === 'image' && String(url).startsWith('https://93.184.216.34/')) { imageFetchCalls.push(String(url)); if (imageFetchHook) { const h = imageFetchHook; imageFetchHook = null; h(String(url)); } return new Response(PNG, { status: 200, headers: { 'Content-Type': 'image/png' } }); }
   return realFetch(url, opts);
 };
 
@@ -551,6 +552,82 @@ try {
     // 과거 이관 기사의 기존 공개 URL(비공개 복사·변경 없음)
     assert.equal((await nativeFetch(base + mediaUrl)).status, 200, '사진방 원본 최종 보존');
     assert.equal(fs.existsSync(mediaFile), true, '⑤ 사진방 원본 최종 파일 보존');
+    mockFetch = null;
+  }
+
+  /* ---- F) v14.58: 사진 저장·복사 await 뒤 INSERT/UPDATE 직전 작성자 재검증 · 임시 비공개 사진 정리 ---- */
+  {
+    mockFetch = 'image';
+    const nowIso = new Date().toISOString();
+    const mkUser = (username, name, email, role = 'reporter', active = 1) => Number(dbRun('INSERT INTO users (username, password_hash, display_name, email, role, created_at, active) VALUES (?,?,?,?,?,?,?)', username, 'x', name, email, role, nowIso, active).lastInsertRowid);
+    const privDir = path.join(tenantDir, 'private-media');
+    const privCount = () => (fs.existsSync(privDir) ? fs.readdirSync(privDir).length : 0);
+    const pmCount = () => Number(dbRow('SELECT COUNT(*) AS n FROM private_media').n);
+
+    // ① 생성: 외부 사진을 내려받는 도중 계정이 비활성화되면 INSERT 직전 재검증 → 400 · 기사 없음 · 임시 비공개 사진·행 정리
+    const u1 = mkUser('raceoff', '조유리', 'yuri@goodnews365.net');
+    const files1 = privCount(); const rows1 = pmCount();
+    imageFetchHook = () => { dbRun('UPDATE users SET active = 0 WHERE id = ?', u1); };
+    const race1 = await api('POST', '/api/onjo/articles', { json: { external_id: 'onjo-' + '1'.repeat(63) + 'a', title: '레이스 비활성 생성', body: '본문입니다.', status: 'draft', author_user_id: u1, image_url: 'https://93.184.216.34/race/off.png' } });
+    imageFetchHook = null;
+    assert.equal(race1.status, 400, race1.text);
+    assert.equal(race1.j.error, 'invalid_author_user_id');
+    assert.equal(dbRow("SELECT id FROM articles WHERE title='레이스 비활성 생성'"), undefined, '비활성화된 계정 — 기사 생성 없음');
+    assert.equal(privCount(), files1, '임시 비공개 사진 파일 정리');
+    assert.equal(pmCount(), rows1, '임시 private_media 행 정리');
+
+    // ② 생성: 처리 중 역할이 reader 로 바뀌어도 INSERT 직전 재검증 → 400 · 정리
+    const u2 = mkUser('raceread', '이민수', 'minsu@goodnews365.net');
+    const files2 = privCount(); const rows2 = pmCount();
+    imageFetchHook = () => { dbRun("UPDATE users SET role = 'reader' WHERE id = ?", u2); };
+    const race2 = await api('POST', '/api/onjo/articles', { json: { external_id: 'onjo-' + '2'.repeat(63) + 'a', title: '레이스 역할 변경 생성', body: '본문입니다.', status: 'draft', reporter_id: u2, image_url: 'https://93.184.216.34/race/reader.png' } });
+    imageFetchHook = null;
+    assert.equal(race2.status, 400, race2.text);
+    assert.equal(race2.j.error, 'invalid_author_user_id');
+    assert.equal(dbRow("SELECT id FROM articles WHERE title='레이스 역할 변경 생성'"), undefined);
+    assert.equal(privCount(), files2, '역할 변경 — 임시 비공개 사진 정리');
+    assert.equal(pmCount(), rows2, '역할 변경 — 임시 private_media 행 정리');
+
+    // ③ 생성: reporter 이름이 계정 이름과 다르면 사진 복사 뒤라도 400 author_name_mismatch · 정리
+    const u3 = mkUser('racename', '박유진', 'yujin@goodnews365.net');
+    const files3 = privCount(); const rows3 = pmCount();
+    const race3 = await api('POST', '/api/onjo/articles', { json: { external_id: 'onjo-' + '3'.repeat(63) + 'a', title: '레이스 이름 불일치', body: '본문입니다.', status: 'draft', author_user_id: u3, reporter: '박유진 기자', image_url: 'https://93.184.216.34/race/name.png' } });
+    assert.equal(race3.status, 400, race3.text);
+    assert.equal(race3.j.error, 'author_name_mismatch');
+    assert.equal(dbRow("SELECT id FROM articles WHERE title='레이스 이름 불일치'"), undefined);
+    assert.equal(privCount(), files3, '이름 불일치 — 임시 비공개 사진 정리');
+    assert.equal(pmCount(), rows3, '이름 불일치 — 임시 private_media 행 정리');
+    // 같은 이름이면 통과(대조군)
+    const okName = await api('POST', '/api/onjo/articles', { json: { external_id: 'onjo-' + '4'.repeat(63) + 'a', title: '레이스 이름 일치', body: '본문입니다.', status: 'draft', author_user_id: u3, reporter: '박유진', image_url: 'https://93.184.216.34/race/name-ok.png' } });
+    assert.equal(okName.status, 201, okName.text);
+    assert.equal(okName.j.article.author_user_id, u3);
+    assert.ok(okName.j.article.image.includes('/api/onjo/private-media/'), '이름 일치 — 비공개 사본 정상 저장');
+
+    // ④ PATCH: 대표 사진 교체(비동기 복사) 중 계정이 비활성화되면 UPDATE 직전 재검증 → 400 · 기존 사진·작성자 그대로 · 기존 비공개 사진 유지
+    const u4 = mkUser('racepatch', '정하늘', 'haneul@goodnews365.net');
+    const seed = await api('POST', '/api/onjo/articles', { json: { external_id: 'onjo-' + '5'.repeat(63) + 'a', title: '레이스 PATCH 대상', body: '본문입니다.', status: 'draft', author_user_id: u4, image_base64: PNG_B64 } });
+    assert.equal(seed.status, 201, seed.text);
+    const seedImg = seed.j.article.image;
+    assert.ok(seedImg.includes('/api/onjo/private-media/'), seedImg);
+    const seedPath = privatePathOf(seedImg);
+    const files4 = privCount(); const rows4 = pmCount();
+    imageFetchHook = () => { dbRun('UPDATE users SET active = 0 WHERE id = ?', u4); };
+    const racePatch = await api('PATCH', `/api/onjo/articles/${seed.j.id}`, { json: { author_user_id: u4, image_url: 'https://93.184.216.34/race/patch.png' } });
+    imageFetchHook = null;
+    assert.equal(racePatch.status, 400, racePatch.text);
+    assert.equal(racePatch.j.error, 'invalid_author_user_id');
+    const afterRow = dbRow('SELECT image, author_user_id FROM articles WHERE id=?', seed.j.id);
+    assert.equal(afterRow.image, seedImg, 'UPDATE 전 중단 — 기존 대표 사진 유지');
+    assert.equal(Number(afterRow.author_user_id), u4);
+    assert.equal((await nativeFetch(base + seedPath, { headers: { 'x-api-key': API_KEY } })).status, 200, '기존 비공개 사진은 그대로 살아 있다');
+    assert.equal(privCount(), files4, '새 임시 비공개 사진 정리');
+    assert.equal(pmCount(), rows4, '새 임시 private_media 행 정리');
+    // PATCH 이름 불일치 — 기존 사진 유지
+    const racePatch2 = await api('PATCH', `/api/onjo/articles/${seed.j.id}`, { json: { reporter_id: u3, reporter: '다른사람', image_url: 'https://93.184.216.34/race/name.png' } });
+    assert.equal(racePatch2.status, 400, racePatch2.text);
+    assert.equal(racePatch2.j.error, 'author_name_mismatch');
+    assert.equal(dbRow('SELECT image FROM articles WHERE id=?', seed.j.id).image, seedImg, '이름 불일치 PATCH — 기존 사진 유지');
+    assert.equal((await nativeFetch(base + seedPath, { headers: { 'x-api-key': API_KEY } })).status, 200, '기존 비공개 사진 유지(이름 불일치)');
     mockFetch = null;
   }
 } finally {

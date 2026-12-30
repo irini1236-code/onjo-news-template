@@ -8,7 +8,7 @@ import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, split
 import { parseRequest, sendJson, redirect, clientIp, isSameOrigin } from '../http.mjs';
 import { checkApiKey, checkCsrf, getSessionUser, normalizeRole, canAccessAdmin, isAdminRole, canEditArticle, canDeleteComment } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
-import { saveMedia, validatePhotoJpeg, deleteUploadByUrl, decodeBase64, sniffExt, extMime, IMAGE_EXTS, MEDIA_EXTS, registerPrivateMedia, deletePrivateMediaByUrl, promoteArticleImage, sweepDueEmbargoImages, isPrivateMediaUrl, privateMediaName, privateMediaRow, privateMediaFile, foreignTenantId, copyImageToPrivateMedia } from '../uploads.mjs';
+import { saveMedia, validatePhotoJpeg, deleteUploadByUrl, decodeBase64, sniffExt, extMime, IMAGE_EXTS, MEDIA_EXTS, registerPrivateMedia, deletePrivateMediaByUrl, deletePrivateMediaByName, promoteArticleImage, sweepDueEmbargoImages, isPrivateMediaUrl, privateMediaName, privateMediaRow, privateMediaFile, foreignTenantId, copyImageToPrivateMedia } from '../uploads.mjs';
 import { MEDIA_CATEGORIES, MEDIA_AUTO_PRIORITY, normalizeMediaCategory, normalizeKeywords, listMedia, insertMedia, mediaPublic } from '../media.mjs';
 import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot, getAllSettings } from '../db.mjs';
 import * as store from '../store.mjs';
@@ -83,6 +83,11 @@ function apiKeyFromReq(req) {
   const auth = String(req.headers.authorization || '');
   const m = /^Bearer\s+(.+)$/i.exec(auth);
   return m ? m[1].trim() : '';
+}
+
+// v14.58: 요청 처리 중 새로 만든 비공개 사진(사용 전) 정리 — INSERT/UPDATE 직전 재검증 실패 시 사용.
+function cleanupNewPrivateMedia(tenant, db, names) {
+  for (const n of names || []) { try { deletePrivateMediaByName(tenant, db, n); } catch { /* ignore */ } }
 }
 
 function authorized(ctx) {
@@ -373,12 +378,14 @@ export async function createArticle(ctx, res) {
   // media
   // v14.56: 등록대기(draft)·엠바고(embargo) 기사 사진은 비공개 보관(인증 라우트로만) — 공개(published) 기사만 공개 경로에 올린다.
   let image = '', imageSha = '', imageInputSha = '';
+  const newPrivateNames = [];
   const media = extractMediaData(f, files);
   const mediaVisibility = status === 'published' ? 'public' : 'private';
   const mediaBaseUrl = siteUrlOf(ctx.settings);
   if (media) {
     try {
       const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true, visibility: mediaVisibility, baseUrl: mediaBaseUrl });
+      if (saved.privateName) newPrivateNames.push(saved.privateName);
       image = saved.url;
       imageSha = saved.sha256 || ''; imageInputSha = saved.inputSha256 || '';
     } catch (e) {
@@ -391,6 +398,7 @@ export async function createArticle(ctx, res) {
       // v14.58: 등록대기·엠바고 기사 대표 사진을 URL(사진방 선택·직접 지정·외부)로 받으면 비공개 사본으로 보관한다.
       try {
         const copied = await copyImageToPrivateMedia(ctx.tenant, ctx.db, refUrl, { baseUrl: mediaBaseUrl });
+        if (copied.privateName) newPrivateNames.push(copied.privateName);
         image = copied.url;
       } catch (e) {
         return apiError(res, e.status || 400, e.code || 'invalid_image', e.message || '이미지를 비공개 보관하지 못했습니다.');
@@ -438,7 +446,8 @@ export async function createArticle(ctx, res) {
   else if (status === 'embargo') publishedAt = embargoAt;
   else publishedAt = null;
 
-  let reporter = pick(f, ['reporter', 'author', 'byline'], 40);
+  const reporterInput = pick(f, ['reporter', 'author', 'byline'], 40);
+  let reporter = reporterInput;
   let reporterEmail = pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80);
   // v14.58: author_user_id 가 있으면 그 계정을 기록하고, reporter/reporter_email 이 비어 있을 때만 계정 값으로 보조로 채운다
   //   (이미 보낸 값은 그대로 보존 — 데스크가 공용 이메일을 보내도 고유 ID 로 정확히 구분).
@@ -458,6 +467,22 @@ export async function createArticle(ctx, res) {
   // Certify only an explicitly media-free fresh API creation; never infer from a legacy blank URL.
   const requestedPhoto=['representative_image_base64','image_base64','imageBase64','photo_base64','photoBase64','banner_base64','bannerBase64','representative_image_url','representativeImageUrl','image_url','imageUrl','photo_url','photoUrl','banner_url','bannerUrl','image','photo','banner'].some(k=>f[k]!=null&&String(f[k]).trim()!=='');
   const emptyConfirmed=/^onjo-[a-f0-9]{64}$/.test(externalId||'')&&!image&&!media&&!requestedPhoto&&!Object.keys(files).length&&!/<img\b/i.test(bodyText)&&!firstBodyImage(bodyText)&&articleType==='news'&&!videoUrl?1:0;
+  // v14.58: 사진 저장·복사 등 모든 await 뒤 INSERT 직전 작성자 재검증 — 송고 도중 계정 비활성·역할 변경·이름 변경을 차단한다.
+  if (authorInput.present) {
+    const freshAuthor = store.findActiveAuthorAccount(ctx.db, authorInput.value);
+    if (!freshAuthor) {
+      cleanupNewPrivateMedia(ctx.tenant, ctx.db, newPrivateNames);
+      return apiError(res, 400, 'invalid_author_user_id', 'author_user_id(또는 reporter_id) 계정이 더 이상 이 고객사의 활성 기자·관리자가 아닙니다.');
+    }
+    if (reporterInput && String(reporterInput).trim() !== String(freshAuthor.name || '').trim()) {
+      cleanupNewPrivateMedia(ctx.tenant, ctx.db, newPrivateNames);
+      return apiError(res, 400, 'author_name_mismatch', '전달한 reporter 이름이 author_user_id 계정 이름과 일치하지 않습니다.');
+    }
+    authorUserId = Number(freshAuthor.id);
+    if (!reporter) reporter = String(freshAuthor.name || '').slice(0, 40);
+    if (!reporterEmail && freshAuthor.email) reporterEmail = String(freshAuthor.email).slice(0, 80);
+  }
+
   const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, author_user_id, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_alt, image_sha256, image_input_sha256, image_empty_confirmed, image_layout, image_align, image_width, body_layout, body_align, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
     .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, secId, reporter, reporterEmail, authorUserId, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageAlt, imageSha, imageInputSha, emptyConfirmed, imageLayout, imageAlign, imageWidth, bodyLayout, bodyAlign, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
@@ -596,6 +621,11 @@ export async function patchArticle(ctx, res, id) {
   const updated = [];
   const sets = [];
   const params = [];
+  const newPrivateNames = [];
+  let prevPrivateToDelete = '';
+  let authorPatchInput = null;
+  let reporterAutoFilled = false;
+  let emailAutoFilled = false;
   const setVal = (col, val, key) => { sets.push(`${col} = ?`); params.push(val); updated.push(key || col); };
   const now = nowIso();
 
@@ -623,13 +653,14 @@ export async function patchArticle(ctx, res, id) {
     if (authorInput.present) {
       const acct = store.findActiveAuthorAccount(ctx.db, str(authorInput.value, 40));
       if (!acct) return apiError(res, 400, 'invalid_author_user_id', 'author_user_id(또는 reporter_id)는 이 고객사의 활성 기자(reporter)·관리자(admin) 계정의 양의 정수 ID여야 합니다.');
+      authorPatchInput = authorInput;
       setVal('author_user_id', Number(acct.id));
       const repIdx = updated.indexOf('reporter');
-      if (repIdx >= 0) { if (!String(params[repIdx] || '').trim() && acct.name) params[repIdx] = String(acct.name).slice(0, 40); }
-      else if (!String(existing.reporter || '').trim() && acct.name) setVal('reporter', String(acct.name).slice(0, 40));
+      if (repIdx >= 0) { if (!String(params[repIdx] || '').trim() && acct.name) { params[repIdx] = String(acct.name).slice(0, 40); reporterAutoFilled = true; } }
+      else if (!String(existing.reporter || '').trim() && acct.name) { setVal('reporter', String(acct.name).slice(0, 40)); reporterAutoFilled = true; }
       const emIdx = updated.indexOf('reporter_email');
-      if (emIdx >= 0) { if (!String(params[emIdx] || '').trim() && acct.email) params[emIdx] = String(acct.email).slice(0, 80); }
-      else if (!String(existing.reporter_email || '').trim() && acct.email) setVal('reporter_email', String(acct.email).slice(0, 80));
+      if (emIdx >= 0) { if (!String(params[emIdx] || '').trim() && acct.email) { params[emIdx] = String(acct.email).slice(0, 80); emailAutoFilled = true; } }
+      else if (!String(existing.reporter_email || '').trim() && acct.email) { setVal('reporter_email', String(acct.email).slice(0, 80)); emailAutoFilled = true; }
     }
   }
   if (hasField(f, ['category', 'category_slug', 'categorySlug', 'section'])) {
@@ -706,15 +737,16 @@ export async function patchArticle(ctx, res, id) {
   const clearImage = parseBool(pick(f, ['remove_image', 'removeImage', 'clear_image'], 10), false);
   if (clearImage) {
     if (existing.image && existing.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, existing.image);
-    if (isPrivateMediaUrl(existing.image)) deletePrivateMediaByUrl(ctx.tenant, ctx.db, existing.image);
+    if (isPrivateMediaUrl(existing.image)) prevPrivateToDelete = existing.image;
     setVal('image', '');
   }
   const media = extractMediaData(f, files);
   if (media) {
     try {
       const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true, visibility: patchMediaVisibility, baseUrl: siteUrlOf(ctx.settings) });
+      if (saved.privateName) newPrivateNames.push(saved.privateName);
       if (existing.image && existing.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, existing.image);
-      if (isPrivateMediaUrl(existing.image) && existing.image !== saved.url) deletePrivateMediaByUrl(ctx.tenant, ctx.db, existing.image);
+      if (isPrivateMediaUrl(existing.image) && existing.image !== saved.url) prevPrivateToDelete = existing.image;
       setVal('image', saved.url);
     } catch (e) {
       return apiError(res, e.status || 400, 'invalid_image', e.message);
@@ -729,12 +761,13 @@ export async function patchArticle(ctx, res, id) {
         // v14.58: 등록대기·엠바고 기사의 대표 사진을 URL(사진방 선택·직접 지정·외부)로 바꾸면 비공개 사본으로 보관한다.
         try {
           const copied = await copyImageToPrivateMedia(ctx.tenant, ctx.db, url, { baseUrl: siteUrlOf(ctx.settings) });
+          if (copied.privateName) newPrivateNames.push(copied.privateName);
           nextImageUrl = copied.url;
         } catch (e) {
           return apiError(res, e.status || 400, e.code || 'invalid_image', e.message || '이미지를 비공개 보관하지 못했습니다.');
         }
       }
-      if (isPrivateMediaUrl(prevImage) && prevImage !== nextImageUrl) deletePrivateMediaByUrl(ctx.tenant, ctx.db, prevImage);
+      if (isPrivateMediaUrl(prevImage) && prevImage !== nextImageUrl) prevPrivateToDelete = prevImage;
       setVal('image', nextImageUrl);
     }
   }
@@ -780,12 +813,34 @@ export async function patchArticle(ctx, res, id) {
     if (p) setVal('published_at', p);
   }
 
+  // v14.58: 사진 저장·복사 등 모든 await 뒤 UPDATE 직전 작성자 재검증 — 처리 중 계정 비활성·역할 변경·이름 변경을 차단한다.
+  if (authorPatchInput) {
+    const freshAuthor = store.findActiveAuthorAccount(ctx.db, authorPatchInput.value);
+    if (!freshAuthor) {
+      cleanupNewPrivateMedia(ctx.tenant, ctx.db, newPrivateNames);
+      return apiError(res, 400, 'invalid_author_user_id', 'author_user_id(또는 reporter_id) 계정이 더 이상 이 고객사의 활성 기자·관리자가 아닙니다.');
+    }
+    const providedName = hasField(f, ['reporter', 'author', 'byline']) ? pick(f, ['reporter', 'author', 'byline'], 40) : '';
+    if (providedName && providedName.trim() !== String(freshAuthor.name || '').trim()) {
+      cleanupNewPrivateMedia(ctx.tenant, ctx.db, newPrivateNames);
+      return apiError(res, 400, 'author_name_mismatch', '전달한 reporter 이름이 author_user_id 계정 이름과 일치하지 않습니다.');
+    }
+    const repIdx = updated.indexOf('reporter');
+    if (repIdx >= 0 && reporterAutoFilled) params[repIdx] = String(freshAuthor.name || '').slice(0, 40);
+    const emIdx = updated.indexOf('reporter_email');
+    if (emIdx >= 0 && emailAutoFilled) params[emIdx] = String(freshAuthor.email || '').slice(0, 80);
+  }
   if (updated.includes('image')) { setVal('image_alt',''); setVal('image_sha256',''); setVal('image_input_sha256',''); }
   if (!sets.length) return sendJson(res, 200, { ok: true, id, updated: [], article: articlePublic(ctx.settings, existing) });
   sets.push('image_empty_confirmed=0');
   setVal('updated_at', now, 'updated_at');
   params.push(id);
   ctx.db.prepare(`UPDATE articles SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+  // v14.58: UPDATE 성공 뒤 이전 비공개 사진 정리(실패·중단 시 기존 사진이 깨지지 않도록 UPDATE 전에는 지우지 않는다)
+  if (prevPrivateToDelete) {
+    const curImg = String((store.getArticle(ctx.db, id) || {}).image || '');
+    if (prevPrivateToDelete !== curImg) deletePrivateMediaByUrl(ctx.tenant, ctx.db, prevPrivateToDelete);
+  }
   // v14.56: 비공개 사진 등록 · 공개 전환(또는 이미 해제된 엠바고) 시 공개 경로로 승격
   {
     let cur = store.getArticle(ctx.db, id);
