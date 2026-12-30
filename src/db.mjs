@@ -192,6 +192,8 @@ CREATE TABLE IF NOT EXISTS articles (
   related_ids TEXT NOT NULL DEFAULT '',
   category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
   secondary_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+  region_primary TEXT NOT NULL DEFAULT '',
+  region_secondary TEXT NOT NULL DEFAULT '',
   reporter TEXT NOT NULL DEFAULT '',
   reporter_email TEXT NOT NULL DEFAULT '',
   author_user_id INTEGER DEFAULT NULL,
@@ -350,6 +352,10 @@ const ARTICLE_MIGRATIONS = [
   ['related_ids', "TEXT NOT NULL DEFAULT ''"],
   // v14.55: 기사 작성자 계정 — 기자(reporter)의 본인 기사 판별·편집 권한에 사용(기존 기사는 NULL → reporter/reporter_email 호환 판별)
   ['author_user_id', 'INTEGER DEFAULT NULL'],
+  // v14.61: 3곳 공통 — 기사 편집창 ‘지역 / 하위분류’ 표준 지역 분류(17개 시·도 → 시·군·구). 1·2차 카테고리와 별개.
+  //   기존 기사는 빈 문자열 유지(비파괴). 저장값은 regions.mjs 의 시·도·시군구 이름.
+  ['region_primary', "TEXT NOT NULL DEFAULT ''"],
+  ['region_secondary', "TEXT NOT NULL DEFAULT ''"],
 ];
 const CATEGORY_MIGRATIONS = [
   ['parent_id', 'INTEGER DEFAULT NULL'],

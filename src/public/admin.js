@@ -162,13 +162,15 @@
   })();
 
   // v14.52: 카테고리 1차 → 2차 연동 드롭다운 — 1차를 바꾸면 2차 목록이 그 하위 카테고리로 즉시 갱신된다.
+  // v14.61: 지역(17개 시·도) → 하위분류(시·군·구)도 같은 방식으로 따로 연동한다(별도 데이터 regionTreeData).
   (function initCategoryCascade() {
-    var dataEl = document.getElementById('catTreeData');
-    if (!dataEl) return;
-    var tree = [];
-    try { tree = JSON.parse(dataEl.textContent || '[]'); } catch (e) { tree = []; }
-    function bind(pri, sec) {
-    if (!pri || !sec) return;
+    function readTree(id) {
+      var dataEl = document.getElementById(id);
+      if (!dataEl) return [];
+      try { return JSON.parse(dataEl.textContent || '[]'); } catch (e) { return []; }
+    }
+    function bind(tree, pri, sec, labelWithKids, labelNoKids) {
+    if (!pri || !sec || !tree.length) return;
     var fill = function (keep) {
       var node = null;
       for (var i = 0; i < tree.length; i++) if (String(tree[i].id) === String(pri.value)) { node = tree[i]; break; }
@@ -176,7 +178,7 @@
       sec.innerHTML = '';
       var none = document.createElement('option');
       none.value = '';
-      none.textContent = kids.length ? '없음 (1차만 적용)' : '없음 (하위 없음)';
+      none.textContent = kids.length ? labelWithKids : labelNoKids;
       sec.appendChild(none);
       kids.forEach(function (k) {
         var o = document.createElement('option');
@@ -189,10 +191,10 @@
       if (!kids.length) sec.value = '';
     };
     pri.addEventListener('change', function () { fill(''); });
-    if (tree.length) fill(sec.value);
+    fill(sec.value);
     }
-    bind(document.getElementById('catPrimary'), document.getElementById('catSecondary'));
-    bind(document.getElementById('regionPrimary'), document.getElementById('regionSecondary'));
+    bind(readTree('catTreeData'), document.getElementById('catPrimary'), document.getElementById('catSecondary'), '없음 (1차만 적용)', '없음 (하위 없음)');
+    bind(readTree('regionTreeData'), document.getElementById('regionPrimary'), document.getElementById('regionSecondary'), '없음 (지역만 적용)', '없음 (지역만 적용)');
   })();
 
   // v14.52: 기자명 선택 드롭다운 — 고르면 기자 이메일 칸을 그 기자의 이메일로 즉시 채운다(직접 입력도 가능).

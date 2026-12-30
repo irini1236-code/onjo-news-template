@@ -21,6 +21,7 @@ import { loginPage, signupPage, dashboardPage, articlesPage, editorPage, banners
 import { getAiQuota, transcriptionConfigured, transcribeAudio, AUDIO_TRANSCRIBE_MAX_BYTES } from '../ai.mjs';
 import { extractDocument, extractZipDocuments, AUDIO_EXTS, DOC_EXTS, extOf, baseName as docBaseName, readZip } from '../doc-extract.mjs';
 import { normalizeAdsenseClientId, siteUrlOf } from '../views/layout.mjs';
+import { validateRegion } from '../regions.mjs';
 import { clearHomeCache } from '../home-cache.mjs';
 
 function str(v, max = 500) {
@@ -253,28 +254,17 @@ export async function articleSave(ctx) {
     }
   }
 
-  // Second independent classification. Missing fields from old clients preserve the saved value.
-  let secondaryCategoryId = existing ? (existing.secondary_category_id ?? null) : null;
-  if (Object.hasOwn(f, 'region_primary')) {
-    const rootRaw = String(f.region_primary ?? '').trim();
-    const childRaw = String(f.region_secondary ?? '').trim();
-    secondaryCategoryId = null;
-    if (rootRaw) {
-      const rootId = Number(rootRaw);
-      const rootCat = Number.isSafeInteger(rootId) && rootId > 0
-        ? db.prepare('SELECT id, parent_id FROM categories WHERE id = ?').get(rootId) : null;
-      if (!rootCat || rootCat.parent_id != null) return back(res, backPath, '지역 분류를 확인해 주세요.', true);
-      secondaryCategoryId = rootCat.id;
-      if (childRaw) {
-        const childId = Number(childRaw);
-        const childCat = Number.isSafeInteger(childId) && childId > 0
-          ? db.prepare('SELECT id, parent_id FROM categories WHERE id = ?').get(childId) : null;
-        if (!childCat || Number(childCat.parent_id) !== rootId) return back(res, backPath, '지역 하위분류를 확인해 주세요.', true);
-        secondaryCategoryId = childCat.id;
-      }
-    } else if (childRaw) {
-      return back(res, backPath, '지역을 먼저 선택해 주세요.', true);
-    }
+  // v14.61: 지역/하위분류 — 대한민국 17개 시·도 → 시·군·구 표준 지역 분류(articles.region_primary / region_secondary).
+  //   기존 2차 카테고리(secondary_category_id)는 이 폼으로 바꾸지 않고 그대로 보존한다(비파괴).
+  //   지역 필드를 보내지 않는 예전 클라이언트는 저장된 지역 값을 그대로 유지한다.
+  const secondaryCategoryId = existing ? (existing.secondary_category_id ?? null) : null;
+  let regionPrimary = existing ? String(existing.region_primary || '') : '';
+  let regionSecondary = existing ? String(existing.region_secondary || '') : '';
+  if (Object.hasOwn(f, 'region_primary') || Object.hasOwn(f, 'region_secondary')) {
+    const checked = validateRegion(f.region_primary, f.region_secondary);
+    if (!checked.ok) return back(res, backPath, checked.error, true);
+    regionPrimary = checked.regionPrimary;
+    regionSecondary = checked.regionSecondary;
   }
 
   const articleType = ['news', 'photo', 'video'].includes(f.article_type) ? f.article_type : 'news';
@@ -381,13 +371,13 @@ export async function articleSave(ctx) {
 
   let articleId;
   if (existing) {
-    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, secondary_category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, image_align=?, image_width=?, image_alt=?, image_sha256=?, image_input_sha256=?, image_empty_confirmed=0, is_top=?, is_top_news=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, body_align=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, secondaryCategoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, imageAlign, imageWidth, image===existing.image ? existing.image_alt : '', image===existing.image ? existing.image_sha256 : '', image===existing.image ? existing.image_input_sha256 : '', isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
+    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, secondary_category_id=?, region_primary=?, region_secondary=?, reporter=?,  reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, image_align=?, image_width=?, image_alt=?, image_sha256=?, image_input_sha256=?, image_empty_confirmed=0, is_top=?, is_top_news=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, body_align=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, secondaryCategoryId, regionPrimary, regionSecondary, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, imageAlign, imageWidth, image===existing.image ? existing.image_alt : '', image===existing.image ? existing.image_sha256 : '', image===existing.image ? existing.image_input_sha256 : '', isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
     articleId = id;
   } else {
-    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, author_user_id, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_align, image_width, is_top, is_top_news, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
-      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, secondaryCategoryId, reporter, reporterEmail, Number(user.id) || null, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
+    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, region_primary, region_secondary, reporter, reporter_email, author_user_id, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_align, image_width, is_top, is_top_news, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
+      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, secondaryCategoryId, regionPrimary, regionSecondary, reporter, reporterEmail, Number(user.id) || null, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
     articleId = Number(info.lastInsertRowid);
   }
   // v14.57: 기존 기사(author_user_id 없음)는 기자가 편집할 수 없다(관리자 전용) — 작성자 계정 기록 코드 없음.

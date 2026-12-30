@@ -164,34 +164,53 @@ try {
   r = await postForm({ _csrf: user.token, id: String(selfId), title: '불일치 카테고리 기사', body: '본문입니다.', status: 'published', category_primary: String(cNews), related_ids: `${selfId},${a2}` });
   assert.equal(db.prepare('SELECT related_ids FROM articles WHERE id = ?').get(selfId).related_ids, String(a2), '자기 자신 제외');
 
-  // Four dropdowns: two independent category paths, persisted in existing columns.
+  // Four dropdowns: 1·2차 카테고리와 지역(17개 시·도 → 시·군·구)은 서로 독립.
+  // v14.61: 지역은 categories 가 아니라 표준 지역 분류(상수)를 쓰고 articles.region_primary / region_secondary 에 저장한다.
   const regionRoot = Number(mkCat.run('local', '지역 보도자료', 5, null, now).lastInsertRowid);
   const regionChild = Number(mkCat.run('hongseong', '홍성군', 6, regionRoot, now).lastInsertRowid);
   const fourCats = [...cats, {id:regionRoot, name:'지역 보도자료', parent_id:null}, {id:regionChild, name:'홍성군', parent_id:regionRoot}];
-  const fields = {_csrf:user.token, title:'지역 분류 검증', body:'본문입니다.', status:'draft', category_primary:String(cNews), category_secondary:String(cPol), region_primary:String(regionRoot), region_secondary:String(regionChild)};
+  const fields = {_csrf:user.token, title:'지역 분류 검증', body:'본문입니다.', status:'draft', category_primary:String(cNews), category_secondary:String(cPol), region_primary:'충남', region_secondary:'홍성군'};
   r=await postForm(fields);
   assert.equal(r.status,302);
   const dual=db.prepare("SELECT * FROM articles WHERE title='지역 분류 검증'").get();
   assert.equal(dual.category_id,cPol);
-  assert.equal(dual.secondary_category_id,regionChild);
+  assert.equal(dual.secondary_category_id,null,'지역 저장은 secondary_category_id 를 쓰지 않는다');
+  assert.equal(dual.region_primary,'충남'); assert.equal(dual.region_secondary,'홍성군');
   assert.equal(dual.status,'draft');
   const htmlDual=editorPage({settings:getAllSettings(db),user,csrf:user.token,article:store.getArticle(db,dual.id),categories:fourCats,isNew:false,query:new URLSearchParams()});
-  for(const [sel, value] of [['catPrimary',cNews],['catSecondary',cPol],['regionPrimary',regionRoot],['regionSecondary',regionChild]]) {
+  for(const [sel, value] of [['catPrimary',String(cNews)],['catSecondary',String(cPol)],['regionPrimary','충남'],['regionSecondary','홍성군']]) {
     const start=htmlDual.indexOf('id="'+sel+'"');
     assert.ok(start>0,sel+' present');
     assert.ok(htmlDual.slice(start,htmlDual.indexOf('</select>',start)).includes('value="'+value+'" selected'),sel+' preselected');
   }
+  const regSelHtml=htmlDual.slice(htmlDual.indexOf('id="regionPrimary"'),htmlDual.indexOf('</select>',htmlDual.indexOf('id="regionPrimary"')));
+  assert.ok(!regSelHtml.includes('>뉴스<') && !regSelHtml.includes('>정치<') && !regSelHtml.includes('지역 보도자료'),'지역 드롭다운에 일반 카테고리가 섞이지 않는다');
+  // 기존 2차 카테고리(secondary_category_id) 값은 지역 저장·해제로 절대 덮어쓰지 않는다.
+  db.prepare('UPDATE articles SET secondary_category_id = ? WHERE id = ?').run(regionChild, dual.id);
+  await postForm({...fields,id:String(dual.id),region_secondary:'천안시'});
+  let after=store.getArticle(db,dual.id);
+  assert.equal(after.region_primary,'충남'); assert.equal(after.region_secondary,'천안시');
+  assert.equal(after.secondary_category_id,regionChild,'기존 2차 카테고리 값 보존');
   const oldClient={...fields,id:String(dual.id)};
   delete oldClient.region_primary; delete oldClient.region_secondary;
   await postForm(oldClient);
-  assert.equal(store.getArticle(db,dual.id).secondary_category_id,regionChild,'legacy save preserves region');
-  await postForm({...fields,id:String(dual.id),region_secondary:String(cSoc)});
-  assert.equal(store.getArticle(db,dual.id).secondary_category_id,regionChild,'invalid cross-parent cannot overwrite region');
-  await postForm({...fields,id:String(dual.id),region_secondary:''});
-  assert.equal(store.getArticle(db,dual.id).secondary_category_id,regionRoot,'root-only selection');
+  after=store.getArticle(db,dual.id);
+  assert.equal(after.region_primary,'충남'); assert.equal(after.region_secondary,'천안시','legacy save preserves region');
+  assert.equal(after.secondary_category_id,regionChild);
+  await postForm({...fields,id:String(dual.id),region_primary:'충남',region_secondary:'종로구'});
+  after=store.getArticle(db,dual.id);
+  assert.equal(after.region_secondary,'천안시','다른 시·도의 시군구는 저장하지 않는다');
+  await postForm({...fields,id:String(dual.id),region_primary:'충남',region_secondary:''});
+  after=store.getArticle(db,dual.id);
+  assert.equal(after.region_primary,'충남'); assert.equal(after.region_secondary,'','root-only selection');
+  await postForm({...fields,id:String(dual.id),region_primary:'',region_secondary:'홍성군'});
+  after=store.getArticle(db,dual.id);
+  assert.equal(after.region_primary,'충남'); assert.equal(after.region_secondary,'','하위분류만 보내면 거부');
   await postForm({...fields,id:String(dual.id),region_primary:'',region_secondary:''});
-  assert.equal(store.getArticle(db,dual.id).secondary_category_id,null,'explicit clear');
-  assert.equal(store.getArticle(db,dual.id).category_id,cPol,'primary unaffected');
+  after=store.getArticle(db,dual.id);
+  assert.equal(after.region_primary,''); assert.equal(after.region_secondary,'','explicit clear');
+  assert.equal(after.secondary_category_id,regionChild,'지역 해제도 secondary_category_id 를 건드리지 않는다');
+  assert.equal(after.category_id,cPol,'primary unaffected');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM categories').get().n,6,'no categories created by form');
   console.log('PASS: independent region dropdown / save / reopen / legacy preservation / invalid pair / clear');
 

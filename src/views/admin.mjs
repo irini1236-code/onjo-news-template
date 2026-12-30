@@ -6,6 +6,7 @@ import { HOME_MODULE_CATALOG, HOME_MODULE_BY_TYPE, resolveHomeModules, moduleLab
 import { AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_EDIT_STYLES, AI_SOURCE_MAX_CHARS, kstMonthKey, settingMonthlyLimit } from '../ai.mjs';
 import { MEDIA_CATEGORIES } from '../media.mjs';
 import { normalizeRole, hasPerm, canPublishArticle, canManageBanners, canManageUsers, parsePermissions } from '../auth.mjs';
+import { REGIONS, findRegion } from '../regions.mjs';
 
 export const BRAND_PRESETS = [
   { name: '딥네이비', hex: '#1E3A8A' },
@@ -584,13 +585,15 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const primaryOptions = roots.map((c) => `<option value="${c.id}" ${Number(curPrimary) === Number(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const curChildren = curPrimary ? childrenOf(curPrimary) : [];
   const secondaryOptions = `<option value="" ${curSecondary ? '' : 'selected'}>없음 (1차만 적용)</option>` + curChildren.map((k) => `<option value="${k.id}" ${Number(curSecondary) === Number(k.id) ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
-  // Independent second classification: keep existing secondary_category_id, not the primary child.
-  const regCat = (categories || []).find((c) => Number(c.id) === Number(a.secondary_category_id)) || null;
-  const regPrimary = regCat ? (regCat.parent_id != null ? Number(regCat.parent_id) : Number(regCat.id)) : '';
-  const regSecondary = regCat && regCat.parent_id != null ? Number(regCat.id) : '';
-  const regRoots = roots.map((c) => `<option value="${c.id}" ${Number(regPrimary) === Number(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
-  const regChildren = regPrimary ? childrenOf(regPrimary) : [];
-  const regOptions = '<option value="">없음 (지역만 적용)</option>' + regChildren.map((k) => `<option value="${k.id}" ${Number(regSecondary) === Number(k.id) ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
+  // v14.61: 지역(17개 시·도) → 하위분류(시·군·구) — 1·2차 카테고리와 무관한 표준 지역 분류.
+  //   articles.region_primary / region_secondary 에 시·도·시군구 이름을 저장한다(기존 secondary_category_id 미사용·보존).
+  const regPrimaryVal = String(a.region_primary || '').trim();
+  const regSecondaryVal = String(a.region_secondary || '').trim();
+  const regRegion = findRegion(regPrimaryVal);
+  const regChildren = regRegion ? regRegion.children : [];
+  const regRoots = REGIONS.map((r) => `<option value="${esc(r.name)}" ${regPrimaryVal === r.name ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
+  const regOptions = '<option value="">없음 (지역만 적용)</option>' + regChildren.map((name) => `<option value="${esc(name)}" ${regSecondaryVal === name ? 'selected' : ''}>${esc(name)}</option>`).join('');
+  const regionTreeJson = JSON.stringify(REGIONS.map((r) => ({ id: r.name, name: r.name, children: r.children.map((name) => ({ id: name, name })) }))).replace(/</g, '\\u003c');
   const catTreeJson = JSON.stringify(roots.map((c) => ({ id: Number(c.id), name: c.name, children: childrenOf(c.id).map((k) => ({ id: Number(k.id), name: k.name })) }))).replace(/</g, '\\u003c');
   // v14.52: 본문 정렬 4종 · 대표 이미지 배치/크기 프리셋
   const bodyAlignVal = ['justify', 'left', 'center', 'right'].includes(a.body_align) ? a.body_align : 'justify';
@@ -640,7 +643,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
           <div class="ed-inline-row ed-category-row" aria-label="분류 · 기자">
             <label class="adm-field"><span>1차 카테고리</span><select name="category_primary" id="catPrimary" data-cat-primary aria-label="1차 카테고리"><option value="">미분류</option>${primaryOptions}</select></label>
             <label class="adm-field"><span>2차 카테고리</span><select name="category_secondary" id="catSecondary" data-cat-secondary aria-label="2차 카테고리"${curChildren.length ? '' : ' disabled'}>${secondaryOptions}</select></label>
-            <label class="adm-field"><span>지역</span><select name="region_primary" id="regionPrimary" aria-label="지역"><option value="">미분류</option>${regRoots}</select></label>
+            <label class="adm-field"><span>지역</span><select name="region_primary" id="regionPrimary" aria-label="지역"><option value="" ${regPrimaryVal ? '' : 'selected'}>미분류</option>${regRoots}</select></label>
             <label class="adm-field"><span>하위분류</span><select name="region_secondary" id="regionSecondary" aria-label="하위분류"${regChildren.length ? '' : ' disabled'}>${regOptions}</select></label>
             <input type="hidden" name="category_id" id="categoryIdLegacy" value="">
             <label class="adm-field"><span>기자명 <small>현직 기자 계정만 — 고르면 이메일 자동 입력 · 아래 칸에 직접 입력도 가능</small></span><select id="reporterPick" data-reporter-pick aria-label="기자 선택"><option value="">— 직접 입력 —</option>${repOptions}</select><input type="text" name="reporter" id="reporterName" value="${esc(a.reporter)}" maxlength="40" placeholder="예: 김세종 기자" list="reporterNameList" autocomplete="off"><datalist id="reporterNameList">${reporterOptions.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
@@ -755,6 +758,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
     <button type="submit" class="btn-adm btn-adm-danger btn-adm-ghost">이 기사 삭제</button>
   </form>` : ''}
   <script type="application/json" id="catTreeData">${catTreeJson}</script>
+  <script type="application/json" id="regionTreeData">${regionTreeJson}</script>
   <script type="application/json" id="reporterDirData">${repDirJson}</script>
   ${mediaPickerModal('')}
   ${cropModal()}`;
