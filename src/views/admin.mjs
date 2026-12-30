@@ -100,7 +100,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=19">
+<link rel="stylesheet" href="/assets/admin.css?v=20">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -147,7 +147,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=19">
+<link rel="stylesheet" href="/assets/admin.css?v=20">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -188,7 +188,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=19">
+<link rel="stylesheet" href="/assets/admin.css?v=20">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -323,10 +323,21 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
   const isHq = role === 'hq';
   const isReporter = role === 'reporter';
   const canBan = canManageBanners(user);
+  // v14.62: 모바일(≤720px) 대시보드 최근 기사 카드형 행 + 수정·출력/등록대기·삭제 바로가기 — 데스크톱 표는 그대로(버튼 칸은 CSS 로 숨김).
+  const canPub = canPublishArticle(user);
+  const recentActions = (a) => {
+    const canEditRow = canPub || a.status !== 'published' || (role === 'reporter' && hasPerm(user, 'edit_published'));
+    const statusForm = a.status === 'draft'
+      ? `<form method="post" action="/admin/articles/bulk" data-confirm="이 기사를 즉시출력하시겠습니까? 바로 공개됩니다."><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="ids" value="${a.id}"><input type="hidden" name="back" value="/admin"><button type="submit" name="action" value="status:published" class="btn-adm btn-adm-xs btn-adm-primary">출력</button></form>`
+      : `<form method="post" action="/admin/articles/bulk" data-confirm="${a.status === 'embargo' ? '이 기사의 엠바고 예약을 취소하고 등록대기로 내리시겠습니까?' : '이 기사를 등록대기로 내리시겠습니까? 공개 화면에서 사라집니다.'}"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="ids" value="${a.id}"><input type="hidden" name="back" value="/admin"><button type="submit" name="action" value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost">등록대기</button></form>`;
+    const deleteForm = `<form method="post" action="/admin/articles/${a.id}/delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다."><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>`;
+    return `<td class="td-recent-actions">${canEditRow ? `<a class="btn-adm btn-adm-xs btn-adm-ghost" href="/admin/articles/${a.id}/edit">수정</a>` : ''}${canPub ? statusForm + deleteForm : ''}</td>`;
+  };
   const stat = (label, value, sub = '', cls = '') => `<div class="stat-card ${cls}"><span class="stat-label">${esc(label)}</span><strong class="stat-num">${value}</strong><span class="stat-sub">${sub}</span></div>`;
   const quota = aiQuota || { month: kstMonthKey(), limit: settingMonthlyLimit(settings), used: 0, remaining: settingMonthlyLimit(settings), source: 'local' };
   const body = `
   ${aiQuotaCard(quota)}
+  <div class="dash-mobile-bar"><a class="btn-adm btn-adm-primary" href="/admin/articles/new">＋ 새 기사 작성</a></div>
   <div class="stat-grid">
     ${stat('전체 기사', nfmt(stats.total), isReporter ? '내 기사 관리' : '관리자 + 온조 송고')}
     ${stat('노출 중', nfmt(stats.visible), `즉시출력 ${nfmt(stats.published)} · 엠바고 해제 ${nfmt(stats.embargoReleased)}`, 'is-brand')}
@@ -336,18 +347,19 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
     ${isReporter ? '' : stat('새 제보', nfmt(stats.reportsNew), '확인 대기 중', stats.reportsNew ? 'is-alert' : '')}
   </div>
   <div class="dash-grid">
-    <section class="adm-card">
+    <section class="adm-card dash-recent-card">
       <header class="adm-card-head"><h2>최근 기사</h2><a class="adm-link" href="/admin/articles">전체 보기 →</a></header>
-      ${recent.length ? `<div class="adm-table-wrap"><table class="adm-table">
+      ${recent.length ? `<div class="adm-table-wrap recent-table-wrap"><table class="adm-table recent-table">
         <thead><tr><th>번호</th><th>제목</th><th>상태</th><th>입력/예약</th><th>조회</th></tr></thead>
         <tbody>${recent.map((a) => {
           const sv = articleStatusView(a);
           return `<tr>
-            <td class="td-num">${a.id}</td>
-            <td class="td-title"><a href="/admin/articles/${a.id}/edit">${esc(truncate(a.title, 46))}</a><span class="td-sub">${esc(a.category_name || '미분류')} · ${esc(a.reporter || '기자 미지정')}</span></td>
-            <td><span class="badge badge-${sv.cls}">${sv.label}</span></td>
-            <td class="td-time">${esc(fmtShort(a.status === 'embargo' ? a.embargo_at : a.published_at || a.created_at))}</td>
-            <td class="td-num">${nfmt(a.views)}</td>
+            <td class="td-num td-recent-id">${a.id}</td>
+            <td class="td-title td-recent-title"><a href="/admin/articles/${a.id}/edit">${esc(truncate(a.title, 46))}</a><span class="td-sub">${esc(a.category_name || '미분류')} · ${esc(a.reporter || '기자 미지정')}</span></td>
+            <td class="td-recent-status"><span class="badge badge-${sv.cls}">${sv.label}</span></td>
+            <td class="td-time td-recent-time">${esc(fmtShort(a.status === 'embargo' ? a.embargo_at : a.published_at || a.created_at))}</td>
+            <td class="td-num td-recent-views">${nfmt(a.views)}</td>
+            ${recentActions(a)}
           </tr>`;
         }).join('')}</tbody>
       </table></div>` : `<div class="adm-empty">아직 등록된 기사가 없습니다. <a href="/admin/articles/new">첫 기사를 작성해 보세요.</a></div>`}
@@ -414,6 +426,13 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
   const catOptHtml = (sel) => catOptRows.map(({ c, depth }) => `<option value="${c.id}"${sel && Number(sel) === Number(c.id) ? ' selected' : ''}>${depth ? '└ ' : ''}${esc(c.name)}</option>`).join('');
   const hasFilter = !!(type || catId || fromDate || toDate || q);
   const pageUrl = (n) => `/admin/articles${filterQs({ page: n > 1 ? n : '' })}`;
+  const listUrl = pageUrl(page);
+  // v14.62: 행 바로가기 상태 전환 — 기존 일괄 작업 엔드포인트(/admin/articles/bulk)를 1건씩 재사용(관리자·본사 전용 가드 그대로).
+  const rowStatusForm = (a) => {
+    const isDraft = a.status === 'draft';
+    const confirmMsg = isDraft ? '이 기사를 즉시출력하시겠습니까? 바로 공개됩니다.' : (a.status === 'embargo' ? '이 기사의 엠바고 예약을 취소하고 등록대기로 내리시겠습니까?' : '이 기사를 등록대기로 내리시겠습니까? 공개 화면에서 사라집니다.');
+    return `<form method="post" action="/admin/articles/bulk" class="art-act-status" data-confirm="${confirmMsg}"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="ids" value="${a.id}"><input type="hidden" name="back" value="${esc(listUrl)}"><button type="submit" name="action" value="${isDraft ? 'status:published' : 'status:draft'}" class="btn-adm btn-adm-xs ${isDraft ? 'btn-adm-primary' : 'btn-adm-ghost'}">${isDraft ? '출력' : '등록대기'}</button></form>`;
+  };
   const body = `
   <div class="adm-toolbar">
     <div class="adm-tabs">${tab('', '전체', counts.total)}${tab('published', '즉시출력', counts.published)}${tab('draft', '등록대기', counts.draft)}${tab('embargo', '엠바고 예약', counts.embargo)}</div>
@@ -446,15 +465,15 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
     </div>
     <button type="submit" name="action" value="delete" class="btn-adm btn-adm-xs btn-adm-danger bulk-delete" data-bulk-btn data-confirm="선택한 기사 {n}건을 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">선택 기사 일괄 삭제</button>
   </form>` : ''}
-  <section class="adm-card">
-    ${rows.length ? `<div class="adm-table-wrap"><table class="adm-table articles-table">
+  <section class="adm-card art-list-card">
+    ${rows.length ? `<div class="adm-table-wrap articles-table-wrap"><table class="adm-table articles-table">
       <thead><tr>${canPub ? '<th class="th-check"><label class="art-checkall"><input type="checkbox" id="checkAll" aria-label="전체 선택"><span>전체선택</span></label></th>' : '<th></th>'}<th>번호</th><th>기사</th><th>카테고리</th><th>상태</th><th>입력 · 예약 시각</th><th>조회</th><th>관리</th></tr></thead>
       <tbody>${rows.map((a) => {
         const sv = articleStatusView(a);
         const canEditRow = canPub || a.status !== 'published' || (normalizeRole(user.role) === 'reporter' && hasPerm(user, 'edit_published'));
         return `<tr>
-          ${canPub ? `<td class="td-check"><input type="checkbox" class="art-check" value="${a.id}" aria-label="기사 #${a.id} 선택"></td>` : '<td></td>'}
-          <td class="td-num">${a.id}</td>
+          ${canPub ? `<td class="td-check"><input type="checkbox" class="art-check" value="${a.id}" aria-label="기사 #${a.id} 선택"></td>` : '<td class="td-check"></td>'}
+          <td class="td-num td-art-id">${a.id}</td>
           <td class="td-article">
             <a class="td-thumb" href="${canEditRow ? `/admin/articles/${a.id}/edit` : `/article/${a.id}`}">${a.image ? `<img src="${esc(a.image)}" alt="">` : '<span class="td-thumb-ph">無</span>'}</a>
             <div class="td-article-body">
@@ -462,14 +481,15 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
               <span class="td-sub">${esc(a.reporter || '기자 미지정')} · ${a.source === 'onjo-api' ? '온조 API 송고' : '관리자 작성'} · ${a.article_type === 'video' ? '동영상뉴스' : (a.article_type === 'photo' ? '포토뉴스' : '일반뉴스')}${a.is_top ? ' · 헤드라인' : ''}${a.is_breaking ? ' · 속보' : ''}${a.is_main_photo ? ' · 메인 포토' : ''}${a.is_main_video ? ' · 메인 영상' : ''}</span>
             </div>
           </td>
-          <td><span class="cat-tag">${esc(a.category_name || '미분류')}</span></td>
-          <td><span class="badge badge-${sv.cls}">${sv.label}</span>${a.status === 'embargo' && a.embargo_at ? `<span class="td-sub">${esc(fmtShort(a.embargo_at))}</span>` : ''}</td>
-          <td class="td-time">${esc(fmtDateTime(a.created_at))}</td>
-          <td class="td-num">${nfmt(a.views)}</td>
+          <td class="td-art-cat"><span class="cat-tag">${esc(a.category_name || '미분류')}</span></td>
+          <td class="td-art-status"><span class="badge badge-${sv.cls}">${sv.label}</span>${a.status === 'embargo' && a.embargo_at ? `<span class="td-sub">${esc(fmtShort(a.embargo_at))}</span>` : ''}</td>
+          <td class="td-time td-art-time">${esc(fmtDateTime(a.created_at))}</td>
+          <td class="td-num td-art-views">${nfmt(a.views)}</td>
           <td class="td-actions">
-            ${a.status !== 'draft' ? `<a class="btn-adm btn-adm-xs" href="/article/${a.id}" target="_blank" rel="noopener">보기</a>` : ''}
-            ${canEditRow ? `<a class="btn-adm btn-adm-xs btn-adm-ghost" href="/admin/articles/${a.id}/edit">수정</a>` : ''}
-            ${canPub ? `<form method="post" action="/admin/articles/${a.id}/delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
+            ${a.status !== 'draft' ? `<a class="btn-adm btn-adm-xs art-act-view" href="/article/${a.id}" target="_blank" rel="noopener">보기</a>` : ''}
+            ${canEditRow ? `<a class="btn-adm btn-adm-xs btn-adm-ghost art-act-edit" href="/admin/articles/${a.id}/edit">수정</a>` : ''}
+            ${canPub ? rowStatusForm(a) : ''}
+            ${canPub ? `<form method="post" action="/admin/articles/${a.id}/delete" class="art-act-delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
               <input type="hidden" name="_csrf" value="${esc(csrf)}">
               <button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button>
             </form>` : ''}

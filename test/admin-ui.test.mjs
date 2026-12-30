@@ -34,9 +34,9 @@ assert.equal(nfmt('9876543'), '9,876,543');
 const dashAdmin = dashboardPage({ settings: st, user: adminUser, csrf: adminUser.token, stats, storage, recent, query: q, aiQuota: quota });
 for (const s of ['280,522', '280,498', '즉시출력 280,000 · 엠바고 해제 498', '활성 배너', '전체 1,234건', '새 제보', '1,234']) assert.ok(dashAdmin.includes(s), s);
 // 최근 기사 표 — 기사 번호(ID)는 쉼표 없이 한 줄(nowrap), 조회수는 쉼표
-assert.ok(dashAdmin.includes('<td class="td-num">347951</td>'), 'article id without comma');
+assert.ok(dashAdmin.includes('<td class="td-num td-recent-id">347951</td>'), 'article id without comma');
 assert.ok(!dashAdmin.includes('347,951'), 'article id must not be comma-formatted');
-assert.ok(dashAdmin.includes('<td class="td-num">12,345</td>'), 'views with comma');
+assert.ok(dashAdmin.includes('<td class="td-num td-recent-views">12,345</td>'), 'views with comma');
 // AI 한도 카드 — 1,200 / 잔여 0
 assert.ok(dashAdmin.includes('월 한도 1,200건'));
 assert.ok(dashAdmin.includes('잔여 <strong>0</strong>건'));
@@ -66,8 +66,8 @@ const listHtml = articlesPage({
 });
 assert.ok(listHtml.includes('<em>280,522</em>') && listHtml.includes('<em>280,000</em>') && listHtml.includes('<em>12</em>') && listHtml.includes('<em>3</em>'));
 assert.ok(listHtml.includes('총 280,522건 · 2 / 18,702 페이지') || listHtml.includes('총 280,522건 · 2 / 18702 페이지'));
-assert.ok(listHtml.includes('<td class="td-num">347951</td>') && !listHtml.includes('347,951'));
-assert.ok(listHtml.includes('<td class="td-num">54,321</td>'));
+assert.ok(listHtml.includes('<td class="td-num td-art-id">347951</td>') && !listHtml.includes('347,951'));
+assert.ok(listHtml.includes('<td class="td-num td-art-views">54,321</td>'));
 
 // 5) 기사 수정 화면 조회수 쉼표
 const ed = editorPage({

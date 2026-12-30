@@ -487,7 +487,8 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .editor-compact .editor-side { gap: 14px; }
 .ed-inline-row { display: grid; grid-template-columns: minmax(120px, .85fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--line-2); }
 .ed-inline-row .adm-field { margin-bottom: 0; }
-.ed-category-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; }
+/* v14.62: 지역 칸은 ‘충남’·‘세종’처럼 2~3글자 값이 대부분이라 콤팩트하게(최소 88px) — 줄인 폭은 1차·2차 카테고리와 하위분류(‘없음 (지역만 적용)’이 잘리지 않게 최소 146px)에 나눠 준다 */
+.ed-category-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(88px, 0.55fr) minmax(146px, 1fr); gap: 8px 12px; }
 .ed-category-row .adm-field { min-width: 0; }
 .ed-category-row .adm-field:has(#reporterPick), .ed-category-row .adm-field:has(#reporterEmail) { grid-column: span 2; }
 @media (max-width: 900px) {
@@ -812,3 +813,139 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .user-perm-check.is-locked{opacity:.55}
 .td-users-email{color:#64748b;font-size:13px}
 .adm-reporter-lock{padding:10px 12px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e}
+
+/* ---------------------------------- v14.62: 모바일(≤720px) 관리자 — 최근 기사·기사 관리 카드형 목록 · 터치용 바로가기 ---------------------------------- */
+/* 데스크톱(>720px)에서는 숨기는 모바일 전용 요소: 대시보드 상단 작성 버튼 · 최근 기사 행 바로가기 칸 · 기사 관리 출력/등록대기 버튼 */
+.dash-mobile-bar { display: none; }
+.recent-table .td-recent-actions { display: none; }
+.td-actions > .art-act-status { display: none; }
+
+@media (max-width: 720px) {
+  /* 공통 셸 — 상단 제목·버튼 줄이 390px에서도 가로로 넘치지 않게 감싸기 */
+  .adm-top { flex-wrap: wrap; gap: 8px 10px; padding: 12px 14px 0; }
+  .adm-top h1 { font-size: 21px; line-height: 1.3; }
+  .adm-top-right { flex-wrap: wrap; gap: 6px; }
+  .adm-top-right .btn-adm { padding: 7px 10px; font-size: 12.5px; }
+  .adm-content { padding: 12px 12px 44px; }
+
+  /* 1) 대시보드 — 상단 ‘＋ 새 기사 작성’ 크고 뚜렷하게 */
+  .dash-mobile-bar { display: flex; margin-bottom: 14px; }
+  .dash-mobile-bar .btn-adm { width: 100%; min-height: 44px; font-size: 15px; border-radius: 12px; }
+
+  /* 2) 대시보드 ‘최근 기사’ — 표 대신 카드형 행: 제목 전체 폭(2줄 유지) → 번호·상태·시각·조회 → 수정·출력/등록대기·삭제 */
+  .dash-recent-card, .art-list-card { padding: 14px 12px 10px; border-radius: 14px; }
+  .dash-recent-card .adm-card-head, .art-list-card .adm-card-head { margin-bottom: 6px; }
+  .recent-table-wrap { overflow-x: visible; margin: 0; padding: 0; }
+  .recent-table { display: block; width: 100%; font-size: 14px; }
+  .recent-table thead { display: none; }
+  .recent-table tbody { display: block; }
+  .recent-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 2px; border-bottom: 1px solid var(--line-2); }
+  .recent-table tbody tr:last-child { border-bottom: 0; }
+  .recent-table tbody tr:hover { background: transparent; }
+  .recent-table td { padding: 0; border: 0; }
+  .recent-table td.td-recent-title { order: 1; flex: 1 1 100%; min-width: 0; }
+  .recent-table .td-recent-title a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15.5px; line-height: 1.42; letter-spacing: -0.02em; word-break: keep-all; overflow-wrap: break-word; }
+  .recent-table .td-recent-title .td-sub { margin-top: 3px; font-size: 12px; line-height: 1.4; }
+  .recent-table td.td-recent-id { order: 2; flex: none; width: auto; min-width: 0; font-size: 12px; color: var(--ink-4); }
+  .recent-table td.td-recent-status { order: 3; flex: none; }
+  .recent-table td.td-recent-time { order: 4; flex: none; font-size: 12.5px; }
+  .recent-table td.td-recent-views { order: 5; flex: none; width: auto; min-width: 0; margin-left: auto; font-size: 12px; color: var(--ink-3); }
+  .recent-table td.td-recent-views::before { content: "조회 "; color: var(--ink-4); }
+  .recent-table td.td-recent-actions { order: 6; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .recent-table td.td-recent-actions > * { flex: 1 1 0; min-width: 0; margin: 0; display: flex; }
+  .recent-table td.td-recent-actions form { display: flex; margin: 0; }
+  .recent-table td.td-recent-actions .btn-adm { width: 100%; min-height: 38px; padding: 8px 6px; font-size: 13.5px; border-radius: 10px; }
+
+  /* 3) 기사 관리 상단 — 탭·새 기사 작성 버튼·검색/필터 가로 넘침 없이 */
+  .adm-toolbar { gap: 8px; }
+  .adm-toolbar .adm-tabs { flex: 1 1 100%; }
+  .adm-toolbar .btn-adm-primary { margin-left: 0; width: 100%; min-height: 44px; font-size: 15px; border-radius: 12px; }
+  .adm-filters { gap: 8px; }
+  .adm-filters input[type="search"] { flex: 1 1 100%; width: 100%; height: 42px; }
+  .adm-filters select { flex: 1 1 100%; width: 100%; height: 42px; }
+  .adm-filters .adm-date-range { flex: 1 1 100%; flex-wrap: wrap; gap: 6px; white-space: normal; }
+  .adm-filters .adm-date-range input[type="date"] { flex: 1 1 110px; min-width: 0; width: auto; height: 42px; }
+  .adm-filters .btn-adm { flex: 1 1 auto; min-height: 42px; }
+  .adm-type-chip { height: 34px; padding: 0 12px; }
+  .adm-pager { flex-wrap: wrap; gap: 8px; }
+  .adm-pager .btn-adm { min-height: 38px; }
+
+  /* 4) 기사 관리 목록 — 카드형 행: [체크] [썸네일+제목 2줄] → 번호·카테고리·상태·시각·조회 → 수정·출력/등록대기·보기·삭제 */
+  .articles-table-wrap { overflow-x: visible; margin: 0; padding: 0; }
+  .articles-table { display: block; width: 100%; font-size: 14px; }
+  .articles-table thead { display: none; }
+  .articles-table tbody { display: block; }
+  .articles-table tr { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; padding: 13px 2px; border-bottom: 1px solid var(--line-2); }
+  .articles-table tbody tr:last-child { border-bottom: 0; }
+  .articles-table tbody tr:hover { background: transparent; }
+  .articles-table td { padding: 0; border: 0; }
+  .articles-table td.td-check { order: 1; flex: none; width: 20px; min-width: 0; padding: 26px 0 0; }
+  .articles-table td.td-check:empty { display: none; }
+  .articles-table td.td-article { order: 2; flex: 1 1 calc(100% - 30px); min-width: 0; padding: 0; gap: 10px; }
+  .articles-table .td-thumb { width: 64px; height: 48px; border-radius: 8px; }
+  .articles-table .td-article-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; max-width: none; font-size: 15px; line-height: 1.4; letter-spacing: -0.02em; word-break: keep-all; overflow-wrap: break-word; }
+  .articles-table .td-sub { margin-top: 3px; font-size: 11.5px; line-height: 1.45; word-break: keep-all; overflow-wrap: break-word; }
+  .articles-table td.td-art-id { order: 3; flex: none; width: auto; min-width: 0; align-self: center; font-size: 12px; color: var(--ink-4); }
+  .articles-table td.td-art-cat { order: 4; flex: none; align-self: center; }
+  .articles-table td.td-art-cat .cat-tag { padding: 2px 8px; font-size: 11.5px; }
+  .articles-table td.td-art-status { order: 5; flex: none; align-self: center; }
+  .articles-table td.td-art-status .td-sub { display: inline; margin: 0 0 0 4px; white-space: nowrap; }
+  .articles-table td.td-art-time { order: 6; flex: none; align-self: center; font-size: 12px; }
+  .articles-table td.td-art-views { order: 7; flex: none; width: auto; min-width: 0; align-self: center; margin-left: auto; font-size: 12px; color: var(--ink-3); }
+  .articles-table td.td-art-views::before { content: "조회 "; color: var(--ink-4); }
+  .articles-table td.td-actions { order: 8; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; white-space: normal; }
+  .articles-table td.td-actions > * { flex: 1 1 0; min-width: 0; margin: 0; display: flex; }
+  .articles-table td.td-actions > .art-act-status { display: flex; }
+  .articles-table td.td-actions form { display: flex; }
+  .articles-table td.td-actions .btn-adm { width: 100%; min-height: 38px; padding: 8px 6px; font-size: 13.5px; border-radius: 10px; }
+  .articles-table td.td-actions .art-act-edit { order: 1; }
+  .articles-table td.td-actions .art-act-status { order: 2; }
+  .articles-table td.td-actions .art-act-view { order: 3; }
+  .articles-table td.td-actions .art-act-delete { order: 4; }
+
+  /* 5) 기사 작성·수정 · ✨ AI 기사 자동 작성 패널 — 390px 폭에서 넘침·잘림 없이 터치 편하게 */
+  .ai-draft-card > summary.ai-draft-summary { padding: 12px 14px; }
+  .ai-draft-body { padding: 0 14px 14px; gap: 9px; }
+  .ai-draft-title { font-size: 15px; }
+  .ai-draft-quota { white-space: normal; font-size: 12px; }
+  .ai-file-picker { gap: 8px; }
+  .ai-file-picker .btn-adm { flex: 1 1 140px; min-height: 40px; font-size: 13.5px; }
+  .ai-file-picker .ai-voice-state { flex: 1 1 100%; margin-left: 0; text-align: center; }
+  .ai-draft-body textarea { min-height: 120px; font-size: 14px; }
+  .ai-draft-btn { min-height: 44px; font-size: 15px; }
+  .ai-draft-hint, .adm-hint { font-size: 12px; }
+  .ai-draft-body .adm-field > span { font-size: 12.5px; }
+  .ai-draft-body .adm-field > span small { display: block; margin: 2px 0 0; }
+  .editor-compact .adm-card { padding: 14px 14px; }
+  .editor-compact .adm-card-head h2 { font-size: 15px; }
+  .editor-compact .adm-field input[type="text"], .editor-compact .adm-field input[type="email"], .editor-compact .adm-field input[type="url"], .editor-compact .adm-field input[type="datetime-local"], .editor-compact .adm-field select { min-height: 44px; font-size: 15px; }
+  .editor-compact .adm-field textarea { font-size: 15px; }
+  .editor-compact .adm-field textarea[name="body"] { height: 220px; }
+  .editor-compact .adm-field > span { font-size: 12.5px; }
+  .editor-compact .adm-field > span small { display: block; margin: 2px 0 0; }
+  /* 분류·지역 줄 — 모바일은 2열: 1차|2차 · 지역|하위분류 · 기자명(전체 폭) · 기자 이메일(전체 폭) */
+  .ed-inline-row.ed-category-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
+  .ed-inline-row.ed-category-row .adm-field:has(#reporterPick), .ed-inline-row.ed-category-row .adm-field:has(#reporterEmail) { grid-column: 1 / -1; }
+  .ed-category-row .adm-field:has(#reporterPick) #reporterPick { margin-bottom: 6px; }
+  .ml-body-bar { gap: 6px; }
+  .ml-body-bar .btn-adm { min-height: 38px; }
+  .body-align-field { flex-wrap: wrap; border-radius: 14px; }
+  .body-align-opt { padding: 6px 9px; }
+  .status-radios-compact { gap: 6px; }
+  .status-radios-compact .status-radio { min-height: 44px; padding: 8px 4px; }
+  .article-type-radios .status-radio { min-height: 42px; }
+  .expo-chip { padding: 8px 11px; font-size: 12.5px; }
+  .editor-actions { position: sticky; bottom: 8px; padding: 10px 12px; gap: 8px; flex-wrap: wrap; border-radius: 14px; }
+  .editor-actions .btn-adm { min-height: 44px; }
+  .editor-actions-right { flex: 1 1 auto; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+  .editor-actions-right .btn-adm-primary { flex: 1 1 120px; }
+  .editor-delete .btn-adm { width: 100%; min-height: 42px; }
+  /* 기사 수정 화면 하단 도구 카드도 가로 넘침 없이 */
+  .ml-board-head { gap: 8px; }
+  .rel-search-row { flex-wrap: wrap; }
+  .rel-cur-item, .rel-result-item { flex-wrap: wrap; }
+  .rel-cur-title { flex: 1 1 100%; white-space: normal; }
+}
+@media (max-width: 380px) {
+  .recent-table td.td-recent-actions > *, .articles-table td.td-actions > * { flex: 1 1 calc(50% - 4px); }
+}
