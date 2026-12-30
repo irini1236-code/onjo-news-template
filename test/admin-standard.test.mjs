@@ -64,7 +64,7 @@ assert.ok(side.indexOf('대표 이미지') < side.indexOf('발행 설정'));
 assert.ok(side.indexOf('articleTypeField') > side.indexOf('publishCard') && side.indexOf('expo-chips') > side.indexOf('articleTypeField'));
 assert.ok(!side.includes('표준 노출 위치'));
 const mainCol = ed.slice(ed.indexOf('<div class="editor-main">'), ed.indexOf('<aside class="editor-side">'));
-assert.ok(mainCol.indexOf('class="ed-inline-row"') > mainCol.indexOf('name="tags"'));
+assert.ok(mainCol.indexOf('class="ed-inline-row') > mainCol.indexOf('name="tags"'));
 assert.ok(mainCol.includes('name="category_id"') && mainCol.includes('name="reporter"') && mainCol.includes('name="reporter_email"'));
 for (const f of ['name="is_top"', 'name="is_breaking"', 'name="is_main_photo"', 'name="is_main_video"', 'name="body_prefix"']) assert.ok(side.includes(f), f);
 
