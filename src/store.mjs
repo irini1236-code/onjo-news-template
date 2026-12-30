@@ -388,20 +388,14 @@ export function reportCounts(db) {
 }
 
 export function recentAdminArticles(db,limit=6){return db.prepare(`${BASE_SELECT} ORDER BY a.id DESC LIMIT ?`).all(limit);}
-export function adminArticleList(db, { status = '', categoryId = null, q = '', articleType = '', createdFrom = '', createdTo = '', authorUserId = null, authorNames = [], authorEmail = '', limit = 20, offset = 0 } = {}) {
+export function adminArticleList(db, { status = '', categoryId = null, q = '', articleType = '', createdFrom = '', createdTo = '', authorUserId = null, limit = 20, offset = 0 } = {}) {
   const where = ['1=1'];
   const params = [];
-  // v14.55: 기자(reporter)는 본인 기사만 목록에 보인다 — author_user_id 우선, 기존 기사는 바이라인(reporter/reporter_email) 호환
+  // v14.57: 기자(reporter)는 author_user_id 가 정확히 자기 계정인 기사만 목록에 보인다.
+  //   author_user_id 가 NULL 인 과거 기사는 기자명·이메일만으로 본인 기사라 추정하지 않는다(관리자 목록 전용).
   if (authorUserId) {
-    const conds = ['a.author_user_id = ?'];
-    params.push(authorUserId);
-    for (const n of (authorNames || []).map((v) => String(v || '').trim()).filter(Boolean)) {
-      conds.push("(a.author_user_id IS NULL AND a.reporter <> '' AND a.reporter = ?)");
-      params.push(n);
-    }
-    const em = String(authorEmail || '').trim();
-    if (em) { conds.push("(a.author_user_id IS NULL AND a.reporter_email <> '' AND LOWER(a.reporter_email) = LOWER(?))"); params.push(em); }
-    where.push(`(${conds.join(' OR ')})`);
+    where.push('a.author_user_id = ?');
+    params.push(Number(authorUserId));
   }
   if (status === 'published' || status === 'draft' || status === 'embargo') { where.push('a.status = ?'); params.push(status); }
   if (categoryId != null) { where.push('(a.category_id = ? OR a.secondary_category_id = ?)'); params.push(categoryId,categoryId); }
@@ -514,6 +508,18 @@ export function activeReporterAccounts(db) {
 
 export function reporterDirectory(db) {
   return activeReporterUsers(db);
+}
+
+// v14.57: 온조 API 로 새 기사가 들어올 때 작성자 계정(author_user_id)을 확정하는 유일 매칭.
+//   · 활성 reporter/admin 계정 중 이름(display_name)과 이메일이 **둘 다 정확히 같은** 계정이 단 1명일 때만 그 id 를 돌려준다.
+//   · 공용 이메일을 여러 계정이 함께 쓰더라도 이름이 다르면 각각 1명으로 확인된다.
+//   · 이름·이메일이 비었거나, 같은 이름+이메일 계정이 2명 이상이거나, 맞는 계정이 없으면 null(→ author_user_id NULL · 관리자 편집 전용).
+export function resolveUniqueAuthorUserId(db, name, email) {
+  const n = String(name || '').trim();
+  const em = String(email || '').trim().toLowerCase();
+  if (!n || !em) return null;
+  const matched = activeReporterAccounts(db).filter((a) => String(a.name || '').trim() === n && String(a.email || '').trim().toLowerCase() === em);
+  return matched.length === 1 ? Number(matched[0].id) || null : null;
 }
 
 export function reporterNameOptions(db) {

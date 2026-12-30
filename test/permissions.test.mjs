@@ -75,10 +75,33 @@ const auth = await import('../src/auth.mjs');
   assert.equal(auth.canEditArticle(repEdit, ownPublished), true, 'edit_published ON — 출력된 본인 기사 수정 가능');
   assert.equal(auth.canEditArticle(repEdit, otherPublished), false, 'edit_published ON 이어도 타인 기사는 불가');
   assert.equal(auth.canEditArticle(rep, otherPublished), false, '타인 기사 불가');
-  assert.equal(auth.canEditArticle(rep, legacyOwn), true, 'author_user_id 없는 기존 기사 — 기자명 호환 판별');
+  // v14.57: author_user_id 가 없는 기사는 이름·이메일이 같아도 본인 기사가 아니다 — 관리자(admin/hq) 전용
+  assert.equal(auth.canEditArticle(rep, legacyOwn), false, 'author_user_id 없는 기사 — 기자명·이메일만으로 편집 불가');
+  assert.equal(auth.isArticleOwner(rep, legacyOwn), false);
   assert.equal(auth.canEditArticle(rep, legacyOther), false);
+  assert.equal(auth.canEditArticle(admin, legacyOwn), true, 'author_user_id 없는 기사 — 관리자 허용');
+  assert.equal(auth.canEditArticle(hq, legacyOwn), true, 'author_user_id 없는 기사 — 온조 본사 허용');
   assert.equal(auth.canEditArticle(admin, otherPublished), true);
   assert.equal(auth.canEditArticle(reader, ownDraft), false);
+  // v14.57: 공용 이메일(goodnews@goodnews365.net)을 함께 쓰는 기자 A·B — author_user_id 가 다르면 타인 기사
+  const sharedEmail = 'goodnews@goodnews365.net';
+  const repA = { id: 21, role: 'reporter', username: 'parkms', displayName: '박무숙', email: sharedEmail, permissions: {} };
+  const repB = { id: 22, role: 'reporter', username: 'kimdh', displayName: '김두한', email: sharedEmail, permissions: {} };
+  const repBEdit = { ...repB, permissions: { edit_published: true, manage_banners: false } };
+  const aDraft = { id: 6, status: 'draft', author_user_id: 21, reporter: '박무숙', reporter_email: sharedEmail };
+  const legacyShared = { id: 7, status: 'draft', author_user_id: null, reporter: '박무숙', reporter_email: sharedEmail };
+  assert.equal(auth.isArticleOwner(repA, aDraft), true, 'A — author_user_id 일치');
+  assert.equal(auth.isArticleOwner(repB, aDraft), false, 'B — 공용 이메일이 같아도 A 의 기사 작성자가 아니다');
+  assert.equal(auth.canEditArticle(repA, aDraft), true, 'A — 본인 미출력 기사');
+  assert.equal(auth.canEditArticle(repB, aDraft), false, 'B — A 의 미출력 기사 편집 403');
+  assert.equal(auth.canEditArticle(repBEdit, { ...aDraft, status: 'published' }), false, 'edit_published ON 이어도 A 의 출력 기사 403');
+  assert.equal(auth.canEditArticle(repA, legacyShared), false, 'A — author_user_id NULL 공용 이메일 과거 기사 편집 403');
+  assert.equal(auth.canEditArticle(repB, legacyShared), false, 'B — author_user_id NULL 공용 이메일 과거 기사 편집 403');
+  assert.equal(auth.canEditArticle(admin, legacyShared), true, 'author_user_id NULL 공용 이메일 과거 기사 — 관리자 허용');
+  assert.equal(auth.canEditArticle(hq, legacyShared), true, 'author_user_id NULL 공용 이메일 과거 기사 — 온조 본사 허용');
+  assert.equal(auth.isArticleOwner(repA, { id: 8, author_user_id: 0, reporter: '박무숙', reporter_email: sharedEmail }), false, 'author_user_id 0 은 미지정으로 본다');
+  assert.equal(auth.isArticleOwner(repA, { id: 9, author_user_id: '', reporter: '박무숙', reporter_email: sharedEmail }), false, 'author_user_id 빈 값은 미지정으로 본다');
+  assert.equal(auth.isArticleOwner(repA, { id: 10, author_user_id: '21', reporter: '다른이름', reporter_email: 'other@example.kr' }), true, 'author_user_id 가 있으면 이메일·이름과 무관하게 계정 번호만 본다');
   // 댓글 삭제
   const cOwn = { id: 7, user_id: 10 };
   const cOther = { id: 8, user_id: 12 };
@@ -142,9 +165,30 @@ const { hashPassword, SESSION_COOKIE } = await import('../src/auth.mjs');
 const store = await import('../src/store.mjs');
 const { createNewsServer } = await import('../server.mjs');
 
+// v14.57: 온조 API 작성자 계정 유일 매칭 — 이름+이메일이 둘 다 정확히 같은 활성 reporter/admin 계정이 1명일 때만
+{
+  const m = new DatabaseSync(':memory:');
+  initSchema(m);
+  const now = '2026-12-31T00:00:00.000Z';
+  const ins = m.prepare("INSERT INTO users (username, password_hash, display_name, email, role, created_at) VALUES (?, 'x', ?, ?, ?, ?)");
+  ins.run('a1', '박무숙', 'goodnews@goodnews365.net', 'reporter', now);
+  ins.run('a2', '박무숙', 'goodnews@goodnews365.net', 'reporter', now);
+  const kimId = Number(ins.run('a3', '김두한', 'goodnews@goodnews365.net', 'reporter', now).lastInsertRowid);
+  ins.run('a4', '일반독자', 'reader@example.kr', 'reader', now);
+  ins.run('a5', '굿뉴스365 편집국', 'admin@goodnews365.net', 'admin', now);
+  assert.equal(store.resolveUniqueAuthorUserId(m, '박무숙', 'goodnews@goodnews365.net'), null, '같은 이름+이메일 계정 2명 — 모호하므로 NULL');
+  assert.equal(store.resolveUniqueAuthorUserId(m, '김두한', 'goodnews@goodnews365.net'), kimId, '공용 이메일을 써도 이름이 유일하면 그 계정');
+  assert.equal(store.resolveUniqueAuthorUserId(m, '김두한', 'KIM@other.kr'), null, '이름이 같아도 이메일이 다르면 NULL');
+  assert.equal(store.resolveUniqueAuthorUserId(m, '일반독자', 'reader@example.kr'), null, '일반독자(reader) 계정은 작성자로 매칭하지 않음');
+  assert.equal(store.resolveUniqueAuthorUserId(m, '', 'goodnews@goodnews365.net'), null, '이름이 없으면 NULL');
+  assert.equal(store.resolveUniqueAuthorUserId(m, '김두한', ''), null, '이메일이 없으면 NULL');
+  assert.ok(store.resolveUniqueAuthorUserId(m, '굿뉴스365 편집국', 'admin@goodnews365.net') > 0, 'admin 계정도 이름+이메일이 정확히 같으면 매칭');
+  m.close();
+}
+
 const API_KEY = 'fixture-permissions-key';
 const PW = 'pw-test-1234';
-let hqId, adminId, rep1Id, rep2Id, readerId, categoryId, articleRep1Draft, articleRep1Published, articleRep2;
+let hqId, adminId, rep1Id, rep2Id, rep3Id, rep4Id, rep5Id, readerId, categoryId, articleRep1Draft, articleRep1Published, articleRep2, articleRep3, articleLegacyShared, articleLegacyUnique;
 {
   const db = new DatabaseSync(path.join(tenantDir, 'site.db'));
   initSchema(db);
@@ -159,10 +203,17 @@ let hqId, adminId, rep1Id, rep2Id, readerId, categoryId, articleRep1Draft, artic
   adminId = Number(insUser.run('gnadmin', hashPassword(PW), '굿뉴스365 편집국', 'admin@goodnews365.net', 'admin', now).lastInsertRowid);
   rep1Id = Number(insUser.run('songkh', hashPassword(PW), '송경화', 'song@goodnews365.net', 'reporter', now).lastInsertRowid);
   rep2Id = Number(insUser.run('kimcs', hashPassword(PW), '김춘수', 'kim@goodnews365.net', 'reporter', now).lastInsertRowid);
+  // v14.57: 공용 이메일(goodnews@goodnews365.net)을 함께 쓰는 기자 3명 — 굿뉴스365 실제 구성
+  rep3Id = Number(insUser.run('parkms', hashPassword(PW), '박무숙', 'goodnews@goodnews365.net', 'reporter', now).lastInsertRowid);
+  rep4Id = Number(insUser.run('kimdh', hashPassword(PW), '김두한', 'goodnews@goodnews365.net', 'reporter', now).lastInsertRowid);
+  rep5Id = Number(insUser.run('parkhs', hashPassword(PW), '박희숙', 'goodnews@goodnews365.net', 'reporter', now).lastInsertRowid);
   const insArt = db.prepare('INSERT INTO articles (title, body, status, category_id, reporter, reporter_email, author_user_id, published_at, created_at, updated_at, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   articleRep1Draft = Number(insArt.run('송경화 초안', '본문', 'draft', categoryId, '송경화', 'song@goodnews365.net', rep1Id, null, now, now, 'admin').lastInsertRowid);
   articleRep1Published = Number(insArt.run('송경화 출력 기사', '본문', 'published', categoryId, '송경화', 'song@goodnews365.net', rep1Id, now, now, now, 'admin').lastInsertRowid);
   articleRep2 = Number(insArt.run('김춘수 기사', '본문', 'draft', categoryId, '김춘수', 'kim@goodnews365.net', rep2Id, null, now, now, 'admin').lastInsertRowid);
+  articleRep3 = Number(insArt.run('박무숙 초안', '본문', 'draft', categoryId, '박무숙', 'goodnews@goodnews365.net', rep3Id, null, now, now, 'admin').lastInsertRowid);
+  articleLegacyShared = Number(insArt.run('박무숙 과거 기사', '본문', 'draft', categoryId, '박무숙', 'goodnews@goodnews365.net', null, null, now, now, 'admin').lastInsertRowid);
+  articleLegacyUnique = Number(insArt.run('송경화 과거 기사', '본문', 'draft', categoryId, '송경화', 'song@goodnews365.net', null, null, now, now, 'admin').lastInsertRowid);
   db.close();
 }
 
@@ -330,6 +381,69 @@ try {
   assert.equal((await getPage(`/admin/articles/${articleRep1Published}/edit`, rep1.cookie)).status, 403, '출력된 본인 기사 편집 403 (OFF)');
   assert.equal((await postForm('/admin/articles/save', { _csrf: rep1.token, id: String(articleRep1Published), title: '몰래 수정', body: '본문', status: 'published' }, rep1.cookie)).status, 403);
 
+  /* ---------- 3-4b) v14.57 공용 이메일 기자끼리의 타인 기사 403 · author_user_id NULL 과거 기사는 관리자 전용 ---------- */
+  const parkms = await login('parkms');
+  const kimdh = await login('kimdh');
+  // 박무숙의 미출력 기사(author_user_id=박무숙) — 같은 공용 이메일을 쓰는 김두한은 조회·편집·저장 403
+  assert.equal((await getPage(`/admin/articles/${articleRep3}/edit`, parkms.cookie)).status, 200, '본인 미출력 기사 편집 200');
+  assert.equal((await getPage(`/admin/articles/${articleRep3}/edit`, kimdh.cookie)).status, 403, '공용 이메일 타인 기사 편집 403');
+  const hackShared = await postForm('/admin/articles/save', { _csrf: kimdh.token, id: String(articleRep3), title: '공용 이메일 해킹', body: '본문', status: 'draft' }, kimdh.cookie);
+  assert.equal(hackShared.status, 403, '공용 이메일 타인 기사 저장 403');
+  assert.equal(dbRow('SELECT title FROM articles WHERE id=?', articleRep3).title, '박무숙 초안');
+  // 목록에도 타인 기사·과거 기사가 섞이지 않는다
+  const klist = await getPage('/admin/articles', kimdh.cookie);
+  assert.equal(klist.status, 200);
+  assert.ok(!klist.body.includes('박무숙 초안'), '공용 이메일 타인 기사 목록 비노출');
+  const plist = await getPage('/admin/articles', parkms.cookie);
+  assert.equal(plist.status, 200);
+  assert.ok(plist.body.includes('박무숙 초안'), '본인 기사는 목록에 표시');
+  assert.ok(!plist.body.includes('박무숙 과거 기사'), 'author_user_id NULL 과거 기사는 기자 목록 비노출');
+  // author_user_id=NULL 이고 공용 이메일이 적힌 과거 기사 — 박무숙·김두한 모두 403, 관리자는 허용
+  for (const [who, s] of [['박무숙', parkms], ['김두한', kimdh]]) {
+    assert.equal((await getPage(`/admin/articles/${articleLegacyShared}/edit`, s.cookie)).status, 403, `author_user_id NULL 공용 이메일 과거 기사 — ${who} 편집 403`);
+    const trySave = await postForm('/admin/articles/save', { _csrf: s.token, id: String(articleLegacyShared), title: '과거 기사 수정', body: '본문', status: 'draft' }, s.cookie);
+    assert.equal(trySave.status, 403, `author_user_id NULL 공용 이메일 과거 기사 — ${who} 저장 403`);
+  }
+  const legacyRow = dbRow('SELECT title, author_user_id FROM articles WHERE id=?', articleLegacyShared);
+  assert.equal(legacyRow.title, '박무숙 과거 기사');
+  assert.equal(legacyRow.author_user_id, null, '기자 편집 시도로 author_user_id 가 바뀌지 않음');
+  // author_user_id=NULL 이고 단독 이메일·이름이 적힌 과거 기사도 이메일만으로는 기자 편집 403
+  assert.equal((await getPage(`/admin/articles/${articleLegacyUnique}/edit`, rep1.cookie)).status, 403, 'author_user_id NULL 단독 이메일 과거 기사 — 기자 편집 403');
+  const tryLegacyUnique = await postForm('/admin/articles/save', { _csrf: rep1.token, id: String(articleLegacyUnique), title: '과거 기사 수정', body: '본문', status: 'draft' }, rep1.cookie);
+  assert.equal(tryLegacyUnique.status, 403, 'author_user_id NULL 단독 이메일 과거 기사 — 기자 저장 403');
+  // 관리자는 author_user_id NULL 과거 기사도 편집·저장 가능(작성자 계정을 임의로 기록하지 않음)
+  assert.equal((await getPage(`/admin/articles/${articleLegacyShared}/edit`, admin.cookie)).status, 200, '관리자는 과거 기사 편집 200');
+  const adminFixLegacy = await postForm('/admin/articles/save', { _csrf: admin.token, id: String(articleLegacyShared), title: '박무숙 과거 기사 교정', body: '교정 본문', status: 'draft' }, admin.cookie);
+  assert.equal(adminFixLegacy.status, 302, '관리자 과거 기사 저장');
+  const legacyAfter = dbRow('SELECT title, author_user_id FROM articles WHERE id=?', articleLegacyShared);
+  assert.equal(legacyAfter.title, '박무숙 과거 기사 교정');
+  assert.equal(legacyAfter.author_user_id, null, '관리자 저장이 작성자를 임의 기록하지 않음');
+
+  /* ---------- 3-4c) v14.57 온조 API 기사 작성자 계정 — 이름+이메일이 정확히 같은 계정 1명일 때만 기록 ---------- */
+  async function apiCreateArticle(payload) {
+    const r = await fetch(base + '/api/onjo/articles', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': API_KEY }, body: JSON.stringify(payload) });
+    let j = null; try { j = await r.json(); } catch { /* ignore */ }
+    return { status: r.status, j };
+  }
+  const apiMatch = await apiCreateArticle({ title: 'API 공용 이메일 매칭 기사', body: '본문', status: 'draft', reporter: '박무숙', reporter_email: 'goodnews@goodnews365.net' });
+  assert.equal(apiMatch.status, 201, JSON.stringify(apiMatch.j));
+  assert.equal(Number(dbRow('SELECT author_user_id FROM articles WHERE id=?', apiMatch.j.id).author_user_id), rep3Id, '이름+이메일이 정확히 같은 계정 1명 — author_user_id 기록');
+  const apiOther = await apiCreateArticle({ title: 'API 공용 이메일 다른 이름 기사', body: '본문', status: 'draft', reporter: '김두한', reporter_email: 'goodnews@goodnews365.net' });
+  assert.equal(apiOther.status, 201, JSON.stringify(apiOther.j));
+  assert.equal(Number(dbRow('SELECT author_user_id FROM articles WHERE id=?', apiOther.j.id).author_user_id), rep4Id, '같은 공용 이메일이라도 이름이 다르면 그 계정');
+  const apiNoName = await apiCreateArticle({ title: 'API 이름 불일치 기사', body: '본문', status: 'draft', reporter: '외부 기고자', reporter_email: 'goodnews@goodnews365.net' });
+  assert.equal(apiNoName.status, 201, JSON.stringify(apiNoName.j));
+  assert.equal(dbRow('SELECT author_user_id FROM articles WHERE id=?', apiNoName.j.id).author_user_id, null, '맞는 계정이 없으면 NULL(관리자 편집 전용)');
+  const apiEmailOnly = await apiCreateArticle({ title: 'API 이메일만 적힌 기사', body: '본문', status: 'draft', reporter: '', reporter_email: 'goodnews@goodnews365.net' });
+  assert.equal(apiEmailOnly.status, 201, JSON.stringify(apiEmailOnly.j));
+  assert.equal(dbRow('SELECT author_user_id FROM articles WHERE id=?', apiEmailOnly.j.id).author_user_id, null, '공용 이메일만으로는 누구인지 알 수 없어 NULL');
+  const apiEmailMismatch = await apiCreateArticle({ title: 'API 이메일 불일치 기사', body: '본문', status: 'draft', reporter: '박무숙', reporter_email: 'parkms@other.kr' });
+  assert.equal(apiEmailMismatch.status, 201, JSON.stringify(apiEmailMismatch.j));
+  assert.equal(dbRow('SELECT author_user_id FROM articles WHERE id=?', apiEmailMismatch.j.id).author_user_id, null, '이름만 같고 이메일이 다르면 NULL');
+  // API 로 들어온 박무숙 기사는 박무숙만 편집하고, 김두한은 403
+  assert.equal((await getPage(`/admin/articles/${apiMatch.j.id}/edit`, parkms.cookie)).status, 200, 'API 로 들어온 본인 기사 편집 200');
+  assert.equal((await getPage(`/admin/articles/${apiMatch.j.id}/edit`, kimdh.cookie)).status, 403, 'API 로 들어온 공용 이메일 타인 기사 편집 403');
+
   /* ---------- 3-5) 고객사 admin: /admin/users 목록·드롭다운에서 hq 절대 제외 · hq 수정 403 ---------- */
   const adminUsers = await getPage('/admin/users', admin.cookie);
   assert.equal(adminUsers.status, 200);
@@ -451,7 +565,7 @@ try {
     db.close();
     assert.ok(dir.every((d) => d.role === 'reporter' || d.role === 'admin'), '기자 선택 목록은 reporter·admin 만');
     assert.ok(!dir.some((d) => d.role === 'hq' || d.role === 'reader'), 'hq·reader 절대 미포함');
-    assert.deepEqual(dir.map((d) => d.name), ['송경화', '김춘수', '굿뉴스365 편집국', '부관리자'], 'reporter(id 오름차순) → admin(id 오름차순)');
+    assert.deepEqual(dir.map((d) => d.name), ['송경화', '김춘수', '박무숙', '김두한', '박희숙', '굿뉴스365 편집국', '부관리자'], 'reporter(id 오름차순) → admin(id 오름차순)');
   }
 
   console.log('PASS permissions — reader/reporter/admin/hq 분리 · 회원가입 · 댓글 · 추가권한 ON/OFF · hq 화면 분리');

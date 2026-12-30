@@ -401,6 +401,9 @@ export async function createArticle(ctx, res) {
 
   const reporter = pick(f, ['reporter', 'author', 'byline'], 40);
   const reporterEmail = pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80);
+  // v14.57: 작성자 계정(author_user_id) — 이름과 이메일이 둘 다 정확히 같은 활성 reporter/admin 계정이 단 1명일 때만 기록한다.
+  //   공용 이메일을 함께 쓰는 계정끼리 섞이지 않도록, 모호하거나 맞는 계정이 없으면 NULL(→ 관리자 편집 전용)로 둔다.
+  const authorUserId = store.resolveUniqueAuthorUserId(ctx.db, reporter, reporterEmail);
 
   const aiSummary = normalizeAiSummary(pickLines(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'], 4000));
   const tags = pick(f, ['tags', 'tag', 'keywords'], 300);
@@ -409,9 +412,9 @@ export async function createArticle(ctx, res) {
   // Certify only an explicitly media-free fresh API creation; never infer from a legacy blank URL.
   const requestedPhoto=['representative_image_base64','image_base64','imageBase64','photo_base64','photoBase64','banner_base64','bannerBase64','representative_image_url','representativeImageUrl','image_url','imageUrl','photo_url','photoUrl','banner_url','bannerUrl','image','photo','banner'].some(k=>f[k]!=null&&String(f[k]).trim()!=='');
   const emptyConfirmed=/^onjo-[a-f0-9]{64}$/.test(externalId||'')&&!image&&!media&&!requestedPhoto&&!Object.keys(files).length&&!/<img\b/i.test(bodyText)&&!firstBodyImage(bodyText)&&articleType==='news'&&!videoUrl?1:0;
-  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_alt, image_sha256, image_input_sha256, image_empty_confirmed, image_layout, image_align, image_width, body_layout, body_align, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
-    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, secId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageAlt, imageSha, imageInputSha, emptyConfirmed, imageLayout, imageAlign, imageWidth, bodyLayout, bodyAlign, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
+  const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, author_user_id, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_alt, image_sha256, image_input_sha256, image_empty_confirmed, image_layout, image_align, image_width, body_layout, body_align, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
+    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, secId, reporter, reporterEmail, authorUserId, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageAlt, imageSha, imageInputSha, emptyConfirmed, imageLayout, imageAlign, imageWidth, bodyLayout, bodyAlign, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
   const id = Number(info.lastInsertRowid);
   // v14.56: 비공개 사진이면 private_media 에 기사 번호를 등록한다(공개 승격·공개 기사 익명 접근 판정에 사용).
   if (isPrivateMediaUrl(image)) registerPrivateMedia(ctx.db, privateMediaName(image), id);

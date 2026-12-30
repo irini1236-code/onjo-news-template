@@ -128,10 +128,9 @@ export async function dashboard(ctx) {
 
 /* ---------------------------------- articles ---------------------------------- */
 
-// v14.55: 기자 본인 기사 필터 — author_user_id 우선, 기존 기사는 바이라인(기자명·이메일) 호환
+// v14.57: 기자 본인 기사 필터 — author_user_id 가 정확히 자기 계정인 기사만(기자명·이메일 폴백 없음)
 function authorScope(user) {
-  const names = [user.displayName, user.display_name, user.name, user.username].map((v) => String(v || '').trim()).filter(Boolean);
-  return { authorUserId: Number(user.id || 0) || null, authorNames: [...new Set(names)], authorEmail: String(user.email || '').trim() };
+  return { authorUserId: Number(user.id || 0) || null };
 }
 
 export function articlesGet(ctx) {
@@ -378,10 +377,7 @@ export async function articleSave(ctx) {
       .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, secondaryCategoryId, reporter, reporterEmail, Number(user.id) || null, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
     articleId = Number(info.lastInsertRowid);
   }
-  // v14.55: 기존 기사(author_user_id 없음)를 기자가 본인 기사로 확인돼 편집 저장하면 작성자 계정을 기록한다.
-  if (existing && (existing.author_user_id == null || Number(existing.author_user_id) === 0) && normalizeRole(user.role) === 'reporter') {
-    db.prepare('UPDATE articles SET author_user_id = ? WHERE id = ?').run(Number(user.id) || null, articleId);
-  }
+  // v14.57: 기존 기사(author_user_id 없음)는 기자가 편집할 수 없다(관리자 전용) — 작성자 계정 기록 코드 없음.
   // v14.56: 비공개 사진 등록 · 출력(published)이면 공개 경로로 승격한다.
   if (isPrivateMediaUrl(image)) {
     registerPrivateMedia(db, privateMediaName(image), articleId);

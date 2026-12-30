@@ -94,21 +94,21 @@ export function canPublishArticle(user) {
   return isAdminRole(user);
 }
 
-/** 기존 기사(legacy 포함)의 본인 기사 여부 — author_user_id 우선, 없으면 reporter/reporter_email 호환 판별 */
+/**
+ * 본인 기사 여부 — v14.57 강화: author_user_id 가 있는 기사만 계정 번호가 정확히 같을 때 본인 기사로 인정한다.
+ *  · author_user_id 가 NULL/빈 값(과거 이관·미지정 기사)이면 기자명(reporter)·기자 이메일(reporter_email)만으로
+ *    본인 기사로 추정하지 않는다 — 공용 이메일(goodnews@goodnews365.net · sisa@sisapick.com)을 함께 쓰는
+ *    기자 계정끼리 타인 기사의 편집 권한이 열리던 결함을 막기 위해서다.
+ *  · author_user_id 가 없는 기사는 관리자(admin/hq) 전용으로만 편집할 수 있다(canEditArticle 참조).
+ */
 export function isArticleOwner(user, article) {
   if (!user || !article) return false;
   const uid = Number(user.id || 0);
-  const author = article.author_user_id == null || article.author_user_id === '' ? 0 : Number(article.author_user_id);
-  if (author > 0) return uid > 0 && author === uid;
-  // author_user_id 가 없는 기존 기사: 기자명(reporter) 또는 기자 이메일(reporter_email)이 계정과 일치하면 본인 기사
-  const rep = String(article.reporter || '').trim();
-  const repEmail = String(article.reporter_email || '').trim().toLowerCase();
-  const names = [user.displayName, user.display_name, user.name, user.username]
-    .map((v) => String(v || '').trim()).filter(Boolean);
-  if (rep && names.includes(rep)) return true;
-  const emails = [user.email, user.email_address].map((v) => String(v || '').trim().toLowerCase()).filter(Boolean);
-  if (repEmail && emails.includes(repEmail)) return true;
-  return false;
+  const rawAuthor = article.author_user_id;
+  if (rawAuthor == null || rawAuthor === '') return false;
+  const author = Number(rawAuthor);
+  if (!Number.isFinite(author) || author <= 0) return false;
+  return uid > 0 && author === uid;
 }
 
 /**
