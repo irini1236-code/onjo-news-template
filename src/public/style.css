@@ -1521,14 +1521,16 @@ a.chip:hover { background: var(--brand-soft); }
 .fl-links a { font-weight: 500; color: rgba(255, 255, 255, .72); }
 .copyright { margin-top: 12px; letter-spacing: .02em; color: rgba(255, 255, 255, .4); }
 /* v14.36: 푸터 맨 아래 작게 — 인터넷신문윤리위원회 자율심의 준수서약사 배지(높이 32px · 폭 약 146px · 관리자 설정 footer_inc_badge=1, 기본 OFF) */
-.footer-inc-row { margin-top: 10px; display: flex; align-items: center; }
+.footer-inc-row { margin-top: 12px; display: flex; align-items: center; }
 .footer-inc-badge { display: inline-block; line-height: 0; border-radius: 6px; overflow: hidden; opacity: .95; transition: opacity .15s, transform .15s; }
 .footer-inc-badge:hover { opacity: 1; transform: translateY(-1px); }
 .footer-inc-badge img { display: block; height: 32px; width: auto; }
 @media (max-width: 680px) { .footer-inc-badge img { height: 30px; } }
 /* v5: 푸터 우측 하단 제작사 크레딧 — POWERED BY + 온조 로고(흰 칩) + ONJO */
 /* v14.22: 푸터 맨 아래 — POWERED BY ONJO 바로 위에 맨 위로(^) 버튼 · 아래끝 정렬 */
-.footer-bottom-row { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; }
+/* v14.49: 푸터 하단 — COPYRIGHT·배지 줄을 열린보도원칙 바로 아래(약 18~20px)로 올리고, 오른쪽 앱설치·맨위로·POWERED BY 묶음은 위끝 정렬 유지 */
+.footer-bottom-row { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; }
+.footer-bottom-left { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
 .footer-bottom-row .copyright { margin-top: 0; }
 .footer-end { display: flex; flex-direction: column; align-items: flex-end; gap: 26px; flex: none; }
 /* v14.25: 맨 위로(^) 버튼 — 푸터 배경에 ‘있는 듯 없는 듯’ 은은하게 녹아드는 매트 다크 원(44px).

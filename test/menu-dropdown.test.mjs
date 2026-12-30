@@ -27,7 +27,7 @@ assert.match(css, /\.container\.wide \{ max-width: 1440px;/);
 assert.equal(youtubeThumbUrl('dyaSHoljQjY'), 'https://i.ytimg.com/vi/dyaSHoljQjY/hqdefault.jpg');
 assert.equal(youtubeThumbUrl(''), '');
 // 스타일시트 캐시 버전 +1
-assert.ok(layoutSrc.includes('/assets/style.css?v=57'));
+assert.ok(layoutSrc.includes('/assets/style.css?v=58'));
 assert.ok(!layoutSrc.includes('/assets/style.css?v=55'));
 
 // 본문 iframe만 있는 옛 영상 기사도 ID를 뽑는다

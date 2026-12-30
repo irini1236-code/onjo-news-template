@@ -147,7 +147,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=57">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=58">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -505,14 +505,16 @@ export function renderSiteFooter({ settings, categories }) {
       ${items3.length ? `<p class="fl-row">${items3.join('')}</p>` : ''}
       ${settings.open_reporting ? `<p class="fl-open">${esc(settings.open_reporting)}</p>` : ''}
       <div class="footer-bottom-row">
+        <div class="footer-bottom-left">
         <p class="copyright">COPYRIGHT © ${esc(settings.copyright_year || year)} ${esc(name)}. ALL RIGHTS RESERVED. 무단 전재 및 재배포 금지</p>
+      ${String(settings.footer_inc_badge || '') === '1' ? `<div class="footer-inc-row"><a class="footer-inc-badge" href="https://inc.or.kr/main/" target="_blank" rel="noopener noreferrer" title="인터넷신문윤리위원회 자율심의 준수서약사 (새 창)"><img src="/assets/inc-badge.gif" alt="인터넷신문윤리위원회 자율심의 준수서약사" height="32" loading="lazy"></a></div>` : ''}
+        </div>
         <div class="footer-end">
           <button type="button" class="footer-pwa-install" data-pwa-install title="홈 화면에 앱으로 설치">📱 앱 설치</button>
           <button type="button" class="to-top" aria-label="맨 위로" title="맨 위로"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 14.5 12 8l6.5 6.5"/></svg></button>
           <a class="powered-by" href="https://onjo.kr" target="_blank" rel="noopener noreferrer" title="온조 | AI 통합 솔루션" aria-label="POWERED BY ONJO · 온조 | AI 통합 솔루션"><span class="pb-label">POWERED BY</span><img class="pb-logo-full" src="/assets/onjo-calli-basic-white.svg" alt="온조(Onjo)" width="52" height="21"></a>
         </div>
       </div>
-      ${String(settings.footer_inc_badge || '') === '1' ? `<div class="footer-inc-row"><a class="footer-inc-badge" href="https://inc.or.kr/main/" target="_blank" rel="noopener noreferrer" title="인터넷신문윤리위원회 자율심의 준수서약사 (새 창)"><img src="/assets/inc-badge.gif" alt="인터넷신문윤리위원회 자율심의 준수서약사" height="32" loading="lazy"></a></div>` : ''}
     </div>
   </footer>`;
 }

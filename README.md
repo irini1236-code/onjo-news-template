@@ -18,6 +18,8 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.49 (푸터 하단 컴팩트 — COPYRIGHT·인터넷신문윤리위원회 배지 줄을 열린보도원칙 바로 아래로)**: `style.css?v=58`
+  - `.footer-bottom-row` `align-items: flex-start; margin-top: 12px` · `.footer-bottom-left`(COPYRIGHT + 배지) 칸을 새로 두어 열린보도원칙(`.fl-open`) 줄과 COPYRIGHT 줄 사이를 약 18~20px로 축소(기존 70~120px). 오른쪽 앱 설치 · 맨 위로 · POWERED BY 온조 묶음(`.footer-end`)은 위끝 정렬 그대로, 모바일은 세로 배치 유지.
 - **v14.48 (본문 공백 정리 · 세로 대표 이미지 float · 부제–기자 줄 간격 · ✂ 자르기 이미지 프록시)**: `style.css?v=57` · `admin.css?v=18` · `admin.js?v=13`
   - **본문 공백 정규화** `normalizeArticleBody` (`src/util.mjs`): 관리자 저장·온조 API(POST/PATCH)·공개 렌더 시 맨 앞 `[제호]` 말머리 뒤 공백(스페이스·전각공백·`\u00a0`)을 정확히 1칸으로, 한 줄 안의 2칸 이상 연속 공백도 1칸으로 정리(줄바꿈·문단 빈 줄 유지).
   - **양쪽 정렬 가독성**: `.art-body`에서 `word-break: keep-all` 제거(긴 단어 앞 간격이 벌어지지 않게) · 편집 textarea 미리보기도 `word-break: normal`·`text-align-last: left`.

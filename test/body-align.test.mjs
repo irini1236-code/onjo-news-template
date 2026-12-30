@@ -83,6 +83,15 @@ assert.match(css, /\.art-body figure, \.art-body figcaption \{ text-align: left;
 if (css.includes('.art-figure.art-portrait')) assert.match(css, /\.art-figure\.art-portrait \{[^}]*text-align: left;/, '세로 사진 틀 왼쪽 유지');
 if (css.includes('.art-figure.art-poster')) assert.match(css, /\.art-figure\.art-poster\{[^}]*text-align:left/, '포스터 틀 왼쪽 유지');
 
+/* 3b) v14.49 푸터 하단 컴팩트 — COPYRIGHT·배지가 열린보도원칙 바로 아래(위끝 정렬), 오른쪽 POWERED BY 묶음 유지 */
+assert.ok(css.includes('.footer-bottom-row { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; }'), '푸터 하단 위끝 정렬');
+assert.ok(css.includes('.footer-bottom-left { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }'), '푸터 왼쪽 칸');
+const layoutSrcFooter = read('src/views/layout.mjs');
+if (layoutSrcFooter.includes('footer-inc-row')) {
+  assert.ok(layoutSrcFooter.includes('class="footer-bottom-left"'), '배지·COPYRIGHT 왼쪽 칸 묶음');
+  assert.ok(layoutSrcFooter.indexOf('footer-bottom-left') < layoutSrcFooter.indexOf('footer-inc-row') && layoutSrcFooter.indexOf('footer-bottom-left') < layoutSrcFooter.indexOf('footer-end'), '배지는 COPYRIGHT 아래·오른쪽 묶음과 분리');
+}
+
 /* 4) 기자 선택 버튼 — 새 기사·수정 화면 본문 위 툴 바(양쪽 정렬 기본 / 왼쪽 정렬) */
 const st = getAllSettings(db);
 const cats = [{ id: 1, slug: 'society', name: '사회', sort: 1, parent_id: null }];
