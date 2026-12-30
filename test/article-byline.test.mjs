@@ -1,7 +1,7 @@
 // v14.33: 기사 상세 공통 — 인쇄 버튼은 SNS·링크 복사와 같은 줄(share-actions) · 기자 이름 앞 '/' 제거 · '기자' 자동 붙임
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { reporterLabel, cleanReporterName } from '../src/util.mjs';
+import { reporterLabel, cleanReporterName, bodyToHtml } from '../src/util.mjs';
 import { shareButtons } from '../src/views/layout.mjs';
 import { renderArticlePage } from '../src/views/pages.mjs';
 import { DEFAULT_SETTINGS } from '../src/db.mjs';
@@ -49,9 +49,9 @@ const baseArticle = {
   image: '', image_caption: '', image_credit: '', image_layout: '', body_layout: '', is_top: 0, is_breaking: 0,
   is_main_photo: 0, is_main_video: 0, body_prefix: 0, article_type: 'news', video_url: '', video_orientation: '', views: 0, source: 'admin',
 };
-const render = (reporter) => renderArticlePage({
+const render = (reporter, overrides = {}) => renderArticlePage({
   settings, categories: [{ id: 1, slug: 'society', name: '사회', sort: 1, parent_id: null }],
-  article: { ...baseArticle, reporter }, related: [], rankingList: [], sideSections: [], banners: [], tickerItems: [], lastEdited: '',
+  article: { ...baseArticle, reporter, ...overrides }, related: [], rankingList: [], sideSections: [], banners: [], tickerItems: [], lastEdited: '',
   comments: null, captcha: null, viewerIsAdmin: false, viewerCsrf: '', activeSlug: 'society',
 });
 
@@ -69,4 +69,18 @@ assert.ok(html2.includes('>김도윤 기자의 전체기사 보기<'));
 const html3 = render('특별취재팀');
 assert.ok(html3.includes('<strong>특별취재팀</strong>') && html3.includes('>특별취재팀의 전체기사 보기<'), 'team name → no 기자');
 
+const inlineLead='<span class="bl"><span class="lead-prefix">[테스트뉴스]</span> 첫 문장입니다.</span>';
+for (const body of ['첫 문장입니다.\n\n두 번째 문단.', '[테스트뉴스] 첫 문장입니다.\n\n두 번째 문단.', '[테스트뉴스]\n\n첫 문장입니다.\n\n두 번째 문단.']) {
+  const h=render('송태은',{body,body_prefix:1});
+  assert.ok(h.includes(inlineLead),'canonical prefix on same line');
+  assert.equal((h.match(/class="lead-prefix"/g)||[]).length,1,'one rendered prefix');
+  assert.ok(h.includes('<p><span class="bl">두 번째 문단.</span></p>'),'paragraph remains separate');
+}
+const off=render('송태은',{body:'첫 문장입니다.',body_prefix:0});
+assert.ok(!off.includes('class="lead-prefix"'),'disabled auto prefix respected');
+const photoFirst=bodyToHtml('<img src="https://example.kr/photo.jpg">\n\n첫 문장입니다.','[테스트뉴스]');
+assert.ok(photoFirst.includes(inlineLead),'prefix follows leading image into first text line');
+assert.ok(css.includes('.art-body .lead-prefix { display: inline; font: inherit; color: inherit; }'),'same body font and color');
+assert.ok(!css.includes('.art-body .lead-prefix { font-weight: 700;'));
+console.log('PASS inline prefix and paragraph preservation');
 console.log('PASS article-byline');

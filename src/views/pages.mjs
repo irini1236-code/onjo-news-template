@@ -455,7 +455,16 @@ export function renderArticlePage(p) {
   // Keep stored article untouched; render the representative photo once, after the text if video exists.
   if((videoHtml||isColumn200Article(a)||imgPreset)&&representativeImage&&!greetingBox)rawBody=rawBody.replace(/<img\b[^>]*>/gi,tag=>firstBodyImage(tag)===representativeImage?'':tag).trim();
   const canonicalPrefix=`[${String(settings.site_name||'').trim()}]`;
-  const prefixHtml=usePrefix&&canonicalPrefix!=='[]'&&!rawBody.trimStart().startsWith(canonicalPrefix)?esc(canonicalPrefix):'';
+  // A stored canonical prefix and an auto-added prefix use the same inline presentation.
+  // Only the render copy is changed; original text and all later paragraph boundaries stay intact.
+  let prefixHtml = '';
+  const hasStoredPrefix = !greetingBox && canonicalPrefix !== '[]' && rawBody.startsWith(canonicalPrefix);
+  if (hasStoredPrefix) {
+    const remaining = rawBody.slice(canonicalPrefix.length).trimStart();
+    if (remaining) { rawBody = remaining; prefixHtml = esc(canonicalPrefix); }
+  } else if (usePrefix && canonicalPrefix !== '[]') {
+    prefixHtml = esc(canonicalPrefix);
+  }
   const bodyHtml = bodyToHtml(rawBody, prefixHtml);
   const midBanner = greetingBox?bodyHtml:spliceMidBanner(bodyHtml, bannerSlot('article_mid', banners, 'ad-mid'));
   const caption = composeCaption(a.image_caption, a.image_credit);

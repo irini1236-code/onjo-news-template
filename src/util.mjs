@@ -268,13 +268,23 @@ export function bodyToHtml(text, prefixHtml = '') {
   const raw = String(text ?? '').replace(/\r\n/g, '\n').trim();
   if (!raw) return '';
   const paras = raw.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-  return paras.map((p, i) => {
-    const tokens=p.split(/(<img\b[^>]*>)/gi);
-      // v14.52: 문단 안 줄바꿈(\n)은 <br> 대신 줄마다 display:block 인 <span class="bl"> 로 —
-      //        양쪽 정렬(justify)에서 짧은 줄(따옴표 한 줄·날짜·서명 등)이 양끝으로 쫙 늘어나지 않게(text-align-last:left).
-      const inner=tokens.map(x=>{if(/^<img\b/i.test(x)){const src=firstBodyImage(x);return src?'<img src="'+esc(src)+'" alt="기사 사진" loading="lazy">':esc(x);}return esc(x).split('\n').map(line=>line?`<span class="bl">${line}</span>`:'').join('');}).join('');
-    const lead = i === 0 && prefixHtml ? `<strong class="lead-prefix">${prefixHtml}</strong> ` : '';
-    return `<p>${lead}${inner}</p>`;
+  let pendingPrefix = prefixHtml;
+  return paras.map((p) => {
+    const tokens = p.split(/(<img\b[^>]*>)/gi);
+    // Keep explicit line/paragraph structure but place the lead inside the first real text line.
+    const inner = tokens.map(x => {
+      if (/^<img\b/i.test(x)) {
+        const src = firstBodyImage(x);
+        return src ? '<img src="' + esc(src) + '" alt="기사 사진" loading="lazy">' : esc(x);
+      }
+      return esc(x).split('\n').map(line => {
+        if (!line) return '';
+        const lead = pendingPrefix && line.trim() ? `<span class="lead-prefix">${pendingPrefix}</span> ` : '';
+        if (lead) pendingPrefix = '';
+        return `<span class="bl">${lead}${line}</span>`;
+      }).join('');
+    }).join('');
+    return `<p>${inner}</p>`;
   }).join('\n');
 }
 
