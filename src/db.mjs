@@ -374,6 +374,8 @@ export function initSchema(db) {
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_main_photo ON articles(is_main_photo) WHERE is_main_photo = 1'); } catch { /* ignore */ }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_main_video ON articles(is_main_video) WHERE is_main_video = 1'); } catch { /* ignore */ }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_top_news ON articles(is_top_news) WHERE is_top_news = 1'); } catch { /* ignore */ }
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_breaking ON articles(is_breaking) WHERE is_breaking = 1'); } catch { /* ignore */ }
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_top ON articles(is_top) WHERE is_top = 1'); } catch { /* ignore */ }
   db.exec('CREATE INDEX IF NOT EXISTS idx_articles_secondary_category ON articles(secondary_category_id)');
   initFts(db);
 }

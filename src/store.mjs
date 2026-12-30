@@ -151,8 +151,20 @@ export function ranking(db, now, limit = 7, days = 15) {
 
 // v14.52: 최신뉴스(속보) 티커 — 관리자 ‘노출 위치 [✓] 속보’(is_breaking=1) 기사를 맨 앞에(최신순) 두고,
 //        나머지는 최신 발행순으로 채운다. [✓] 속보 체크가 실제 홈 티커에 반영된다.
+//        (25만 건 아카이브에서도 빠르게: 부분 인덱스(is_breaking=1)로 체크 기사만 먼저 뽑고, 부족분은 최신순 인덱스로 채운다.)
 export function breakingItems(db, now, limit = 6) {
-  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY CASE WHEN a.is_breaking = 1 THEN 0 ELSE 1 END, ${articleOrder()} LIMIT ?`).all(now, limit));
+  const out = [];
+  const seen = new Set();
+  const add = (rows) => {
+    for (const r of rows || []) {
+      if (out.length >= limit) break;
+      if (seen.has(Number(r.id))) continue;
+      seen.add(Number(r.id)); out.push(r);
+    }
+  };
+  try { add(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.is_breaking = 1 ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit)); } catch { /* ignore */ }
+  if (out.length < limit) add(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit + out.length));
+  return fillBodyImages(out);
 }
 
 // v14.52: ‘노출 위치 [✓] 탑뉴스’(is_top_news=1) 기사 — 홈 탑뉴스 카드(is_top_news) 앞자리에 최신순으로 먼저 배치한다.
