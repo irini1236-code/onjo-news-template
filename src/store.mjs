@@ -482,6 +482,36 @@ export function activeReporterUsers(db) {
   return out;
 }
 
+// v14.56: 현직 기자·관리자 계정 동기화 API(GET /api/onjo/reporters) 용 — id 포함, 같은 이름의 계정도 각각 포함한다.
+//   · 역할은 reporter / admin 만 (일반독자 reader · 온조 본사 hq 절대 제외), 비활성·삭제·퇴사 계정 제외.
+//   · 정렬: reporter(id 오름차순) → admin(id 오름차순)
+//   · 비밀번호 해시·세션·권한 내부 값은 넣지 않는다(id·이름·이메일·역할만).
+export function activeReporterAccounts(db) {
+  const out = [];
+  let cols;
+  try { cols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name)); } catch { return out; }
+  const has = (n) => cols.has(n);
+  if (!has('username') && !has('display_name')) return out;
+  if (!has('role')) return out;
+  const nameExpr = has('display_name') ? "COALESCE(NULLIF(TRIM(display_name), ''), TRIM(username))" : 'TRIM(username)';
+  const emailCol = ['email', 'email_address', 'reporter_email'].find((c) => has(c)) || '';
+  const emailExpr = emailCol ? `COALESCE(TRIM(${emailCol}), '')` : "''";
+  const roleExpr = "LOWER(TRIM(COALESCE(role, '')))";
+  const where = [];
+  for (const c of ['active', 'is_active']) if (has(c)) where.push(`COALESCE(${c}, 1) IN (1, '1', 'true', 't', 'y', 'Y', 'TRUE')`);
+  for (const c of ['deleted', 'is_deleted', 'disabled', 'is_disabled', 'resigned']) if (has(c)) where.push(`COALESCE(${c}, 0) IN (0, '0', 'false', 'f', 'n', 'N', 'FALSE', '')`);
+  for (const c of ['deleted_at', 'resigned_at', 'disabled_at', 'left_at']) if (has(c)) where.push(`(${c} IS NULL OR TRIM(${c}) = '')`);
+  if (has('status')) where.push("LOWER(COALESCE(status, '')) NOT IN ('inactive', 'disabled', 'deleted', 'resigned', 'left', 'retired')");
+  where.push("LOWER(TRIM(COALESCE(role, ''))) IN ('reporter', 'admin')");
+  try {
+    const rows = db.prepare(`SELECT id, ${nameExpr} AS name, ${emailExpr} AS email, ${roleExpr} AS role FROM users WHERE ${where.join(' AND ')} ORDER BY CASE ${roleExpr} WHEN 'reporter' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, id ASC`).all();
+    for (const r of rows) {
+      out.push({ id: Number(r.id), name: String(r.name ?? '').trim(), email: String(r.email ?? '').trim(), role: String(r.role ?? '').trim() });
+    }
+  } catch { return out; }
+  return out;
+}
+
 export function reporterDirectory(db) {
   return activeReporterUsers(db);
 }

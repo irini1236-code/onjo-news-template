@@ -314,6 +314,14 @@ CREATE TABLE IF NOT EXISTS media_library (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_media_library_category ON media_library(category);
+CREATE TABLE IF NOT EXISTS private_media (
+  name TEXT PRIMARY KEY,
+  article_id INTEGER,
+  created_at TEXT NOT NULL,
+  promoted_at TEXT,
+  promoted_url TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_private_media_article ON private_media(article_id);
 `;
 
 // Columns added after the first release — applied to existing tenant DBs on open.

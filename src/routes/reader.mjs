@@ -17,8 +17,9 @@ import {
 import { robotsTxt, sitemapXml, sitemapPagesXml, sitemapChunkXml, rssXml, faviconSvg } from '../views/seo.mjs';
 import { sendHtml, sendText, redirect, parseRequest, clientIp, isSameOrigin } from '../http.mjs';
 import { signupPage } from '../views/admin.mjs';
-import { setThumbBrand, isVideoCategory, videoCategorySlug, normalizeAdsenseClientId } from '../views/layout.mjs';
-import { homeCacheKey, homeCacheGet, homeCacheSet } from '../home-cache.mjs';
+import { setThumbBrand, isVideoCategory, videoCategorySlug, normalizeAdsenseClientId, siteUrlOf } from '../views/layout.mjs';
+import { homeCacheKey, homeCacheGet, homeCacheSet, clearHomeCache } from '../home-cache.mjs';
+import { promoteArticleImage, isPrivateMediaUrl } from '../uploads.mjs';
 
 // v14.22: 홈 카드(4단 카테고리 박스·카테고리 섹션)의 대표(썸네일) 자리에 사진이 없는 기사가 올라 로고 자리표시가 뜨지 않도록,
 //        대표 사진(image — 비어 있으면 저장소에서 본문 첫 <img> 로 채워진 값)이 있는 기사를 앞으로 올린다.
@@ -419,11 +420,18 @@ export function search(ctx, res, query) {
   sendHtml(res, 200, html);
 }
 
-export function article(ctx, res, id) {
+export async function article(ctx, res, id) {
   const a = store.getVisibleArticle(ctx.db, Number(id), ctx.now);
   if (!a) {
     const exists = store.getArticle(ctx.db, Number(id));
     return notFound(ctx, res, exists ? '아직 공개되지 않았거나 공개 예약 시각 전인 기사입니다.' : '요청하신 기사를 찾을 수 없습니다.');
+  }
+  // v14.56: 엠바고 해제 등으로 공개된 기사에 비공개 사진이 남아 있으면 이 시점에 공개 경로로 승격한다.
+  if (isPrivateMediaUrl(a.image)) {
+    try {
+      const promoted = await promoteArticleImage(ctx.tenant, ctx.db, a, { baseUrl: siteUrlOf(ctx.settings) });
+      if (promoted) { a.image = promoted; clearHomeCache(ctx.tenant && ctx.tenant.slug); }
+    } catch { /* 승격 실패 시에도 비공개 라우트가 공개된 기사의 사진을 익명에게 제공한다 */ }
   }
   try { ctx.db.prepare('UPDATE articles SET views = views + 1 WHERE id = ?').run(a.id); } catch { /* ignore */ }
   a.views = Number(a.views || 0) + 1;

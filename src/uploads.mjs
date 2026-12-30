@@ -13,7 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { KST_OFFSET_MS } from './util.mjs';
+import { KST_OFFSET_MS, nowIso } from './util.mjs';
 
 // v5: 업로드 이미지(JPG·PNG·WebP)는 선명도를 유지하는 고화질 WebP(quality 85, 최대 가로 1200px, 확대 금지)로
 // 자동 변환·압축해 저장한다. GIF(애니메이션 유지)·MP4는 원본 그대로 저장.
@@ -202,11 +202,197 @@ async function r2SignedFetch(cfg, method, key, { body = null, contentType = '', 
   return { url: url.toString(), status: resp.status, resp };
 }
 
+/* ------------------------- v14.56: 고객사별 경로 분리 · 비공개(등록대기·엠바고) 사진 ------------------------- */
+
+/** 테넌트 슬러그 — R2 키·비공개 폴더 경로에 쓰이므로 안전한 형식만 허용한다. */
+export function tenantSlugOf(tenant) {
+  const s = String((tenant && tenant.slug) || '').trim();
+  if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)) { const e = new Error('invalid tenant slug'); e.status = 400; throw e; }
+  return s;
+}
+
+/** R2 오브젝트 키의 테넌트 경로 — 항상 tenants/<tenant_id>/<relKey> (R2_KEY_PREFIX 는 버킷 안 사이트 폴더). */
+export function tenantObjectPath(tenant, relKey) {
+  const rest = String(relKey || '').replace(/^\/+/, '');
+  if (!rest || rest.includes('..') || rest.includes('\\') || rest.includes('\0')) { const e = new Error('invalid object path'); e.status = 400; throw e; }
+  return `tenants/${tenantSlugOf(tenant)}/${rest}`;
+}
+
+/** 완성된 R2 오브젝트 키 — (R2_KEY_PREFIX 가 있으면 그 앞에) tenants/<slug>/<relKey>. */
+export function tenantR2Key(tenant, relKey, cfg = r2Config()) {
+  const rel = tenantObjectPath(tenant, relKey);
+  const prefix = cfg && cfg.keyPrefix ? `${cfg.keyPrefix}/` : '';
+  return `${prefix}${rel}`;
+}
+
+/** 값(URL·경로·오브젝트 키) 안에 다른 고객사의 tenants/<id>/ 경로가 있으면 그 id 를, 없으면 '' 를 돌려준다. */
+export function foreignTenantId(tenant, value) {
+  const own = String((tenant && tenant.slug) || '').trim().toLowerCase();
+  let s = String(value || '').trim();
+  if (!s) return '';
+  try { if (/^https?:\/\//i.test(s)) s = new URL(s).pathname; else s = s.split(/[?#]/)[0]; } catch { /* 경로 그대로 검사 */ }
+  let m;
+  const re = /(?:^|\/)tenants\/([a-z0-9][a-z0-9-]{1,40})(?=\/|$)/ig;
+  while ((m = re.exec(s))) {
+    const id = String(m[1] || '').toLowerCase();
+    if (id !== own) return id;
+  }
+  return '';
+}
+
+/** 이 테넌트가 소유한 R2 키인가 — keyPrefix 안에서 tenants/<own>/ 로 시작하거나 이전 형식(uploads/ · data/)만 허용. */
+export function tenantOwnsR2Key(tenant, key, cfg = r2Config()) {
+  const k = String(key || '').replace(/^\/+/, '');
+  if (!k) return false;
+  if (foreignTenantId(tenant, k)) return false;
+  const prefix = cfg && cfg.keyPrefix ? `${cfg.keyPrefix}/` : '';
+  if (prefix && !k.startsWith(prefix)) return false;
+  const rest = prefix ? k.slice(prefix.length) : k;
+  const own = `tenants/${String((tenant && tenant.slug) || '').toLowerCase()}/`;
+  if (rest.toLowerCase().startsWith(own)) return true;
+  if (rest.startsWith('uploads/') || rest.startsWith('data/')) return true; // 이전 형식 — 같은 keyPrefix 안 = 같은 고객사
+  return false;
+}
+
+/** 비공개(등록대기·엠바고) 사진의 인증 라우트 접두사. */
+export const PRIVATE_MEDIA_ROUTE = '/api/onjo/private-media/';
+const PRIVATE_NAME_RE = /^[a-z0-9][a-z0-9-]{2,80}\.(?:webp|jpe?g|png|gif)$/i;
+
+/** 비공개 사진 보관 폴더 — 테넌트 데이터 폴더 안(private-media/) · 공개 /uploads/ 정적 경로 밖이라 직접 노출되지 않는다. */
+export function privateMediaDir(tenant) {
+  const base = tenant && tenant.dir ? tenant.dir : path.dirname(String((tenant && tenant.uploadsDir) || '.'));
+  return path.join(base, 'private-media');
+}
+
+/** 비공개 사진 URL(절대 주소 baseUrl 이 있으면 그 주소 기준, 없으면 사이트 상대 경로). */
+export function privateMediaUrl(baseUrl, name) {
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  return `${base}${PRIVATE_MEDIA_ROUTE}${name}`;
+}
+
+/** 비공개 사진 URL(상대·절대 모두) → 파일 이름. 비공개 주소가 아니면 ''. */
+export function privateMediaName(url) {
+  const s = String(url || '').trim();
+  if (!s) return '';
+  let p = s;
+  try { if (/^https?:\/\//i.test(s)) p = new URL(s).pathname; else p = s.split(/[?#]/)[0]; } catch { return ''; }
+  const i = p.indexOf(PRIVATE_MEDIA_ROUTE);
+  if (i < 0) return '';
+  const rest = p.slice(i + PRIVATE_MEDIA_ROUTE.length);
+  if (!rest || rest.includes('/')) return '';
+  return PRIVATE_NAME_RE.test(rest) ? rest : '';
+}
+export function isPrivateMediaUrl(url) { return !!privateMediaName(url); }
+
+/** 비공개 사진 파일의 절대 경로(형식이 틀리거나 폴더를 벗어나면 null). */
+export function privateMediaFile(tenant, name) {
+  if (!PRIVATE_NAME_RE.test(String(name || ''))) return null;
+  const dir = path.resolve(privateMediaDir(tenant));
+  const abs = path.resolve(dir, String(name));
+  if (!abs.startsWith(dir + path.sep)) return null;
+  return abs;
+}
+
+/** 비공개 사진을 DB(private_media)에 등록한다 — 공개 승격·캐시된 주소 안내에 쓴다. */
+export function registerPrivateMedia(db, name, articleId = null) {
+  if (!db || !name) return;
+  try {
+    db.prepare(`INSERT INTO private_media (name, article_id, created_at) VALUES (?, ?, ?)
+      ON CONFLICT(name) DO UPDATE SET article_id = COALESCE(excluded.article_id, private_media.article_id)`)
+      .run(String(name), articleId == null ? null : Number(articleId), nowIso());
+  } catch { /* ignore */ }
+}
+
+export function privateMediaRow(db, name) {
+  if (!db || !PRIVATE_NAME_RE.test(String(name || ''))) return null;
+  try { return db.prepare('SELECT * FROM private_media WHERE name = ?').get(String(name)) || null; } catch { return null; }
+}
+
+/** 비공개 사진 파일을 지우고 DB 행도 정리한다(기사 삭제·사진 교체 시). */
+export function deletePrivateMediaByName(tenant, db, name) {
+  const file = privateMediaFile(tenant, name);
+  if (file) { try { fs.unlinkSync(file); } catch { /* ignore */ } }
+  try { if (db) db.prepare('DELETE FROM private_media WHERE name = ?').run(String(name)); } catch { /* ignore */ }
+}
+export function deletePrivateMediaByUrl(tenant, db, url) {
+  const name = privateMediaName(url);
+  if (name) deletePrivateMediaByName(tenant, db, name);
+}
+
+/**
+ * 비공개 사진 1장을 공개 경로로 승격한다.
+ *  · R2 설정이 있으면 tenants/<slug>/uploads/YYYY/MM/<name> 로 올리고 media.onjo.kr 공개 URL 을 돌려준다.
+ *  · R2 미설정(로컬·시험)이면 테넌트 uploads/YYYYMM/<name> 으로 옮기고 /uploads/... 를 돌려준다.
+ *  · 승격에 실패하면 null (호출부는 기존 비공개 주소를 그대로 둔다).
+ */
+export async function promotePrivateMedia(tenant, db, name, { baseUrl = '' } = {}) {
+  const file = privateMediaFile(tenant, name);
+  if (!file || !fs.existsSync(file)) return null;
+  let data;
+  try { data = fs.readFileSync(file); } catch { return null; }
+  const ext = (path.extname(name).slice(1) || 'webp').toLowerCase();
+  const mime = extMime(ext);
+  const r2 = r2Config();
+  let url = '';
+  let storage = '';
+  let r2Key = '';
+  if (r2) {
+    try {
+      const { y, m } = kstParts();
+      const relKey = tenantObjectPath(tenant, `uploads/${y}/${m}/${name}`);
+      r2Key = r2.keyPrefix ? `${r2.keyPrefix}/${relKey}` : relKey;
+      await r2PutObject(r2, r2Key, data, { contentType: mime, cacheControl: 'public, max-age=31536000, immutable' });
+      url = `${r2.publicBase}/${relKey}`;
+      storage = 'r2';
+    } catch (err) {
+      console.error('[uploads] private → public R2 승격 실패:', err && err.message ? err.message : err);
+      return null;
+    }
+  } else {
+    const folder = kstFolder();
+    const dir = path.join(tenant.uploadsDir, folder);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, name), data);
+    url = `/uploads/${folder}/${name}`;
+    storage = 'local';
+  }
+  try { fs.unlinkSync(file); } catch { /* ignore */ }
+  try { db.prepare('UPDATE private_media SET promoted_at = ?, promoted_url = ? WHERE name = ?').run(nowIso(), url, name); } catch { /* ignore */ }
+  return { url, storage, r2Key, name, baseUrl };
+}
+
+/** 기사 대표 사진이 비공개 주소면 공개 경로로 승격하고 articles.image 를 바꾼다. 승격했으면 새 URL, 아니면 ''. */
+export async function promoteArticleImage(tenant, db, article, { baseUrl = '' } = {}) {
+  const name = privateMediaName(article && article.image);
+  if (!name) return '';
+  const promoted = await promotePrivateMedia(tenant, db, name, { baseUrl });
+  if (!promoted || !promoted.url) return '';
+  try {
+    if (article.id != null) db.prepare('UPDATE articles SET image = ? WHERE id = ? AND image = ?').run(promoted.url, article.id, article.image);
+  } catch { return ''; }
+  return promoted.url;
+}
+
+/** 엠바고 해제 시각이 지난 기사 중 비공개 사진이 남아 있는 것을 공개로 승격한다(승격 건수 반환). */
+export async function sweepDueEmbargoImages(tenant, db, now = null, limit = 20) {
+  let rows = [];
+  try {
+    rows = db.prepare("SELECT id, image FROM articles WHERE status = 'embargo' AND embargo_at IS NOT NULL AND embargo_at != '' AND embargo_at <= ? AND image LIKE ? LIMIT ?")
+      .all(now || nowIso(), '%/api/onjo/private-media/%', limit);
+  } catch { return 0; }
+  let n = 0;
+  for (const r of rows) {
+    try { const u = await promoteArticleImage(tenant, db, r); if (u) n += 1; } catch { /* ignore */ }
+  }
+  return n;
+}
+
 /**
  * Save uploaded binary media for a tenant.
  * media = { data: Buffer } (from base64 or multipart file).
  * Returns { url, ext, mime, size, mediaType, storage }.
- *  · R2 환경변수가 설정돼 있으면 이미지는 R2(uploads/YYYY/MM/…)에 WebP 로 올리고 절대 URL을 돌려준다.
+ *  · visibility:'private'(등록대기·엠바고 기사 사진) → 테넌트 private-media/ 에만 저장하고 인증 라우트 URL 을 돌려준다(공개 노출 없음).
+ *  · R2 환경변수가 설정돼 있으면 이미지는 R2(tenants/<tenant_id>/uploads/YYYY/MM/…)에 WebP 로 올리고 절대 URL을 돌려준다.
  *  · R2 미설정(또는 MP4·R2 업로드 실패)이면 로컬 uploads/YYYYMM/ 에 저장한다.
  * Throws Error with .status (400/413) when invalid.
  */
@@ -217,7 +403,7 @@ export function validatePhotoJpeg(data) {
   const check=spawnSync('python3',['-c',script],{input:data,timeout:10000,maxBuffer:4096,windowsHide:true});
   return check.status===0;
 }
-export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 1024 * 1024, articlePhoto = false, preserveJpeg = false } = {}) {
+export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 1024 * 1024, articlePhoto = false, preserveJpeg = false, visibility = 'public', baseUrl = '' } = {}) {
   if (!data || !data.length) { const e = new Error('empty file'); e.status = 400; throw e; }
   if (data.length > maxBytes) { const e = new Error('file too large'); e.status = 413; throw e; }
   const ext = sniffExt(data);
@@ -247,16 +433,27 @@ export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes =
     compressed, originalSize, sha256: sha256Hex(outData), inputSha256: sha256Hex(data), ...(dims ? { width: dims.width, height: dims.height } : {}),
   };
 
+  // v14.56: 비공개(등록대기·엠바고) 기사 사진 — 공개 버킷·공개 /uploads/ 어디에도 올리지 않고 테넌트 전용 폴더에만 둔다.
+  //         (MP4 영상은 기존처럼 공개 uploads/ 로 저장 — 사진에만 적용)
+  if (visibility === 'private' && mediaType !== 'video') {
+    const dir = privateMediaDir(tenant);
+    fs.mkdirSync(dir, { recursive: true });
+    const privName = `${Date.now().toString(36)}-${crypto.randomBytes(8).toString('hex')}.${outExt}`;
+    fs.writeFileSync(path.join(dir, privName), outData);
+    return { ...base, url: privateMediaUrl(baseUrl, privName), storage: 'private', r2Key: '', visibility: 'private', privateName: privName };
+  }
+
   // v13: R2 이미지 스토리지 (선택적 환경변수)
+  // v14.56: 오브젝트 키는 항상 tenants/<tenant_id>/... 경로 — 고객사별로 R2 안에서 분리한다.
   const r2 = mediaType !== 'video' ? r2Config() : null;
   if (r2) {
     const { y, m } = kstParts();
-    const relKey = `uploads/${y}/${m}/${name}`;
+    const relKey = tenantObjectPath(tenant, `uploads/${y}/${m}/${name}`);
     const r2Key = r2.keyPrefix ? `${r2.keyPrefix}/${relKey}` : relKey;
     try {
       await r2PutObject(r2, r2Key, outData, { contentType: extMime(outExt), cacheControl: 'public, max-age=31536000, immutable' });
       // 공개 URL 은 R2_PUBLIC_BASE_URL(이미 키 접두사를 포함) 기준 — 저장 키(r2Key)와 같은 객체를 가리킨다.
-      return { ...base, url: `${r2.publicBase}/${relKey}`, storage: 'r2', r2Key };
+      return { ...base, url: `${r2.publicBase}/${relKey}`, storage: 'r2', r2Key, visibility: 'public' };
     } catch (err) {
       // R2 장애 시에도 업로드가 막히지 않도록 로컬 저장으로 폴백한다.
       console.error('[uploads] R2 upload failed — falling back to local uploads dir:', err && err.message ? err.message : err);
@@ -267,7 +464,7 @@ export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes =
   const dir = path.join(tenant.uploadsDir, folder);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, name), outData);
-  return { ...base, url: `/uploads/${folder}/${name}`, storage: 'local', r2Key: '' };
+  return { ...base, url: `/uploads/${folder}/${name}`, storage: 'local', r2Key: '', visibility: 'public' };
 }
 
 /** Resolve a /uploads/... URL into an absolute file path inside the tenant's uploads dir (or null). */

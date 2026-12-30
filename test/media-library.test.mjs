@@ -134,7 +134,8 @@ try {
     assert.ok(r2Config());
     const savedR2 = await saveMedia(tenant, PNG, { allowed: ['jpg', 'png', 'gif', 'webp'] });
     assert.equal(savedR2.storage, 'r2');
-    assert.match(savedR2.r2Key, /^gn365\/uploads\/\d{4}\/\d{2}\/[a-z0-9-]+\.webp$/);
+    // v14.56: R2 키는 항상 고객사(테넌트) 경로 접두사 tenants/<tenant_id>/... 로 저장된다.
+    assert.match(savedR2.r2Key, /^gn365\/tenants\/fixture\/uploads\/\d{4}\/\d{2}\/[a-z0-9-]+\.webp$/);
     assert.equal(savedR2.url, `${r2cfg.publicBase}/${savedR2.r2Key.replace('gn365/', '')}`);
     assert.equal(savedR2.width, 120);
     assert.equal(savedR2.height, 80);

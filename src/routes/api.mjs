@@ -2,11 +2,13 @@
 // Auth: X-API-Key: <key>  or  Authorization: Bearer <key>.  /api/health is public.
 
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody } from '../util.mjs';
 import { parseRequest, sendJson, redirect, clientIp, isSameOrigin } from '../http.mjs';
 import { checkApiKey, checkCsrf, getSessionUser, normalizeRole, canAccessAdmin, isAdminRole, canEditArticle, canDeleteComment } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
-import { saveMedia, validatePhotoJpeg, deleteUploadByUrl, decodeBase64, sniffExt, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
+import { saveMedia, validatePhotoJpeg, deleteUploadByUrl, decodeBase64, sniffExt, extMime, IMAGE_EXTS, MEDIA_EXTS, registerPrivateMedia, deletePrivateMediaByUrl, promoteArticleImage, sweepDueEmbargoImages, isPrivateMediaUrl, privateMediaName, privateMediaRow, privateMediaFile, foreignTenantId } from '../uploads.mjs';
 import { MEDIA_CATEGORIES, MEDIA_AUTO_PRIORITY, normalizeMediaCategory, normalizeKeywords, listMedia, insertMedia, mediaPublic } from '../media.mjs';
 import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot, getAllSettings } from '../db.mjs';
 import * as store from '../store.mjs';
@@ -274,6 +276,7 @@ export function health(ctx, res) {
     status: 'ok',
     service: 'news-template',
     version: '1.0.0', article_image_layouts: ['left_200','left_420'], article_video_urls: 'https-youtube-or-local-upload', article_video_photo_layout: 'video-body-photo', category_mapping: 'existing-only', secondary_category_mapping: true, headline_assignment: 'manual-only', article_body_layouts: ['greeting_box'], article_body_aligns: ['justify','left','center','right'], article_image_aligns: ['left','center','right'], article_image_widths: [160,200,320,450,550,600,100], article_patch_revision: 'text-v1', article_photo_patch: 'photo-v1', article_photo_empty: 'empty-v1',
+    reporters_api: 'v1', private_media: 'auth-v1', tenant_media_path: 'tenants/<tenant_id>/v1', host_guard: 'v1',
     tenant: { slug: ctx.tenant.slug, name: ctx.settings.site_name, domain: ctx.settings.domain, site_type: ctx.settings.site_type },
     time: nowIso(), last_edited: ctx.lastEd ? fmtDateTime(ctx.lastEd) : "",
   });
@@ -339,18 +342,23 @@ export async function createArticle(ctx, res) {
   if (imageWidth === 'invalid') return apiError(res, 400, 'invalid_image_width', 'image_width 값은 160·200·320·450·550·600·100 만 허용합니다.');
 
   // media
+  // v14.56: 등록대기(draft)·엠바고(embargo) 기사 사진은 비공개 보관(인증 라우트로만) — 공개(published) 기사만 공개 경로에 올린다.
   let image = '', imageSha = '', imageInputSha = '';
   const media = extractMediaData(f, files);
+  const mediaVisibility = status === 'published' ? 'public' : 'private';
+  const mediaBaseUrl = siteUrlOf(ctx.settings);
   if (media) {
     try {
-      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true });
+      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true, visibility: mediaVisibility, baseUrl: mediaBaseUrl });
       image = saved.url;
       imageSha = saved.sha256 || ''; imageInputSha = saved.inputSha256 || '';
     } catch (e) {
       return apiError(res, e.status || 400, 'invalid_image', e.message);
     }
   } else {
-    image = extractMediaUrl(f) || firstBodyImage(bodyText);
+    const refUrl = extractMediaUrl(f);
+    if (foreignTenantId(ctx.tenant, refUrl)) return apiError(res, 403, 'forbidden_tenant_media', '다른 고객사의 미디어 경로는 사용할 수 없습니다.');
+    image = refUrl || firstBodyImage(bodyText);
   }
 
   if (imageLayout && !image) return apiError(res, 400, 'missing_portrait_image', '좌측 사진 배치에는 이미지가 필요합니다.');
@@ -405,6 +413,8 @@ export async function createArticle(ctx, res) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
     .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, secId, reporter, reporterEmail, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageAlt, imageSha, imageInputSha, emptyConfirmed, imageLayout, imageAlign, imageWidth, bodyLayout, bodyAlign, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
   const id = Number(info.lastInsertRowid);
+  // v14.56: 비공개 사진이면 private_media 에 기사 번호를 등록한다(공개 승격·공개 기사 익명 접근 판정에 사용).
+  if (isPrivateMediaUrl(image)) registerPrivateMedia(ctx.db, privateMediaName(image), id);
   // 헤드라인 톱기사는 여러 기사를 동시에 지정할 수 있다(최신순 1→2→3→4위 자동 배치).
 
   const created = store.getArticle(ctx.db, id);
@@ -489,7 +499,9 @@ async function patchPhotoOnly(ctx,res,id,body) {
   const dims=jpegSize(bytes);
   if(!bytes||sniffExt(bytes)!=='jpg'||!dims||dims.width<1||dims.height<1||dims.width>800||dims.height>1000||!validatePhotoJpeg(bytes))return apiError(res,400,'invalid_image','800×1000 이내 JPEG 사진이 필요합니다.');
   let saved;
-  try{saved=await saveMedia(ctx.tenant,bytes,{allowed:['jpg'],maxBytes:20*1024*1024,articlePhoto:true,preserveJpeg:true});}
+  // v14.56: 공개(published) 기사 사진만 공개 경로에, 등록대기·엠바고 기사 사진은 비공개 보관
+  const photoVis = (store.getArticle(ctx.db,id)?.status === 'published') ? 'public' : 'private';
+  try{saved=await saveMedia(ctx.tenant,bytes,{allowed:['jpg'],maxBytes:20*1024*1024,articlePhoto:true,preserveJpeg:true,visibility:photoVis,baseUrl:siteUrlOf(ctx.settings)});}
   catch{return apiError(res,400,'invalid_image','사진을 저장하지 못했습니다.');}
   if(!saved?.url||!(/^[a-f0-9]{64}$/.test(saved.sha256||''))||!(/^[a-f0-9]{64}$/.test(saved.inputSha256||'')))
     return apiError(res,500,'photo_receipt_unavailable','저장된 사진을 검증하지 못했습니다.');
@@ -501,6 +513,7 @@ async function patchPhotoOnly(ctx,res,id,body) {
     if(ctx.db.prepare('UPDATE articles SET image=?,image_caption=?,image_credit=?,image_alt=?,image_sha256=?,image_input_sha256=?,image_empty_confirmed=0,updated_at=? WHERE id=? AND external_id=? AND source=?').run(saved.url,j.image_caption,j.image_credit,j.image_alt,saved.sha256,saved.inputSha256,nowIso(),id,j.expected_external_id,'onjo-api').changes!==1)throw new Error('photo changed');
     const fresh=store.getArticle(ctx.db,id);
     ctx.db.exec('COMMIT');
+    if (isPrivateMediaUrl(fresh.image)) registerPrivateMedia(ctx.db, privateMediaName(fresh.image), id);
     clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 후착 사진 CAS 교체 → 홈 캐시 즉시 무효화
     return sendJson(res,200,{ok:true,id,updated:['image','image_caption','image_credit','image_alt'],article:{...articlePublic(ctx.settings,fresh),...photoReceipt(fresh)}});
   }catch{try{ctx.db.exec('ROLLBACK')}catch{}return apiError(res,500,'photo_patch_failed','사진 교체 결과를 확인할 수 없습니다.');}
@@ -622,23 +635,32 @@ export async function patchArticle(ctx, res, id) {
   }
 
   // image replacement / removal
+  // v14.56: 이번 수정으로 공개(published)가 되는 기사만 공개 경로에 올리고, 등록대기·엠바고 기사 사진은 비공개 보관한다.
+  const nextStatusForMedia = hasField(f, ['status']) ? (normStatus(f.status) || existing.status) : existing.status;
+  const patchMediaVisibility = nextStatusForMedia === 'published' ? 'public' : 'private';
   const clearImage = parseBool(pick(f, ['remove_image', 'removeImage', 'clear_image'], 10), false);
   if (clearImage) {
     if (existing.image && existing.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, existing.image);
+    if (isPrivateMediaUrl(existing.image)) deletePrivateMediaByUrl(ctx.tenant, ctx.db, existing.image);
     setVal('image', '');
   }
   const media = extractMediaData(f, files);
   if (media) {
     try {
-      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true });
+      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true, visibility: patchMediaVisibility, baseUrl: siteUrlOf(ctx.settings) });
       if (existing.image && existing.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, existing.image);
+      if (isPrivateMediaUrl(existing.image) && existing.image !== saved.url) deletePrivateMediaByUrl(ctx.tenant, ctx.db, existing.image);
       setVal('image', saved.url);
     } catch (e) {
       return apiError(res, e.status || 400, 'invalid_image', e.message);
     }
   } else {
     const url = extractMediaUrl(f);
-    if (url) setVal('image', url);
+    if (url) {
+      if (foreignTenantId(ctx.tenant, url)) return apiError(res, 403, 'forbidden_tenant_media', '다른 고객사의 미디어 경로는 사용할 수 없습니다.');
+      if (isPrivateMediaUrl(existing.image) && existing.image !== url) deletePrivateMediaByUrl(ctx.tenant, ctx.db, existing.image);
+      setVal('image', url);
+    }
   }
   // v14.19: 수정 뒤 대표 사진이 비어 있으면(지운 경우 포함) 본문 첫 <img> 를 대표 사진으로 자동 저장
   {
@@ -688,13 +710,26 @@ export async function patchArticle(ctx, res, id) {
   setVal('updated_at', now, 'updated_at');
   params.push(id);
   ctx.db.prepare(`UPDATE articles SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+  // v14.56: 비공개 사진 등록 · 공개 전환(또는 이미 해제된 엠바고) 시 공개 경로로 승격
+  {
+    let cur = store.getArticle(ctx.db, id);
+    if (cur && isPrivateMediaUrl(cur.image)) {
+      registerPrivateMedia(ctx.db, privateMediaName(cur.image), id);
+      const visibleNow = cur.status === 'published' || (cur.status === 'embargo' && cur.embargo_at && Date.parse(cur.embargo_at) <= Date.now());
+      if (visibleNow) {
+        try { const promoted = await promoteArticleImage(ctx.tenant, ctx.db, cur, { baseUrl: siteUrlOf(ctx.settings) }); if (promoted) cur = store.getArticle(ctx.db, id); } catch { /* ignore */ }
+      }
+    }
+  }
   clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 기사 수정 → 홈 캐시 즉시 무효화
   const fresh = store.getArticle(ctx.db, id);
   return sendJson(res, 200, { ok: true, id, updated, url: articleFullUrl(ctx.settings, id), article: articlePublic(ctx.settings, fresh) });
 }
 
-export function listArticles(ctx, res) {
+export async function listArticles(ctx, res) {
   if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
+  // v14.56: 엠바고 해제 시각이 지난 기사의 비공개 사진을 공개로 승격
+  try { await sweepDueEmbargoImages(ctx.tenant, ctx.db); } catch { /* ignore */ }
   const status = ctx.query.get('status') || '';
   const limit = Math.min(100, Math.max(1, parseInt(ctx.query.get('limit') || '20', 10) || 20));
   const page = Math.max(1, parseInt(ctx.query.get('page') || '1', 10) || 1);
@@ -719,15 +754,21 @@ export async function deleteOnjoArticle(ctx,res,id){
     ctx.db.prepare('DELETE FROM article_comments WHERE article_id = ?').run(id);
     if(ctx.db.prepare("DELETE FROM articles WHERE id = ? AND external_id = ? AND status = 'draft'").run(id,a.external_id).changes!==1)throw Error('article changed');
     if(store.getArticle(ctx.db,id))throw Error('article remained');
+    if(isPrivateMediaUrl(a.image))deletePrivateMediaByUrl(ctx.tenant,ctx.db,a.image);
     ctx.db.exec('COMMIT');
     clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 기사 삭제 → 홈 캐시 즉시 무효화
     return sendJson(res,200,{ok:true,deleted:true,id,external_id:a.external_id});
   }catch(e){try{ctx.db.exec('ROLLBACK');}catch{}return apiError(res,409,'withdrawal_not_verified','안전한 삭제를 확인할 수 없습니다.');}
 }
-export function getArticleApi(ctx, res, id) {
+export async function getArticleApi(ctx, res, id) {
   if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
-  const a = store.getArticle(ctx.db, id);
+  let a = store.getArticle(ctx.db, id);
   if (!a) return apiError(res, 404, 'not_found', `기사 #${id}을(를) 찾을 수 없습니다.`);
+  // v14.56: 이미 공개된 기사인데 비공개 사진이 남아 있으면 공개 경로로 승격한다.
+  if (isPrivateMediaUrl(a.image)) {
+    const visibleNow = a.status === 'published' || (a.status === 'embargo' && a.embargo_at && Date.parse(a.embargo_at) <= Date.now());
+    if (visibleNow) { try { await promoteArticleImage(ctx.tenant, ctx.db, a, { baseUrl: siteUrlOf(ctx.settings) }); a = store.getArticle(ctx.db, id); clearHomeCache(ctx.tenant && ctx.tenant.slug); } catch { /* ignore */ } }
+  }
   sendJson(res, 200, { ok: true, article: {...articlePublic(ctx.settings, a),...photoReceipt(a),revision:withdrawalToken(a),withdrawal_token:withdrawalToken(a)} });
 }
 
@@ -1120,6 +1161,8 @@ export async function createMediaLibraryItem(ctx, res) {
   const media = firstFile ? { data: firstFile.data, filename: firstFile.filename || '' } : (extractMediaData(f, files) || null);
   const imageUrl = media ? '' : (extractMediaUrl(f) || mediaUrlField(pick(f, ['url', 'image_url', 'imageUrl'], 600)));
   if (!media && !imageUrl) return apiError(res, 400, 'missing_image', 'image(사진 파일 base64 또는 multipart file) 또는 image_url 이 필요합니다.');
+  // v14.56: 다른 고객사의 media 경로(tenants/<other>/…)는 사진방에 참조할 수 없다.
+  if (imageUrl && foreignTenantId(ctx.tenant, imageUrl)) return apiError(res, 403, 'forbidden_tenant_media', '다른 고객사의 미디어 경로는 사용할 수 없습니다.');
 
   let title = pick(f, ['title', 'name', 'subject', 'caption', 'label'], 120);
   if (!title && media && media.filename) title = uploadBaseName(media.filename);
@@ -1143,6 +1186,66 @@ export async function createMediaLibraryItem(ctx, res) {
   }
   const row = insertMedia(ctx.db, { title, category, keywords, url: imageUrl, r2_key: '', width: 0, height: 0, size: 0, storage: '', created_at: now });
   return sendJson(res, 201, { ok: true, item: mediaPublic(row) });
+}
+
+/* ---------------------------------- v14.56 온조 본사 동기화 · 비공개(등록대기·엠바고) 사진 ---------------------------------- */
+
+// GET /api/onjo/reporters — 고객사 전용 현직 기자 동기화 API (X-API-Key 필요)
+// 응답: { tenant_id, reporters: [ { id, name, email, role } ] } · reporter(id 오름차순) → admin(id 오름차순)
+//   · 일반독자(reader) · 온조 본사(hq) · 비활성 계정은 절대 포함하지 않는다.
+//   · id·이름·이메일·역할만 반환(비밀번호 해시·세션·권한 내부 값 없음).
+export function listReporters(ctx, res) {
+  if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다. X-API-Key 헤더를 확인하세요.');
+  const reporters = store.activeReporterAccounts(ctx.db).map((r) => ({
+    id: r.id,
+    name: r.name,
+    email: r.email,
+    role: normalizeRole(r.role),
+  }));
+  return sendJson(res, 200, { tenant_id: ctx.tenant.slug, reporters });
+}
+
+// GET /api/onjo/private-media/<name> — 비공개(등록대기·엠바고) 기사 사진. (GET/HEAD)
+//   접근 허용: ① 유효한 X-API-Key ② 직원 세션(기자·관리자·본사) ③ 이미 공개된 기사(출력 · 엠바고 해제 시각 경과)의 사진
+//   그 밖에는 401(인증 없음) / 403(잘못된 키 · 권한 없는 계정)
+//   · 이미 공개 경로로 승격된 사진은 공개 주소로 302 이전한다(캐시된 HTML의 옛 주소도 깨지지 않게).
+export async function privateMedia(ctx, res, name) {
+  const { db, tenant, req } = ctx;
+  const cleanName = privateMediaName('/api/onjo/private-media/' + String(name || ''));
+  if (!cleanName) return apiError(res, 404, 'not_found', '사진을 찾을 수 없습니다.');
+  const row = privateMediaRow(db, cleanName);
+  // 이미 공개로 승격된 사진 — 옛 비공개 주소로 들어와도 공개 주소로 보낸다.
+  if (row && row.promoted_url) return redirect(res, row.promoted_url, 302, { 'Cache-Control': 'no-store' });
+  const providedKey = apiKeyFromReq(req);
+  const apiOk = authorized(ctx);
+  let user = null;
+  try { user = getSessionUser(db, req); } catch { user = null; }
+  const sessionOk = !!user && canAccessAdmin(user);
+  const file = privateMediaFile(tenant, cleanName);
+  const exists = !!file && fs.existsSync(file);
+  let allowed = apiOk || sessionOk;
+  if (!allowed) {
+    // 이미 공개된 기사(출력 · 엠바고 해제 경과)에 걸린 사진이면 로그인 없이도 볼 수 있다.
+    let publiclyVisible = false;
+    if (row && row.article_id && exists) {
+      try { publiclyVisible = !!db.prepare(`SELECT 1 AS ok FROM articles a WHERE a.id = ? AND ${VISIBLE_SQL}`).get(row.article_id, ctx.now); } catch { publiclyVisible = false; }
+    }
+    if (publiclyVisible) allowed = true;
+  }
+  if (!allowed) {
+    if (providedKey) return apiError(res, 403, 'forbidden', 'API 키가 올바르지 않습니다.');
+    if (user) return apiError(res, 403, 'forbidden', '이 사진에 접근할 권한이 없습니다.');
+    return apiError(res, 401, 'unauthorized', '인증이 필요합니다. (관리자 로그인 또는 X-API-Key)');
+  }
+  if (!exists) return apiError(res, 404, 'not_found', '사진을 찾을 수 없습니다.');
+  let st; try { st = fs.statSync(file); } catch { return apiError(res, 404, 'not_found', '사진을 찾을 수 없습니다.'); }
+  const type = extMime(path.extname(file).slice(1));
+  res.writeHead(200, {
+    'Content-Type': type, 'Content-Length': String(st.size),
+    'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Cookie, X-API-Key',
+  });
+  if ((req.method || 'GET').toUpperCase() === 'HEAD') return res.end();
+  fs.createReadStream(file).pipe(res);
 }
 
 /* ---------------------------------- simple HTML fallback ---------------------------------- */

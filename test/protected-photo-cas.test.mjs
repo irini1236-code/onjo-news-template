@@ -25,7 +25,7 @@ const image=fs.readFileSync(new URL('fixture-photo-cas.b64',import.meta.url),'ut
 const inputDigest=crypto.createHash('sha256').update(Buffer.from(image,'base64')).digest('hex');
 let uploadCalls=0;let racingId=0;let lastUpload;
 globalThis.fetch=async(url,opts)=>{
- assert.match(String(url),/^https:\/\/storage\.example\.invalid\/fixture-bucket\/goodnews365\/uploads\//);
+ assert.match(String(url),/^https:\/\/storage\.example\.invalid\/fixture-bucket\/goodnews365\/tenants\/goodnews365\/uploads\//);
  assert.equal(opts.method,'PUT');uploadCalls++;lastUpload={url:String(url),headers:opts.headers,body:Buffer.from(opts.body)};
  if(racingId){getTenant('goodnews365').db.prepare("UPDATE articles SET body='기자 수동 수정 본문' WHERE id=?").run(racingId);racingId=0;}
  return new Response('',{status:200,headers:{etag:'fixture'}});
@@ -95,8 +95,11 @@ try {
  const invalidIntent=await addEmpty('f',{image_url:'not-a-url'});assert.equal(invalidIntent.status,201);assert.equal(invalidIntent.j.article.image_state,'unknown');
  const m=await addEmpty('1');const mr='/api/onjo/articles/'+m.j.id;
  await req('PATCH',mr,{title:'Manual edit'});const mg=(await req('GET',mr)).j.article;assert.equal(mg.image_state,'unknown');assert.equal((await req('PATCH',mr,emptyProof(m.j.article))).status,409);assert.equal((await req('PATCH',mr,pretendEmpty(mg))).status,409);
- const raced=await addEmpty('2');const rr='/api/onjo/articles/'+raced.j.id;racingId=raced.j.id;
- assert.equal((await req('PATCH',rr,emptyProof(raced.j.article))).status,409);assert.equal(row(raced.j.id).image,'');
+ const raced=await addEmpty('2');const rr='/api/onjo/articles/'+raced.j.id;
+ // v14.56: 등록대기 기사 사진은 비공개 보관(로컬 · R2 호출 없음)이므로, 업로드 중 경쟁 조건은 공개(published) 기사로 검증한다.
+ getTenant('goodnews365').db.prepare("UPDATE articles SET status='published', published_at=? WHERE id=?").run(new Date().toISOString(),raced.j.id);racingId=raced.j.id;
+ {const rg=(await req('GET',rr)).j.article;assert.equal((await req('PATCH',rr,emptyProof(rg))).status,409);}
+ assert.equal(row(raced.j.id).image,'');
  const fallbackRace=await addEmpty('3');const fr='/api/onjo/articles/'+fallbackRace.j.id;getTenant('goodnews365').db.prepare('UPDATE articles SET body=? WHERE id=?').run('<img src="https://example.invalid/manual.jpg">',fallbackRace.j.id);
  const fg=(await req('GET',fr)).j.article;assert.equal(fg.image_state,'unknown');assert.equal((await req('PATCH',fr,pretendEmpty(fg))).status,409);
  console.log('PASS fresh empty POST/GET/CAS/GET, no duplicate, explicit blank proof, legacy blank, invalid media intent, body fallback, manual and race reject');

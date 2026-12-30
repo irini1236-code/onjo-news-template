@@ -20,7 +20,9 @@ import { setThumbBrand, normalizeAdsenseClientId } from './src/views/layout.mjs'
 import { nowIso, isMobileUa } from './src/util.mjs';
 import { handleLegacyRedirect } from './src/legacy.mjs';
 import * as pwa from './src/pwa.mjs';
-import { homeCacheKey, homeCacheGet } from './src/home-cache.mjs';
+import { homeCacheKey, homeCacheGet, clearHomeCache } from './src/home-cache.mjs';
+import { checkHostAllowed } from './src/host-guard.mjs';
+import { sweepDueEmbargoImages } from './src/uploads.mjs';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -84,6 +86,17 @@ function serveFile(req, res, baseDir, relPath, cacheControl) {
   return true;
 }
 
+// v14.56: 엠바고 해제로 공개된 기사의 비공개 사진 승격 — 테넌트당 30초에 한 번만 백그라운드로 돈다.
+const lastMediaSweep = new Map();
+function maybeSweepEmbargoMedia(tenant) {
+  try {
+    const t = Date.now();
+    if (t - (lastMediaSweep.get(tenant.slug) || 0) < 30000) return;
+    lastMediaSweep.set(tenant.slug, t);
+    sweepDueEmbargoImages(tenant, tenant.db).then((n) => { if (n) clearHomeCache(tenant.slug); }).catch(() => { /* ignore */ });
+  } catch { /* ignore */ }
+}
+
 export function createNewsServer() {
   const server = http.createServer(async (req, res) => {
     try {
@@ -117,6 +130,26 @@ async function handle(req, res) {
   if (!tenant) {
     return sendHtml(res, 503, renderErrorPage('사이트 준비 중', '아직 개설된 사이트가 없습니다. <code>node provision.mjs --name "제호" --domain "example.kr"</code> 로 첫 인스턴스를 개설하세요.'));
   }
+
+  // v14.56: 미등록 도메인(Host) 접속 차단 — 등록 도메인·ALLOWED_HOSTS·Railway·내부 헬스체크 외에는 403.
+  {
+    const reg = loadRegistry();
+    let hostCheck = checkHostAllowed({ hostHeader, path: decoded, tenant, registry: reg });
+    if (!hostCheck.allowed) {
+      // registry · 환경변수에 없는 도메인도 DB 설정(domain · site_url)에 등록돼 있으면 허용한다(드문 경로).
+      try {
+        const st = getAllSettings(tenant.db);
+        hostCheck = checkHostAllowed({ hostHeader, path: decoded, tenant, registry: reg, extraHosts: [st.domain, st.site_url] });
+      } catch { /* ignore */ }
+    }
+    if (!hostCheck.allowed) {
+      if (decoded.startsWith('/api/')) return sendJson(res, 403, { ok: false, error: 'host_not_allowed', message: '등록되지 않은 도메인으로 접속할 수 없습니다.' });
+      return sendHtml(res, 403, renderErrorPage('접속이 차단되었습니다', '등록되지 않은 도메인으로는 이 사이트에 접속할 수 없습니다.'));
+    }
+  }
+
+  // v14.56: 엠바고 해제로 공개된 기사의 비공개 사진을 공개 경로로 승격 — 테넌트당 30초에 한 번만(백그라운드).
+  maybeSweepEmbargoMedia(tenant);
 
   // Static assets & uploads (fast path, no DB)
   if (method === 'GET' || method === 'HEAD') {
@@ -187,6 +220,19 @@ async function handle(req, res) {
     if (method === 'GET') return api.listBanners(ctx, res);
     return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
   }
+  // v14.56: 온조 본사 동기화 — 현직 기자·관리자 계정 목록(X-API-Key 필수)
+  if (decoded === '/api/onjo/reporters') {
+    if (method === 'GET' || method === 'HEAD') return api.listReporters(ctx, res);
+    return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+  }
+  // v14.56: 비공개(등록대기·엠바고) 사진 — X-API-Key 또는 직원 세션, 그리고 이미 공개된 기사의 사진
+  {
+    const pmApi = /^\/api\/onjo\/private-media\/([A-Za-z0-9.-]+)$/.exec(decoded);
+    if (pmApi) {
+      if (method === 'GET' || method === 'HEAD') return api.privateMedia(ctx, res, pmApi[1]);
+      return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+    }
+  }
   // v5: 네티즌 의견(댓글) — 스팸방지 캡차 발급 + 댓글 등록 API
   if (decoded === '/api/captcha' && (method === 'GET' || method === 'HEAD')) return api.getCaptcha(ctx, res);
   let cmApi = /^\/api\/articles\/(\d+)\/comments$/.exec(decoded);
@@ -253,7 +299,7 @@ async function handle(req, res) {
     const role = normalizeRole(user.role);
     if (role === 'reader') return sendHtml(res, 403, 'Forbidden');
     if (role === 'reporter') {
-      const reporterOk = /^\/admin(?:$|\/(?:articles(?:\/(?:new|save|\d+\/edit))?|image-crop|image-proxy|api\/ai-extract-text))$/.test(decoded);
+      const reporterOk = /^\/admin(?:$|\/(?:articles(?:\/(?:new|save|\d+\/edit))?|image-crop|image-proxy|api\/ai-extract-text|private-media\/[A-Za-z0-9.-]+))$/.test(decoded);
       const bannerOk = canManageBanners(user) && /^\/admin\/banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?$/.test(decoded);
       if (!reporterOk && !bannerOk) return sendHtml(res, 403, 'Forbidden');
     } else if (role === 'admin') {
@@ -261,7 +307,7 @@ async function handle(req, res) {
       // v14.32: role=admin 고객사 관리자도 표준 관리자 메뉴(기사·배너·카테고리·제보·네티즌 의견·설정·비밀번호)와
       //   본사 전용 잠금 화면(/admin/layout)까지 모두 접근한다. 레이아웃 타입 전환(/admin/type)·플랜(/admin/plan)·
       //   API 키 재발급은 온조 본사(hq) 전용으로 계속 잠근다.
-      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|users(?:\/\d+\/save)?|api(?:\/articles\/search|\/ai-extract-text)|settings|password|layout(?:\/(?:unlock|lock))?))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
+      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|users(?:\/\d+\/save)?|api(?:\/articles\/search|\/ai-extract-text)|settings|password|layout(?:\/(?:unlock|lock))?|private-media\/[A-Za-z0-9.-]+))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
     }
 
     if (method === 'GET') {
@@ -277,6 +323,10 @@ async function handle(req, res) {
       if (decoded === '/admin/comments') return admin.commentsGet(ctx);
       if (decoded === '/admin/media') return admin.mediaGet(ctx);
       if (decoded === '/admin/image-proxy') return admin.imageProxy(ctx); // v14.47 자르기용 외부·R2 이미지 서버 대리 요청(GET)
+      {
+        const pmAdm = /^\/admin\/private-media\/([A-Za-z0-9.-]+)$/.exec(decoded); // v14.56 비공개(등록대기·엠바고) 사진(직원 세션)
+        if (pmAdm) return api.privateMedia(ctx, res, pmAdm[1]);
+      }
       if (decoded === '/admin/api/articles/search') return admin.adminArticleSearch(ctx); // v14.52 관련기사 찾기(관리자 전용 JSON)
       if (decoded === '/admin/categories') return admin.categoriesGet(ctx);
       if (decoded === '/admin/reports') return admin.reportsGet(ctx);

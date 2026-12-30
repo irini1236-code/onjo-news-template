@@ -923,6 +923,9 @@
         var fd = new FormData();
         fd.append('_csrf', csrf);
         fd.append('image', blob, 'crop-' + Date.now() + '.jpg');
+        // v14.56: 편집 중인 기사의 상태를 함께 보낸다 — 등록대기·엠바고면 잘라 낸 사진을 비공개로 보관한다(저장 시 출력이면 공개로 승격).
+        var statusEl = form.querySelector('input[name="status"]:checked');
+        fd.append('status', statusEl ? statusEl.value : 'draft');
         fetch('/admin/image-crop', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch' }, body: fd })
           .then(function (r) { return r.json().catch(function () { return { ok: false, message: '서버 응답을 읽을 수 없습니다.' }; }).then(function (d) { return { ok: r.ok, d: d }; }); })
           .then(function (res) {

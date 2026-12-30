@@ -16,12 +16,12 @@ import {
   canAccessAdmin, canCreateArticle, canEditArticle, canPublishArticle, canDeleteArticle,
   canManageBanners, canManageUsers, canManageSettings, isAdminRole, isHq, isArticleOwner, ROLES as ROLE_KEYS,
 } from '../auth.mjs';
-import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS, r2Config, r2DeleteObject } from '../uploads.mjs';
+import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS, r2Config, r2DeleteObject, registerPrivateMedia, deletePrivateMediaByUrl, promoteArticleImage, isPrivateMediaUrl, privateMediaName, foreignTenantId, tenantOwnsR2Key } from '../uploads.mjs';
 import { MEDIA_CATEGORIES, normalizeMediaCategory, normalizeKeywords, listMedia, getMedia, insertMedia, updateMedia, deleteMedia, mediaPublic } from '../media.mjs';
 import { loginPage, signupPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage, mediaPage, usersPage } from '../views/admin.mjs';
 import { getAiQuota, transcriptionConfigured, transcribeAudio, AUDIO_TRANSCRIBE_MAX_BYTES } from '../ai.mjs';
 import { extractDocument, extractZipDocuments, AUDIO_EXTS, DOC_EXTS, extOf, baseName as docBaseName, readZip } from '../doc-extract.mjs';
-import { normalizeAdsenseClientId } from '../views/layout.mjs';
+import { normalizeAdsenseClientId, siteUrlOf } from '../views/layout.mjs';
 import { clearHomeCache } from '../home-cache.mjs';
 
 function str(v, max = 500) {
@@ -291,15 +291,23 @@ export async function articleSave(ctx) {
   let image = existing ? existing.image : '';
   if (f.remove_image === '1' && image) {
     if (image.startsWith('/uploads/')) deleteUploadByUrl(tenant, image);
+    if (isPrivateMediaUrl(image)) deletePrivateMediaByUrl(tenant, db, image);
     image = '';
   }
   const imageUrl = validMediaUrl(f.image_url);
-  if (imageUrl && imageUrl !== image) image = imageUrl;
+  // v14.56: 다른 고객사의 media 경로(tenants/<other>/…)는 참조할 수 없다.
+  if (imageUrl && foreignTenantId(tenant, imageUrl)) return forbidden(res);
+  if (imageUrl && imageUrl !== image) {
+    if (isPrivateMediaUrl(image)) deletePrivateMediaByUrl(tenant, db, image);
+    image = imageUrl;
+  }
   const file = body.files && body.files.image;
   if (file && file.data && file.data.length) {
     try {
-      const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true });
+      // v14.56: 출력(published) 기사 사진만 공개 경로에 올리고, 등록대기·엠바고 기사 사진은 비공개 보관
+      const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true, visibility: status === 'published' ? 'public' : 'private', baseUrl: siteUrlOf(ctx.settings || {}) });
       if (image && image.startsWith('/uploads/')) deleteUploadByUrl(tenant, image);
+      if (isPrivateMediaUrl(image) && image !== saved.url) deletePrivateMediaByUrl(tenant, db, image);
       image = saved.url;
     } catch (e) {
       return back(res, backPath, `이미지 업로드 실패: ${e.message}`, true);
@@ -374,6 +382,17 @@ export async function articleSave(ctx) {
   if (existing && (existing.author_user_id == null || Number(existing.author_user_id) === 0) && normalizeRole(user.role) === 'reporter') {
     db.prepare('UPDATE articles SET author_user_id = ? WHERE id = ?').run(Number(user.id) || null, articleId);
   }
+  // v14.56: 비공개 사진 등록 · 출력(published)이면 공개 경로로 승격한다.
+  if (isPrivateMediaUrl(image)) {
+    registerPrivateMedia(db, privateMediaName(image), articleId);
+    if (status === 'published') {
+      try {
+        const cur = store.getArticle(db, articleId);
+        const promoted = await promoteArticleImage(tenant, db, cur, { baseUrl: siteUrlOf(ctx.settings || {}) });
+        if (promoted) image = promoted;
+      } catch { /* 승격 실패 시 비공개 주소 유지 — 공개된 기사면 익명 접근도 허용된다 */ }
+    }
+  }
   // v14.52: 수동 관련기사(related_ids) — 정수 id 만, 중복·자기 자신·없는 기사 제거 후 고른 순서 그대로 저장
   {
     const wanted = store.parseIdList(f.related_ids).filter((rid) => rid !== Number(articleId));
@@ -404,6 +423,7 @@ export async function articleDelete(ctx, id) {
   if (!a) return back(ctx.res, '/admin/articles', '기사를 찾을 수 없습니다.', true);
   ctx.db.prepare('DELETE FROM articles WHERE id = ?').run(id);
   if (a.image && a.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, a.image);
+  if (isPrivateMediaUrl(a.image)) deletePrivateMediaByUrl(ctx.tenant, ctx.db, a.image);
   if (a.video_url && a.video_url.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, a.video_url);
   clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 기사 삭제 → 홈 캐시 즉시 무효화
   return back(ctx.res, '/admin/articles', `기사 #${id}을(를) 삭제했습니다.`);
@@ -432,6 +452,7 @@ export async function articlesBulk(ctx) {
     db.prepare(`DELETE FROM articles WHERE id IN (${marks})`).run(...ids);
     for (const a of rows) {
       if (a.image && a.image.startsWith('/uploads/')) deleteUploadByUrl(tenant, a.image);
+      if (isPrivateMediaUrl(a.image)) deletePrivateMediaByUrl(tenant, db, a.image);
       if (a.video_url && a.video_url.startsWith('/uploads/')) deleteUploadByUrl(tenant, a.video_url);
     }
     clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 삭제 → 홈 캐시 즉시 무효화
@@ -452,6 +473,11 @@ export async function articlesBulk(ctx) {
     let changes = 0;
     if (target === 'published') {
       changes = Number(db.prepare(`UPDATE articles SET status='published', image_empty_confirmed=0, embargo_at=NULL, published_at = CASE WHEN published_at IS NULL OR published_at = '' OR status <> 'published' THEN ? ELSE published_at END, updated_at = ? WHERE id IN (${marks})`).run(now, now, ...ids).changes) || 0;
+      // v14.56: 즉시출력으로 바뀐 기사에 비공개 사진이 남아 있으면 공개 경로로 승격한다.
+      try {
+        const rows = db.prepare(`SELECT id, image FROM articles WHERE id IN (${marks})`).all(...ids);
+        for (const r of rows) if (isPrivateMediaUrl(r.image)) await promoteArticleImage(tenant, db, r, { baseUrl: siteUrlOf(ctx.settings || {}) });
+      } catch { /* ignore */ }
     } else {
       changes = Number(db.prepare(`UPDATE articles SET status='draft', image_empty_confirmed=0, embargo_at=NULL, updated_at = ? WHERE id IN (${marks})`).run(now, ...ids).changes) || 0;
     }
@@ -655,6 +681,8 @@ export async function imageProxy(ctx) {
   let current = null;
   try { current = new URL(raw); } catch { return sendJson(res, 400, { ok: false, message: '이미지 주소가 올바르지 않습니다.' }); }
   if (!/^https?:$/.test(current.protocol)) return sendJson(res, 403, { ok: false, message: '허용되지 않은 주소입니다.' });
+  // v14.56: 다른 고객사의 media 경로(tenants/<other>/…)는 대리 요청할 수 없다.
+  if (foreignTenantId(ctx.tenant, current.href)) return sendJson(res, 403, { ok: false, message: '다른 고객사의 미디어는 불러올 수 없습니다.' });
   const MAX_BYTES = 15 * 1024 * 1024;
   try {
     for (let hop = 0; hop <= 3; hop += 1) {
@@ -698,8 +726,13 @@ export async function imageCropUpload(ctx) {
   const file = (body.files && (body.files.image || body.files.file)) || (body.fileList || []).find((x) => x.name === 'image' || x.name === 'file');
   if (!file || !file.data || !file.data.length) return sendJson(res, 400, { ok: false, message: '자른 이미지가 없습니다.' });
   try {
-    const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true });
-    return sendJson(res, 200, { ok: true, url: saved.url, width: saved.width || 0, height: saved.height || 0, storage: saved.storage || '' });
+    // v14.56: 자르기 결과는 편집 중인 기사의 사진 — 상태 값이 등록대기·엠바고면 비공개로 보관하고(저장 시 출력이면 공개로 승격),
+    //         상태 값이 없거나 출력이면 기존처럼 공개 경로에 올린다.
+    const cropStatus = String(f.status || '').trim().toLowerCase();
+    const cropVisibility = ['draft', 'embargo'].includes(cropStatus) ? 'private' : 'public';
+    const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true, visibility: cropVisibility, baseUrl: siteUrlOf(ctx.settings || {}) });
+    if (saved.visibility === 'private' && saved.privateName) registerPrivateMedia(ctx.db, saved.privateName, null);
+    return sendJson(res, 200, { ok: true, url: saved.url, width: saved.width || 0, height: saved.height || 0, storage: saved.storage || '', visibility: saved.visibility || 'public' });
   } catch (e) {
     return sendJson(res, e.status || 400, { ok: false, message: e && e.message ? e.message : '이미지를 저장하지 못했습니다.' });
   }
@@ -784,6 +817,8 @@ export async function mediaDelete(ctx, id) {
       if (row.r2_key) {
         const cfg = r2Config();
         if (!cfg) purgeErr = 'R2 설정이 없어 원본 파일은 그대로 두었습니다.';
+        // v14.56: 다른 고객사의 경로(tenants/<other>/…)·소유하지 않은 키는 삭제하지 않고 차단한다.
+        else if (!tenantOwnsR2Key(ctx.tenant, row.r2_key, cfg)) return forbidden(ctx.res);
         else { await r2DeleteObject(cfg, row.r2_key); purged = true; }
       } else if (String(row.url || '').startsWith('/uploads/')) {
         deleteUploadByUrl(ctx.tenant, row.url);
