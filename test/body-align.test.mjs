@@ -84,7 +84,7 @@ if (css.includes('.art-figure.art-portrait')) assert.match(css, /\.art-figure\.a
 if (css.includes('.art-figure.art-poster')) assert.match(css, /\.art-figure\.art-poster\{[^}]*text-align:left/, '포스터 틀 왼쪽 유지');
 
 /* 3b) v14.49 푸터 하단 컴팩트 — COPYRIGHT·배지가 열린보도원칙 바로 아래(위끝 정렬), 오른쪽 POWERED BY 묶음 유지 */
-assert.ok(css.includes('.footer-bottom-row { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; }'), '푸터 하단 위끝 정렬');
+assert.ok(css.includes('.footer-bottom-row { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-top: 18px; }'), '푸터 하단 위끝 정렬');
 assert.ok(css.includes('.footer-bottom-left { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }'), '푸터 왼쪽 칸');
 const layoutSrcFooter = read('src/views/layout.mjs');
 if (layoutSrcFooter.includes('footer-inc-row')) {

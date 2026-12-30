@@ -1529,7 +1529,7 @@ a.chip:hover { background: var(--brand-soft); }
 /* v5: 푸터 우측 하단 제작사 크레딧 — POWERED BY + 온조 로고(흰 칩) + ONJO */
 /* v14.22: 푸터 맨 아래 — POWERED BY ONJO 바로 위에 맨 위로(^) 버튼 · 아래끝 정렬 */
 /* v14.49: 푸터 하단 — COPYRIGHT·배지 줄을 열린보도원칙 바로 아래(약 18~20px)로 올리고, 오른쪽 앱설치·맨위로·POWERED BY 묶음은 위끝 정렬 유지 */
-.footer-bottom-row { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; }
+.footer-bottom-row { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-top: 18px; }
 .footer-bottom-left { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
 .footer-bottom-row .copyright { margin-top: 0; }
 .footer-end { display: flex; flex-direction: column; align-items: flex-end; gap: 26px; flex: none; }
