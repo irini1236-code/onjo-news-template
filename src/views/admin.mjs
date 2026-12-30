@@ -529,9 +529,9 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const relItemHtml = (r) => `<li class="rel-cur-item" data-id="${Number(r.id)}" data-title="${esc(r.title)}" data-meta="${relMeta(r)}"><span class="rel-cur-num">${Number(r.id)}</span><span class="rel-cur-title">${esc(r.title)}</span><span class="rel-cur-meta">${relMeta(r)}</span><span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-up title="위로">↑</button><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-down title="아래로">↓</button><button type="button" class="btn-adm btn-adm-xs btn-adm-danger" data-rel-remove>빼기</button></span></li>`;
   const relCurrentHtml = relList.length ? relList.map(relItemHtml).join('') : '<li class="rel-empty" id="relEmpty">아직 붙인 관련기사가 없습니다. 아래에서 제목·기사 번호로 찾아 [+ 붙이기]하세요.</li>';
   const isFeedHome = String(settings.site_type || 'classic') === 'feed';
-  // v14.52: 기자명 선택 드롭다운 — 회사 기자·사용자 전체 목록 + 현재 기사의 저장된 기자명(목록에 없으면 맨 끝에 보존)
-  const repDir = Array.isArray(reporterDirectory) ? reporterDirectory.filter((d) => d && d.name).map((d) => ({ name: String(d.name), email: String(d.email || ''), source: d.source || '' })) : [];
-  if (a.reporter && !repDir.some((d) => d.name === a.reporter)) repDir.push({ name: String(a.reporter), email: String(a.reporter_email || ''), source: 'current' });
+  // v14.53: 기자명 선택 드롭다운 — users에 등록된 현직 활성 계정만. 옛 기사에 저장돼 있던 외부 기고자·퇴사자
+  //   바이라인은 아래 직접 입력 칸(a.reporter / a.reporter_email)에 그대로 보존하고 드롭다운에는 넣지 않는다.
+  const repDir = Array.isArray(reporterDirectory) ? reporterDirectory.filter((d) => d && d.name).map((d) => ({ name: String(d.name), email: String(d.email || ''), role: String(d.role || ''), source: d.source || 'user' })) : [];
   const repOptions = repDir.map((d) => `<option value="${esc(d.name)}" data-email="${esc(d.email)}" ${d.name === a.reporter ? 'selected' : ''}>${esc(d.name)}${d.email ? ` · ${esc(d.email)}` : ''}</option>`).join('');
   const repDirJson = JSON.stringify(repDir).replace(/</g, '\\u003c');
   // v14.32: 새 기사 작성·기사 수정 화면 콤팩트 동선 —
@@ -557,7 +557,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
             <label class="adm-field"><span>1차 카테고리</span><select name="category_primary" id="catPrimary" data-cat-primary aria-label="1차 카테고리"><option value="">미분류</option>${primaryOptions}</select></label>
             <label class="adm-field"><span>2차 카테고리</span><select name="category_secondary" id="catSecondary" data-cat-secondary aria-label="2차 카테고리"${curChildren.length ? '' : ' disabled'}>${secondaryOptions}</select></label>
             <input type="hidden" name="category_id" id="categoryIdLegacy" value="">
-            <label class="adm-field"><span>기자명 <small>전체 기자 목록 — 고르면 이메일 자동 입력 · 아래 칸에 직접 입력도 가능</small></span><select id="reporterPick" data-reporter-pick aria-label="기자 선택"><option value="">— 직접 입력 —</option>${repOptions}</select><input type="text" name="reporter" id="reporterName" value="${esc(a.reporter)}" maxlength="40" placeholder="예: 김세종 기자" list="reporterNameList" autocomplete="off"><datalist id="reporterNameList">${reporterOptions.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
+            <label class="adm-field"><span>기자명 <small>현직 기자 계정만 — 고르면 이메일 자동 입력 · 아래 칸에 직접 입력도 가능</small></span><select id="reporterPick" data-reporter-pick aria-label="기자 선택"><option value="">— 직접 입력 —</option>${repOptions}</select><input type="text" name="reporter" id="reporterName" value="${esc(a.reporter)}" maxlength="40" placeholder="예: 김세종 기자" list="reporterNameList" autocomplete="off"><datalist id="reporterNameList">${reporterOptions.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
             <label class="adm-field"><span>기자 이메일</span><input type="email" name="reporter_email" id="reporterEmail" value="${esc(a.reporter_email)}" maxlength="80" placeholder="기사 하단에 표시"></label>
           </div>
         </section>

@@ -424,53 +424,50 @@ export function adminStats(db, now) {
   };
 }
 
-// 기사 편집기 ‘기자명’ 자동완성 후보: 등록된 사용자(users) 이름 + 기존 기사(articles)에 쓰인 기자명(중복 제거).
-// 사용자 계정 이름이 먼저, 그다음 최근·자주 쓰인 기자명 순.
-// v14.52: 기자명·기자 이메일 디렉터리 — 관리자 기사 작성판의 기자 선택 드롭다운용.
-//   등록 사용자(users) 전체를 먼저, 그다음 기존 기사에 쓰인 기자명(가장 많이 쓴 reporter_email 포함) 순.
-export function reporterDirectory(db) {
+// v14.53: 기자명·기자 이메일 디렉터리 — 관리자 기사 작성판의 기자 선택 드롭다운·자동완성용.
+//   users 테이블에 등록된 현직 활성 사용자(기자·관리자) 계정만. 옛 기사(reporter/reporter_email)의
+//   과거 바이라인은 넣지 않는다 — 외부 기고자·퇴사자는 아래 직접 입력 칸에 저장값 그대로 보존한다.
+//   비활성·삭제·퇴사 플래그 컬럼(active/is_active/deleted/is_deleted/disabled/resigned/status/…_at)이 있으면 제외.
+//   이메일은 users.email(또는 email_address·reporter_email) 컬럼이 있을 때만 채운다. 정렬: 이름 → 역할 순.
+export function activeReporterUsers(db) {
   const out = [];
+  let cols;
+  try { cols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name)); } catch { return out; }
+  const has = (n) => cols.has(n);
+  if (!has('username') && !has('display_name')) return out;
+  const nameExpr = has('display_name') ? "COALESCE(NULLIF(TRIM(display_name), ''), TRIM(username))" : 'TRIM(username)';
+  const emailCol = ['email', 'email_address', 'reporter_email'].find((c) => has(c)) || '';
+  const emailExpr = emailCol ? `COALESCE(TRIM(${emailCol}), '')` : "''";
+  const roleExpr = has('role') ? "COALESCE(TRIM(role), '')" : "''";
+  const where = [];
+  for (const c of ['active', 'is_active']) if (has(c)) where.push(`COALESCE(${c}, 1) IN (1, '1', 'true', 't', 'y', 'Y', 'TRUE')`);
+  for (const c of ['deleted', 'is_deleted', 'disabled', 'is_disabled', 'resigned']) if (has(c)) where.push(`COALESCE(${c}, 0) IN (0, '0', 'false', 'f', 'n', 'N', 'FALSE', '')`);
+  for (const c of ['deleted_at', 'resigned_at', 'disabled_at', 'left_at']) if (has(c)) where.push(`(${c} IS NULL OR TRIM(${c}) = '')`);
+  if (has('status')) where.push("LOWER(COALESCE(status, '')) NOT IN ('inactive', 'disabled', 'deleted', 'resigned', 'left', 'retired')");
+  let rows = [];
+  try {
+    rows = db.prepare(`SELECT ${nameExpr} AS name, ${emailExpr} AS email, ${roleExpr} AS role FROM users${where.length ? ' WHERE ' + where.join(' AND ') : ''} ORDER BY name COLLATE NOCASE, role, id`).all();
+  } catch { return out; }
   const seen = new Map();
-  const push = (name, email, source) => {
-    const n = String(name ?? '').trim();
-    if (!n) return;
-    const em = String(email ?? '').trim();
-    if (seen.has(n)) {
-      const cur = seen.get(n);
-      if (!cur.email && em) cur.email = em;
-      return;
+  for (const r of rows) {
+    const name = String(r.name ?? '').trim();
+    if (!name) continue;
+    const email = String(r.email ?? '').trim();
+    if (seen.has(name)) {
+      const cur = seen.get(name);
+      if (!cur.email && email) cur.email = email;
+      continue;
     }
-    const item = { name: n, email: em, source };
-    seen.set(n, item); out.push(item);
-  };
-  let userCols = new Set();
-  try { userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name)); } catch { /* ignore */ }
-  const hasEmail = userCols.has('email');
-  const hasDisplay = userCols.has('display_name');
-  try {
-    const users = db.prepare(`SELECT username${hasDisplay ? ', display_name' : ''}${hasEmail ? ', email' : ''} FROM users ORDER BY id`).all();
-    for (const u of users) push((hasDisplay && u.display_name) || u.username, hasEmail ? u.email : '', 'user');
-  } catch { /* ignore */ }
-  try {
-    const rows = db.prepare("SELECT reporter, reporter_email, COUNT(*) AS n FROM articles WHERE TRIM(reporter) != '' GROUP BY reporter, reporter_email ORDER BY n DESC, MAX(id) DESC").all();
-    for (const r of rows) push(r.reporter, r.reporter_email || '', 'article');
-  } catch { /* ignore */ }
+    const item = { name, email, role: String(r.role ?? '').trim(), source: 'user' };
+    seen.set(name, item); out.push(item);
+  }
   return out;
 }
 
+export function reporterDirectory(db) {
+  return activeReporterUsers(db);
+}
+
 export function reporterNameOptions(db) {
-  const out = [];
-  const seen = new Set();
-  const push = (v) => {
-    const name = String(v ?? '').trim();
-    if (!name || seen.has(name)) return;
-    seen.add(name);
-    out.push(name);
-  };
-  for (const u of db.prepare('SELECT display_name, username FROM users ORDER BY id').all()) {
-    push(u.display_name || u.username);
-  }
-  const rows = db.prepare("SELECT reporter, COUNT(*) AS n, MAX(id) AS last FROM articles WHERE TRIM(reporter) != '' GROUP BY reporter ORDER BY n DESC, last DESC").all();
-  for (const r of rows) push(r.reporter);
-  return out;
+  return activeReporterUsers(db).map((u) => u.name);
 }

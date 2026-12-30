@@ -172,14 +172,30 @@ try {
   await new Promise((r) => server.close(r));
 }
 
+/* ---------------------------------- 4-b) v14.53 기자 선택 목록 — users 현직 활성 계정만 ---------------------------------- */
+db.exec("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+db.exec('ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
+db.exec('ALTER TABLE users ADD COLUMN resigned_at TEXT');
+db.exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+const insUser = db.prepare('INSERT INTO users (username, password_hash, display_name, role, created_at, email, active, resigned_at, status) VALUES (?,?,?,?,?,?,?,?,?)');
+insUser.run('han', 'x', '한현직', 'reporter', now, 'han@example.kr', 1, null, 'active');
+insUser.run('kang', 'x', '강관리', 'admin', now, 'kang@example.kr', 1, null, 'active');
+insUser.run('park', 'x', '박비활성', 'reporter', now, 'park@example.kr', 0, null, 'active');
+insUser.run('choi', 'x', '최퇴사', 'reporter', now, 'choi@example.kr', 1, '2026-11-30T00:00:00.000Z', 'active');
+insUser.run('jung', 'x', '정삭제', 'reporter', now, 'jung@example.kr', 1, null, 'retired');
+
 /* ---------------------------------- 5) 편집 화면 HTML — 1·2차 드롭다운 · 관련기사 영역 · 노출 위치 · 이미지 프리셋 · 기자 선택 ---------------------------------- */
 {
   const st = getAllSettings(db); st.site_name = '굿뉴스365'; st.site_type = 'feed';
   const dir = store.reporterDirectory(db);
-  assert.ok(dir.some((d) => d.name === '홍길동' && d.email === 'hong@example.kr'), '기사에서 기자·이메일 디렉터리 수집');
+  assert.deepEqual(dir.map((d) => d.name), ['강관리', '한현직'], '등록된 현직 활성 사용자만 이름순 (비활성·퇴사·삭제 제외)');
+  assert.ok(dir.every((d) => d.source === 'user'), '옛 기사(reporter) 바이라인은 목록에 넣지 않음');
+  assert.ok(dir.some((d) => d.name === '한현직' && d.email === 'han@example.kr' && d.role === 'reporter'), '계정 이메일·역할');
+  assert.ok(!dir.some((d) => d.name === '홍길동'), '기사에만 쓰인 이름(홍길동)은 제외');
+  assert.deepEqual(store.reporterNameOptions(db), ['강관리', '한현직'], '자동완성(datalist)도 현직 계정만');
   const art = store.getArticle(db, a1);
   art.category_id = cPol; art.image_align = 'right'; art.image_width = 200; art.body_align = 'center';
-  const html = editorPage({ settings: st, user, csrf: user.token, article: art, categories: cats, isNew: false, query: new URLSearchParams(), reporterDirectory: dir, relatedItems: [art], aiQuota: { unlimited: true, used: 0 } });
+  const html = editorPage({ settings: st, user, csrf: user.token, article: art, categories: cats, isNew: false, query: new URLSearchParams(), reporterOptions: store.reporterNameOptions(db), reporterDirectory: dir, relatedItems: [art], aiQuota: { unlimited: true, used: 0 } });
   assert.ok(html.includes('1차 카테고리') && html.includes('name="category_primary"'), '1차 드롭다운');
   assert.ok(html.includes('2차 카테고리') && html.includes('name="category_secondary"'), '2차 드롭다운');
   assert.ok(html.includes(`<option value="${cNews}" selected>뉴스</option>`), '저장된 2차(politics) → 부모 뉴스가 1차에 선택');
@@ -194,8 +210,18 @@ try {
   assert.ok(html.includes(`value="right" selected`) && html.includes(`value="200" selected`), '저장된 이미지 프리셋 선택');
   assert.ok(html.includes('name="is_top_news"') && html.includes('탑뉴스'), 'feed 홈 → 탑뉴스 노출 위치');
   assert.ok(html.indexOf('표시 옵션') < html.indexOf('name="body_prefix"') && html.indexOf('노출 위치') < html.indexOf('표시 옵션'), '제호 말머리는 표시 옵션으로 분리');
-  assert.ok(html.includes('data-reporter-pick') && html.includes('data-email="hong@example.kr"'), '기자 선택 드롭다운 + 이메일 데이터');
+  assert.ok(html.includes('data-reporter-pick') && html.includes('data-email="han@example.kr"'), '기자 선택 드롭다운 + 이메일 데이터');
   assert.ok(html.includes('기자명') && html.includes('name="reporter"') && html.includes('name="reporter_email"'));
+  assert.ok(html.includes('현직 기자 계정만'), '드롭다운 안내 문구');
+  // 옛 기사 바이라인(홍길동)은 드롭다운에 넣지 않고 직접 입력 칸 값으로 보존
+  const pickStart = html.indexOf('<select id="reporterPick"');
+  const pickHtml = html.slice(pickStart, html.indexOf('</select>', pickStart));
+  assert.ok(!pickHtml.includes('홍길동'), '기사 바이라인은 드롭다운에 없음');
+  assert.ok(pickHtml.includes('value="한현직"') && pickHtml.includes('value="강관리"'), '활성 계정만 옵션');
+  assert.ok(html.includes('id="reporterName" value="홍길동"') && html.includes('id="reporterEmail" value="hong@example.kr"'), '옛 기사 기자명·이메일 직접 입력 칸 보존');
+  const artUser = { ...art, reporter: '한현직', reporter_email: 'han@example.kr' };
+  const htmlUser = editorPage({ settings: st, user, csrf: user.token, article: artUser, categories: cats, isNew: false, query: new URLSearchParams(), reporterOptions: store.reporterNameOptions(db), reporterDirectory: dir });
+  assert.ok(htmlUser.includes('<option value="한현직" data-email="han@example.kr" selected>'), '현직 계정이면 드롭다운에 선택 표시');
   // magazine 홈(탑뉴스 없음) → 탑뉴스 체크박스 숨김
   const htmlMag = editorPage({ settings: { ...st, site_type: 'magazine' }, user, csrf: user.token, article: art, categories: cats, isNew: false, query: new URLSearchParams(), reporterDirectory: dir });
   assert.ok(!htmlMag.includes('name="is_top_news"'), 'magazine 홈에는 탑뉴스 체크박스 없음');
