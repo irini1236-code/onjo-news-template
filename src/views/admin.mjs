@@ -85,7 +85,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=18">
+<link rel="stylesheet" href="/assets/admin.css?v=19">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -112,7 +112,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=13" defer></script>
+<script src="/assets/admin.js?v=14" defer></script>
 </body>
 </html>`;
 }
@@ -132,7 +132,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=18">
+<link rel="stylesheet" href="/assets/admin.css?v=19">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -152,7 +152,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=13" defer></script>
+<script src="/assets/admin.js?v=14" defer></script>
 </body>
 </html>`;
 }
@@ -224,25 +224,33 @@ export function aiQuotaCard(aiQuota) {
 
 // 새 기사 작성 화면 맨 위 ‘✨ AI 기사 자동 작성’ 패널(접을 수 있는 콤팩트 카드).
 // 버튼은 admin.js 가 POST /api/admin/ai-draft 를 호출(세션 + CSRF)해 폼에 자동으로 채운다.
-function aiDraftPanel({ csrf, aiQuota }) {
+function aiDraftPanel({ csrf, aiQuota, voiceReady = false }) {
   const unlimited = !!(aiQuota && aiQuota.unlimited);
   const used = Math.max(0, Number(aiQuota && aiQuota.used) || 0);
   const limit = Math.max(1, Number(aiQuota && aiQuota.limit) || AI_ARTICLE_MONTHLY_LIMIT);
   const remaining = unlimited ? 0 : Math.max(0, Number(aiQuota && aiQuota.remaining) || 0);
   const chips = AI_DRAFT_TYPES.map((t, i) => `<label class="ai-draft-chip"><input type="radio" name="ai_type" value="${esc(t.key)}"${i === 0 ? ' checked' : ''}><span>${esc(t.label)}</span></label>`).join('');
-  return `<details class="adm-card ai-draft-card" id="aiDraftPanel" open data-csrf="${esc(csrf)}" data-endpoint="/api/admin/ai-draft">
+  return `<details class="adm-card ai-draft-card" id="aiDraftPanel" open data-csrf="${esc(csrf)}" data-endpoint="/api/admin/ai-draft" data-extract-endpoint="/admin/api/ai-extract-text" data-voice-ready="${voiceReady ? '1' : '0'}">
     <summary class="ai-draft-summary">
       <span class="ai-draft-title">✨ AI 기사 자동 작성</span>
       <span class="ai-draft-quota${unlimited ? ' is-unlimited' : (remaining === 0 ? ' is-empty' : '')}" id="aiDraftQuota">${unlimited ? `이번 달 <strong>${nfmt(used)}</strong>건 사용 · 본사 무제한` : `이번 달 잔여 <strong>${nfmt(remaining)}</strong>건 <small>/ 한도 ${nfmt(limit)}건</small>`}</span>
     </summary>
     <div class="ai-draft-body">
-      <label class="adm-field"><span>원문 <small>보도자료 · 메모 · 신년사 원문을 그대로 붙여넣으세요</small></span>
-        <textarea id="aiDraftSource" name="ai_source" rows="3" maxlength="${AI_SOURCE_MAX_CHARS}" placeholder="예: 보도자료 원문을 여기에 붙여넣으세요. 원문에 있는 사실만으로 기사 초안을 작성합니다."></textarea></label>
+      <div class="ai-file-picker" id="aiFilePicker">
+        <input type="file" id="aiFileInput" class="ai-file-hidden" multiple accept=".txt,.md,.csv,.hwpx,.hwp,.docx,.pdf,.zip,.mp3,.m4a,.wav,.ogg,.webm,.aac,.flac">
+        <input type="file" id="aiFolderInput" class="ai-file-hidden" webkitdirectory directory multiple>
+        <button type="button" class="btn-adm btn-adm-ghost btn-adm-sm" id="aiFileBtn">📄 파일 찾기</button>
+        <button type="button" class="btn-adm btn-adm-ghost btn-adm-sm" id="aiFolderBtn">📁 폴더 찾기</button>
+        <span class="ai-voice-state ${voiceReady ? 'is-ok' : 'is-off'}" id="aiVoiceState" title="${voiceReady ? '녹음파일을 음성 전사 API 로 글로 바꿔 원문에 채웁니다' : '이 서버에는 음성 전사 API 키가 아직 연결되지 않았습니다'}">🎙 녹음파일 전사 ${voiceReady ? '사용 가능' : '미연결'}</span>
+      </div>
+      <ul class="ai-file-list" id="aiFileList" aria-live="polite"></ul>
+      <label class="adm-field"><span>원문 <small>보도자료 · 메모 · 신년사 원문을 그대로 붙여넣으세요 — 파일·폴더를 찾아 불러오면 아래 칸에 채워집니다 (문서: txt·md·csv·hwpx·hwp·docx·pdf·zip · 녹음: mp3·m4a·wav·ogg·webm·aac·flac, 녹음파일 최대 25MB)</small></span>
+        <textarea id="aiDraftSource" name="ai_source" rows="3" maxlength="${AI_SOURCE_MAX_CHARS}" placeholder="예: 보도자료 원문을 여기에 붙여넣으세요. 또는 위 [📄 파일 찾기]·[📁 폴더 찾기]로 문서·녹음파일을 불러오세요."></textarea></label>
       <div class="ai-draft-controls">
         <div class="ai-draft-types" role="radiogroup" aria-label="기사 유형">${chips}</div>
         <button type="button" class="btn-adm btn-adm-primary ai-draft-btn" id="aiDraftBtn">✨ AI 기사 작성</button>
       </div>
-      <p class="adm-hint ai-draft-hint">온조 기본지침(제목 공백 포함 최대 27자 · 부제 1줄 최대 40자 · AI 핵심 한 줄 요약 · 기사체 본문 · 원문 팩트 엄수 · 임의 추정·날조 금지)으로 작성해 제목·부제·AI 요약·본문·태그·사진 설명(캡션)·사진 출처(기관명) 칸에 한 번에 자동으로 채웁니다. <strong>성공한 1건만</strong> 이번 달 한도에서 차감됩니다.</p>
+      <p class="adm-hint ai-draft-hint">온조 기본지침(제목 공백 포함 최대 27자 · 부제 1줄 최대 40자 · AI 핵심 한 줄 요약 · 기사체 본문 · 원문 팩트 엄수 · 임의 추정·날조 금지)으로 작성해 제목·부제·AI 요약·본문·태그·사진 설명(캡션)·사진 출처(기관명) 칸에 한 번에 자동으로 채웁니다. <strong>성공한 1건만</strong> 이번 달 한도에서 차감됩니다. · 파일에서 불러온 원문에 내용이 이미 있으면 <strong>확인=뒤에 이어 붙이기 / 취소=새 내용으로 교체</strong>를 묻습니다.</p>
       <p class="ai-draft-status" id="aiDraftStatus" role="status" aria-live="polite"></p>
     </div>
   </details>`;
@@ -481,36 +489,56 @@ function cropModal() {
   </dialog>`;
 }
 
-export function editorPage({ settings, user, csrf, article, categories, isNew, query, reporterOptions = [], aiQuota = null }) {
+export function editorPage({ settings, user, csrf, article, categories, isNew, query, reporterOptions = [], reporterDirectory = [], aiQuota = null, relatedItems = [], voiceReady = false }) {
   // 새 기사 기본 기자명·이메일: 로그인한 사용자 → 설정값
   const userDisplay = String((user && (user.display_name || user.displayName || user.name)) || '').trim();
   const userEmail = String((user && (user.email || user.email_address)) || '').trim();
   const defaultReporter = userDisplay || String(settings.default_reporter || '').trim() || String((user && user.username) || '').trim();
   const defaultReporterEmail = userEmail || String(settings.email || '').trim();
   const a = article || {
-    id: 0, title: '', subtitle: '', body: '', ai_summary: '', tags: '', category_id: categories[0] ? categories[0].id : '', reporter: defaultReporter, reporter_email: defaultReporterEmail,
+    id: 0, title: '', subtitle: '', body: '', ai_summary: '', tags: '', related_ids: '', category_id: categories[0] ? categories[0].id : '', reporter: defaultReporter, reporter_email: defaultReporterEmail,
     status: 'published', embargo_at: '', published_at: '', created_at: '', updated_at: '',
-    image: '', image_caption: '', image_credit: '', is_top: 0, is_breaking: 0, is_main_photo: 0, is_main_video: 0, body_prefix: 1, body_align: 'justify',
+    image: '', image_caption: '', image_credit: '', image_align: '', image_width: 0, is_top: 0, is_top_news: 0, is_breaking: 0, is_main_photo: 0, is_main_video: 0, body_prefix: 1, body_align: 'justify',
     article_type: 'news', video_url: '', video_orientation: '', views: 0,
   };
   const status = a.status || 'published';
-  // v14.47: 본문 정렬 — 기본 양쪽(justify), 기자가 'left'를 고르면 왼쪽 정렬로 저장
-  const bodyAlign = a.body_align === 'left' ? 'left' : 'justify';
   const sv = articleStatusView(a);
   // 저장된 엠바고 시각이 있으면 그대로, 없으면(새 기사 포함) 오늘 날짜·다음 정각 기본값
   const embargoValue = toKstInput(a.embargo_at) || nextFullHourKstInput();
-  // 카테고리 선택지 — 1차 메뉴 아래에 2차 하위 메뉴를 들여써서 보여준다.
-  const catOptRows = [];
-  for (const c of topCategories(categories)) {
-    catOptRows.push({ c, depth: 0 });
-    for (const k of categories.filter((x) => x.parent_id != null && Number(x.parent_id) === Number(c.id))) catOptRows.push({ c: k, depth: 1 });
-  }
-  const catOptions = catOptRows.map(({ c, depth }) => `<option value="${c.id}" ${Number(a.category_id) === Number(c.id) ? 'selected' : ''}>${depth ? '└ ' : ''}${esc(c.name)}</option>`).join('');
+  // v14.52: 카테고리 1차·2차 분리 — 1차(상위: parent_id 없음)와 그 하위 2차를 각각의 드롭다운으로 고른다.
+  //   저장은 기존 category_id 컬럼 하나(2차를 골랐으면 2차 id, 없으면 1차 id) 그대로 → 기존 DB·API·홈·온조 송고 100% 호환.
+  const roots = topCategories(categories || []);
+  const childrenOf = (pid) => (categories || []).filter((x) => x.parent_id != null && Number(x.parent_id) === Number(pid));
+  const curCat = (categories || []).find((c) => Number(c.id) === Number(a.category_id)) || null;
+  const curPrimary = curCat ? (curCat.parent_id != null ? Number(curCat.parent_id) : Number(curCat.id)) : '';
+  const curSecondary = curCat && curCat.parent_id != null ? Number(curCat.id) : '';
+  const primaryOptions = roots.map((c) => `<option value="${c.id}" ${Number(curPrimary) === Number(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  const curChildren = curPrimary ? childrenOf(curPrimary) : [];
+  const secondaryOptions = `<option value="" ${curSecondary ? '' : 'selected'}>없음 (1차만 적용)</option>` + curChildren.map((k) => `<option value="${k.id}" ${Number(curSecondary) === Number(k.id) ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
+  const catTreeJson = JSON.stringify(roots.map((c) => ({ id: Number(c.id), name: c.name, children: childrenOf(c.id).map((k) => ({ id: Number(k.id), name: k.name })) }))).replace(/</g, '\\u003c');
+  // v14.52: 본문 정렬 4종 · 대표 이미지 배치/크기 프리셋
+  const bodyAlignVal = ['justify', 'left', 'center', 'right'].includes(a.body_align) ? a.body_align : 'justify';
+  const imgAlignVal = ['left', 'center', 'right'].includes(a.image_align) ? a.image_align : '';
+  const imgWidthVal = [160, 200, 320, 450, 550, 600, 100].includes(Number(a.image_width)) ? Number(a.image_width) : 0;
+  // v14.52: 관련기사 — 관리자가 직접 붙인 related_ids 만. (비어 있으면 공개 기사에서 관련기사 박스가 나오지 않는다)
+  const relIds = String(a.related_ids || '').split(/[,\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const relMap = new Map((relatedItems || []).map((r) => [Number(r.id), r]));
+  const relList = relIds.map((id) => relMap.get(id)).filter(Boolean);
+  const relFmtDate = (r) => fmtShort ? fmtShort(r.published_at || r.created_at || '') : '';
+  const relMeta = (r) => `#${r.id} · ${esc(relFmtDate(r))}${r.parent_category_name ? ` · ${esc(r.parent_category_name)}` : ''}${r.category_name ? ` › ${esc(r.category_name)}` : ''}${r.status && r.status !== 'published' ? ` · ${r.status === 'draft' ? '등록대기' : r.status === 'embargo' ? '엠바고' : esc(r.status)}` : ''}`;
+  const relItemHtml = (r) => `<li class="rel-cur-item" data-id="${Number(r.id)}" data-title="${esc(r.title)}" data-meta="${relMeta(r)}"><span class="rel-cur-num">${Number(r.id)}</span><span class="rel-cur-title">${esc(r.title)}</span><span class="rel-cur-meta">${relMeta(r)}</span><span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-up title="위로">↑</button><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-down title="아래로">↓</button><button type="button" class="btn-adm btn-adm-xs btn-adm-danger" data-rel-remove>빼기</button></span></li>`;
+  const relCurrentHtml = relList.length ? relList.map(relItemHtml).join('') : '<li class="rel-empty" id="relEmpty">아직 붙인 관련기사가 없습니다. 아래에서 제목·기사 번호로 찾아 [+ 붙이기]하세요.</li>';
+  const isFeedHome = String(settings.site_type || 'classic') === 'feed';
+  // v14.52: 기자명 선택 드롭다운 — 회사 기자·사용자 전체 목록 + 현재 기사의 저장된 기자명(목록에 없으면 맨 끝에 보존)
+  const repDir = Array.isArray(reporterDirectory) ? reporterDirectory.filter((d) => d && d.name).map((d) => ({ name: String(d.name), email: String(d.email || ''), source: d.source || '' })) : [];
+  if (a.reporter && !repDir.some((d) => d.name === a.reporter)) repDir.push({ name: String(a.reporter), email: String(a.reporter_email || ''), source: 'current' });
+  const repOptions = repDir.map((d) => `<option value="${esc(d.name)}" data-email="${esc(d.email)}" ${d.name === a.reporter ? 'selected' : ''}>${esc(d.name)}${d.email ? ` · ${esc(d.email)}` : ''}</option>`).join('');
+  const repDirJson = JSON.stringify(repDir).replace(/</g, '\\u003c');
   // v14.32: 새 기사 작성·기사 수정 화면 콤팩트 동선 —
   //   왼쪽: 제목 → 부제 → AI 요약 → 본문 → 태그 → (가로 한 줄) 카테고리·기자명·기자 이메일
   //   오른쪽(위→아래): ① 대표 이미지 ② 발행 설정 → 기사 유형 → 노출 위치(칩) [→ 영상 입력칸(동영상뉴스 선택 시)]
   const body = `
-  ${isNew ? aiDraftPanel({ csrf, aiQuota }) : ''}
+  ${isNew ? aiDraftPanel({ csrf, aiQuota, voiceReady }) : ''}
   <form method="post" action="/admin/articles/save" enctype="multipart/form-data" class="editor-form editor-compact" id="editorForm">
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
     <input type="hidden" name="id" value="${a.id || ''}">
@@ -521,15 +549,28 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
           <label class="adm-field"><span>부제</span><textarea name="subtitle" rows="2" maxlength="300" placeholder="부제 또는 요약 (선택)">${esc(a.subtitle)}</textarea></label>
           <label class="adm-field"><span>✨ AI 핵심 한 줄 요약 <small>기사 상세 맨 위 ‘AI 핵심 한 줄 요약’ 박스(설정 ON 시)</small></span>
             <textarea name="ai_summary" rows="2" maxlength="1000" placeholder="예: 세종시의회가 내년도 예산안 1조 2천억 원을 편성해 복지·교통·행정수도에 집중한다.">${esc(a.ai_summary || '')}</textarea></label>
-          <div class="ml-body-bar"><button type="button" class="btn-adm btn-adm-ghost btn-adm-xs ml-pick-btn" data-media-open="body">📷 사진방에서 고르기</button><span class="body-align-field" role="radiogroup" aria-label="본문 정렬"><span class="body-align-label">본문 정렬</span><label class="body-align-opt"><input type="radio" name="body_align" value="justify" ${bodyAlign === 'justify' ? 'checked' : ''}><span>양쪽 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="left" ${bodyAlign === 'left' ? 'checked' : ''}><span>왼쪽 정렬</span></label></span><small>본문 커서 자리에 고른 사진과 캡션(<code>설명 / 사진=기관명</code>)을 넣습니다. · 기본 ‘양쪽 정렬’, 누르면 편집 본문 미리보기 정렬이 바로 바뀝니다.</small></div>
+          <div class="ml-body-bar"><button type="button" class="btn-adm btn-adm-ghost btn-adm-xs ml-pick-btn" data-media-open="body">📷 사진방에서 고르기</button><span class="body-align-field" role="radiogroup" aria-label="본문 정렬"><span class="body-align-label">본문 정렬</span><label class="body-align-opt"><input type="radio" name="body_align" value="justify" ${bodyAlignVal === 'justify' ? 'checked' : ''}><span>양쪽 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="left" ${bodyAlignVal === 'left' ? 'checked' : ''}><span>왼쪽 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="center" ${bodyAlignVal === 'center' ? 'checked' : ''}><span>가운데 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="right" ${bodyAlignVal === 'right' ? 'checked' : ''}><span>오른쪽 정렬</span></label></span><small>본문 커서 자리에 고른 사진과 캡션(<code>설명 / 사진=기관명</code>)을 넣습니다. · 기본 ‘양쪽’, 누르면 편집 본문 미리보기 정렬이 바로 바뀝니다.</small></div>
           <label class="adm-field"><span>본문 <em>*</em> <small>빈 줄로 문단 구분 · 첫 문단 앞 [${esc(settings.site_name || '제호')}] 말머리 자동(아래 옵션)</small></span>
             <textarea name="body" rows="12" required placeholder="본문을 입력하세요.&#10;&#10;문단과 문단 사이는 빈 줄로 구분합니다.">${esc(a.body)}</textarea></label>
-          <label class="adm-field"><span>태그 <small>(선택 · 쉼표 구분 — 태그가 겹치는 기사를 하단 ‘관련기사’에 묶습니다)</small></span><input type="text" name="tags" value="${esc(a.tags || '')}" maxlength="300" placeholder="예: 세종시의회, 예산안, 복지"></label>
+          <label class="adm-field"><span>태그 <small>(선택 · 쉼표 구분 — 기사 분류·검색용 키워드)</small></span><input type="text" name="tags" value="${esc(a.tags || '')}" maxlength="300" placeholder="예: 세종시의회, 예산안, 복지"></label>
           <div class="ed-inline-row" aria-label="분류 · 기자">
-            <label class="adm-field"><span>카테고리</span><select name="category_id"><option value="">미분류</option>${catOptions}</select></label>
-            <label class="adm-field"><span>기자명</span><input type="text" name="reporter" value="${esc(a.reporter)}" maxlength="40" placeholder="예: 김세종 기자" list="reporterNameList" autocomplete="off"><datalist id="reporterNameList">${reporterOptions.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
-            <label class="adm-field"><span>기자 이메일</span><input type="email" name="reporter_email" value="${esc(a.reporter_email)}" maxlength="80" placeholder="기사 하단에 표시"></label>
+            <label class="adm-field"><span>1차 카테고리</span><select name="category_primary" id="catPrimary" data-cat-primary aria-label="1차 카테고리"><option value="">미분류</option>${primaryOptions}</select></label>
+            <label class="adm-field"><span>2차 카테고리</span><select name="category_secondary" id="catSecondary" data-cat-secondary aria-label="2차 카테고리"${curChildren.length ? '' : ' disabled'}>${secondaryOptions}</select></label>
+            <input type="hidden" name="category_id" id="categoryIdLegacy" value="">
+            <label class="adm-field"><span>기자명 <small>전체 기자 목록 — 고르면 이메일 자동 입력 · 아래 칸에 직접 입력도 가능</small></span><select id="reporterPick" data-reporter-pick aria-label="기자 선택"><option value="">— 직접 입력 —</option>${repOptions}</select><input type="text" name="reporter" id="reporterName" value="${esc(a.reporter)}" maxlength="40" placeholder="예: 김세종 기자" list="reporterNameList" autocomplete="off"><datalist id="reporterNameList">${reporterOptions.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
+            <label class="adm-field"><span>기자 이메일</span><input type="email" name="reporter_email" id="reporterEmail" value="${esc(a.reporter_email)}" maxlength="80" placeholder="기사 하단에 표시"></label>
           </div>
+        </section>
+        <section class="adm-card" id="relatedCard" data-related-card data-search-endpoint="/admin/api/articles/search" data-current-id="${a.id || ''}">
+          <header class="adm-card-head"><h2>관련기사 <small>기사 하단 ‘관련기사’에 표시할 기사를 직접 찾아 붙이거나 뺍니다 · 위/아래로 순서 변경 · 비워 두면 관련기사 박스가 나오지 않습니다</small></h2><span class="rel-count" id="relCount">${relList.length}건</span></header>
+          <input type="hidden" name="related_ids" id="relatedIdsInput" value="${relList.map((r) => Number(r.id)).join(',')}">
+          <ul class="rel-cur-list" id="relCurrentList">${relCurrentHtml}</ul>
+          <div class="rel-search-row">
+            <input type="search" id="relSearchInput" class="rel-search-input" placeholder="제목 또는 기사 번호(ID)로 찾기 — 예: 세종시의회 예산 / 347951" maxlength="80" autocomplete="off">
+            <button type="button" class="btn-adm btn-adm-primary btn-adm-sm" id="relSearchBtn">찾기</button>
+          </div>
+          <p class="rel-search-status" id="relSearchStatus" role="status" aria-live="polite"></p>
+          <ul class="rel-results" id="relResults"></ul>
         </section>
       </div>
       <aside class="editor-side">
@@ -546,6 +587,25 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
             <label class="adm-field"><span>사진 설명 (캡션)</span><input type="text" name="image_caption" value="${esc(a.image_caption)}" maxlength="200" placeholder="예: 세종시청 전경"></label>
             <label class="adm-field"><span>사진 출처 (기관명)</span><input type="text" name="image_credit" value="${esc(a.image_credit)}" maxlength="80" placeholder="예: 세종시"></label>
           </div>
+          <div class="adm-row-2 ed-2col ed-img-preset">
+            <label class="adm-field"><span>사진 배치</span><select name="image_align" id="imageAlign">
+              <option value="" ${imgAlignVal === '' ? 'selected' : ''}>기본(자동)</option>
+              <option value="left" ${imgAlignVal === 'left' ? 'selected' : ''}>왼쪽 (본문 감싸기)</option>
+              <option value="center" ${imgAlignVal === 'center' ? 'selected' : ''}>가운데</option>
+              <option value="right" ${imgAlignVal === 'right' ? 'selected' : ''}>오른쪽 (본문 감싸기)</option>
+            </select></label>
+            <label class="adm-field"><span>사진 크기 (가로폭)</span><select name="image_width" id="imageWidth">
+              <option value="" ${imgWidthVal === 0 ? 'selected' : ''}>자동</option>
+              <option value="160" ${imgWidthVal === 160 ? 'selected' : ''}>160px</option>
+              <option value="200" ${imgWidthVal === 200 ? 'selected' : ''}>200px</option>
+              <option value="320" ${imgWidthVal === 320 ? 'selected' : ''}>320px</option>
+              <option value="450" ${imgWidthVal === 450 ? 'selected' : ''}>450px</option>
+              <option value="550" ${imgWidthVal === 550 ? 'selected' : ''}>550px</option>
+              <option value="600" ${imgWidthVal === 600 ? 'selected' : ''}>600px</option>
+              <option value="100" ${imgWidthVal === 100 ? 'selected' : ''}>전체 (100%)</option>
+            </select></label>
+          </div>
+          <p class="adm-hint ed-img-preset-hint">왼쪽·오른쪽은 본문 글이 반대쪽으로 감싸 흐르고, 모바일 화면에서는 자동으로 전체 폭으로 펴집니다.</p>
         </section>
         <section class="adm-card" id="publishCard">
           <header class="adm-card-head"><h2>발행 설정</h2></header>
@@ -574,13 +634,20 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
               <option value="wide" ${a.video_orientation === 'wide' ? 'selected' : ''}>가로 (16:9)</option>
             </select></label>
           </div>
-          <div class="ed-compact-block">
-            <span class="adm-label">노출 위치</span>
+          <div class="ed-compact-block" id="expoBlock">
+            <span class="adm-label">노출 위치 <small>체크하면 홈 화면의 해당 구획에 바로 반영됩니다</small></span>
             <div class="expo-chips">
-              <label class="expo-chip" title="메인 헤드라인에 우선 노출"><input type="checkbox" name="is_top" value="1" ${a.is_top ? 'checked' : ''}><span>헤드라인</span></label>
-              <label class="expo-chip" title="상단 속보 티커·타임라인 우선 노출"><input type="checkbox" name="is_breaking" value="1" ${a.is_breaking ? 'checked' : ''}><span>속보</span></label>
-              <label class="expo-chip" title="메인 ‘포토’ 섹션·/photos 우선 노출"><input type="checkbox" name="is_main_photo" value="1" ${a.is_main_photo ? 'checked' : ''}><span>포토</span></label>
-              <label class="expo-chip" title="메인 ‘영상’ 섹션·/videos 우선 노출"><input type="checkbox" name="is_main_video" value="1" ${a.is_main_video ? 'checked' : ''}><span>영상</span></label>
+              <label class="expo-chip" title="홈 맨 위 헤드라인(커버 스토리·롤링)에 노출"><input type="checkbox" name="is_top" value="1" ${a.is_top ? 'checked' : ''}><span>헤드라인</span></label>
+              ${isFeedHome ? `<label class="expo-chip" title="홈 탑뉴스 카드 맨 앞자리에 노출"><input type="checkbox" name="is_top_news" value="1" ${a.is_top_news ? 'checked' : ''}><span>탑뉴스</span></label>` : ''}
+              <label class="expo-chip" title="홈 최신뉴스(속보) 티커 맨 앞에 노출"><input type="checkbox" name="is_breaking" value="1" ${a.is_breaking ? 'checked' : ''}><span>속보</span></label>
+              <label class="expo-chip" title="홈 포토 섹션 · /photos에 노출"><input type="checkbox" name="is_main_photo" value="1" ${a.is_main_photo ? 'checked' : ''}><span>포토</span></label>
+              <label class="expo-chip" title="홈 영상 섹션 · /videos에 노출"><input type="checkbox" name="is_main_video" value="1" ${a.is_main_video ? 'checked' : ''}><span>영상</span></label>
+            </div>
+            <p class="adm-hint expo-hint">카테고리별 섹션(현장n이슈 · 기획특집 · 지역 등)은 고른 카테고리로 자동 배치됩니다.</p>
+          </div>
+          <div class="ed-compact-block" id="displayOptBlock">
+            <span class="adm-label">표시 옵션</span>
+            <div class="expo-chips">
               <label class="expo-chip" title="본문 첫 문단에 [제호] 말머리 자동 표시"><input type="checkbox" name="body_prefix" value="1" ${a.body_prefix ? 'checked' : ''}><span>제호 말머리</span></label>
             </div>
           </div>
@@ -599,6 +666,8 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
     <button type="submit" class="btn-adm btn-adm-danger btn-adm-ghost">이 기사 삭제</button>
   </form>` : ''}
+  <script type="application/json" id="catTreeData">${catTreeJson}</script>
+  <script type="application/json" id="reporterDirData">${repDirJson}</script>
   ${mediaPickerModal('')}
   ${cropModal()}`;
   // v14.34: 상단 우측 ‘기사 저장’ — 스크롤 없이 바로 저장(아래 고정 저장 단추와 같은 양식 제출)

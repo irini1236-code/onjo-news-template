@@ -693,10 +693,27 @@ export function pickFeedEditorial(d, { heroCount = 4, topCount = 8 } = {}) {
   };
   // 탑뉴스 카드 — 헤드라인(커버)에 나온 기사와 겹치지 않게, 새로 올라오는 기사들이 최신순으로 자동으로 채운다.
   //   (v14.20 최종 기준: 헤드라인 = 신문사가 체크한 기사 / 탑뉴스 = 최신 발행순 자동)
+  // v14.52: 관리자 ‘노출 위치 [✓] 탑뉴스’(is_top_news=1) 기사를 맨 앞자리에 지정 순서대로 먼저 배치하고, 남은 자리는 최신순으로 채운다.
   const TOP_NEWS_N = Math.max(4, Math.min(12, Number(topCount) || 8));
-  const topNews = [...takeNext((a) => isNews(a) && !!a.image, TOP_NEWS_N)];
-  if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext((a) => !!a.image, TOP_NEWS_N - topNews.length));
-  if (topNews.length < TOP_NEWS_N) topNews.push(...takeNext(() => true, TOP_NEWS_N - topNews.length));
+  const topNews = [];
+  const topNewsPicked = new Set();
+  for (const a of (Array.isArray(d.topNewsDesignated) ? d.topNewsDesignated : [])) {
+    if (topNews.length >= TOP_NEWS_N) break;
+    if (!a || heroTaken.has(a.id) || topNewsPicked.has(a.id)) continue;
+    topNews.push(a); topNewsPicked.add(a.id);
+  }
+  const takeTop = (pred, n) => {
+    const out = [];
+    for (const a of restOrdered) {
+      if (out.length >= n) break;
+      if (topNewsPicked.has(a.id) || picked.has(a.id) || !pred(a)) continue;
+      out.push(a); topNewsPicked.add(a.id);
+    }
+    return out;
+  };
+  topNews.push(...takeTop((a) => isNews(a) && !!a.image, TOP_NEWS_N - topNews.length));
+  if (topNews.length < TOP_NEWS_N) topNews.push(...takeTop((a) => !!a.image, TOP_NEWS_N - topNews.length));
+  if (topNews.length < TOP_NEWS_N) topNews.push(...takeTop(() => true, TOP_NEWS_N - topNews.length));
   return { heroSlides, topNews };
 }
 

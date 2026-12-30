@@ -149,9 +149,15 @@ export function ranking(db, now, limit = 7, days = 15) {
   return out;
 }
 
-// v14.19: 최신뉴스 티커는 언제나 최신 발행순(published_at DESC, id DESC) — 속보·톱기사 체크로 순서를 바꾸지 않는다.
+// v14.52: 최신뉴스(속보) 티커 — 관리자 ‘노출 위치 [✓] 속보’(is_breaking=1) 기사를 맨 앞에(최신순) 두고,
+//        나머지는 최신 발행순으로 채운다. [✓] 속보 체크가 실제 홈 티커에 반영된다.
 export function breakingItems(db, now, limit = 6) {
-  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
+  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY CASE WHEN a.is_breaking = 1 THEN 0 ELSE 1 END, ${articleOrder()} LIMIT ?`).all(now, limit));
+}
+
+// v14.52: ‘노출 위치 [✓] 탑뉴스’(is_top_news=1) 기사 — 홈 탑뉴스 카드(is_top_news) 앞자리에 최신순으로 먼저 배치한다.
+export function topNewsStories(db, now, limit = 12) {
+  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.is_top_news = 1 ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
 }
 
 // v14.20: 헤드라인 묶음 = 신문사가 관리자에서 ‘헤드라인’으로 직접 체크한 기사(is_top=1)만 최신 발행순으로.
@@ -233,24 +239,65 @@ export function articleKeywords(title, subtitle = '') {
   return new Set(text.split(/\s+/).map((w) => w.trim()).filter((w) => w.length >= 2 && !KW_STOP.has(w)));
 }
 
-export function relatedArticles(db, article, now, limit = 4) {
-  const tags = parseTags(article.tags);
-  const kw = articleKeywords(article.title, article.subtitle);
-  const pool = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.id != ? ORDER BY ${articleOrder()} LIMIT 150`).all(now, article.id);
-  const scored = [];
-  for (const a of pool) {
-    const at = parseTags(a.tags);
-    let tagHit = 0;
-    for (const t of tags) if (at.has(t)) tagHit += 1;
-    const akw = articleKeywords(a.title, a.subtitle);
-    let kwHit = 0;
-    for (const w of akw) if (kw.has(w)) kwHit += 1;
-    if (tagHit === 0 && kwHit === 0) continue;
-    const sameCat = article.category_id && a.category_id && Number(a.category_id) === Number(article.category_id) ? 0.25 : 0;
-    scored.push({ a, score: tagHit * 3 + kwHit + sameCat });
+// v14.52: 관련기사는 관리자가 기사 작성·수정판에서 직접 붙인 related_ids 만 표시한다(자동 태그·키워드 추출 폐기).
+//  · related_ids 가 비어 있으면 빈 배열 → 기사 상세에서 관련기사 박스 자체를 숨긴다.
+//  · 지정한 순서 그대로, 삭제·비공개(미공개 엠바고 포함)·자기 자신은 제외한다.
+export function parseIdList(raw) {
+  const out = [];
+  const seen = new Set();
+  for (const part of String(raw ?? '').split(/[,\s]+/)) {
+    const n = Number(part);
+    if (!Number.isInteger(n) || n <= 0 || seen.has(n)) continue;
+    seen.add(n);
+    out.push(n);
   }
-  scored.sort((x, y) => y.score - x.score || (Date.parse(y.a.effective_at || 0) || 0) - (Date.parse(x.a.effective_at || 0) || 0));
-  return fillBodyImages(scored.slice(0, limit).map((s) => s.a));
+  return out;
+}
+
+export function relatedArticles(db, article, now, limit = 20) {
+  const selfId = Number(article && article.id) || 0;
+  const ids = parseIdList(article && article.related_ids).filter((id) => id !== selfId).slice(0, Math.max(1, limit));
+  if (!ids.length) return [];
+  const marks = ids.map(() => '?').join(',');
+  const rows = db.prepare(`${BASE_SELECT} WHERE a.id IN (${marks}) AND ${VISIBLE_SQL} AND a.id != ?`).all(...ids, now, selfId);
+  const byId = new Map(rows.map((r) => [Number(r.id), r]));
+  return fillBodyImages(ids.map((id) => byId.get(id)).filter(Boolean));
+}
+
+/** v14.52: 관리자 관련기사 찾기 — 제목·ID 로 전체 상태(published/draft/embargo) 기사를 빠르게 검색(최대 limit건). */
+export function searchAdminArticles(db, q, { excludeId = null, limit = 20 } = {}) {
+  const term = String(q ?? '').trim();
+  if (!term) return [];
+  const lim = Math.max(1, Math.min(50, Number(limit) || 20));
+  const out = [];
+  const seen = new Set();
+  const add = (rows) => {
+    for (const r of rows || []) {
+      if (out.length >= lim) break;
+      const id = Number(r.id);
+      if (seen.has(id)) continue;
+      if (excludeId != null && id === Number(excludeId)) continue;
+      seen.add(id); out.push(r);
+    }
+  };
+  if (/^\d+$/.test(term)) {
+    add([db.prepare(`${BASE_SELECT} WHERE a.id = ?`).get(Number(term))].filter(Boolean));
+  }
+  if (out.length < lim) {
+    const fq = ftsQuery(term);
+    if (fq) {
+      try {
+        add(db.prepare(`${BASE_SELECT} JOIN articles_fts ON articles_fts.rowid = a.id
+          WHERE articles_fts MATCH ? ORDER BY ${articleOrder()} LIMIT ?`).all(fq, lim + out.length));
+      } catch { /* FTS5 미지원·오류 → LIKE 폴백 */ }
+    }
+  }
+  if (out.length < lim) {
+    const pat = likePattern(term);
+    add(db.prepare(`${BASE_SELECT} WHERE (a.title LIKE ? ESCAPE '\\' OR a.subtitle LIKE ? ESCAPE '\\')
+      ORDER BY ${articleOrder()} LIMIT ?`).all(pat, pat, lim + out.length));
+  }
+  return fillBodyImages(out);
 }
 
 export function activeBanners(db, now) {
@@ -367,6 +414,38 @@ export function adminStats(db, now) {
 
 // 기사 편집기 ‘기자명’ 자동완성 후보: 등록된 사용자(users) 이름 + 기존 기사(articles)에 쓰인 기자명(중복 제거).
 // 사용자 계정 이름이 먼저, 그다음 최근·자주 쓰인 기자명 순.
+// v14.52: 기자명·기자 이메일 디렉터리 — 관리자 기사 작성판의 기자 선택 드롭다운용.
+//   등록 사용자(users) 전체를 먼저, 그다음 기존 기사에 쓰인 기자명(가장 많이 쓴 reporter_email 포함) 순.
+export function reporterDirectory(db) {
+  const out = [];
+  const seen = new Map();
+  const push = (name, email, source) => {
+    const n = String(name ?? '').trim();
+    if (!n) return;
+    const em = String(email ?? '').trim();
+    if (seen.has(n)) {
+      const cur = seen.get(n);
+      if (!cur.email && em) cur.email = em;
+      return;
+    }
+    const item = { name: n, email: em, source };
+    seen.set(n, item); out.push(item);
+  };
+  let userCols = new Set();
+  try { userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name)); } catch { /* ignore */ }
+  const hasEmail = userCols.has('email');
+  const hasDisplay = userCols.has('display_name');
+  try {
+    const users = db.prepare(`SELECT username${hasDisplay ? ', display_name' : ''}${hasEmail ? ', email' : ''} FROM users ORDER BY id`).all();
+    for (const u of users) push((hasDisplay && u.display_name) || u.username, hasEmail ? u.email : '', 'user');
+  } catch { /* ignore */ }
+  try {
+    const rows = db.prepare("SELECT reporter, reporter_email, COUNT(*) AS n FROM articles WHERE TRIM(reporter) != '' GROUP BY reporter, reporter_email ORDER BY n DESC, MAX(id) DESC").all();
+    for (const r of rows) push(r.reporter, r.reporter_email || '', 'article');
+  } catch { /* ignore */ }
+  return out;
+}
+
 export function reporterNameOptions(db) {
   const out = [];
   const seen = new Set();

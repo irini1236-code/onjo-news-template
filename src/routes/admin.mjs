@@ -16,7 +16,8 @@ import {
 import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS, r2Config, r2DeleteObject } from '../uploads.mjs';
 import { MEDIA_CATEGORIES, normalizeMediaCategory, normalizeKeywords, listMedia, getMedia, insertMedia, updateMedia, deleteMedia, mediaPublic } from '../media.mjs';
 import { loginPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage, mediaPage } from '../views/admin.mjs';
-import { getAiQuota } from '../ai.mjs';
+import { getAiQuota, transcriptionConfigured, transcribeAudio, AUDIO_TRANSCRIBE_MAX_BYTES } from '../ai.mjs';
+import { extractDocument, extractZipDocuments, AUDIO_EXTS, DOC_EXTS, extOf, baseName as docBaseName, readZip } from '../doc-extract.mjs';
 import { normalizeAdsenseClientId } from '../views/layout.mjs';
 import { clearHomeCache } from '../home-cache.mjs';
 
@@ -136,11 +137,23 @@ export function articlesGet(ctx) {
   sendHtml(ctx.res, 200, html);
 }
 
+/** v14.52: 기사에 연결된 수동 관련기사(related_ids) 를 편집 화면 목록용으로 읽는다(상태 무관 — 발행일·카테고리 표시용). */
+function relatedItemsFor(db, article) {
+  if (!article) return [];
+  const ids = store.parseIdList(article.related_ids);
+  if (!ids.length) return [];
+  const marks = ids.map(() => '?').join(',');
+  const rows = db.prepare(`SELECT a.id, a.title, a.status, a.published_at, a.created_at, c.name AS category_name, cp.name AS parent_category_name
+    FROM articles a LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id WHERE a.id IN (${marks})`).all(...ids);
+  const map = new Map(rows.map((r) => [Number(r.id), r]));
+  return ids.map((id) => map.get(id)).filter(Boolean);
+}
+
 export async function editorNew(ctx) {
   const settings = getAllSettings(ctx.db);
   // v14.33: 새 기사 작성 상단 ‘✨ AI 기사 자동 작성’ 패널에 이번 달 잔여 한도를 서버에서 계산해 보여 준다.
   const aiQuota = await getAiQuota(ctx.db, settings, { tenantSlug: (ctx.tenant && ctx.tenant.slug) || '', now: new Date(ctx.now) });
-  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article: null, categories: ctx.categories, isNew: true, query: ctx.query, reporterOptions: store.reporterNameOptions(ctx.db), aiQuota });
+  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article: null, categories: ctx.categories, isNew: true, query: ctx.query, reporterOptions: store.reporterNameOptions(ctx.db), reporterDirectory: store.reporterDirectory(ctx.db), aiQuota, relatedItems: [], voiceReady: transcriptionConfigured(process.env) });
   sendHtml(ctx.res, 200, html);
 }
 
@@ -148,7 +161,7 @@ export function editorEdit(ctx, id) {
   const article = store.getArticle(ctx.db, id);
   if (!article) return back(ctx.res, '/admin/articles', '기사를 찾을 수 없습니다.', true);
   const settings = getAllSettings(ctx.db);
-  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article, categories: ctx.categories, isNew: false, query: ctx.query, reporterOptions: store.reporterNameOptions(ctx.db) });
+  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article, categories: ctx.categories, isNew: false, query: ctx.query, reporterOptions: store.reporterNameOptions(ctx.db), reporterDirectory: store.reporterDirectory(ctx.db), relatedItems: relatedItemsFor(ctx.db, article), voiceReady: transcriptionConfigured(process.env) });
   sendHtml(ctx.res, 200, html);
 }
 
@@ -180,8 +193,22 @@ export async function articleSave(ctx) {
     embargoAt = null;
   }
 
-  let categoryId = f.category_id ? Number(f.category_id) : null;
-  if (categoryId && !db.prepare('SELECT id FROM categories WHERE id = ?').get(categoryId)) categoryId = null;
+  // v14.52: 1차·2차 카테고리 분리 드롭다운 — 2차가 골라져 있으면 category_id = 2차, 없으면 1차(둘 다 없으면 미분류).
+  //   (기존 category_id 폼 필드만 보내는 예전 클라이언트도 그대로 호환)
+  const priRaw = f.category_primary !== undefined ? String(f.category_primary ?? '').trim() : '';
+  const secRaw = f.category_secondary !== undefined ? String(f.category_secondary ?? '').trim() : '';
+  const legacyRaw = String(f.category_id ?? '').trim();
+  let categoryId = Number(secRaw || priRaw || legacyRaw || 0) || null;
+  if (categoryId) {
+    const chosen = db.prepare('SELECT id, parent_id FROM categories WHERE id = ?').get(categoryId);
+    if (!chosen) categoryId = null;
+    else if (secRaw && priRaw && chosen.parent_id != null && Number(chosen.parent_id) !== Number(priRaw)) {
+      // 2차가 고른 1차의 하위가 아니면 1차만 적용
+      categoryId = Number(priRaw) || null;
+    } else if (secRaw && priRaw && chosen.parent_id == null) {
+      categoryId = Number(priRaw) || null;
+    }
+  }
 
   const articleType = ['news', 'photo', 'video'].includes(f.article_type) ? f.article_type : 'news';
   let videoOrientation = ['shorts', 'wide'].includes(f.video_orientation) ? f.video_orientation : '';
@@ -251,20 +278,39 @@ export async function articleSave(ctx) {
   // v14.14: 노출 위치 — 포토(메인 포토 섹션) · 영상(메인 영상 섹션) 각각 분리 저장
   const isMainPhoto = f.is_main_photo === '1' ? 1 : 0;
   const isMainVideo = f.is_main_video === '1' ? 1 : 0;
+  // v14.52: 노출 위치 [✓] 탑뉴스(홈 탑뉴스 카드 앞자리) · 표시 옵션 [✓] 제호 말머리
+  const isTopNews = f.is_top_news === '1' ? 1 : 0;
   const bodyPrefix = f.body_prefix === '1' ? 1 : 0;
-  // v14.47: 본문 정렬 — 기본 양쪽 정렬('justify'), 기자가 'left'를 고른 경우만 왼쪽 정렬
-  const bodyAlign = f.body_align === 'left' ? 'left' : 'justify';
+  // v14.47/14.52: 본문 정렬 4종 — 기본 양쪽(justify) · left · center · right
+  const bodyAlignRaw = String(f.body_align ?? '').trim().toLowerCase();
+  const bodyAlign = ['justify', 'left', 'center', 'right'].includes(bodyAlignRaw) ? bodyAlignRaw : 'justify';
+  // v14.52: 대표 이미지 배치·크기 프리셋 — 빈 값이면 기존 동작 그대로
+  const imgAlignRaw = String(f.image_align ?? '').trim().toLowerCase();
+  const imageAlign = ['left', 'center', 'right'].includes(imgAlignRaw) ? imgAlignRaw : '';
+  const imgWidthRaw = Number(String(f.image_width ?? '').trim() || 0);
+  const imageWidth = [160, 200, 320, 450, 550, 600, 100].includes(imgWidthRaw) ? imgWidthRaw : 0;
 
   let articleId;
   if (existing) {
-    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, image_alt=?, image_sha256=?, image_input_sha256=?, image_empty_confirmed=0, is_top=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, body_align=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, image===existing.image ? existing.image_alt : '', image===existing.image ? existing.image_sha256 : '', image===existing.image ? existing.image_input_sha256 : '', isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
+    db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, reporter=?, reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, image_align=?, image_width=?, image_alt=?, image_sha256=?, image_input_sha256=?, image_empty_confirmed=0, is_top=?, is_top_news=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, body_align=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, imageAlign, imageWidth, image===existing.image ? existing.image_alt : '', image===existing.image ? existing.image_sha256 : '', image===existing.image ? existing.image_input_sha256 : '', isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
     articleId = id;
   } else {
-    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
-      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
+    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_align, image_width, is_top, is_top_news, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
+      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
     articleId = Number(info.lastInsertRowid);
+  }
+  // v14.52: 수동 관련기사(related_ids) — 정수 id 만, 중복·자기 자신·없는 기사 제거 후 고른 순서 그대로 저장
+  {
+    const wanted = store.parseIdList(f.related_ids).filter((rid) => rid !== Number(articleId));
+    let clean = [];
+    if (wanted.length) {
+      const marks = wanted.map(() => '?').join(',');
+      const exist = new Set(db.prepare(`SELECT id FROM articles WHERE id IN (${marks})`).all(...wanted).map((r) => Number(r.id)));
+      clean = wanted.filter((rid) => exist.has(rid)).slice(0, 30);
+    }
+    db.prepare('UPDATE articles SET related_ids = ? WHERE id = ?').run(clean.join(','), articleId);
   }
   // `헤드라인 톱기사`는 여러 기사를 동시에 체크할 수 있다 — 체크된 기사들이 최신순으로 1→2→3→4위로 자동 배치된다.
   // (새 톱기사를 체크하면 기존 톱기사가 최신순으로 가운데 카드로 밀려 내려온다.)
@@ -336,6 +382,122 @@ export async function articlesBulk(ctx) {
     return back(res, dest, `선택한 기사 ${changes}건을 ${target === 'published' ? '즉시출력' : '등록대기'}(으)로 전환했습니다.`);
   }
   return back(res, dest, '알 수 없는 일괄 작업입니다.', true);
+}
+
+/* ---------------------------------- v14.52: 관리자 API — 관련기사 찾기 · AI 원문 파일 추출 -------------------------------- */
+
+/** GET /admin/api/articles/search?q=제목 또는 ID&exclude=현재기사id — 관련기사 붙이기용 전체 상태 기사 검색(최대 20건) */
+export function adminArticleSearch(ctx) {
+  if (!isSameOrigin(ctx.req) && ctx.req.headers && ctx.req.headers['sec-fetch-site'] === 'cross-site') return sendJson(ctx.res, 403, { ok: false, error: 'forbidden' });
+  const q = str(ctx.query.get('q'), 80);
+  const ex = Number(ctx.query.get('exclude') || 0) || null;
+  const rows = q ? store.searchAdminArticles(ctx.db, q, { excludeId: ex, limit: 20 }) : [];
+  return sendJson(ctx.res, 200, {
+    ok: true, q, count: rows.length,
+    items: rows.map((r) => ({
+      id: Number(r.id), title: r.title, status: r.status,
+      published_at: r.published_at || r.created_at || '',
+      category_name: r.category_name || '', parent_category_name: r.parent_category_name || '',
+      reporter: r.reporter || '',
+    })),
+  });
+}
+
+const AI_EXTRACT_MAX_TOTAL = 60 * 1024 * 1024;
+
+/**
+ * POST /admin/api/ai-extract-text — 관리자 ‘AI 기사 자동 작성’ 파일·폴더 불러오기.
+ *  · multipart/form-data (files[] 여러 개 — 폴더 선택 시 상대경로가 filename 에 들어온다) · 헤더 X-CSRF-Token 또는 _csrf.
+ *  · 문서(txt·md·csv·hwpx·hwp·docx·pdf·zip)는 서버에서 텍스트를 뽑고, 녹음파일은 설정된 전사 API(OPENAI/GEMINI 키)가 있을 때만 전사한다.
+ *  · 전사 키가 없으면 가짜로 성공시키지 않고 정직한 안내 메시지를 돌려준다. AI 기사 작성 한도는 차감하지 않는다.
+ */
+export async function adminAiExtract(ctx) {
+  const { req, res, user } = ctx;
+  if (!user) return sendJson(res, 401, { ok: false, error: 'unauthorized', message: '로그인이 필요합니다. 다시 로그인한 뒤 시도해 주세요.' });
+  if (!isSameOrigin(req)) return sendJson(res, 403, { ok: false, error: 'forbidden', message: '허용되지 않은 요청입니다.' });
+  const body = await readForm(ctx, AI_EXTRACT_MAX_TOTAL + 1024 * 1024);
+  if (body.error) {
+    const tooBig = body.error && body.error.status === 413;
+    return sendJson(res, tooBig ? 413 : 400, { ok: false, error: tooBig ? 'too_large' : 'bad_request', message: tooBig ? '한 번에 불러오는 파일이 너무 큽니다. (최대 60MB)' : '파일을 읽을 수 없습니다.' });
+  }
+  const f = body.fields || {};
+  const csrf = String((req.headers && req.headers['x-csrf-token']) || f._csrf || '').trim();
+  if (!checkCsrf(user, { _csrf: csrf })) return sendJson(res, 403, { ok: false, error: 'csrf', message: '보안 토큰이 확인되지 않았습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.' });
+
+  const files = (body.fileList || []).filter((x) => x && x.data && x.data.length != null).slice(0, 60);
+  if (!files.length) return sendJson(res, 400, { ok: false, error: 'no_files', message: '불러올 파일을 선택해 주세요.' });
+
+  const voiceReady = transcriptionConfigured(process.env);
+  const items = [];
+  let totalChars = 0;
+  let skippedImages = 0;
+  for (const fl of files) {
+    const rel = String(fl.filename || fl.name || '').replace(/\\/g, '/').slice(0, 300);
+    const base = docBaseName(rel) || rel || '파일';
+    const ext = extOf(rel);
+    const size = fl.data.length;
+    if (size === 0) { items.push({ name: rel || base, base, size, kind: 'empty', ok: false, message: `${base}: 빈 파일입니다.` }); continue; }
+    if (/^image\//i.test(fl.contentType || '') || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'heic', 'tif', 'tiff'].includes(ext)) {
+      skippedImages += 1;
+      items.push({ name: rel || base, base, size, kind: 'image', ok: false, skipped: true, message: `${base}: 이미지 파일은 건너뜁니다. (대표 사진·사진방에서 따로 고르세요)` });
+      continue;
+    }
+    if (AUDIO_EXTS.has(ext) || /^audio\//i.test(fl.contentType || '')) {
+      if (!voiceReady) {
+        items.push({ name: rel || base, base, size, kind: 'audio', ok: false, audio: true, message: `${base}: 이 사이트 서버에는 음성 전사 API 키가 아직 연결되지 않아 녹음파일 자동 전사를 사용할 수 없습니다.` });
+        continue;
+      }
+      if (size > AUDIO_TRANSCRIBE_MAX_BYTES) {
+        items.push({ name: rel || base, base, size, kind: 'audio', ok: false, audio: true, message: `${base}: 녹음파일은 최대 ${Math.floor(AUDIO_TRANSCRIBE_MAX_BYTES / (1024 * 1024))}MB까지 전사할 수 있습니다.` });
+        continue;
+      }
+      const tr = await transcribeAudio({ data: fl.data, filename: base, ext, env: process.env });
+      if (!tr.ok) {
+        items.push({ name: rel || base, base, size, kind: 'audio', ok: false, audio: true, message: `${base}: ${tr.message || '녹음파일 전사에 실패했습니다.'}` });
+        continue;
+      }
+      const text = String(tr.text || '').trim();
+      totalChars += text.length;
+      items.push({ name: rel || base, base, size, kind: 'audio', ok: true, chars: text.length, text, provider: tr.provider, model: tr.model, message: `${base}: 🎙 녹음파일 전사 완료 (${tr.provider})` });
+      continue;
+    }
+    if (ext === 'zip') {
+      try {
+        const list = extractZipDocuments({ name: base, data: fl.data });
+        let got = 0;
+        for (const z of list.slice(0, 15)) {
+          if (z.ok) { got += 1; totalChars += z.chars || 0; items.push({ name: `${base} › ${z.name}`, base: z.name, size: 0, kind: z.kind || extOf(z.name), ok: true, chars: z.chars, text: z.text, message: `${base} › ${z.name}: ${(z.chars || 0).toLocaleString('ko-KR')}자 추출됨` }); }
+          else items.push({ name: `${base} › ${z.name}`, base: z.name, size: 0, kind: z.kind || extOf(z.name), ok: false, message: `${base} › ${z.message || z.name + ': 추출 실패'}` });
+        }
+        if (!list.length) items.push({ name: rel || base, base, size, kind: 'zip', ok: false, message: `${base}: 압축 안에 지원 문서(txt·hwpx·hwp·docx·pdf)가 없습니다.` });
+      } catch (e) {
+        items.push({ name: rel || base, base, size, kind: 'zip', ok: false, message: `${base}: ZIP 압축을 읽지 못했습니다.` });
+      }
+      continue;
+    }
+    if (!DOC_EXTS.has(ext)) {
+      items.push({ name: rel || base, base, size, kind: ext || 'unknown', ok: false, message: `${base}: 지원하지 않는 형식(${ext ? '.' + ext : '확장자 없음'})입니다.` });
+      continue;
+    }
+    if (size > 25 * 1024 * 1024) {
+      items.push({ name: rel || base, base, size, kind: ext, ok: false, message: `${base}: 파일이 너무 큽니다. (문서 최대 25MB)` });
+      continue;
+    }
+    const r = extractDocument({ name: rel, data: fl.data, contentType: fl.contentType || '' });
+    if (r.ok) {
+      totalChars += r.chars || 0;
+      items.push({ name: rel || base, base, size, kind: r.kind, ok: true, chars: r.chars, text: r.text, message: `${base} · ${(r.chars || 0).toLocaleString('ko-KR')}자 추출됨` });
+    } else {
+      items.push({ name: rel || base, base, size, kind: r.kind || ext, ok: false, message: r.message || `${base}: 텍스트를 추출하지 못했습니다.` });
+    }
+  }
+  const okCount = items.filter((x) => x.ok).length;
+  return sendJson(res, 200, {
+    ok: okCount > 0, count: items.length, okCount, failCount: items.length - okCount, skippedImages, totalChars,
+    voiceReady, sourceMaxChars: 20000,
+    items: items.map((x) => ({ ...x, name: x.name })),
+    message: okCount ? undefined : '선택한 파일에서 원문 텍스트를 얻지 못했습니다.',
+  });
 }
 
 /* ---------------------------------- v14.43 📷 사진방(미디어 보관함) ---------------------------------- */

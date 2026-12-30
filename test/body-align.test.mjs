@@ -113,12 +113,12 @@ assert.ok(edJustify.includes('name="body_align" value="justify" checked'));
 const adminJs = read('src/public/admin.js');
 assert.ok(adminJs.includes('initBodyAlign'));
 assert.ok(adminJs.includes('input[name="body_align"]'));
-assert.ok(adminJs.includes("ta.style.textAlign = left ? 'left' : 'justify'"), 'textarea 정렬 즉시 반영');
+assert.ok(adminJs.includes("ta.style.textAlign = v;") && adminJs.includes("ta.style.textAlignLast = v === 'justify' ? 'left' : v;"), 'textarea 정렬 즉시 반영(4종 · 양쪽은 마지막 줄 왼쪽)');
 assert.ok(adminJs.includes("r.addEventListener('change', sync)"));
 const adminCss = read('src/public/admin.css');
 assert.ok(adminCss.includes('.body-align-field') && adminCss.includes('.body-align-opt:has(input:checked)'));
 const adminSrc = read('src/routes/admin.mjs');
-assert.ok(adminSrc.includes("f.body_align === 'left' ? 'left' : 'justify'"), '저장 시 허용값 검증');
+assert.ok(adminSrc.includes("['justify', 'left', 'center', 'right'].includes(bodyAlignRaw)"), '저장 시 허용값 4종 검증');
 assert.ok(/body_prefix=\?, body_align=\?, article_type=\?/.test(adminSrc), 'UPDATE에 body_align');
 assert.ok(/body_prefix, body_align, article_type/.test(adminSrc), 'INSERT에 body_align');
 
@@ -168,10 +168,17 @@ try {
   assert.equal(c3.j.article.body_align, 'justify');
   // 허용값 밖 → 400 invalid_body_align (저장 안 됨)
   const before = hdb.prepare('SELECT COUNT(*) AS n FROM articles').get().n;
-  const bad = await req('POST', '/api/onjo/articles', { title: '정렬 오류 기사', body: '본문.', body_align: 'center' });
+  const bad = await req('POST', '/api/onjo/articles', { title: '정렬 오류 기사', body: '본문.', body_align: 'diagonal' });
   assert.equal(bad.status, 400);
   assert.equal(bad.j.error, 'invalid_body_align');
   assert.equal(hdb.prepare('SELECT COUNT(*) AS n FROM articles').get().n, before);
+  // v14.52: center · right 도 허용된다
+  const cCenter = await req('POST', '/api/onjo/articles', { title: '정렬 가운데 기사', body: '본문.', body_align: 'center' });
+  assert.equal(cCenter.status, 201, JSON.stringify(cCenter.j));
+  assert.equal(cCenter.j.article.body_align, 'center');
+  const cRight = await req('POST', '/api/onjo/articles', { title: '정렬 오른쪽 기사', body: '본문.', body_align: 'right' });
+  assert.equal(cRight.status, 201, JSON.stringify(cRight.j));
+  assert.equal(cRight.j.article.body_align, 'right');
   // GET 응답에도 body_align
   const g1 = await req('GET', `/api/onjo/articles/${c1.j.id}`);
   assert.equal(g1.status, 200);
@@ -185,17 +192,20 @@ try {
   const p2 = await req('PATCH', `/api/onjo/articles/${c1.j.id}`, { body_align: 'justify' });
   assert.equal(p2.status, 200);
   assert.equal(p2.j.article.body_align, 'justify');
-  const p3 = await req('PATCH', `/api/onjo/articles/${c1.j.id}`, { body_align: 'right' });
+  const p3 = await req('PATCH', `/api/onjo/articles/${c1.j.id}`, { body_align: 'sideways' });
   assert.equal(p3.status, 400);
   assert.equal(p3.j.error, 'invalid_body_align');
-  assert.equal(hdb.prepare('SELECT body_align FROM articles WHERE id = ?').get(c1.j.id).body_align, 'justify');
+  const p4 = await req('PATCH', `/api/onjo/articles/${c1.j.id}`, { body_align: 'center' });
+  assert.equal(p4.status, 200);
+  assert.equal(p4.j.article.body_align, 'center');
+  assert.equal(hdb.prepare('SELECT body_align FROM articles WHERE id = ?').get(c1.j.id).body_align, 'center');
   // PATCH에 body_align 없으면 기존 값 유지
   await req('PATCH', `/api/onjo/articles/${c2.j.id}`, { title: '정렬 왼쪽 기사(수정)' });
   assert.equal(hdb.prepare('SELECT body_align FROM articles WHERE id = ?').get(c2.j.id).body_align, 'left', '다른 필드 수정은 정렬 유지');
   // health 기능 목록
   const hh = await req('GET', '/api/health', undefined, {});
   assert.equal(hh.status, 200);
-  assert.deepEqual(hh.j.article_body_aligns, ['justify', 'left']);
+  assert.deepEqual(hh.j.article_body_aligns, ['justify', 'left', 'center', 'right']);
 } finally {
   await new Promise((r) => server.close(r));
 }

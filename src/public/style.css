@@ -1179,8 +1179,11 @@ a.chip:hover { background: var(--brand-soft); }
 .ai-summary.is-single .ai-summary-list li { font-size: 17px; font-weight: 700; line-height: 1.5; letter-spacing: -0.02em; }
 .ai-summary.is-single .ai-summary-dot { margin-top: 9px; }
 /* v14.47: 기사 본문 기본 정렬 = 양쪽(좌우) 정렬(justify) · 기자가 ‘왼쪽 정렬’을 고른 기사만 .align-left */
-.art-body { font-size: var(--art-fs, 18px); line-height: 1.9; color: #1f2937; letter-spacing: -0.012em; text-align: justify; word-break: normal; overflow-wrap: break-word; text-align-last: left; }
+.art-body { font-size: var(--art-fs, 18px); line-height: 1.9; color: #1f2937; letter-spacing: -0.012em; text-align: justify; text-justify: auto; word-break: normal; overflow-wrap: break-word; text-align-last: left; }
+.art-body .bl { display: block; text-align-last: left; }
 .art-body.align-left { text-align: left; }
+.art-body.align-center { text-align: center; text-align-last: center; }
+.art-body.align-right { text-align: right; text-align-last: right; }
 .art-body p { margin: 0 0 1.25em; }
 /* 사진·캡션·인용 박스 등 본문 안의 틀은 양쪽 정렬에 휩쓸리지 않게 왼쪽 정렬 유지 */
 .art-body figure, .art-body figcaption { text-align: left; }
@@ -1194,6 +1197,17 @@ a.chip:hover { background: var(--brand-soft); }
 .art-figure:not(.art-portrait):not(.art-poster):has(> .art-zoom-wrap.is-portrait) figcaption { margin-top: 8px; }
 @media (max-width: 720px) {
   .art-figure:not(.art-portrait):not(.art-poster):has(> .art-zoom-wrap.is-portrait) { float: none; width: 100%; max-width: 100%; margin: 6px 0 22px; }
+}
+/* v14.52: 대표 이미지 배치·크기 프리셋 (image_align · image_width) — 왼쪽/오른쪽이면 본문이 반대쪽으로 감싸 흐른다 */
+.art-figure.art-custom { max-width: 100%; }
+.art-figure.art-custom img { width: 100%; height: auto; }
+.art-figure.art-img-left { float: left; margin: 4px 24px 16px 0; }
+.art-figure.art-img-right { float: right; margin: 4px 0 16px 24px; }
+.art-figure.art-img-center { margin-left: auto; margin-right: auto; text-align: center; }
+.art-figure.art-img-center figcaption { text-align: center; border-left: 0; padding-left: 0; }
+.art-figure.art-img-full { width: 100%; clear: both; }
+@media (max-width: 720px) {
+  .art-figure.art-custom.art-img-left, .art-figure.art-custom.art-img-right { float: none; width: 100% !important; max-width: 100%; margin: 6px 0 22px; }
 }
 .art-body.art-greeting { background: #f2f2f2; border: 1px solid #e2e2e2; padding: 18px; border-radius: 5px; display: flow-root; }
 .art-body .lead-prefix { font-weight: 700; color: var(--brand); }

@@ -432,8 +432,18 @@ export function renderArticlePage(p) {
   const abs = absUrl(settings, canonicalPath);
   const publishedTime = a.effective_at || a.published_at || a.created_at;
   const greetingBox=a.body_layout==='greeting_box';
-  // v14.47: 기사 본문 정렬 — 기본 양쪽(justify), 기자가 'left'를 고른 기사만 왼쪽 정렬
-  const alignLeft=String(a.body_align||'').trim().toLowerCase()==='left';
+  // v14.47/14.52: 기사 본문 정렬 4종 — 기본 양쪽(justify) · 왼쪽(left) · 가운데(center) · 오른쪽(right)
+  const alignRaw=String(a.body_align||'').trim().toLowerCase();
+  const bodyAlignCls=alignRaw==='left'?' align-left':alignRaw==='center'?' align-center':alignRaw==='right'?' align-right':'';
+  const alignLeft=bodyAlignCls!=='';
+  // v14.52: 대표 이미지 배치(왼쪽/가운데/오른쪽) · 크기 프리셋(160~600px · 전체 100%)
+  const imgAlignRaw=String(a.image_align||'').trim().toLowerCase();
+  const imgAlign=['left','center','right'].includes(imgAlignRaw)?imgAlignRaw:'';
+  const imgWidthRaw=Number(a.image_width||0);
+  const imgWidth=[160,200,320,450,550,600,100].includes(imgWidthRaw)?imgWidthRaw:0;
+  const imgPreset=!!(imgAlign||imgWidth);
+  const imgPresetCls=`${imgAlign?` art-img-${imgAlign}`:''}${imgWidth===100?' art-img-full':imgWidth?' art-img-fixed':''}`;
+  const imgPresetStyle=imgWidth&&imgWidth!==100?` style="width:${imgWidth}px"`:'';
   const usePrefix = !greetingBox && (a.body_prefix==null?settings.use_name_prefix!=='0':Number(a.body_prefix)===1);
   // v14.14: 본문에 섞인 <iframe> 태그(옛 굿뉴스365 영상 기사)는 본문 글자로 내보내지 않는다 —
   //        유튜브 영상은 위의 videoEmbed(articleYoutubeId)가 안전한 임베드로 재생한다.
@@ -443,7 +453,7 @@ export function renderArticlePage(p) {
   rawBody = normalizeArticleBody(rawBody).trim();
   const representativeImage=a.image||firstBodyImage(rawBody);
   // Keep stored article untouched; render the representative photo once, after the text if video exists.
-  if((videoHtml||isColumn200Article(a))&&representativeImage&&!greetingBox)rawBody=rawBody.replace(/<img\b[^>]*>/gi,tag=>firstBodyImage(tag)===representativeImage?'':tag).trim();
+  if((videoHtml||isColumn200Article(a)||imgPreset)&&representativeImage&&!greetingBox)rawBody=rawBody.replace(/<img\b[^>]*>/gi,tag=>firstBodyImage(tag)===representativeImage?'':tag).trim();
   const canonicalPrefix=`[${String(settings.site_name||'').trim()}]`;
   const prefixHtml=usePrefix&&canonicalPrefix!=='[]'&&!rawBody.trimStart().startsWith(canonicalPrefix)?esc(canonicalPrefix):'';
   const bodyHtml = bodyToHtml(rawBody, prefixHtml);
@@ -453,7 +463,8 @@ export function renderArticlePage(p) {
   const col200 = isColumn200Article(a);
   const imageLayout = ['left_200','left_420'].includes(a.image_layout) ? a.image_layout : (col200 ? 'left_200' : '');
   const portraitLeft = representativeImage && !!imageLayout;
-  const picture = representativeImage && (videoHtml||col200||firstBodyImage(rawBody)!==representativeImage) ? `<figure class="art-figure${portraitLeft ? (imageLayout==='left_200'?' art-portrait':' art-poster') : ''}">
+  const imgInsideBody = portraitLeft || imgPreset;
+  const picture = representativeImage && (videoHtml||col200||imgPreset||firstBodyImage(rawBody)!==representativeImage) ? `<figure class="art-figure${portraitLeft ? (imageLayout==='left_200'?' art-portrait':' art-poster') : ''}${imgPreset ? ` art-custom${imgPresetCls}` : ''}"${imgPreset ? imgPresetStyle : ''}>
             <img src="${esc(representativeImage)}" alt="${esc(a.image_alt || a.image_caption || a.title)}" ${portraitLeft ? (imageLayout==='left_200'?'width="200"':'width="420"') : ''} fetchpriority="high">
             ${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}
           </figure>` : '';
@@ -510,7 +521,7 @@ export function renderArticlePage(p) {
     jsonLd: [jsonLd],
   });
   // v5: 기사 하단 순서 — ①본문 아래 구분선 안쪽 오른쪽 기자 전체기사 링크 ②구분선 아래 컬러 원형 SNS 공유·인쇄 줄
-  //     ③얇은 구분선 + 기사별 카피라이트 ④관련기사(실제 태그·키워드 겹침이 있을 때만) ⑤네티즌 의견 ⑥독자 응원(후원) 카드(v14.32: 의견 아래로 내림)
+  //     ③얇은 구분선 + 기사별 카피라이트 ④관련기사(관리자가 직접 붙인 related_ids 가 있을 때만 · 없으면 숨김) [v14.52] ⑤네티즌 의견 ⑥독자 응원(후원) 카드(v14.32: 의견 아래로 내림)
   const copyrightYear = new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
   const copyrightText = `Copyright © ${copyrightYear} ${settings.site_name || ''}. All rights reserved. 무단 전재 및 재배포 금지`;
   // v14.33: 기자 이름은 공통 헬퍼(reporterLabel)로 — 앞쪽 '/' 제거 + '기자' 자동 붙임(부서·팀명 제외)
@@ -563,9 +574,9 @@ export function renderArticlePage(p) {
             </div>
           </div>
           ${videoHtml}
-          ${videoHtml || portraitLeft ? '' : picture}
-          ${aiSummaryHtml}<div class="art-body${greetingBox?' art-greeting':''}${alignLeft?' align-left':''}" itemprop="articleBody">
-            ${!videoHtml && portraitLeft ? picture : ''}${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}
+          ${videoHtml || imgInsideBody ? '' : picture}
+          ${aiSummaryHtml}<div class="art-body${greetingBox?' art-greeting':''}${bodyAlignCls}" itemprop="articleBody">
+            ${!videoHtml && imgInsideBody ? picture : ''}${midBanner || '<p class="empty-body">본문이 비어 있습니다.</p>'}
           </div>
           ${videoHtml&&picture?`<div class="art-post-video-photo">${picture}</div>`:''}
           <div class="art-ending">

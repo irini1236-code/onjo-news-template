@@ -505,3 +505,86 @@ export async function generateArticleDraft({ source, type = 'straight', siteName
   }
   return { ok: false, error: 'ai_failed', message: 'AI 기사 작성에 실패했습니다. 잠시 후 다시 시도해 주세요.', detail: details.join(' / ') };
 }
+
+/* ---------------------------------- v14.52: 녹음파일 음성 전사 (OPENAI_API_KEY / GEMINI_API_KEY) ---------------------------------- */
+
+export const AUDIO_TRANSCRIBE_MAX_BYTES = 25 * 1024 * 1024;
+export const VOICE_NOT_CONFIGURED_MESSAGE = '이 사이트 서버에는 음성 전사 API 키가 아직 연결되지 않아 녹음파일 자동 전사를 사용할 수 없습니다.';
+const AUDIO_MIME = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', webm: 'audio/webm', aac: 'audio/aac', flac: 'audio/flac' };
+
+export function transcriptionConfigured(env = process.env) {
+  const k = aiProviderKeys(env);
+  return !!(k.openai || k.gemini);
+}
+
+/**
+ * 녹음파일 → 텍스트 전사. 서버 환경변수 전사 키(OPENAI_API_KEY 우선, 없으면 GEMINI_API_KEY)만 사용한다.
+ * 키가 없으면 가짜로 성공시키지 않고 { ok:false, error:'voice_not_configured', message } 를 돌려준다.
+ */
+export async function transcribeAudio({ data, filename = '', ext = 'mp3', env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 120000 } = {}) {
+  const keys = aiProviderKeys(env);
+  const buf = Buffer.isBuffer(data) ? data : Buffer.from(data || []);
+  if (!buf.length) return { ok: false, error: 'empty_audio', message: '빈 녹음파일입니다.' };
+  if (buf.length > AUDIO_TRANSCRIBE_MAX_BYTES) return { ok: false, error: 'audio_too_large', message: `녹음파일은 최대 ${Math.floor(AUDIO_TRANSCRIBE_MAX_BYTES / (1024 * 1024))}MB까지 전사할 수 있습니다.` };
+  const e = String(ext || '').toLowerCase();
+  const mime = AUDIO_MIME[e] || 'application/octet-stream';
+  const name = String(filename || `audio.${e || 'mp3'}`);
+  const attempts = [];
+  if (keys.openai) {
+    attempts.push({
+      provider: 'openai',
+      run: async () => {
+        const base = String((env && env.OPENAI_BASE_URL) || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
+        const model = String((env && env.OPENAI_TRANSCRIBE_MODEL) || 'whisper-1').trim();
+        const fd = new FormData();
+        fd.append('file', new Blob([buf], { type: mime }), name);
+        fd.append('model', model);
+        fd.append('language', 'ko');
+        fd.append('response_format', 'json');
+        const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined;
+        const res = await fetchImpl(`${base}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${keys.openai}` }, body: fd, signal });
+        if (!res || !res.ok) throw new Error(`openai_http_${res ? res.status : 'error'}`);
+        const data = await res.json();
+        const text = String((data && data.text) || '').trim();
+        if (!text) throw new Error('openai_empty');
+        return { text, model, provider: 'openai' };
+      },
+    });
+  }
+  if (keys.gemini) {
+    attempts.push({
+      provider: 'gemini',
+      run: async () => {
+        const model = String((env && env.GEMINI_TRANSCRIBE_MODEL) || (env && env.GEMINI_MODEL) || 'gemini-2.5-flash').trim();
+        const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined;
+        const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(keys.gemini)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [
+              { text: '이 녹음파일은 한국어 취재·회의 녹음입니다. 들리는 말을 빠짐없이 그대로 받아 적어 주세요. 화자가 구분되면 "화자 1:", "화자 2:"처럼 나눠 주세요. 요약·해설·추측을 덧붙이지 말고 전사문만 출력하세요.' },
+              { inline_data: { mime_type: mime, data: buf.toString('base64') } },
+            ] }],
+            generationConfig: { temperature: 0.1 },
+          }),
+          signal,
+        });
+        if (!res || !res.ok) throw new Error(`gemini_http_${res ? res.status : 'error'}`);
+        const data = await res.json();
+        const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+        const text = Array.isArray(parts) ? parts.map((p) => (p && p.text) || '').join('').trim() : '';
+        if (!text) throw new Error('gemini_empty');
+        return { text, model, provider: 'gemini' };
+      },
+    });
+  }
+  if (!attempts.length) return { ok: false, error: 'voice_not_configured', message: VOICE_NOT_CONFIGURED_MESSAGE };
+  const details = [];
+  for (const a of attempts) {
+    try {
+      const r = await a.run();
+      return { ok: true, provider: r.provider, model: r.model, text: r.text };
+    } catch (err) { details.push(`${a.provider}:${err && err.message ? err.message : 'error'}`); }
+  }
+  return { ok: false, error: 'transcribe_failed', message: '녹음파일 전사에 실패했습니다. 잠시 후 다시 시도해 주세요.', detail: details.join(' / ') };
+}

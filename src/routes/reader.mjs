@@ -121,6 +121,8 @@ export function home(ctx, res) {
   const all = store.visibleArticles(db, now, { limit: 120 });
   // 헤드라인 톱기사 묶음(최신순) — 타입 A: 1~3위 슬라이드 캐러셀 + 4~6위 가운데 카드 3장. 타입 B: 1~5위 롤링.
   const hero = store.headlineStories(db, now, 6);
+  // v14.52: 관리자 ‘노출 위치 [✓] 탑뉴스’(is_top_news=1) 기사 — 탑뉴스 카드 앞자리에 먼저 배치한다.
+  const topNewsDesignated = store.topNewsStories(db, now, 12);
   const top = hero[0] || all[0] || null;
   const rest = all.filter((a) => !top || a.id !== top.id);
   // 타입 A 히어로 3단 맨 오른쪽 칼럼 — 관리자가 지정한 섹션(기본 politics)의 최신 기사 5~6건.
@@ -176,7 +178,7 @@ export function home(ctx, res) {
     // v14.10 타입 D — 첫 화면 에디토리얼 8건(롤링 헤드라인 4건 + 탑뉴스 카드 4건)에
     // 노출된 기사는 아래 카테고리·지역 섹션에서 뺀다(1면 중복 제외).
     // feedHome()과 같은 pickFeedEditorial()로 뽑아야 순서·구성이 어긋나지 않는다.
-    const ed = pickFeedEditorial({ hero, top, rest, all }, feedEdCounts);
+    const ed = pickFeedEditorial({ hero, top, rest, all, topNewsDesignated }, feedEdCounts);
     feedEditorial = ed;
     const coverList = [...ed.heroSlides, ...ed.topNews];
     leadIds = new Set(coverList.map((a) => a.id));
@@ -278,7 +280,7 @@ export function home(ctx, res) {
     : 7;
   const data = {
     settings: ctx.settings,
-    all, top, rest, hero,
+    all, top, rest, hero, topNewsDesignated,
     // v14.14: 홈 영상 템플릿 섹션의 제목·링크 기준 — 영상 카테고리(굿뉴스TV 등) { slug, name } 또는 null
     videoCat: videoCat ? { slug: videoCat.slug, name: videoCat.name } : null,
     heroSection: { cat: heroSectionCat, articles: heroSectionArticles },
@@ -424,7 +426,7 @@ export function article(ctx, res, id) {
   }
   try { ctx.db.prepare('UPDATE articles SET views = views + 1 WHERE id = ?').run(a.id); } catch { /* ignore */ }
   a.views = Number(a.views || 0) + 1;
-  const related = store.relatedArticles(ctx.db, a, ctx.now, 4);
+  const related = store.relatedArticles(ctx.db, a, ctx.now, 20); // v14.52: 관리자가 직접 붙인 관련기사(related_ids)만 그 순서대로
   // v5: ‘네티즌 의견’ (article_comments_enabled !== '0') — 댓글 목록·스팸방지 캡차·관리자 로그인 시 삭제 버튼
   const commentsEnabled = String(ctx.settings.article_comments_enabled ?? '1') !== '0';
   const comments = commentsEnabled ? store.listArticleComments(ctx.db, a.id, { limit: 100 }) : [];

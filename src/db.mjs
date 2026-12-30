@@ -189,6 +189,7 @@ CREATE TABLE IF NOT EXISTS articles (
   body TEXT NOT NULL DEFAULT '',
   ai_summary TEXT NOT NULL DEFAULT '',
   tags TEXT NOT NULL DEFAULT '',
+  related_ids TEXT NOT NULL DEFAULT '',
   category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
   secondary_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
   reporter TEXT NOT NULL DEFAULT '',
@@ -206,12 +207,15 @@ CREATE TABLE IF NOT EXISTS articles (
   image_input_sha256 TEXT NOT NULL DEFAULT '',
   image_empty_confirmed INTEGER NOT NULL DEFAULT 0,
   image_layout TEXT NOT NULL DEFAULT '',
+  image_align TEXT NOT NULL DEFAULT '',
+  image_width INTEGER NOT NULL DEFAULT 0,
   body_layout TEXT NOT NULL DEFAULT '',
   body_align TEXT NOT NULL DEFAULT 'justify',
   is_top INTEGER NOT NULL DEFAULT 0,
   is_breaking INTEGER NOT NULL DEFAULT 0,
   is_main_photo INTEGER NOT NULL DEFAULT 0,
   is_main_video INTEGER NOT NULL DEFAULT 0,
+  is_top_news INTEGER NOT NULL DEFAULT 0,
   body_prefix INTEGER NOT NULL DEFAULT 1,
   article_type TEXT NOT NULL DEFAULT 'news',
   video_url TEXT NOT NULL DEFAULT '',
@@ -318,6 +322,9 @@ const ARTICLE_MIGRATIONS = [
   ['ai_summary', "TEXT NOT NULL DEFAULT ''"],
   ['tags', "TEXT NOT NULL DEFAULT ''"],
   ['image_layout', "TEXT NOT NULL DEFAULT ''"],
+  // v14.52: 대표 이미지 배치(왼쪽/가운데/오른쪽) · 크기 프리셋(px, 0=자동, 100=전체)
+  ['image_align', "TEXT NOT NULL DEFAULT ''"],
+  ['image_width', 'INTEGER NOT NULL DEFAULT 0'],
   ['body_layout', "TEXT NOT NULL DEFAULT ''"],
   // v14.47: 기사 본문 정렬 — 'justify'(양쪽 정렬·기본) | 'left'(왼쪽 정렬). 기존 기사는 기본값 justify
   ['body_align', "TEXT NOT NULL DEFAULT 'justify'"],
@@ -326,6 +333,9 @@ const ARTICLE_MIGRATIONS = [
   // v14.14: 메인 화면 ‘포토’·‘영상’ 섹션 전용 노출 플래그
   ['is_main_photo', 'INTEGER NOT NULL DEFAULT 0'],
   ['is_main_video', 'INTEGER NOT NULL DEFAULT 0'],
+  // v14.52: 노출 위치 — 탑뉴스 카드(is_top_news) · 수동 관련기사(related_ids: 쉼표 구분 기사 id 순서)
+  ['is_top_news', 'INTEGER NOT NULL DEFAULT 0'],
+  ['related_ids', "TEXT NOT NULL DEFAULT ''"],
 ];
 const CATEGORY_MIGRATIONS = [
   ['parent_id', 'INTEGER DEFAULT NULL'],
@@ -363,6 +373,7 @@ export function initSchema(db) {
   // v14.14: 메인 ‘포토’·‘영상’ 노출 위치 체크 기사 — 부분 인덱스(체크된 소수 행만 색인)
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_main_photo ON articles(is_main_photo) WHERE is_main_photo = 1'); } catch { /* ignore */ }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_main_video ON articles(is_main_video) WHERE is_main_video = 1'); } catch { /* ignore */ }
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_top_news ON articles(is_top_news) WHERE is_top_news = 1'); } catch { /* ignore */ }
   db.exec('CREATE INDEX IF NOT EXISTS idx_articles_secondary_category ON articles(secondary_category_id)');
   initFts(db);
 }
