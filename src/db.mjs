@@ -253,6 +253,7 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   display_name TEXT NOT NULL DEFAULT '',
+  email TEXT,
   role TEXT NOT NULL DEFAULT 'admin',
   created_at TEXT NOT NULL
 );
@@ -351,6 +352,10 @@ const BANNER_MIGRATIONS = [
   ['ad_format', "TEXT NOT NULL DEFAULT ''"],
   ['device', "TEXT NOT NULL DEFAULT 'all'"],
 ];
+// v14.54: users.email — 기자 계정 이메일 자동 입력용. NULL 허용·UNIQUE 없음(같은 공용 메일을 여러 계정이 쓴다).
+const USERS_MIGRATIONS = [
+  ['email', 'TEXT'],
+];
 
 export function initSchema(db) {
   db.exec(SCHEMA_SQL);
@@ -367,6 +372,11 @@ export function initSchema(db) {
   const banCols = new Set(db.prepare('PRAGMA table_info(banners)').all().map((c) => c.name));
   for (const [col, def] of BANNER_MIGRATIONS) {
     if (!banCols.has(col)) db.exec(`ALTER TABLE banners ADD COLUMN ${col} ${def}`);
+  }
+  // v14.54: 기존 DB 호환 — users.email 컬럼이 없으면 nullable로 추가한다(기존 행 값은 NULL 유지).
+  const userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+  for (const [col, def] of USERS_MIGRATIONS) {
+    if (!userCols.has(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
   }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id)'); } catch { /* ignore */ }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_legacy_idxno ON articles(legacy_idxno) WHERE legacy_idxno IS NOT NULL'); } catch { /* ignore */ }

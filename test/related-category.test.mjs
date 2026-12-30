@@ -173,7 +173,6 @@ try {
 }
 
 /* ---------------------------------- 4-b) v14.53 기자 선택 목록 — users 현직 활성 계정만 ---------------------------------- */
-db.exec("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''");
 db.exec('ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
 db.exec('ALTER TABLE users ADD COLUMN resigned_at TEXT');
 db.exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
@@ -184,15 +183,47 @@ insUser.run('park', 'x', '박비활성', 'reporter', now, 'park@example.kr', 0, 
 insUser.run('choi', 'x', '최퇴사', 'reporter', now, 'choi@example.kr', 1, '2026-11-30T00:00:00.000Z', 'active');
 insUser.run('jung', 'x', '정삭제', 'reporter', now, 'jung@example.kr', 1, null, 'retired');
 
+/* ---------------------------------- 4-c) v14.54 기자 선택 정렬 — reporter 먼저(id 오름차순) → admin → hq · users.email 기본 컬럼 ---------------------------------- */
+{
+  const odb = new DatabaseSync(':memory:');
+  initSchema(odb);
+  const ucols = new Set(odb.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+  assert.ok(ucols.has('email'), '새 DB users.email 컬럼 기본 포함');
+  const ins = odb.prepare('INSERT INTO users (username, password_hash, display_name, role, created_at, email) VALUES (?,?,?,?,?,?)');
+  ins.run('admin', 'x', '굿뉴스365 편집국', 'admin', now, 'goodnews@goodnews365.net');
+  ins.run('onjo-hq', 'x', '온조 본사 관리자', 'hq', now, null);
+  ins.run('songkh', 'x', '송경화', 'reporter', now, 'irini1236@goodnews365.net');
+  ins.run('songte', 'x', '송태은', 'reporter', now, 'kte3255@goodnews365.net');
+  ins.run('parkms', 'x', '박무숙', 'reporter', now, 'goodnews@goodnews365.net');
+  ins.run('kimcs', 'x', '김춘수', 'reporter', now, 'airbong365@goodnews365.net');
+  ins.run('etc', 'x', '기타 역할', 'editor', now, '');
+  assert.deepEqual(store.reporterNameOptions(odb), ['송경화', '송태은', '박무숙', '김춘수', '굿뉴스365 편집국', '온조 본사 관리자', '기타 역할'], 'reporter 는 id 오름차순으로 맨 위 → admin → hq → 기타 역할(이름순 아님)');
+  const d = store.reporterDirectory(odb);
+  assert.deepEqual(d.map((x) => x.role), ['reporter', 'reporter', 'reporter', 'reporter', 'admin', 'hq', 'editor'], '역할 순서');
+  assert.equal(d[0].email, 'irini1236@goodnews365.net', '이메일');
+  assert.equal(d[5].email, '', '이메일 NULL 은 빈 문자열');
+  odb.close();
+  // 옛 DB(users 테이블에 email 컬럼 없음) → initSchema 가 email 컬럼을 자동 추가하고 기존 행은 NULL 유지
+  const old = new DatabaseSync(':memory:');
+  old.exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, display_name TEXT NOT NULL DEFAULT '', role TEXT NOT NULL DEFAULT 'admin', created_at TEXT NOT NULL)");
+  old.prepare("INSERT INTO users (username, password_hash, display_name, role, created_at) VALUES ('songte','x','송태은','reporter',?)").run(now);
+  initSchema(old);
+  const ocols = new Set(old.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+  assert.ok(ocols.has('email'), '기존 DB users.email 자동 추가');
+  assert.equal(old.prepare("SELECT email FROM users WHERE username='songte'").get().email, null, '기존 행 email NULL 유지');
+  assert.deepEqual(store.reporterNameOptions(old), ['송태은']);
+  old.close();
+}
+
 /* ---------------------------------- 5) 편집 화면 HTML — 1·2차 드롭다운 · 관련기사 영역 · 노출 위치 · 이미지 프리셋 · 기자 선택 ---------------------------------- */
 {
   const st = getAllSettings(db); st.site_name = '굿뉴스365'; st.site_type = 'feed';
   const dir = store.reporterDirectory(db);
-  assert.deepEqual(dir.map((d) => d.name), ['강관리', '한현직'], '등록된 현직 활성 사용자만 이름순 (비활성·퇴사·삭제 제외)');
+  assert.deepEqual(dir.map((d) => d.name), ['한현직', '강관리'], '등록된 현직 활성 사용자만 — reporter 역할이 맨 위(id 오름차순), 그다음 admin (비활성·퇴사·삭제 제외)');
   assert.ok(dir.every((d) => d.source === 'user'), '옛 기사(reporter) 바이라인은 목록에 넣지 않음');
   assert.ok(dir.some((d) => d.name === '한현직' && d.email === 'han@example.kr' && d.role === 'reporter'), '계정 이메일·역할');
   assert.ok(!dir.some((d) => d.name === '홍길동'), '기사에만 쓰인 이름(홍길동)은 제외');
-  assert.deepEqual(store.reporterNameOptions(db), ['강관리', '한현직'], '자동완성(datalist)도 현직 계정만');
+  assert.deepEqual(store.reporterNameOptions(db), ['한현직', '강관리'], '자동완성(datalist)도 현직 계정만 · 같은 정렬');
   const art = store.getArticle(db, a1);
   art.category_id = cPol; art.image_align = 'right'; art.image_width = 200; art.body_align = 'center';
   const html = editorPage({ settings: st, user, csrf: user.token, article: art, categories: cats, isNew: false, query: new URLSearchParams(), reporterOptions: store.reporterNameOptions(db), reporterDirectory: dir, relatedItems: [art], aiQuota: { unlimited: true, used: 0 } });

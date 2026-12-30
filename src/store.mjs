@@ -428,7 +428,9 @@ export function adminStats(db, now) {
 //   users 테이블에 등록된 현직 활성 사용자(기자·관리자) 계정만. 옛 기사(reporter/reporter_email)의
 //   과거 바이라인은 넣지 않는다 — 외부 기고자·퇴사자는 아래 직접 입력 칸에 저장값 그대로 보존한다.
 //   비활성·삭제·퇴사 플래그 컬럼(active/is_active/deleted/is_deleted/disabled/resigned/status/…_at)이 있으면 제외.
-//   이메일은 users.email(또는 email_address·reporter_email) 컬럼이 있을 때만 채운다. 정렬: 이름 → 역할 순.
+//   이메일은 users.email(또는 email_address·reporter_email) 컬럼이 있을 때만 채운다.
+//   정렬(v14.54): reporter(기자) 역할을 맨 위에 두고 그 안에서 id 오름차순(등록 순서) → admin → hq → 그 밖의 역할(각각 id 오름차순).
+//     (예: 굿뉴스365 — 송경화 → 송태은 → 김춘수 → 박무숙 → 김두한 → 박희숙 → 굿뉴스365 편집국(admin) → 온조 본사 관리자(hq))
 export function activeReporterUsers(db) {
   const out = [];
   let cols;
@@ -446,7 +448,9 @@ export function activeReporterUsers(db) {
   if (has('status')) where.push("LOWER(COALESCE(status, '')) NOT IN ('inactive', 'disabled', 'deleted', 'resigned', 'left', 'retired')");
   let rows = [];
   try {
-    rows = db.prepare(`SELECT ${nameExpr} AS name, ${emailExpr} AS email, ${roleExpr} AS role FROM users${where.length ? ' WHERE ' + where.join(' AND ') : ''} ORDER BY name COLLATE NOCASE, role, id`).all();
+    // v14.54: 기자(reporter) 역할을 맨 위로 — 역할 순(reporter → admin → hq → 기타) 안에서는 id 오름차순(등록 순서).
+    const rankExpr = has('role') ? "CASE LOWER(TRIM(COALESCE(role, ''))) WHEN 'reporter' THEN 0 WHEN 'admin' THEN 1 WHEN 'hq' THEN 2 ELSE 3 END" : '1';
+    rows = db.prepare(`SELECT ${nameExpr} AS name, ${emailExpr} AS email, ${roleExpr} AS role FROM users${where.length ? ' WHERE ' + where.join(' AND ') : ''} ORDER BY ${rankExpr}, id ASC`).all();
   } catch { return out; }
   const seen = new Map();
   for (const r of rows) {
