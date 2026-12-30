@@ -5,6 +5,7 @@ import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSIT
 import { HOME_MODULE_CATALOG, HOME_MODULE_BY_TYPE, resolveHomeModules, moduleLabel } from '../home-modules.mjs';
 import { AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_EDIT_STYLES, AI_SOURCE_MAX_CHARS, kstMonthKey, settingMonthlyLimit } from '../ai.mjs';
 import { MEDIA_CATEGORIES } from '../media.mjs';
+import { normalizeRole, hasPerm, canPublishArticle, canManageBanners, canManageUsers, parsePermissions } from '../auth.mjs';
 
 export const BRAND_PRESETS = [
   { name: '딥네이비', hex: '#1E3A8A' },
@@ -53,6 +54,7 @@ const NAV = [
   { key: 'categories', href: '/admin/categories', label: '카테고리' },
   { key: 'reports', href: '/admin/reports', label: '제보 관리' },
   { key: 'comments', href: '/admin/comments', label: '네티즌 의견' },
+  { key: 'users', href: '/admin/users', label: '회원 · 권한 관리' }, // v14.55 (admin·hq 전용)
   { key: 'settings', href: '/admin/settings', label: '설정' },
 ];
 
@@ -72,8 +74,20 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
   const siteName = settings.site_name || '관리자';
   const type = SITE_TYPES[settings.site_type] ? settings.site_type : 'classic';
   const t = SITE_TYPES[type];
+  // v14.55: 역할별 사이드바 — 기자(reporter)는 대시보드·기사·새 기사 + (manage_banners ON 일 때만) 배너 관리.
+  //   회원·권한 관리 및 설정·카테고리·제보·의견은 admin/hq 전용. 온조 본사(hq)는 사이드바에 ‘온조 본사 관리’ 배지를 표시한다.
+  const role = normalizeRole(user && user.role);
+  const navItems = NAV.filter((n) => {
+    if (role === 'reporter') {
+      if (['dash', 'articles', 'new'].includes(n.key)) return true;
+      if (n.key === 'banners') return hasPerm(user, 'manage_banners');
+      return false;
+    }
+    return true;
+  });
   // v14.32: role=admin 고객사 관리자도 시사픽(hq)과 같은 8개 메뉴를 모두 본다.
-  const nav = NAV.map((n) => `<a class="adm-nav-item${active === n.key ? ' is-active' : ''}" href="${n.href}"><span class="adm-nav-label">${n.key === 'settings' ? ICON_GEAR : ''}${esc(n.label)}</span>${n.key === 'reports' && reportsNew ? `<span class="adm-badge">${nfmt(reportsNew)}</span>` : ''}</a>`).join('');
+  const nav = navItems.map((n) => `<a class="adm-nav-item${active === n.key ? ' is-active' : ''}" href="${n.href}"><span class="adm-nav-label">${n.key === 'settings' ? ICON_GEAR : ''}${esc(n.label)}</span>${n.key === 'reports' && reportsNew ? `<span class="adm-badge">${nfmt(reportsNew)}</span>` : ''}</a>`).join('');
+  const roleSub = role === 'hq' ? '<span class="adm-role-badge is-hq">온조 본사 관리</span>' : (role === 'reporter' ? '<span class="adm-role-badge is-reporter">기자 CMS</span>' : '<span>관리자 CMS</span>');
   return `<!doctype html>
 <html lang="ko" style="${adminPaletteStyle(settings)}">
 <head>
@@ -92,7 +106,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
   <aside class="adm-side">
     <a class="adm-brand" href="/admin">
       <span class="adm-brand-mark"><img src="${esc(adminBrandIcon(settings))}" alt="${esc(siteName)} 로고"></span>
-      <span class="adm-brand-text"><strong>${esc(siteName)}</strong><span>관리자 CMS</span></span>
+      <span class="adm-brand-text"><strong>${esc(siteName)}</strong>${roleSub}</span>
     </a>
     <nav class="adm-nav" aria-label="관리자 메뉴">${nav}</nav>
   </aside>
@@ -148,9 +162,54 @@ export function loginPage({ settings, error = '', username = '' }) {
       <label class="adm-field"><span>비밀번호</span>${pwWrap('<input type="password" name="password" autocomplete="current-password" required>')}</label>
       <button type="submit" class="btn-adm btn-adm-primary btn-adm-lg btn-adm-block">로그인</button>
     </form>
-    <p class="adm-login-foot"><a href="/">← ${esc(siteName)} 홈으로</a></p>
+    <p class="adm-login-foot"><a href="/signup">회원가입 (일반독자) →</a> · <a href="/">← ${esc(siteName)} 홈으로</a></p>
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
+</div>
+<script src="/assets/admin.js?v=14" defer></script>
+</body>
+</html>`;
+}
+
+/* ---------------------------------- v14.55 회원가입 (일반독자) ---------------------------------- */
+
+export function signupPage({ settings, error = '', values = {} }) {
+  const siteName = settings.site_name || '관리자';
+  const type = SITE_TYPES[settings.site_type] ? settings.site_type : 'classic';
+  const v = values || {};
+  return `<!doctype html>
+<html lang="ko" style="${adminPaletteStyle(settings)}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>회원가입 · ${esc(siteName)}</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/assets/admin.css?v=19">
+</head>
+<body class="adm-login-body" data-type="${type}">
+<div class="adm-login-wrap">
+  <div class="adm-login-card">
+    <div class="adm-login-head">
+      ${settings.logo_url ? `<img src="${esc(settings.logo_url)}" alt="${esc(siteName)}" class="adm-login-logo">` : `<span class="adm-login-mark">${esc(Array.from(siteName)[0] || 'A')}</span>`}
+      <strong class="adm-login-name">${esc(siteName)}</strong>
+      <span class="adm-login-sub">일반독자 회원가입</span>
+    </div>
+    <form method="post" action="/signup" class="adm-login-form" autocomplete="off">
+      ${error ? `<div class="adm-flash is-err">${esc(error)}</div>` : ''}
+      <input type="text" name="website" value="" tabindex="-1" autocomplete="off" style="display:none" aria-hidden="true">
+      <label class="adm-field"><span>아이디 <small>영문 소문자·숫자·밑줄(_) 4~20자</small></span><input type="text" name="username" value="${esc(v.username || '')}" maxlength="20" minlength="4" required autofocus autocomplete="username"></label>
+      <label class="adm-field"><span>이름 <small>댓글에 표시됩니다 (2~20자)</small></span><input type="text" name="display_name" value="${esc(v.displayName || '')}" maxlength="20" minlength="2" required autocomplete="nickname"></label>
+      <label class="adm-field"><span>이메일 <small>(선택)</small></span><input type="email" name="email" value="${esc(v.email || '')}" maxlength="80" autocomplete="email"></label>
+      <label class="adm-field"><span>비밀번호 <small>6자 이상</small></span>${pwWrap('<input type="password" name="password" minlength="6" required autocomplete="new-password">')}</label>
+      <label class="adm-field"><span>비밀번호 확인</span>${pwWrap('<input type="password" name="password_confirm" minlength="6" required autocomplete="new-password">')}</label>
+      <button type="submit" class="btn-adm btn-adm-primary btn-adm-lg btn-adm-block">회원가입</button>
+    </form>
+    <p class="adm-login-foot"><a href="/admin/login">이미 계정이 있으면 로그인 →</a> · <a href="/">← ${esc(siteName)} 홈으로</a></p>
+  </div>
+  <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 일반독자 회원가입</p>
 </div>
 <script src="/assets/admin.js?v=14" defer></script>
 </body>
@@ -258,17 +317,22 @@ function aiDraftPanel({ csrf, aiQuota, voiceReady = false }) {
 
 export function dashboardPage({ settings, user, csrf, stats, storage, recent, query, aiQuota = null }) {
   const t = SITE_TYPES[settings.site_type] || SITE_TYPES.classic;
+  // v14.55: 역할별 화면 — 온조 본사(hq)만 본사 전용 카드(저장 용량 측정·레이아웃 타입·자동화 API 키)를 본다.
+  const role = normalizeRole(user && user.role);
+  const isHq = role === 'hq';
+  const isReporter = role === 'reporter';
+  const canBan = canManageBanners(user);
   const stat = (label, value, sub = '', cls = '') => `<div class="stat-card ${cls}"><span class="stat-label">${esc(label)}</span><strong class="stat-num">${value}</strong><span class="stat-sub">${sub}</span></div>`;
   const quota = aiQuota || { month: kstMonthKey(), limit: settingMonthlyLimit(settings), used: 0, remaining: settingMonthlyLimit(settings), source: 'local' };
   const body = `
   ${aiQuotaCard(quota)}
   <div class="stat-grid">
-    ${stat('전체 기사', nfmt(stats.total), '관리자 + 온조 송고')}
+    ${stat('전체 기사', nfmt(stats.total), isReporter ? '내 기사 관리' : '관리자 + 온조 송고')}
     ${stat('노출 중', nfmt(stats.visible), `즉시출력 ${nfmt(stats.published)} · 엠바고 해제 ${nfmt(stats.embargoReleased)}`, 'is-brand')}
     ${stat('등록대기', nfmt(stats.draft), '미공개 초안')}
     ${stat('엠바고 예약', nfmt(stats.embargo), '예약 시각 도래 시 자동 노출', 'is-warn')}
-    ${stat('활성 배너', nfmt(stats.bannersOn), `전체 ${nfmt(stats.banners)}건`)}
-    ${stat('새 제보', nfmt(stats.reportsNew), '확인 대기 중', stats.reportsNew ? 'is-alert' : '')}
+    ${isReporter ? '' : stat('활성 배너', nfmt(stats.bannersOn), `전체 ${nfmt(stats.banners)}건`)}
+    ${isReporter ? '' : stat('새 제보', nfmt(stats.reportsNew), '확인 대기 중', stats.reportsNew ? 'is-alert' : '')}
   </div>
   <div class="dash-grid">
     <section class="adm-card">
@@ -288,31 +352,30 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
       </table></div>` : `<div class="adm-empty">아직 등록된 기사가 없습니다. <a href="/admin/articles/new">첫 기사를 작성해 보세요.</a></div>`}
     </section>
     <aside class="dash-side">
-      <section class="adm-card">
+      ${isReporter ? '' : `<section class="adm-card">
         <header class="adm-card-head"><h2>저장 용량 · 요금 플랜</h2><span class="plan-badge">${esc(settings.plan)}</span></header>
-        ${storageBar(settings, storage)}
-        ${user.role==='hq'?'<p class="adm-hint"><a href="/admin/settings?measureStorage=1#plan">실제 저장 용량 조회</a></p>':'<p class="adm-hint">저장 용량은 본사에서 확인합니다.</p>'}
-      </section>
-      ${user.role==='hq'?`<section class="adm-card">
+        ${isHq ? `${storageBar(settings, storage)}<p class="adm-hint"><a href="/admin/settings?measureStorage=1#plan">실제 저장 용량 조회</a></p>` : (storage ? storageBar(settings, storage) : `<p class="adm-hint">현재 이용 플랜: ${esc(settings.plan)}</p>`)}
+      </section>`}
+      ${isHq ? `<section class="adm-card">
         <header class="adm-card-head"><h2>적용 중인 레이아웃</h2><a class="adm-link" href="/admin/settings#type">변경 →</a></header>
         <div class="type-summary"><span class="type-pill">타입 ${t.code}</span><strong>${esc(t.name)}</strong><p>${esc(t.desc)}</p></div>
-      </section>`:''}
-      ${user.role==='hq'?`<section class="adm-card">
+      </section>` : ''}
+      ${isHq ? `<section class="adm-card">
         <header class="adm-card-head"><h2>온조 자동화 API</h2><a class="adm-link" href="/admin/settings#api">키 관리 →</a></header>
         <dl class="kv">
           <dt>기사 송고</dt><dd><code>POST /api/onjo/articles</code></dd>
           <dt>사진·정정 교체</dt><dd><code>PATCH /api/onjo/articles/:id</code></dd>
           <dt>배너 등록</dt><dd><code>POST /api/onjo/banners</code></dd>
-          ${user.role==='hq'?`<dt>인증</dt><dd><code>X-API-Key: ${esc((settings.api_key || '').slice(0, 12))}…</code></dd>`:''}
+          <dt>인증</dt><dd><code>X-API-Key: ${esc((settings.api_key || '').slice(0, 12))}…</code></dd>
         </dl>
-      </section>`:''}
+      </section>` : ''}
       <section class="adm-card">
         <header class="adm-card-head"><h2>빠른 작업</h2></header>
         <div class="quick-actions">
           <a class="btn-adm btn-adm-primary" href="/admin/articles/new">기사 작성</a>
-          <a class="btn-adm btn-adm-ghost" href="/admin/banners/new">배너 등록</a>
-          ${user.role==="hq"?'<a class="btn-adm btn-adm-ghost" href="/admin/reports">제보 확인</a>':''}
-          <a class="btn-adm btn-adm-ghost" href="/admin/settings">설정</a>
+          ${canBan ? '<a class="btn-adm btn-adm-ghost" href="/admin/banners/new">배너 등록</a>' : ''}
+          ${isHq ? '<a class="btn-adm btn-adm-ghost" href="/admin/reports">제보 확인</a>' : ''}
+          ${isReporter ? '' : '<a class="btn-adm btn-adm-ghost" href="/admin/settings">설정</a>'}
         </div>
       </section>
     </aside>
@@ -323,6 +386,8 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
 /* ---------------------------------- articles list ---------------------------------- */
 
 export function articlesPage({ settings, user, csrf, rows, total, page, totalPages, status, q, categories, query, counts, type = '', catId = null, fromDate = '', toDate = '' }) {
+  // v14.55: 기자(reporter)는 즉시출력·삭제·일괄 작업 불가 — 해당 단추를 숨긴다(서버에서도 403).
+  const canPub = canPublishArticle(user);
   // v14.34: 필터 조합 — 상태 탭 · 기사 유형(빠른 필터) · 카테고리 · 등록일 기간 · 검색어를 모두 유지한 링크를 만든다.
   const filterQs = (over = {}) => {
     const p = new URLSearchParams();
@@ -363,7 +428,7 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
     ${hasFilter ? '<a class="btn-adm btn-adm-ghost" href="/admin/articles">초기화</a>' : ''}
   </form>
   <nav class="adm-type-filter" aria-label="기사 유형 빠른 필터"><span class="adm-type-label">기사 유형</span>${typeChip('', '전체')}${typeChip('news', '일반')}${typeChip('photo', '포토')}${typeChip('video', '동영상')}</nav>
-  <form method="post" action="/admin/articles/bulk" id="bulkForm" class="bulk-form" hidden>
+  ${canPub ? `<form method="post" action="/admin/articles/bulk" id="bulkForm" class="bulk-form" hidden>
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
     <input type="hidden" name="ids" id="bulkIds" value="">
     <input type="hidden" name="back" value="${esc(`/admin/articles${filterQs({ page: page > 1 ? page : '' })}`)}">
@@ -379,19 +444,20 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
       <button type="submit" name="action" value="move" class="btn-adm btn-adm-xs btn-adm-primary" data-bulk-btn>카테고리 이동</button>
     </div>
     <button type="submit" name="action" value="delete" class="btn-adm btn-adm-xs btn-adm-danger bulk-delete" data-bulk-btn data-confirm="선택한 기사 {n}건을 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">선택 기사 일괄 삭제</button>
-  </form>
+  </form>` : ''}
   <section class="adm-card">
     ${rows.length ? `<div class="adm-table-wrap"><table class="adm-table articles-table">
-      <thead><tr><th class="th-check"><label class="art-checkall"><input type="checkbox" id="checkAll" aria-label="전체 선택"><span>전체선택</span></label></th><th>번호</th><th>기사</th><th>카테고리</th><th>상태</th><th>입력 · 예약 시각</th><th>조회</th><th>관리</th></tr></thead>
+      <thead><tr>${canPub ? '<th class="th-check"><label class="art-checkall"><input type="checkbox" id="checkAll" aria-label="전체 선택"><span>전체선택</span></label></th>' : '<th></th>'}<th>번호</th><th>기사</th><th>카테고리</th><th>상태</th><th>입력 · 예약 시각</th><th>조회</th><th>관리</th></tr></thead>
       <tbody>${rows.map((a) => {
         const sv = articleStatusView(a);
+        const canEditRow = canPub || a.status !== 'published' || (normalizeRole(user.role) === 'reporter' && hasPerm(user, 'edit_published'));
         return `<tr>
-          <td class="td-check"><input type="checkbox" class="art-check" value="${a.id}" aria-label="기사 #${a.id} 선택"></td>
+          ${canPub ? `<td class="td-check"><input type="checkbox" class="art-check" value="${a.id}" aria-label="기사 #${a.id} 선택"></td>` : '<td></td>'}
           <td class="td-num">${a.id}</td>
           <td class="td-article">
-            <a class="td-thumb" href="/admin/articles/${a.id}/edit">${a.image ? `<img src="${esc(a.image)}" alt="">` : '<span class="td-thumb-ph">無</span>'}</a>
+            <a class="td-thumb" href="${canEditRow ? `/admin/articles/${a.id}/edit` : `/article/${a.id}`}">${a.image ? `<img src="${esc(a.image)}" alt="">` : '<span class="td-thumb-ph">無</span>'}</a>
             <div class="td-article-body">
-              <a class="td-article-title" href="/admin/articles/${a.id}/edit">${esc(truncate(a.title, 52))}</a>
+              <a class="td-article-title" href="${canEditRow ? `/admin/articles/${a.id}/edit` : `/article/${a.id}`}">${esc(truncate(a.title, 52))}</a>
               <span class="td-sub">${esc(a.reporter || '기자 미지정')} · ${a.source === 'onjo-api' ? '온조 API 송고' : '관리자 작성'} · ${a.article_type === 'video' ? '동영상뉴스' : (a.article_type === 'photo' ? '포토뉴스' : '일반뉴스')}${a.is_top ? ' · 헤드라인' : ''}${a.is_breaking ? ' · 속보' : ''}${a.is_main_photo ? ' · 메인 포토' : ''}${a.is_main_video ? ' · 메인 영상' : ''}</span>
             </div>
           </td>
@@ -401,11 +467,11 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
           <td class="td-num">${nfmt(a.views)}</td>
           <td class="td-actions">
             ${a.status !== 'draft' ? `<a class="btn-adm btn-adm-xs" href="/article/${a.id}" target="_blank" rel="noopener">보기</a>` : ''}
-            <a class="btn-adm btn-adm-xs btn-adm-ghost" href="/admin/articles/${a.id}/edit">수정</a>
-            <form method="post" action="/admin/articles/${a.id}/delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
+            ${canEditRow ? `<a class="btn-adm btn-adm-xs btn-adm-ghost" href="/admin/articles/${a.id}/edit">수정</a>` : ''}
+            ${canPub ? `<form method="post" action="/admin/articles/${a.id}/delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
               <input type="hidden" name="_csrf" value="${esc(csrf)}">
               <button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button>
-            </form>
+            </form>` : ''}
           </td>
         </tr>`;
       }).join('')}</tbody>
@@ -503,6 +569,9 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   };
   const status = a.status || 'published';
   const sv = articleStatusView(a);
+  // v14.55: 기자(reporter)는 즉시출력·엠바고 발행 불가(등록대기 저장만)·기사 삭제 불가. 관리자·본사만 상태 전환/삭제.
+  const canPub = canPublishArticle(user);
+  const role = normalizeRole(user && user.role);
   // 저장된 엠바고 시각이 있으면 그대로, 없으면(새 기사 포함) 오늘 날짜·다음 정각 기본값
   const embargoValue = toKstInput(a.embargo_at) || nextFullHourKstInput();
   // v14.52: 카테고리 1차·2차 분리 — 1차(상위: parent_id 없음)와 그 하위 2차를 각각의 드롭다운으로 고른다.
@@ -626,12 +695,14 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
         </section>
         <section class="adm-card" id="publishCard">
           <header class="adm-card-head"><h2>발행 설정</h2></header>
+          ${canPub ? `
           <div class="status-radios status-radios-compact">
             <label class="status-radio"><input type="radio" name="status" value="published" ${status === 'published' ? 'checked' : ''}><span><strong>즉시출력</strong></span></label>
             <label class="status-radio"><input type="radio" name="status" value="draft" ${status === 'draft' ? 'checked' : ''}><span><strong>등록대기</strong></span></label>
             <label class="status-radio"><input type="radio" name="status" value="embargo" ${status === 'embargo' ? 'checked' : ''}><span><strong>엠바고 예약</strong></span></label>
           </div>
-          <label class="adm-field embargo-field" id="embargoField"><span>엠바고 해제 시각 (한국시간)</span><input type="datetime-local" name="embargo_at" value="${esc(embargoValue)}"></label>
+          <label class="adm-field embargo-field" id="embargoField"><span>엠바고 해제 시각 (한국시간)</span><input type="datetime-local" name="embargo_at" value="${esc(embargoValue)}"></label>` : `
+          <p class="adm-hint adm-reporter-lock"><strong>기자 권한</strong> — 새 기사는 <strong>등록대기</strong>로만 저장됩니다. 즉시출력·엠바고 발행은 관리자만 가능합니다.${a.id ? (a.status === 'published' ? ' 이 기사는 이미 출력되어, 수정 저장해도 출력 상태가 유지됩니다.' : '') : ''}</p>`}
           ${a.id ? `<dl class="kv kv-sm"><dt>현재 상태</dt><dd><span class="badge badge-${sv.cls}">${sv.label}</span></dd><dt>입력</dt><dd>${esc(fmtDateTime(a.created_at))}</dd><dt>수정</dt><dd>${esc(fmtDateTime(a.updated_at))}</dd><dt>조회수</dt><dd>${nfmt(a.views)}</dd></dl>` : ''}
           <div class="article-type-field" id="articleTypeField">
             <span class="adm-label">기사 유형</span>
@@ -679,7 +750,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
       </div>
     </div>
   </form>
-  ${a.id ? `<form method="post" action="/admin/articles/${a.id}/delete" class="editor-delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
+  ${a.id && canPub ? `<form method="post" action="/admin/articles/${a.id}/delete" class="editor-delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
     <button type="submit" class="btn-adm btn-adm-danger btn-adm-ghost">이 기사 삭제</button>
   </form>` : ''}
@@ -1129,6 +1200,55 @@ function cursorPetFields(s) {
       <p class="adm-hint">PC(마우스)에서만 보이고, 모바일·터치 기기와 ‘애니메이션 줄이기’ 설정에서는 자동으로 숨겨집니다. 기사 읽기에 방해되지 않도록 <code>pointer-events: none</code> · 아주 작은 크기로 표시합니다.</p>`;
 }
 
+/* ---------------------------------- v14.55 회원 · 권한 관리 (/admin/users, admin·hq 전용) ---------------------------------- */
+
+export function usersPage({ settings, user, csrf, users = [], query }) {
+  const actorRole = normalizeRole(user && user.role);
+  const actorIsHq = actorRole === 'hq';
+  const ROLE_KEYS_UI = ['reader', 'reporter', 'admin']; // hq 옵션은 어떤 경우에도 노출하지 않는다
+  const labelOf = (r) => ({ reader: '일반독자', reporter: '기자', admin: '관리자', hq: '온조 본사' }[r] || r);
+  const list = Array.isArray(users) ? users : [];
+  const rowHtml = (u) => {
+    const role = normalizeRole(u.role);
+    const isSelf = !!u.isSelf;
+    const locked = isSelf || role === 'hq' || (role === 'admin' && !actorIsHq);
+    const perms = parsePermissions(u.permissions || {});
+    const roleCell = locked
+      ? `<span class="role-pill role-${role}">${esc(labelOf(role))}</span><input type="hidden" name="role" value="${role}">`
+      : `<select name="role" class="adm-role-select" aria-label="${esc(u.username)} 역할">${ROLE_KEYS_UI.map((r) => `<option value="${r}" ${role === r ? 'selected' : ''}>${esc(labelOf(r))}</option>`).join('')}</select>`;
+    const disabled = locked ? ' disabled' : '';
+    const note = isSelf ? '<span class="adm-user-note">본인 계정</span>' : (locked ? `<span class="adm-user-note">보호 계정</span>` : '');
+    return `<tr data-user-id="${Number(u.id) || 0}" data-username="${esc(u.username || '')}" data-role="${esc(role)}">
+      <td class="td-users-id"><strong>${esc(u.username || '')}</strong>${note}</td>
+      <td>${esc(u.displayName || '')}</td>
+      <td class="td-users-email">${esc(u.email || '—')}</td>
+      <td class="td-users-role">
+        <form method="post" action="/admin/users/${Number(u.id) || 0}/save" class="user-perm-form" id="userForm${Number(u.id) || 0}">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          ${roleCell}
+        </form>
+      </td>
+      <td class="td-users-perms">
+        <label class="adm-check user-perm-check${disabled ? ' is-locked' : ''}"><input type="checkbox" name="perm_edit_published" value="1" form="userForm${Number(u.id) || 0}" ${perms.edit_published ? 'checked' : ''}${disabled}><span>출력된 기사 편집 <small>본인 기사 중 출력된 기사도 수정 저장</small></span></label>
+        <label class="adm-check user-perm-check${disabled ? ' is-locked' : ''}"><input type="checkbox" name="perm_manage_banners" value="1" form="userForm${Number(u.id) || 0}" ${perms.manage_banners ? 'checked' : ''}${disabled}><span>배너 등록·수정·삭제 <small>배너 관리 메뉴 표시 · 배너 API 허용</small></span></label>
+      </td>
+      <td class="td-users-save">${locked ? '<span class="adm-user-note">—</span>' : `<button type="submit" form="userForm${Number(u.id) || 0}" class="btn-adm btn-adm-xs btn-adm-primary">저장</button>`}</td>
+    </tr>`;
+  };
+  const body = `
+  <div class="adm-toolbar">
+    <p class="adm-toolbar-note">회원 ${nfmt(list.length)}명 · 일반독자는 회원가입 시 기본 역할입니다. 역할 분류(일반독자 ↔ 기자 ↔ 관리자)와 <strong>기자에게만 적용되는 추가 권한</strong> 2종(출력된 기사 편집 · 배너 등록·수정·삭제)을 회원별로 켜고 끌 수 있습니다. 즉시출력·기사 삭제·설정·카테고리·제보·회원 관리는 관리자 전용입니다.</p>
+  </div>
+  <section class="adm-card">
+    ${list.length ? `<div class="adm-table-wrap"><table class="adm-table users-table">
+      <thead><tr><th>아이디</th><th>이름</th><th>이메일</th><th>역할</th><th>기자 추가 권한 (ON/OFF)</th><th>저장</th></tr></thead>
+      <tbody>${list.map(rowHtml).join('')}</tbody>
+    </table></div>` : '<div class="adm-empty">등록된 회원이 없습니다.</div>'}
+    <p class="adm-hint">· 비밀번호는 이 화면에서 바뀌지 않습니다. · 관리자·온조 본사 계정과 본인 계정은 보호되어 역할을 바꿀 수 없습니다.</p>
+  </section>`;
+  return adminShell({ settings, user, csrf, title: '회원 · 권한 관리', active: 'users', body, query });
+}
+
 export function settingsPage({ settings, user, csrf, storage, categories = [], query }) {
   const s = settings;
   // v14.32: 고객사(role=admin)·본사(hq) 모두 같은 표준 설정 화면을 본다.
@@ -1379,17 +1499,17 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
     </div>
   </form>
 
-  <div class="dash-grid settings-bottom">
+  ${isHq ? `<div class="dash-grid settings-bottom">
     <section class="adm-card" id="plan">
       <header class="adm-card-head"><h2>요금 플랜 · 저장 용량</h2><span class="plan-badge">${esc(s.plan)}</span></header>
       ${storageBar(s, storage)}${!storage?'<p><a href="/admin/settings?measureStorage=1#plan">실제 저장 용량 조회</a></p>':''}
-      ${isHq ? `<form method="post" action="/admin/plan" class="inline-form plan-form">
+      <form method="post" action="/admin/plan" class="inline-form plan-form">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
         <label class="adm-field"><span>저장 용량 플랜</span><select name="plan">
           ${['20GB', '30GB', '50GB'].map((pn) => `<option value="${pn}" ${s.plan === pn ? 'selected' : ''}>${pn} 플랜 — ${pn === '20GB' ? '트래픽 500GB' : (pn === '30GB' ? '트래픽 700GB' : '트래픽 1TB / 올인원')}</option>`).join('')}
         </select></label>
         <button type="submit" class="btn-adm btn-adm-ghost">플랜 변경</button>
-      </form>` : '<p class="adm-hint">요금 플랜 변경은 온조 본사에서 처리합니다.</p>'}
+      </form>
     </section>
 
     <section class="adm-card" id="api">
@@ -1403,13 +1523,13 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
         <dt>배너 등록</dt><dd><code>POST /api/onjo/banners</code></dd>
         <dt>인증 헤더</dt><dd><code>X-API-Key</code> 또는 <code>Authorization: Bearer</code></dd>
       </dl>
-      ${isHq ? `<form method="post" action="/admin/api-key/regenerate" data-confirm="API 키를 재발급하시겠습니까? 기존 키를 쓰는 온조 자동 송고가 즉시 중단됩니다.">
+      <form method="post" action="/admin/api-key/regenerate" data-confirm="API 키를 재발급하시겠습니까? 기존 키를 쓰는 온조 자동 송고가 즉시 중단됩니다.">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
         <button type="submit" class="btn-adm btn-adm-danger btn-adm-ghost">API 키 재발급</button>
-      </form>` : ''}
+      </form>
     </section>
 
-  </div>`;
+  </div>` : ''}`;
   return adminShell({ settings, user, csrf, title: '설정', active: 'settings', body, query });
 }
 

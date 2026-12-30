@@ -11,11 +11,14 @@ import {
 } from '../http.mjs';
 import {
   hashPassword, verifyPassword, createSession, setSessionCookie, clearSessionCookie, destroySession,
-  checkCsrf, generateApiKey,
+  checkCsrf, generateApiKey, getSessionUser,
+  normalizeRole, parsePermissions, serializePermissions, roleLabel, hasPerm,
+  canAccessAdmin, canCreateArticle, canEditArticle, canPublishArticle, canDeleteArticle,
+  canManageBanners, canManageUsers, canManageSettings, isAdminRole, isHq, isArticleOwner, ROLES as ROLE_KEYS,
 } from '../auth.mjs';
 import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS, r2Config, r2DeleteObject } from '../uploads.mjs';
 import { MEDIA_CATEGORIES, normalizeMediaCategory, normalizeKeywords, listMedia, getMedia, insertMedia, updateMedia, deleteMedia, mediaPublic } from '../media.mjs';
-import { loginPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage, mediaPage } from '../views/admin.mjs';
+import { loginPage, signupPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage, mediaPage, usersPage } from '../views/admin.mjs';
 import { getAiQuota, transcriptionConfigured, transcribeAudio, AUDIO_TRANSCRIBE_MAX_BYTES } from '../ai.mjs';
 import { extractDocument, extractZipDocuments, AUDIO_EXTS, DOC_EXTS, extOf, baseName as docBaseName, readZip } from '../doc-extract.mjs';
 import { normalizeAdsenseClientId } from '../views/layout.mjs';
@@ -57,6 +60,11 @@ function validImageUrl(v) {
   return '';
 }
 
+// v14.55: 서버 측 권한 검증 실패 — 화면 숨김과 별개로 모든 라우트에서 403.
+function forbidden(res) {
+  return sendHtml(res, 403, '<!doctype html><html lang="ko"><meta charset="utf-8"><title>403 Forbidden</title><body style="font-family:sans-serif;padding:40px"><h1>403 · 접근 권한이 없습니다</h1><p>이 작업에 필요한 권한이 없습니다.</p><p><a href="/">홈으로 돌아가기</a></p></body></html>');
+}
+
 async function readForm(ctx, maxBytes = 25 * 1024 * 1024) {
   try { return await parseRequest(ctx.req, maxBytes); } catch (e) { return { error: e, fields: {}, files: {} }; }
 }
@@ -64,7 +72,8 @@ async function readForm(ctx, maxBytes = 25 * 1024 * 1024) {
 /* ---------------------------------- auth ---------------------------------- */
 
 export function loginGet(ctx) {
-  if (ctx.user) return redirect(ctx.res, '/admin');
+  const current = ctx.user || getSessionUser(ctx.db, ctx.req);
+  if (current) return redirect(ctx.res, normalizeRole(current.role) === 'reader' ? '/' : '/admin');
   sendHtml(ctx.res, 200, loginPage({ settings: ctx.settings }));
 }
 
@@ -80,7 +89,8 @@ export async function loginPost(ctx) {
   }
   const token = createSession(ctx.db, row.id);
   setSessionCookie(ctx.req, ctx.res, token);
-  return redirect(ctx.res, '/admin');
+  // v14.55: 일반독자는 관리자 화면에 들어갈 수 없으므로 홈으로, 기자·관리자·본사는 관리자 화면으로 이동한다.
+  return redirect(ctx.res, normalizeRole(row.role) === 'reader' ? '/' : '/admin');
 }
 
 export async function logoutPost(ctx) {
@@ -92,17 +102,24 @@ export async function logoutPost(ctx) {
     const body = await parseRequest(ctx.req, 64 * 1024);
     back = String((body.fields && body.fields.back) || '');
   } catch { /* ignore */ }
-  const dest = back.startsWith('/') && !back.startsWith('//') && !back.startsWith('/admin') ? back : '/admin/login';
+  const isReader = normalizeRole(ctx.user && ctx.user.role) === 'reader';
+  const fallback = isReader ? '/' : '/admin/login';
+  const dest = back.startsWith('/') && !back.startsWith('//') && !back.startsWith('/admin') ? back : fallback;
   return redirect(ctx.res, dest);
 }
 
 /* ---------------------------------- dashboard ---------------------------------- */
 
 export async function dashboard(ctx) {
+  if (!canAccessAdmin(ctx.user)) return forbidden(ctx.res);
   const settings = getAllSettings(ctx.db);
   const stats = store.adminStats(ctx.db, ctx.now);
   const storage = null; // No recursive archive scan on dashboard requests.
-  const recent = store.recentAdminArticles(ctx.db,6);
+  const role = normalizeRole(ctx.user.role);
+  // v14.55: 기자(reporter) 대시보드에는 본인 기사 최근 6건만 보여 준다.
+  const recent = role === 'reporter'
+    ? store.adminArticleList(ctx.db, { ...authorScope(ctx.user), limit: 6 }).rows
+    : store.recentAdminArticles(ctx.db, 6);
   // v14.33: AI 기사 작성 월 한도 — 서버에서만 계산한다(사용 기록은 테넌트 DB의 ai_usage_logs, 라이선스 연동 시 동기화).
   const aiQuota = await getAiQuota(ctx.db, settings, { tenantSlug: (ctx.tenant && ctx.tenant.slug) || '', now: new Date(ctx.now) });
   const html = dashboardPage({ settings, user: ctx.user, csrf: ctx.user.token, stats, storage, recent, query: ctx.query, aiQuota });
@@ -110,6 +127,12 @@ export async function dashboard(ctx) {
 }
 
 /* ---------------------------------- articles ---------------------------------- */
+
+// v14.55: 기자 본인 기사 필터 — author_user_id 우선, 기존 기사는 바이라인(기자명·이메일) 호환
+function authorScope(user) {
+  const names = [user.displayName, user.display_name, user.name, user.username].map((v) => String(v || '').trim()).filter(Boolean);
+  return { authorUserId: Number(user.id || 0) || null, authorNames: [...new Set(names)], authorEmail: String(user.email || '').trim() };
+}
 
 export function articlesGet(ctx) {
   const settings = getAllSettings(ctx.db);
@@ -126,7 +149,9 @@ export function articlesGet(ctx) {
   const createdTo = toDate ? new Date(Date.parse(parseKstInput(toDate)) + 86400000).toISOString() : '';
   const page = Math.max(1, parseInt(ctx.query.get('page') || '1', 10) || 1);
   const limit = 15;
-  const { rows, total } = store.adminArticleList(ctx.db, { status, categoryId: catId, q, articleType, createdFrom, createdTo, limit, offset: (page - 1) * limit });
+  // v14.55: 기자는 본인 기사만 (타인 기사 목록 비노출)
+  const scope = normalizeRole(ctx.user.role) === 'reporter' ? authorScope(ctx.user) : {};
+  const { rows, total } = store.adminArticleList(ctx.db, { status, categoryId: catId, q, articleType, createdFrom, createdTo, ...scope, limit, offset: (page - 1) * limit });
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const counts = store.adminStats(ctx.db, ctx.now);
   const html = articlesPage({
@@ -150,6 +175,7 @@ function relatedItemsFor(db, article) {
 }
 
 export async function editorNew(ctx) {
+  if (!canCreateArticle(ctx.user)) return forbidden(ctx.res);
   const settings = getAllSettings(ctx.db);
   // v14.33: 새 기사 작성 상단 ‘✨ AI 기사 자동 작성’ 패널에 이번 달 잔여 한도를 서버에서 계산해 보여 준다.
   const aiQuota = await getAiQuota(ctx.db, settings, { tenantSlug: (ctx.tenant && ctx.tenant.slug) || '', now: new Date(ctx.now) });
@@ -158,8 +184,13 @@ export async function editorNew(ctx) {
 }
 
 export function editorEdit(ctx, id) {
+  if (!canAccessAdmin(ctx.user)) return forbidden(ctx.res);
   const article = store.getArticle(ctx.db, id);
   if (!article) return back(ctx.res, '/admin/articles', '기사를 찾을 수 없습니다.', true);
+  // v14.55: 기자는 본인 기사만. 출력(published)된 본인 기사는 edit_published ON 일 때만 편집 가능.
+  if (!canEditArticle(ctx.user, article)) {
+    return sendHtml(ctx.res, 403, '<!doctype html><html lang="ko"><meta charset="utf-8"><title>403 Forbidden</title><body style="font-family:sans-serif;padding:40px"><h1>403 · 편집 권한이 없습니다</h1><p>본인 기사가 아니거나, 출력된 기사 편집 권한(관리자 부여)이 없는 기사입니다.</p><p><a href="/admin/articles">기사 관리로 돌아가기</a></p></body></html>');
+  }
   const settings = getAllSettings(ctx.db);
   const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article, categories: ctx.categories, isNew: false, query: ctx.query, reporterOptions: store.reporterNameOptions(ctx.db), reporterDirectory: store.reporterDirectory(ctx.db), relatedItems: relatedItemsFor(ctx.db, article), voiceReady: transcriptionConfigured(process.env) });
   sendHtml(ctx.res, 200, html);
@@ -167,6 +198,7 @@ export function editorEdit(ctx, id) {
 
 export async function articleSave(ctx) {
   const { req, res, tenant, db, user } = ctx;
+  if (!canAccessAdmin(user)) return forbidden(res);
   if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
   const body = await readForm(ctx, 25 * 1024 * 1024);
   if (body.error) return back(res, '/admin/articles', body.error.status === 413 ? '파일 용량이 너무 큽니다. (최대 20MB)' : '요청을 처리할 수 없습니다.', true);
@@ -177,6 +209,8 @@ export async function articleSave(ctx) {
   const existing = id ? store.getArticle(db, id) : null;
   if (id && !existing) return back(res, '/admin/articles', '수정할 기사를 찾을 수 없습니다.', true);
   const backPath = id ? `/admin/articles/${id}/edit` : '/admin/articles/new';
+  // v14.55: 새 기사는 기자·관리자·본사, 기존 기사는 canEditArticle(기자: 본인 기사 + 출력 전 / edit_published ON)
+  if (existing ? !canEditArticle(user, existing) : !canCreateArticle(user)) return forbidden(res);
 
   const title = str(f.title, 200);
   // v14.48: 저장 시 본문 앞 [제호] 말머리 뒤 공백을 정확히 1칸으로, 줄 안 연속 공백도 1칸으로 정리
@@ -186,11 +220,22 @@ export async function articleSave(ctx) {
 
   let status = ['published', 'draft', 'embargo'].includes(f.status) ? f.status : 'published';
   let embargoAt = existing ? (existing.embargo_at || null) : null;
-  if (status === 'embargo') {
-    embargoAt = parseKstInput(f.embargo_at);
-    if (!embargoAt) return back(res, backPath, '엠바고 예약 시각을 입력해 주세요.', true);
+  if (canPublishArticle(user)) {
+    if (status === 'embargo') {
+      embargoAt = parseKstInput(f.embargo_at);
+      if (!embargoAt) return back(res, backPath, '엠바고 예약 시각을 입력해 주세요.', true);
+    } else {
+      embargoAt = null;
+    }
   } else {
-    embargoAt = null;
+    // v14.55: 기자(reporter)는 즉시출력·엠바고 발행 불가 — 새 기사는 항상 등록대기, 기존 기사는 상태를 바꿀 수 없다.
+    if (existing) {
+      status = existing.status;
+      embargoAt = existing.embargo_at || null;
+    } else {
+      status = 'draft';
+      embargoAt = null;
+    }
   }
 
   // v14.52: 1차·2차 카테고리 분리 드롭다운 — 2차가 골라져 있으면 category_id = 2차, 없으면 1차(둘 다 없으면 미분류).
@@ -320,10 +365,14 @@ export async function articleSave(ctx) {
       .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, secondaryCategoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, imageAlign, imageWidth, image===existing.image ? existing.image_alt : '', image===existing.image ? existing.image_sha256 : '', image===existing.image ? existing.image_input_sha256 : '', isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
     articleId = id;
   } else {
-    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_align, image_width, is_top, is_top_news, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
-      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, secondaryCategoryId, reporter, reporterEmail, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
+    const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, author_user_id, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_align, image_width, is_top, is_top_news, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
+      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
+      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, secondaryCategoryId, reporter, reporterEmail, Number(user.id) || null, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
     articleId = Number(info.lastInsertRowid);
+  }
+  // v14.55: 기존 기사(author_user_id 없음)를 기자가 본인 기사로 확인돼 편집 저장하면 작성자 계정을 기록한다.
+  if (existing && (existing.author_user_id == null || Number(existing.author_user_id) === 0) && normalizeRole(user.role) === 'reporter') {
+    db.prepare('UPDATE articles SET author_user_id = ? WHERE id = ?').run(Number(user.id) || null, articleId);
   }
   // v14.52: 수동 관련기사(related_ids) — 정수 id 만, 중복·자기 자신·없는 기사 제거 후 고른 순서 그대로 저장
   {
@@ -349,6 +398,8 @@ export async function articleDelete(ctx, id) {
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   if (!checkCsrf(ctx.user, body.fields)) return back(ctx.res, '/admin/articles', '보안 토큰이 확인되지 않았습니다.', true);
+  // v14.55: 기사 삭제는 출력 여부와 무관하게 관리자·본사 전용 (기자·일반독자 403)
+  if (!canDeleteArticle(ctx.user)) return forbidden(ctx.res);
   const a = store.getArticle(ctx.db, id);
   if (!a) return back(ctx.res, '/admin/articles', '기사를 찾을 수 없습니다.', true);
   ctx.db.prepare('DELETE FROM articles WHERE id = ?').run(id);
@@ -366,6 +417,8 @@ export async function articlesBulk(ctx) {
   if (body.error) return back(res, '/admin/articles', '요청을 처리할 수 없습니다.', true);
   const f = body.fields || {};
   if (!checkCsrf(user, f)) return back(res, '/admin/articles', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  // v14.55: 일괄 삭제·이동·상태 전환(즉시출력 포함)은 관리자·본사 전용
+  if (!canPublishArticle(user)) return forbidden(res);
   const backRaw = String(f.back || '');
   const dest = backRaw.startsWith('/admin/articles') ? backRaw : '/admin/articles';
   const action = str(f.action, 30);
@@ -412,6 +465,7 @@ export async function articlesBulk(ctx) {
 
 /** GET /admin/api/articles/search?q=제목 또는 ID&exclude=현재기사id — 관련기사 붙이기용 전체 상태 기사 검색(최대 20건) */
 export function adminArticleSearch(ctx) {
+  if (!canAccessAdmin(ctx.user)) return sendJson(ctx.res, 403, { ok: false, error: 'forbidden' });
   if (!isSameOrigin(ctx.req) && ctx.req.headers && ctx.req.headers['sec-fetch-site'] === 'cross-site') return sendJson(ctx.res, 403, { ok: false, error: 'forbidden' });
   const q = str(ctx.query.get('q'), 80);
   const ex = Number(ctx.query.get('exclude') || 0) || null;
@@ -438,6 +492,7 @@ const AI_EXTRACT_MAX_TOTAL = 60 * 1024 * 1024;
 export async function adminAiExtract(ctx) {
   const { req, res, user } = ctx;
   if (!user) return sendJson(res, 401, { ok: false, error: 'unauthorized', message: '로그인이 필요합니다. 다시 로그인한 뒤 시도해 주세요.' });
+  if (!canAccessAdmin(user)) return sendJson(res, 403, { ok: false, error: 'forbidden', message: '접근 권한이 없습니다.' });
   if (!isSameOrigin(req)) return sendJson(res, 403, { ok: false, error: 'forbidden', message: '허용되지 않은 요청입니다.' });
   const body = await readForm(ctx, AI_EXTRACT_MAX_TOTAL + 1024 * 1024);
   if (body.error) {
@@ -535,6 +590,7 @@ function uploadBaseName(filename) {
 
 /** GET /admin/media — 사진방 목록(분류 필터 + 검색 + 최신순 카드) */
 export function mediaGet(ctx) {
+  if (!isAdminRole(ctx.user)) return forbidden(ctx.res);
   const settings = getAllSettings(ctx.db);
   const categoryRaw = str(ctx.query.get('category'), 30);
   const category = MEDIA_CATEGORIES.includes(categoryRaw) ? categoryRaw : '';
@@ -592,6 +648,7 @@ async function hostResolvesPublic(u) {
   } catch { return false; }
 }
 export async function imageProxy(ctx) {
+  if (!canAccessAdmin(ctx.user)) return forbidden(ctx.res);
   const { res, query } = ctx;
   if (!ctx.user) return sendJson(res, 401, { ok: false, message: '로그인이 필요합니다.' });
   const raw = String((query && query.get && query.get('url')) || '').trim();
@@ -631,6 +688,7 @@ export async function imageProxy(ctx) {
 
 /** v14.47: POST /admin/image-crop — 기사 대표 이미지 ‘위·아래·왼쪽·오른쪽 자르기’ 결과를 기존 업로드(R2/WebP) 파이프라인으로 저장하고 URL을 돌려준다. */
 export async function imageCropUpload(ctx) {
+  if (!canAccessAdmin(ctx.user)) return forbidden(ctx.res);
   const { req, res, tenant, user } = ctx;
   if (!isSameOrigin(req)) return sendJson(res, 403, { ok: false, message: 'Forbidden' });
   const body = await readForm(ctx, 25 * 1024 * 1024);
@@ -649,6 +707,7 @@ export async function imageCropUpload(ctx) {
 
 /** POST /admin/media/upload — 파일 여러 장(또는 한 장)을 기존 R2/WebP 업로드 파이프라인으로 저장하고 사진방에 등록 */
 export async function mediaUpload(ctx) {
+  if (!isAdminRole(ctx.user)) return forbidden(ctx.res);
   const { req, res, tenant, db, user } = ctx;
   if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
   const body = await readForm(ctx, 80 * 1024 * 1024);
@@ -697,6 +756,7 @@ export async function mediaUpload(ctx) {
 
 /** POST /admin/media/:id/update — 제목·분류·검색 키워드 수정 */
 export async function mediaUpdate(ctx, id) {
+  if (!isAdminRole(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   const f = body.fields || {};
@@ -710,6 +770,7 @@ export async function mediaUpdate(ctx, id) {
 
 /** POST /admin/media/:id/delete — DB 삭제(안전). purge=1 이면 R2 객체(또는 로컬 uploads 파일)도 정리 */
 export async function mediaDelete(ctx, id) {
+  if (!isAdminRole(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   const f = body.fields || {};
@@ -744,18 +805,21 @@ export async function mediaDelete(ctx, id) {
 /* ---------------------------------- banners ---------------------------------- */
 
 export function bannersGet(ctx) {
+  if (!canManageBanners(ctx.user)) return forbidden(ctx.res);
   const settings = getAllSettings(ctx.db);
   const html = bannersPage({ settings, user: ctx.user, csrf: ctx.user.token, banners: store.allBanners(ctx.db), query: ctx.query });
   sendHtml(ctx.res, 200, html);
 }
 
 export function bannerNew(ctx) {
+  if (!canManageBanners(ctx.user)) return forbidden(ctx.res);
   const settings = getAllSettings(ctx.db);
   const html = bannerFormPage({ settings, user: ctx.user, csrf: ctx.user.token, banner: null, isNew: true, query: ctx.query });
   sendHtml(ctx.res, 200, html);
 }
 
 export function bannerEdit(ctx, id) {
+  if (!canManageBanners(ctx.user)) return forbidden(ctx.res);
   const b = store.bannerById(ctx.db, id);
   if (!b) return back(ctx.res, '/admin/banners', '배너를 찾을 수 없습니다.', true);
   const settings = getAllSettings(ctx.db);
@@ -764,6 +828,7 @@ export function bannerEdit(ctx, id) {
 }
 
 export async function bannerSave(ctx) {
+  if (!canManageBanners(ctx.user)) return forbidden(ctx.res);
   const { req, res, tenant, db, user } = ctx;
   if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
   const body = await readForm(ctx, 25 * 1024 * 1024);
@@ -858,6 +923,7 @@ export async function bannerSave(ctx) {
 }
 
 export async function bannerDelete(ctx, id) {
+  if (!canManageBanners(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   if (!checkCsrf(ctx.user, body.fields)) return back(ctx.res, '/admin/banners', '보안 토큰이 확인되지 않았습니다.', true);
@@ -871,6 +937,7 @@ export async function bannerDelete(ctx, id) {
 }
 
 export async function bannerToggle(ctx, id) {
+  if (!canManageBanners(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   if (!checkCsrf(ctx.user, body.fields)) return back(ctx.res, '/admin/banners', '보안 토큰이 확인되지 않았습니다.', true);
@@ -885,6 +952,7 @@ export async function bannerToggle(ctx, id) {
 /* ---------------------------------- categories ---------------------------------- */
 
 export function categoriesGet(ctx) {
+  if (!canManageSettings(ctx.user)) return forbidden(ctx.res);
   const settings = getAllSettings(ctx.db);
   const cats = store.categoriesWithCounts(ctx.db, ctx.now);
   const parents = topCategories(cats);
@@ -893,6 +961,7 @@ export function categoriesGet(ctx) {
 }
 
 export async function categorySave(ctx) {
+  if (!canManageSettings(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 128 * 1024);
   const f = body.fields || {};
@@ -929,6 +998,7 @@ export async function categorySave(ctx) {
 }
 
 export async function categoryDelete(ctx, id) {
+  if (!canManageSettings(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   if (!checkCsrf(ctx.user, body.fields)) return back(ctx.res, '/admin/categories', '보안 토큰이 확인되지 않았습니다.', true);
@@ -945,6 +1015,7 @@ export async function categoryDelete(ctx, id) {
 /* ---------------------------------- reports ---------------------------------- */
 
 export function reportsGet(ctx) {
+  if (!canManageSettings(ctx.user)) return forbidden(ctx.res);
   const settings = getAllSettings(ctx.db);
   const reports = store.listReports(ctx.db, { limit: 200 });
   const html = reportsPage({ settings, user: ctx.user, csrf: ctx.user.token, reports, query: ctx.query });
@@ -952,6 +1023,7 @@ export function reportsGet(ctx) {
 }
 
 export async function reportStatus(ctx, id) {
+  if (!canManageSettings(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   const f = body.fields || {};
@@ -962,6 +1034,7 @@ export async function reportStatus(ctx, id) {
 }
 
 export async function reportDelete(ctx, id) {
+  if (!canManageSettings(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   if (!checkCsrf(ctx.user, body.fields)) return back(ctx.res, '/admin/reports', '보안 토큰이 확인되지 않았습니다.', true);
@@ -972,6 +1045,7 @@ export async function reportDelete(ctx, id) {
 /* ---------------------------------- comments (네티즌 의견) ---------------------------------- */
 
 export function commentsGet(ctx) {
+  if (!canManageSettings(ctx.user)) return forbidden(ctx.res);
   const settings = getAllSettings(ctx.db);
   const comments = store.allComments(ctx.db, { limit: 300 });
   const html = commentsPage({ settings, user: ctx.user, csrf: ctx.user.token, comments, query: ctx.query });
@@ -979,6 +1053,7 @@ export function commentsGet(ctx) {
 }
 
 export async function commentDelete(ctx, id) {
+  if (!canManageSettings(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   const f = body.fields || {};
@@ -989,9 +1064,77 @@ export async function commentDelete(ctx, id) {
   return back(ctx.res, backTarget || '/admin/comments', `의견 #${id}을(를) 삭제했습니다.`);
 }
 
+/* ---------------------------------- v14.55 회원 · 권한 관리 (/admin/users) ---------------------------------- */
+
+/**
+ * GET /admin/users — 회원 목록(역할 분류 + 기자별 추가 권한 체크박스).
+ *  · admin / hq 전용 (기자·일반독자 403)
+ *  · 고객사 admin 에게는 온조 본사(hq) 계정을 절대 노출하지 않는다.
+ */
+export function usersGet(ctx) {
+  if (!canManageUsers(ctx.user)) return forbidden(ctx.res);
+  const actor = normalizeRole(ctx.user.role);
+  const all = ctx.db.prepare('SELECT id, username, display_name, email, role, permissions, created_at FROM users ORDER BY id ASC').all();
+  const users = all
+    .filter((u) => actor === 'hq' || normalizeRole(u.role) !== 'hq')
+    .map((u) => ({
+      id: u.id,
+      username: u.username,
+      displayName: u.display_name || '',
+      email: u.email || '',
+      role: normalizeRole(u.role),
+      rawRole: u.role,
+      permissions: parsePermissions(u.permissions),
+      createdAt: u.created_at || '',
+      isSelf: Number(u.id) === Number(ctx.user.id),
+    }));
+  const settings = getAllSettings(ctx.db);
+  const html = usersPage({ settings, user: ctx.user, csrf: ctx.user.token, users, query: ctx.query });
+  sendHtml(ctx.res, 200, html);
+}
+
+/**
+ * POST /admin/users/:id/save — 역할(reader/reporter/admin) 분류 + 기자별 추가 권한 저장.
+ *  · 보호 규칙: 자기 자신 역할 변경 금지 · hq 계정 역할 변경 금지 · admin 은 hq 계정 수정 불가 · hq 선택 불가(admin)
+ *  · 비밀번호는 절대 변경하지 않는다.
+ */
+export async function userSave(ctx, id) {
+  const { req, res, db, user } = ctx;
+  if (!canManageUsers(user)) return forbidden(res);
+  if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(user, f)) return back(res, '/admin/users', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  const actor = normalizeRole(user.role);
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(id) || 0);
+  if (!target) return back(res, '/admin/users', '회원을 찾을 수 없습니다.', true);
+  const curRole = normalizeRole(target.role);
+  // 고객사 admin 은 온조 본사(hq) 계정에 접근·수정할 수 없다 (직접 URL 호출도 403).
+  if (actor !== 'hq' && curRole === 'hq') return forbidden(res);
+  const isSelf = Number(target.id) === Number(user.id);
+  const requestedRaw = String(f.role ?? curRole).trim().toLowerCase();
+  const requested = ROLE_KEYS.includes(requestedRaw) ? requestedRaw : null;
+  if (!requested) return back(res, '/admin/users', '선택할 수 없는 역할입니다.', true);
+  let nextRole = curRole;
+  if (requested !== curRole) {
+    if (requested === 'hq' && actor !== 'hq') return forbidden(res);
+    if (isSelf) return back(res, '/admin/users', '자기 자신의 역할은 변경할 수 없습니다.', true);
+    if (curRole === 'hq') return back(res, '/admin/users', '온조 본사(hq) 계정의 역할은 변경할 수 없습니다.', true);
+    if (actor !== 'hq' && curRole === 'admin') return back(res, '/admin/users', '관리자 계정의 역할은 온조 본사만 변경할 수 있습니다.', true);
+    nextRole = requested;
+  }
+  const perms = parsePermissions({ edit_published: f.perm_edit_published, manage_banners: f.perm_manage_banners });
+  // 기자에게만 추가 권한을 저장한다. 다른 역할은 기존 permissions 값을 그대로 보존(비파괴).
+  const nextPerm = nextRole === 'reporter' ? serializePermissions(perms) : String(target.permissions || '{}');
+  db.prepare('UPDATE users SET role = ?, permissions = ? WHERE id = ?').run(nextRole, nextPerm, target.id);
+  const nm = String(target.display_name || target.username || '').trim();
+  return back(res, '/admin/users', `${nm} 회원을 ‘${roleLabel(nextRole)}’(으)로 저장했습니다.`);
+}
+
 /* ---------------------------------- settings ---------------------------------- */
 
 export function settingsGet(ctx) {
+  if (!canManageSettings(ctx.user)) return forbidden(ctx.res);
   const settings = getAllSettings(ctx.db);
   const storage = ctx.user.role==='hq'&&ctx.query.get('measureStorage')==='1'?tenantStorage(ctx.tenant):null;
   const html = settingsPage({ settings, user: ctx.user, csrf: ctx.user.token, storage, categories: ctx.categories, query: ctx.query });
@@ -999,6 +1142,7 @@ export function settingsGet(ctx) {
 }
 
 export async function settingsPost(ctx) {
+  if (!canManageSettings(ctx.user)) return forbidden(ctx.res);
   const { req, res, tenant, db, user } = ctx;
   if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
   const body = await readForm(ctx, 25 * 1024 * 1024);
@@ -1130,6 +1274,7 @@ export async function settingsPost(ctx) {
 }
 
 export async function typePost(ctx) {
+  if (!isHq(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   const f = body.fields || {};
@@ -1142,6 +1287,7 @@ export async function typePost(ctx) {
 }
 
 export async function planPost(ctx) {
+  if (!isHq(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   const f = body.fields || {};
@@ -1153,6 +1299,7 @@ export async function planPost(ctx) {
 }
 
 export async function apiKeyRegenerate(ctx) {
+  if (!isHq(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   const f = body.fields || {};
@@ -1162,6 +1309,7 @@ export async function apiKeyRegenerate(ctx) {
 }
 
 export async function passwordPost(ctx) {
+  if (!canAccessAdmin(ctx.user)) return forbidden(ctx.res);
   if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
   const f = body.fields || {};
@@ -1205,6 +1353,7 @@ function isHqUnlocked(ctx) {
 }
 
 export function hqLayoutGet(ctx) {
+  if (!canAccessAdmin(ctx.user)) return forbidden(ctx.res);
   const configured = !!hqExpectedToken(ctx.settings);
   const unlocked = isHqUnlocked(ctx);
   const html = hqLayoutPage({ settings: ctx.settings, user: ctx.user, csrf: ctx.user.token, categories: ctx.categories, query: ctx.query, unlocked, configured });
@@ -1212,6 +1361,7 @@ export function hqLayoutGet(ctx) {
 }
 
 export async function hqLayoutUnlock(ctx) {
+  if (!canAccessAdmin(ctx.user)) return forbidden(ctx.res);
   const { req, res } = ctx;
   if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
@@ -1225,6 +1375,7 @@ export async function hqLayoutUnlock(ctx) {
 }
 
 export async function hqLayoutLock(ctx) {
+  if (!canAccessAdmin(ctx.user)) return forbidden(ctx.res);
   const { req, res } = ctx;
   if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
   const body = await readForm(ctx, 64 * 1024);
@@ -1235,6 +1386,7 @@ export async function hqLayoutLock(ctx) {
 }
 
 export async function hqLayoutPost(ctx) {
+  if (!canAccessAdmin(ctx.user)) return forbidden(ctx.res);
   const { req, res, db } = ctx;
   if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
   const body = await readForm(ctx, 256 * 1024);

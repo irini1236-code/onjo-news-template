@@ -341,9 +341,9 @@ export function countArticleComments(db, articleId) {
   return row ? Number(row.n || 0) : 0;
 }
 
-export function addArticleComment(db, articleId, authorName, content, ipHash) {
-  const info = db.prepare("INSERT INTO article_comments (article_id, author_name, content, ip_hash, status, created_at) VALUES (?, ?, ?, ?, 'visible', ?)")
-    .run(articleId, authorName, content, ipHash, new Date().toISOString());
+export function addArticleComment(db, articleId, authorName, content, ipHash, userId = null) {
+  const info = db.prepare("INSERT INTO article_comments (article_id, author_name, content, ip_hash, user_id, status, created_at) VALUES (?, ?, ?, ?, ?, 'visible', ?)")
+    .run(articleId, authorName, content, ipHash, userId == null ? null : Number(userId), new Date().toISOString());
   return db.prepare('SELECT * FROM article_comments WHERE id = ?').get(Number(info.lastInsertRowid));
 }
 
@@ -388,9 +388,21 @@ export function reportCounts(db) {
 }
 
 export function recentAdminArticles(db,limit=6){return db.prepare(`${BASE_SELECT} ORDER BY a.id DESC LIMIT ?`).all(limit);}
-export function adminArticleList(db, { status = '', categoryId = null, q = '', articleType = '', createdFrom = '', createdTo = '', limit = 20, offset = 0 } = {}) {
+export function adminArticleList(db, { status = '', categoryId = null, q = '', articleType = '', createdFrom = '', createdTo = '', authorUserId = null, authorNames = [], authorEmail = '', limit = 20, offset = 0 } = {}) {
   const where = ['1=1'];
   const params = [];
+  // v14.55: 기자(reporter)는 본인 기사만 목록에 보인다 — author_user_id 우선, 기존 기사는 바이라인(reporter/reporter_email) 호환
+  if (authorUserId) {
+    const conds = ['a.author_user_id = ?'];
+    params.push(authorUserId);
+    for (const n of (authorNames || []).map((v) => String(v || '').trim()).filter(Boolean)) {
+      conds.push("(a.author_user_id IS NULL AND a.reporter <> '' AND a.reporter = ?)");
+      params.push(n);
+    }
+    const em = String(authorEmail || '').trim();
+    if (em) { conds.push("(a.author_user_id IS NULL AND a.reporter_email <> '' AND LOWER(a.reporter_email) = LOWER(?))"); params.push(em); }
+    where.push(`(${conds.join(' OR ')})`);
+  }
   if (status === 'published' || status === 'draft' || status === 'embargo') { where.push('a.status = ?'); params.push(status); }
   if (categoryId != null) { where.push('(a.category_id = ? OR a.secondary_category_id = ?)'); params.push(categoryId,categoryId); }
   // v14.34: 기사 유형 빠른 필터 — 일반(news·미지정 포함) / 포토(photo) / 동영상(video)
@@ -446,10 +458,12 @@ export function activeReporterUsers(db) {
   for (const c of ['deleted', 'is_deleted', 'disabled', 'is_disabled', 'resigned']) if (has(c)) where.push(`COALESCE(${c}, 0) IN (0, '0', 'false', 'f', 'n', 'N', 'FALSE', '')`);
   for (const c of ['deleted_at', 'resigned_at', 'disabled_at', 'left_at']) if (has(c)) where.push(`(${c} IS NULL OR TRIM(${c}) = '')`);
   if (has('status')) where.push("LOWER(COALESCE(status, '')) NOT IN ('inactive', 'disabled', 'deleted', 'resigned', 'left', 'retired')");
+  // v14.55: 기자 선택 드롭다운에는 고객사 현직 reporter(id 오름차순) → 고객사 admin 만.
+  //        일반독자(reader)와 온조 본사(hq) 계정은 절대 포함하지 않는다.
+  if (has('role')) where.push("LOWER(TRIM(COALESCE(role, ''))) IN ('reporter', 'admin')");
   let rows = [];
   try {
-    // v14.54: 기자(reporter) 역할을 맨 위로 — 역할 순(reporter → admin → hq → 기타) 안에서는 id 오름차순(등록 순서).
-    const rankExpr = has('role') ? "CASE LOWER(TRIM(COALESCE(role, ''))) WHEN 'reporter' THEN 0 WHEN 'admin' THEN 1 WHEN 'hq' THEN 2 ELSE 3 END" : '1';
+    const rankExpr = has('role') ? "CASE LOWER(TRIM(COALESCE(role, ''))) WHEN 'reporter' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END" : '1';
     rows = db.prepare(`SELECT ${nameExpr} AS name, ${emailExpr} AS email, ${roleExpr} AS role FROM users${where.length ? ' WHERE ' + where.join(' AND ') : ''} ORDER BY ${rankExpr}, id ASC`).all();
   } catch { return out; }
   const seen = new Map();

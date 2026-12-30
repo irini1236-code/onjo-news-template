@@ -7,7 +7,7 @@ import { nowIso, fmtDateTime, fmtLongDate, articleYoutubeId, firstBodyImage } fr
 import { getAllSettings, listCategories, topCategories, publicRootCategories, isPhantomRoot, childCategories, categoryScopeIds } from '../db.mjs';
 import * as store from '../store.mjs';
 import { issueCaptcha, svgFromToken } from '../captcha.mjs';
-import { getSessionUser } from '../auth.mjs';
+import { getSessionUser, hashPassword, createSession, setSessionCookie, checkCsrf, normalizeRole, isAdminRole, canDeleteComment } from '../auth.mjs';
 import { renderHomePage, pickFeedEditorial } from '../views/home.mjs';
 import { resolveHomeModules, editorialCounts, moduleOpts } from '../home-modules.mjs';
 import {
@@ -15,7 +15,8 @@ import {
   renderBannerNoticePage,
 } from '../views/pages.mjs';
 import { robotsTxt, sitemapXml, sitemapPagesXml, sitemapChunkXml, rssXml, faviconSvg } from '../views/seo.mjs';
-import { sendHtml, sendText, redirect, parseRequest, clientIp } from '../http.mjs';
+import { sendHtml, sendText, redirect, parseRequest, clientIp, isSameOrigin } from '../http.mjs';
+import { signupPage } from '../views/admin.mjs';
 import { setThumbBrand, isVideoCategory, videoCategorySlug, normalizeAdsenseClientId } from '../views/layout.mjs';
 import { homeCacheKey, homeCacheGet, homeCacheSet } from '../home-cache.mjs';
 
@@ -431,14 +432,16 @@ export function article(ctx, res, id) {
   const commentsEnabled = String(ctx.settings.article_comments_enabled ?? '1') !== '0';
   const comments = commentsEnabled ? store.listArticleComments(ctx.db, a.id, { limit: 100 }) : [];
   const captchaIssue = commentsEnabled ? issueCaptcha(ctx.settings.api_key || 'onjo-captcha') : null;
-  const adminUser = getSessionUser(ctx.db, ctx.req);
+  const sessionUser = getSessionUser(ctx.db, ctx.req);
   const html = renderArticlePage({
     ...docProps(ctx), activeSlug: a.category_slug || '', article: a, related,
     rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
     sideSections: sideSectionsFor(ctx),
     comments: commentsEnabled ? comments : null,
     captcha: captchaIssue ? { token: captchaIssue.token, svgUrl: captchaIssue.svgUrl } : null,
-    viewerIsAdmin: !!adminUser, viewerCsrf: adminUser ? adminUser.token : '',
+    // v14.55: 관리자·본사만 모든 댓글 삭제, 일반독자·기자는 본인 댓글만 삭제(댓글 아이템별 판정)
+    viewerIsAdmin: !!sessionUser && isAdminRole(sessionUser), viewerCsrf: sessionUser ? sessionUser.token : '',
+    viewerUser: sessionUser || null,
   });
   sendHtml(res, 200, html);
 }
@@ -540,6 +543,60 @@ export function favicon(ctx, res) {
     } catch { /* ignore → fallback */ }
   }
   send(res, 200, faviconSvg(ctx.settings), { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+}
+
+
+/* ---------------------------------- v14.55 회원가입 (일반독자) · 본인 댓글 삭제 ---------------------------------- */
+
+/** GET /signup — 공개 회원가입 페이지(일반독자 기본 역할 reader) */
+export function signupGet(ctx, res) {
+  const current = getSessionUser(ctx.db, ctx.req);
+  if (current) return redirect(res, '/');
+  sendHtml(res, 200, signupPage({ settings: ctx.settings }));
+}
+
+/** POST /signup — 기본 역할 reader·permissions '{}' 로 생성 후 로그인 세션을 만든다 */
+export async function signupPost(ctx, res) {
+  if (!isSameOrigin(ctx.req)) return sendHtml(res, 403, 'Forbidden');
+  let body = { fields: {} };
+  try { body = await parseRequest(ctx.req, 64 * 1024); } catch { body = { fields: {} }; }
+  const f = body.fields || {};
+  const values = {
+    username: String(f.username || '').trim().toLowerCase(),
+    displayName: String(f.display_name || '').trim(),
+    email: String(f.email || '').trim(),
+  };
+  const fail = (error) => sendHtml(res, 400, signupPage({ settings: ctx.settings, error, values }));
+  if (String(f.website || '').trim() !== '') return redirect(res, '/'); // honeypot
+  if (!/^[a-z0-9_]{4,20}$/.test(values.username)) return fail('아이디는 영문 소문자·숫자·밑줄(_) 4~20자로 입력해 주세요.');
+  if (values.displayName.length < 2 || values.displayName.length > 20) return fail('이름(댓글에 표시)은 2~20자로 입력해 주세요.');
+  if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) return fail('이메일 형식이 올바르지 않습니다.');
+  const password = String(f.password || '');
+  if (password.length < 6) return fail('비밀번호는 6자 이상이어야 합니다.');
+  if (password !== String(f.password_confirm ?? '')) return fail('비밀번호 확인이 일치하지 않습니다.');
+  if (ctx.db.prepare('SELECT id FROM users WHERE username = ?').get(values.username)) return fail('이미 사용 중인 아이디입니다.');
+  const now = nowIso();
+  const info = ctx.db.prepare("INSERT INTO users (username, password_hash, display_name, email, role, permissions, created_at) VALUES (?, ?, ?, ?, 'reader', '{}', ?)")
+    .run(values.username, hashPassword(password), values.displayName, values.email || null, now);
+  const token = createSession(ctx.db, Number(info.lastInsertRowid));
+  setSessionCookie(ctx.req, res, token);
+  return redirect(res, '/');
+}
+
+/** POST /comments/:id/delete — 로그인한 회원의 본인 댓글 삭제(관리자·본사는 모든 댓글) */
+export async function commentDelete(ctx, res, id) {
+  const user = ctx.user || getSessionUser(ctx.db, ctx.req);
+  if (!user) return redirect(res, '/admin/login');
+  let body = { fields: {} };
+  try { body = await parseRequest(ctx.req, 32 * 1024); } catch { body = { fields: {} }; }
+  const f = body.fields || {};
+  if (!isSameOrigin(ctx.req) || !checkCsrf(user, f)) return sendHtml(res, 403, 'Forbidden');
+  const comment = ctx.db.prepare('SELECT * FROM article_comments WHERE id = ?').get(Number(id) || 0);
+  if (!comment) return redirect(res, '/');
+  const backTo = `/article/${Number(comment.article_id)}#comments`;
+  if (!canDeleteComment(user, comment)) return sendHtml(res, 403, 'Forbidden');
+  ctx.db.prepare('DELETE FROM article_comments WHERE id = ?').run(comment.id);
+  return redirect(res, backTo);
 }
 
 import { send } from '../http.mjs';

@@ -344,6 +344,15 @@ export function authNavHtml(viewer, articleId = 0, variant = 'topbar') {
   const feed = variant === 'feed';
   const cls = feed ? 'feed-util-link ' : '';
   if (!viewer) return feed ? '<a class="feed-util-link feed-login" href="/admin/login">로그인</a>' : '<a href="/admin/login">로그인</a>';
+  // v14.55: 일반독자(reader)는 관리자·기사수정 단추 없이 이름과 로그아웃만 표시한다.
+  const role = String(viewer.role || '').trim().toLowerCase();
+  if (role === 'reader') {
+    const nm = String(viewer.displayName || viewer.username || '회원');
+    const safe = esc(nm);
+    return feed
+      ? `<span class="feed-util-link rd-reader-name">${safe}님</span><form method="post" action="/logout" class="rd-logout-form"><input type="hidden" name="_csrf" value="${esc(viewer.token || '')}"><input type="hidden" name="back" value="/"><button type="submit" class="${cls}rd-logout-btn">로그아웃</button></form>`
+      : `<span class="rd-reader-name">${safe}님</span><form method="post" action="/logout" class="rd-logout-form"><input type="hidden" name="_csrf" value="${esc(viewer.token || '')}"><input type="hidden" name="back" value="/"><button type="submit" class="${cls}rd-logout-btn">로그아웃</button></form>`;
+  }
   const edit = Number(articleId) > 0 ? `<a class="${cls}rd-edit-btn" href="/admin/articles/${Number(articleId)}/edit" title="보고 있는 기사 수정">기사수정</a>` : '';
   return `<a class="${cls}rd-admin-btn" href="/admin" title="관리자 페이지로 이동">관리자</a>${edit}<form method="post" action="/admin/logout" class="rd-logout-form"><input type="hidden" name="_csrf" value="${esc(viewer.token || '')}"><input type="hidden" name="back" value="/"><button type="submit" class="${cls}rd-logout-btn">로그아웃</button></form>`;
 }

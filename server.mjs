@@ -13,7 +13,7 @@ import * as store from './src/store.mjs';
 import * as reader from './src/routes/reader.mjs';
 import * as admin from './src/routes/admin.mjs';
 import * as api from './src/routes/api.mjs';
-import { getSessionUser } from './src/auth.mjs';
+import { getSessionUser, normalizeRole, canAccessAdmin, canManageBanners, canManageUsers, canManageSettings } from './src/auth.mjs';
 import { send, sendHtml, sendText, sendJson, redirect } from './src/http.mjs';
 import { renderErrorPage } from './src/views/pages.mjs';
 import { setThumbBrand, normalizeAdsenseClientId } from './src/views/layout.mjs';
@@ -194,6 +194,12 @@ async function handle(req, res) {
     if (method === 'POST') return api.createComment(ctx, res, Number(cmApi[1]));
     return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
   }
+  // v14.55: 본인 댓글 삭제 API (로그인 세션 + CSRF)
+  let cmDelApi = /^\/api\/comments\/(\d+)$/.exec(decoded);
+  if (cmDelApi) {
+    if (method === 'DELETE') return api.deleteOwnComment(ctx, res, Number(cmDelApi[1]));
+    return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+  }
   // v14.33: 관리자 AI 기사 자동 작성 — 로그인 세션 + CSRF 는 핸들러(api.adminAiDraft)에서 확인한다.
   if(decoded === '/api/admin/ai-usage'){
     if(method==='GET')return api.adminAiUsage(ctx,res);
@@ -221,6 +227,17 @@ async function handle(req, res) {
     ctx.user = getSessionUser(db, req);
     return admin.logoutPost(ctx);
   }
+  // v14.55: 일반독자 화면 로그아웃(관리자 경로를 거치지 않는 공개 로그아웃)
+  if (decoded === '/logout' && method === 'POST') {
+    ctx.user = getSessionUser(db, req);
+    return admin.logoutPost(ctx);
+  }
+  /* ----------------------- v14.55 공개 회원가입(일반독자) ----------------------- */
+  if (decoded === '/signup') {
+    if (method === 'GET' || method === 'HEAD') return reader.signupGet(ctx, res);
+    if (method === 'POST') return reader.signupPost(ctx, res);
+    return sendText(res, 405, 'Method Not Allowed');
+  }
 
   if (decoded === '/admin' || decoded.startsWith('/admin/')) {
     const user = getSessionUser(db, req);
@@ -229,11 +246,23 @@ async function handle(req, res) {
       return redirect(res, '/admin/login');
     }
     ctx.user = user;
-    // v14.21: /admin/layout(온조 본사 전용 홈 모듈 관리)은 고객사도 열어 볼 수는 있으나(마스터 키 잠금 화면), 본사(hq) 계정이나 본사 마스터 키로 풀지 않으면 편집 불가.
-    // v14.32: role=admin 고객사 관리자도 표준 관리자 메뉴(기사·배너·카테고리·제보·네티즌 의견·설정·비밀번호)와
-    //   본사 전용 잠금 화면(/admin/layout)까지 모두 접근한다. 레이아웃 타입 전환(/admin/type)·플랜(/admin/plan)·
-    //   API 키 재발급은 온조 본사(hq) 전용으로 계속 잠근다.
-    if(user.role!=='hq'&&!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|api(?:\/articles\/search|\/ai-extract-text)|settings|password|layout(?:\/(?:unlock|lock))?))$/.test(decoded))return sendHtml(res,403,'Forbidden');
+    // v14.55: 역할별 관리자 접근 제어 — 일반독자(reader)는 /admin/* 전체 403.
+    //   · reporter(기자): 대시보드·본인 기사 작성/편집(등록대기 저장만)·사진 자르기/대리·AI 원문 추출 + manage_banners ON 일 때만 배너 경로.
+    //   · admin(고객사 관리자): 표준 관리자 메뉴(기사·배너·카테고리·제보·의견·설정·회원 권한) + layout 잠금 화면. 타입/플랜/API키 재발급은 hq 전용.
+    //   · hq(온조 본사): 전체.
+    const role = normalizeRole(user.role);
+    if (role === 'reader') return sendHtml(res, 403, 'Forbidden');
+    if (role === 'reporter') {
+      const reporterOk = /^\/admin(?:$|\/(?:articles(?:\/(?:new|save|\d+\/edit))?|image-crop|image-proxy|api\/ai-extract-text))$/.test(decoded);
+      const bannerOk = canManageBanners(user) && /^\/admin\/banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?$/.test(decoded);
+      if (!reporterOk && !bannerOk) return sendHtml(res, 403, 'Forbidden');
+    } else if (role === 'admin') {
+      // v14.21: /admin/layout(온조 본사 전용 홈 모듈 관리)은 고객사도 열어 볼 수는 있으나(마스터 키 잠금 화면), 본사(hq) 계정이나 본사 마스터 키로 풀지 않으면 편집 불가.
+      // v14.32: role=admin 고객사 관리자도 표준 관리자 메뉴(기사·배너·카테고리·제보·네티즌 의견·설정·비밀번호)와
+      //   본사 전용 잠금 화면(/admin/layout)까지 모두 접근한다. 레이아웃 타입 전환(/admin/type)·플랜(/admin/plan)·
+      //   API 키 재발급은 온조 본사(hq) 전용으로 계속 잠근다.
+      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|users(?:\/\d+\/save)?|api(?:\/articles\/search|\/ai-extract-text)|settings|password|layout(?:\/(?:unlock|lock))?))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
+    }
 
     if (method === 'GET') {
       if (decoded === '/admin') return admin.dashboard(ctx);
@@ -252,6 +281,7 @@ async function handle(req, res) {
       if (decoded === '/admin/categories') return admin.categoriesGet(ctx);
       if (decoded === '/admin/reports') return admin.reportsGet(ctx);
       if (decoded === '/admin/settings') return admin.settingsGet(ctx);
+      if (decoded === '/admin/users') return admin.usersGet(ctx); // v14.55 회원 · 권한 관리(admin/hq)
       if (decoded === '/admin/layout') return admin.hqLayoutGet(ctx); // v14.20 본사 전용 홈 모듈 관리
       return sendHtml(res, 404, renderErrorPage('페이지를 찾을 수 없습니다', '요청하신 관리자 페이지가 없습니다.'));
     }
@@ -280,6 +310,8 @@ async function handle(req, res) {
       m = /^\/admin\/reports\/(\d+)\/delete$/.exec(decoded);
       if (m) return admin.reportDelete(ctx, Number(m[1]));
       if (decoded === '/admin/settings') return admin.settingsPost(ctx);
+      m = /^\/admin\/users\/(\d+)\/save$/.exec(decoded);
+      if (m) return admin.userSave(ctx, Number(m[1])); // v14.55 회원 역할·권한 저장(admin/hq)
       if (decoded === '/admin/layout') return admin.hqLayoutPost(ctx);
       if (decoded === '/admin/layout/unlock') return admin.hqLayoutUnlock(ctx);
       if (decoded === '/admin/layout/lock') return admin.hqLayoutLock(ctx);
@@ -325,6 +357,9 @@ async function handle(req, res) {
     return reader.notFound(ctx, res);
   }
   if (method === 'POST' && decoded === '/report') return reader.reportPost(ctx, res);
+  // v14.55: 본인 댓글 삭제(폼 POST · 로그인 세션 + CSRF)
+  let cmDelForm = /^\/comments\/(\d+)\/delete$/.exec(decoded);
+  if (cmDelForm && method === 'POST') { ctx.user = getSessionUser(db, req); return reader.commentDelete(ctx, res, Number(cmDelForm[1])); }
 
   return sendText(res, 405, 'Method Not Allowed');
 }

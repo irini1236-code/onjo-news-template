@@ -865,6 +865,9 @@
     var form = root.querySelector('[data-comment-form]');
     if (!form) return;
     var articleId = root.getAttribute('data-article-id');
+    var isMember = root.getAttribute('data-member') === '1';
+    var viewerName = root.getAttribute('data-viewer-name') || '';
+    var memberCsrf = root.getAttribute('data-csrf') || '';
     var nameInput = form.querySelector('input[name="author_name"]');
     var contentInput = form.querySelector('[data-comment-content]');
     var answerInput = form.querySelector('[data-captcha-answer]');
@@ -897,13 +900,13 @@
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
       showAlert('');
-      var authorName = (nameInput ? nameInput.value : '').trim();
+      var authorName = isMember ? (viewerName || '') : (nameInput ? nameInput.value : '').trim();
       var content = (contentInput ? contentInput.value : '').trim();
-      var answer = (answerInput ? answerInput.value : '').trim();
-      if (authorName.length < 2 || authorName.length > 20) { showAlert('작성자명은 2~20자로 입력해 주세요.'); if (nameInput) nameInput.focus(); return; }
+      var answer = isMember ? '' : (answerInput ? answerInput.value : '').trim();
+      if (!isMember && (authorName.length < 2 || authorName.length > 20)) { showAlert('작성자명은 2~20자로 입력해 주세요.'); if (nameInput) nameInput.focus(); return; }
       if (!content) { showAlert('의견 내용을 입력해 주세요.'); if (contentInput) contentInput.focus(); return; }
       if (content.length > 300) { showAlert('의견은 최대 300자까지 입력할 수 있습니다.'); return; }
-      if (!answer) { showAlert('스팸방지 그림 문자를 입력해 주세요.'); if (answerInput) answerInput.focus(); return; }
+      if (!isMember && !answer) { showAlert('스팸방지 그림 문자를 입력해 주세요.'); if (answerInput) answerInput.focus(); return; }
       var btn = form.querySelector('.cm-submit');
       if (btn) btn.disabled = true;
       fetch('/api/articles/' + encodeURIComponent(articleId) + '/comments', {
@@ -929,6 +932,13 @@
             meta.appendChild(strong); meta.appendChild(tm); head.appendChild(av); head.appendChild(meta);
             var p = document.createElement('p'); p.className = 'cm-text'; p.textContent = c.content;
             li.appendChild(head); li.appendChild(p);
+            if (res.j.can_delete && memberCsrf) {
+              var delForm = document.createElement('form');
+              delForm.method = 'post'; delForm.action = '/comments/' + encodeURIComponent(c.id) + '/delete'; delForm.className = 'cm-del-form';
+              var csrfIn = document.createElement('input'); csrfIn.type = 'hidden'; csrfIn.name = '_csrf'; csrfIn.value = memberCsrf; delForm.appendChild(csrfIn);
+              var delBtn = document.createElement('button'); delBtn.type = 'submit'; delBtn.className = 'cm-del-btn'; delBtn.textContent = '삭제'; delForm.appendChild(delBtn);
+              head.appendChild(delForm);
+            }
             list.insertBefore(li, list.firstChild);
           }
           if (emptyEl) emptyEl.hidden = true;
@@ -1106,4 +1116,12 @@
     for (var i = 0; i < btns.length; i += 1) btns[i].addEventListener('click', toTop);
   })();
 })();
-
+/* v14.55: 공개 화면 삭제 폼 확인창 (본인 댓글 삭제 등) */
+document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+  form.addEventListener('submit', function (ev) {
+    if (form.getAttribute('data-confirmed') === '1') return;
+    var msg = form.getAttribute('data-confirm') || '계속하시겠습니까?';
+    if (!window.confirm(msg)) { ev.preventDefault(); return; }
+    form.setAttribute('data-confirmed', '1');
+  });
+});

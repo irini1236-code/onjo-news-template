@@ -194,6 +194,7 @@ CREATE TABLE IF NOT EXISTS articles (
   secondary_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
   reporter TEXT NOT NULL DEFAULT '',
   reporter_email TEXT NOT NULL DEFAULT '',
+  author_user_id INTEGER DEFAULT NULL,
   status TEXT NOT NULL DEFAULT 'published',
   embargo_at TEXT,
   published_at TEXT,
@@ -255,6 +256,7 @@ CREATE TABLE IF NOT EXISTS users (
   display_name TEXT NOT NULL DEFAULT '',
   email TEXT,
   role TEXT NOT NULL DEFAULT 'admin',
+  permissions TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -280,6 +282,7 @@ CREATE TABLE IF NOT EXISTS article_comments (
   author_name TEXT NOT NULL DEFAULT '',
   content TEXT NOT NULL DEFAULT '',
   ip_hash TEXT NOT NULL DEFAULT '',
+  user_id INTEGER DEFAULT NULL,
   status TEXT NOT NULL DEFAULT 'visible',
   created_at TEXT NOT NULL
 );
@@ -337,6 +340,8 @@ const ARTICLE_MIGRATIONS = [
   // v14.52: 노출 위치 — 탑뉴스 카드(is_top_news) · 수동 관련기사(related_ids: 쉼표 구분 기사 id 순서)
   ['is_top_news', 'INTEGER NOT NULL DEFAULT 0'],
   ['related_ids', "TEXT NOT NULL DEFAULT ''"],
+  // v14.55: 기사 작성자 계정 — 기자(reporter)의 본인 기사 판별·편집 권한에 사용(기존 기사는 NULL → reporter/reporter_email 호환 판별)
+  ['author_user_id', 'INTEGER DEFAULT NULL'],
 ];
 const CATEGORY_MIGRATIONS = [
   ['parent_id', 'INTEGER DEFAULT NULL'],
@@ -355,6 +360,12 @@ const BANNER_MIGRATIONS = [
 // v14.54: users.email — 기자 계정 이메일 자동 입력용. NULL 허용·UNIQUE 없음(같은 공용 메일을 여러 계정이 쓴다).
 const USERS_MIGRATIONS = [
   ['email', 'TEXT'],
+  // v14.55: 기자별 추가 권한(JSON) — {"edit_published":false,"manage_banners":false}. 기존 행은 '{}' 유지(비파괴)
+  ['permissions', "TEXT NOT NULL DEFAULT '{}'"],
+];
+// v14.55: 독자 댓글 작성자 계정 — 로그인한 회원이 쓴 댓글만 본인 삭제 허용(기존 비로그인 댓글은 NULL 유지)
+const COMMENT_MIGRATIONS = [
+  ['user_id', 'INTEGER DEFAULT NULL'],
 ];
 
 export function initSchema(db) {
@@ -378,6 +389,12 @@ export function initSchema(db) {
   for (const [col, def] of USERS_MIGRATIONS) {
     if (!userCols.has(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
   }
+  const commentCols = new Set(db.prepare('PRAGMA table_info(article_comments)').all().map((c) => c.name));
+  for (const [col, def] of COMMENT_MIGRATIONS) {
+    if (!commentCols.has(col)) db.exec(`ALTER TABLE article_comments ADD COLUMN ${col} ${def}`);
+  }
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_author_user ON articles(author_user_id)'); } catch { /* ignore */ }
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_article_comments_user ON article_comments(user_id)'); } catch { /* ignore */ }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id)'); } catch { /* ignore */ }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_legacy_idxno ON articles(legacy_idxno) WHERE legacy_idxno IS NOT NULL'); } catch { /* ignore */ }
   // v14.14: 메인 ‘포토’·‘영상’ 노출 위치 체크 기사 — 부분 인덱스(체크된 소수 행만 색인)

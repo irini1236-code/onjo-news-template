@@ -1,5 +1,6 @@
 // v14.32: 3곳 공통 관리자 표준화 — 표준 설정·상단 비밀번호 카드·사이드바 로고/로그아웃·배너 순서·후원 카드 하단·콤팩트 기사 편집
 // v14.43: 사이드바에 ‘📷 사진방’(/admin/media) 메뉴 추가 — 표준 관리자 메뉴 9개
+// v14.55: ‘회원 · 권한 관리’(/admin/users) 메뉴 추가 — 표준 관리자 메뉴 10개 (admin·hq 전용)
 //         + v14.32 헤드라인(is_top=1 지정 기사만 최신 발행순, 없을 때만 최신 기사 폴백)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -32,8 +33,8 @@ const q = new URLSearchParams();
 const sa = settingsPage({ settings: st, user: ua, csrf: 'c', storage: null, categories: cats, query: q });
 const sh = settingsPage({ settings: st, user: uh, csrf: 'c', storage: null, categories: cats, query: q });
 for (const page of [sa, sh]) {
-  assert.equal((page.match(/class="adm-nav-item/g) || []).length, 9);
-  for (const label of ['대시보드', '기사 관리', '새 기사 작성', '📷 사진방', '배너 관리', '카테고리', '제보 관리', '네티즌 의견', '설정']) assert.ok(page.includes(label + '</span>'), label);
+  assert.equal((page.match(/class="adm-nav-item/g) || []).length, 10);
+  for (const label of ['대시보드', '기사 관리', '새 기사 작성', '📷 사진방', '배너 관리', '카테고리', '제보 관리', '네티즌 의견', '회원 · 권한 관리', '설정']) assert.ok(page.includes(label + '</span>'), label);
   assert.ok(page.includes('href="/admin/media"'));
   assert.ok(!page.includes('>언론사 설정<'));
   assert.ok(!page.includes('adm-type-pill') && !page.includes('adm-side-foot'));

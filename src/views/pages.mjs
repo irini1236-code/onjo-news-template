@@ -361,13 +361,16 @@ function videoEmbed(settings, a) {
 
 /* ---------------------------------- 네티즌 의견 (article comments) ---------------------------------- */
 
-function commentItemHtml(c, { isAdmin = false, csrf = '', back = '' } = {}) {
+function commentItemHtml(c, { isAdmin = false, csrf = '', back = '', viewer = null } = {}) {
   const initial = esc(Array.from(String(c.author_name || 'ㅇ').trim() || 'ㅇ')[0]);
+  // v14.55: 삭제 단추 — 관리자·본사는 모든 의견, 로그인 회원은 본인이 쓴 의견(user_id 일치)만
+  const own = !!(viewer && c.user_id && Number(c.user_id) === Number(viewer.id));
+  const canDelete = !!(csrf && (isAdmin || own));
   return `<li class="comment-item" data-comment-id="${Number(c.id) || 0}">
       <div class="cm-item-head">
         <span class="cm-avatar" aria-hidden="true">${initial}</span>
-        <div class="cm-item-meta"><strong class="cm-author">${esc(c.author_name)}</strong><time datetime="${esc(c.created_at || '')}">${esc(fmtDateTime(c.created_at))}</time></div>
-        ${isAdmin ? `<form method="post" action="/admin/comments/${Number(c.id) || 0}/delete" class="cm-del-form" data-confirm="이 의견을 삭제하시겠습니까?"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="back" value="${esc(back)}"><button type="submit" class="cm-del-btn">삭제</button></form>` : ''}
+        <div class="cm-item-meta"><strong class="cm-author">${esc(c.author_name)}</strong>${own ? '<span class="cm-mine">내 의견</span>' : ''}<time datetime="${esc(c.created_at || '')}">${esc(fmtDateTime(c.created_at))}</time></div>
+        ${canDelete ? `<form method="post" action="/comments/${Number(c.id) || 0}/delete" class="cm-del-form" data-confirm="이 의견을 삭제하시겠습니까?"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="back" value="${esc(back)}"><button type="submit" class="cm-del-btn">삭제</button></form>` : ''}
       </div>
       <p class="cm-text">${esc(c.content).replace(/\n/g, '<br>')}</p>
     </li>`;
@@ -379,15 +382,31 @@ const CAPTCHA_REFRESH_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fi
  * v5 ‘네티즌 의견’ 섹션 — 설정 article_comments_enabled !== '0'일 때 독자 응원 카드 아래에 표시.
  * 헤더(💬 네티즌 의견 + 총 N개 뱃지) · 연한 배경 작성 카드 · 둥근 textarea(0/300자) · 댓글 카드 목록.
  */
-function renderCommentsSection({ article, comments = [], captcha, isAdmin = false, csrf = '' }) {
+function renderCommentsSection({ article, comments = [], captcha, isAdmin = false, csrf = '', viewer = null }) {
   if (!captcha) return '';
   const back = `/article/${article.id}`;
-  const items = comments.map((c) => commentItemHtml(c, { isAdmin, csrf, back })).join('\n      ');
-  return `<section class="comments-section" id="comments" data-comments data-article-id="${article.id}">
+  const items = comments.map((c) => commentItemHtml(c, { isAdmin, csrf, back, viewer })).join('\n      ');
+  const member = !!(viewer && viewer.id);
+  const memberName = member ? String(viewer.displayName || viewer.username || '회원') : '';
+  return `<section class="comments-section" id="comments" data-comments data-article-id="${article.id}"${member ? ` data-member="1" data-viewer-name="${esc(memberName)}" data-csrf="${esc(viewer.token || '')}"` : ''}>
         <header class="comments-head">
           <h2 class="comments-title">네티즌 의견 <span class="comments-count" data-comment-count>총 <b>${comments.length}</b>개</span></h2>
         </header>
-        <form class="comment-form" data-comment-form novalidate>
+        ${member ? `<form class="comment-form" data-comment-form data-member-form novalidate>
+          <div class="cm-form-row cm-member-row">
+            <span class="cm-member-as"><strong>${esc(memberName)}</strong>님으로 의견 작성 <small>· 내 의견은 직접 삭제할 수 있습니다</small></span>
+          </div>
+          <input type="hidden" name="author_name" value="${esc(memberName)}">
+          <input type="hidden" name="captcha_token" data-captcha-token value="${esc(captcha.token)}">
+          <div class="cm-textarea-wrap">
+            <textarea name="content" data-comment-content maxlength="300" rows="4" required placeholder="사이트 관리 규정에 어긋나는 의견글은 예고 없이 삭제될 수 있습니다."></textarea>
+            <span class="cm-counter" data-comment-counter>0/300자</span>
+          </div>
+          <div class="cm-actions">
+            <span class="cm-alert" data-comment-alert role="alert" hidden></span>
+            <button type="submit" class="cm-submit">의견 등록</button>
+          </div>
+        </form>` : `<form class="comment-form" data-comment-form novalidate>
           <div class="cm-form-row">
             <label class="cm-field cm-name"><span class="cm-label">작성자명</span><input type="text" name="author_name" maxlength="20" minlength="2" required autocomplete="off" placeholder="이름 (2~20자)"></label>
             <div class="cm-field cm-captcha">
@@ -408,7 +427,8 @@ function renderCommentsSection({ article, comments = [], captcha, isAdmin = fals
             <span class="cm-alert" data-comment-alert role="alert" hidden></span>
             <button type="submit" class="cm-submit">의견 등록</button>
           </div>
-        </form>
+          <p class="cm-login-hint"><a href="/admin/login">로그인</a>하거나 <a href="/signup">회원가입</a> 후 의견을 남기면 본인 의견을 직접 삭제할 수 있습니다.</p>
+        </form>`}
         <ul class="comment-list" data-comment-list>${items}</ul>
         <p class="cm-empty" data-comment-empty${comments.length ? ' hidden' : ''}>아직 등록된 의견이 없습니다. 첫 번째 의견을 남겨주세요.</p>
       </section>`;
@@ -594,7 +614,7 @@ export function renderArticlePage(p) {
           </div>
           <p class="copyright-line">${esc(copyrightText)}</p>
           ${relatedHtml}
-          ${comments ? renderCommentsSection({ article: a, comments, captcha, isAdmin: viewerIsAdmin, csrf: viewerCsrf }) : ''}
+          ${comments ? renderCommentsSection({ article: a, comments, captcha, isAdmin: viewerIsAdmin, csrf: viewerCsrf, viewer }) : ''}
           ${donationCard(settings)}
           ${bannerSlot('article_bottom', banners, 'ad-bottom')}
         </article>

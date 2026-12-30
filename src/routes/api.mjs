@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody } from '../util.mjs';
 import { parseRequest, sendJson, redirect, clientIp, isSameOrigin } from '../http.mjs';
-import { checkApiKey, checkCsrf, getSessionUser } from '../auth.mjs';
+import { checkApiKey, checkCsrf, getSessionUser, normalizeRole, canAccessAdmin, isAdminRole, canEditArticle, canDeleteComment } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
 import { saveMedia, validatePhotoJpeg, deleteUploadByUrl, decodeBase64, sniffExt, IMAGE_EXTS, MEDIA_EXTS } from '../uploads.mjs';
 import { MEDIA_CATEGORIES, MEDIA_AUTO_PRIORITY, normalizeMediaCategory, normalizeKeywords, listMedia, insertMedia, mediaPublic } from '../media.mjs';
@@ -865,22 +865,49 @@ export async function createComment(ctx, res, articleId) {
     return apiError(res, e.status || 400, 'bad_request', e.status === 413 ? '요청 본문이 너무 큽니다.' : '요청을 읽을 수 없습니다.');
   }
   const f = body.fields || {};
-  const authorName = String(f.author_name ?? f.authorName ?? f.name ?? '').trim();
+  // v14.55: 로그인한 회원(일반독자·기자·관리자·본사)은 계정 이름으로 작성(그림 문자 생략), 비로그인 댓글은 기존 캡차 방식을 그대로 유지한다.
+  const sessionUser = getSessionUser(ctx.db, ctx.req);
+  let authorName = String(f.author_name ?? f.authorName ?? f.name ?? '').trim();
   const content = String(f.content ?? f.body ?? '').trim();
   const token = String(f.captcha_token ?? f.captchaToken ?? '').trim();
   const answer = String(f.captcha_answer ?? f.captchaAnswer ?? f.captcha ?? '').trim();
-  if (authorName.length < 2 || authorName.length > 20) return apiError(res, 400, 'invalid_author', '작성자명은 2~20자로 입력해 주세요.');
+  if (sessionUser) {
+    authorName = String(sessionUser.displayName || sessionUser.username || '').trim();
+  } else {
+    if (authorName.length < 2 || authorName.length > 20) return apiError(res, 400, 'invalid_author', '작성자명은 2~20자로 입력해 주세요.');
+  }
   if (!content) return apiError(res, 400, 'missing_content', '의견 내용을 입력해 주세요.');
   if (content.length > 300) return apiError(res, 400, 'content_too_long', '의견은 최대 300자까지 입력할 수 있습니다.');
-  if (!token || !answer) return apiError(res, 400, 'missing_captcha', '스팸방지 그림 문자를 입력해 주세요.');
-  if (!verifyCaptcha(ctx.settings.api_key || 'onjo-captcha', token, answer)) {
-    return apiError(res, 400, 'invalid_captcha', '스팸방지 그림 문자가 올바르지 않습니다. 새 문자로 다시 시도해 주세요.');
+  if (!sessionUser) {
+    if (!token || !answer) return apiError(res, 400, 'missing_captcha', '스팸방지 그림 문자를 입력해 주세요.');
+    if (!verifyCaptcha(ctx.settings.api_key || 'onjo-captcha', token, answer)) {
+      return apiError(res, 400, 'invalid_captcha', '스팸방지 그림 문자가 올바르지 않습니다. 새 문자로 다시 시도해 주세요.');
+    }
   }
   const ip = clientIp(ctx.req) || '';
   const ipHash = crypto.createHash('sha256').update(`${ctx.settings.api_key || 'onjo'}:${ip}`).digest('hex').slice(0, 32);
-  const saved = store.addArticleComment(ctx.db, article.id, authorName.slice(0, 20), content.slice(0, 300), ipHash);
+  const saved = store.addArticleComment(ctx.db, article.id, authorName.slice(0, 20), content.slice(0, 300), ipHash, sessionUser ? sessionUser.id : null);
   const count = store.countArticleComments(ctx.db, article.id);
-  return sendJson(res, 201, { ok: true, id: saved.id, count, comment: { id: saved.id, article_id: saved.article_id, author_name: saved.author_name, content: saved.content, created_at: saved.created_at } });
+  const canDelete = !!sessionUser && canDeleteComment(sessionUser, saved);
+  return sendJson(res, 201, { ok: true, id: saved.id, count, can_delete: canDelete, comment: { id: saved.id, article_id: saved.article_id, author_name: saved.author_name, content: saved.content, created_at: saved.created_at, user_id: saved.user_id || null, can_delete: canDelete } });
+}
+
+/** DELETE /api/comments/:id — 로그인한 본인 댓글(또는 관리자·본사) 삭제. CSRF: X-CSRF-Token 헤더 또는 _csrf */
+export async function deleteOwnComment(ctx, res, commentId) {
+  const user = getSessionUser(ctx.db, ctx.req);
+  if (!user) return apiError(res, 401, 'unauthorized', '로그인이 필요합니다.');
+  if (!isSameOrigin(ctx.req)) return apiError(res, 403, 'forbidden', '허용되지 않은 요청입니다.');
+  let csrf = String((ctx.req.headers && ctx.req.headers['x-csrf-token']) || '').trim();
+  if (!csrf) {
+    try { const body = await parseRequest(ctx.req, 16 * 1024); csrf = String((body.fields && body.fields._csrf) || '').trim(); } catch { /* ignore */ }
+  }
+  if (!checkCsrf(user, { _csrf: csrf })) return apiError(res, 403, 'csrf', '보안 토큰이 확인되지 않았습니다.');
+  const comment = ctx.db.prepare('SELECT * FROM article_comments WHERE id = ?').get(Number(commentId) || 0);
+  if (!comment) return apiError(res, 404, 'not_found', '의견을 찾을 수 없습니다.');
+  if (!canDeleteComment(user, comment)) return apiError(res, 403, 'forbidden', '본인이 작성한 의견만 삭제할 수 있습니다.');
+  ctx.db.prepare('DELETE FROM article_comments WHERE id = ?').run(comment.id);
+  const count = store.countArticleComments(ctx.db, comment.article_id);
+  return sendJson(res, 200, { ok: true, id: comment.id, article_id: comment.article_id, count });
 }
 
 /* ---------------------------------- v14.33: 관리자 AI 기사 자동 작성 (로그인 세션 + CSRF) ---------------------------------- */
@@ -892,7 +919,9 @@ export async function createComment(ctx, res, articleId) {
  */
 export async function adminAiUsage(ctx,res){
  const {req,db}=ctx;
- if(!getSessionUser(db,req))return sendJson(res,401,{ok:false,error:'unauthorized'});
+ const u=getSessionUser(db,req);
+ if(!u)return sendJson(res,401,{ok:false,error:'unauthorized'});
+ if(!canAccessAdmin(u))return sendJson(res,403,{ok:false,error:'forbidden'});
  if(!isSameOrigin(req))return sendJson(res,403,{ok:false,error:'forbidden'});
  const q=await getAiQuota(db,getAllSettings(db),{tenantSlug:ctx.tenant?.slug||'',useCache:false});
  return sendJson(res,q.source==='license_unavailable'?503:200,{ok:q.source!=='license_unavailable',usage:publicUsage(q)});
@@ -919,6 +948,7 @@ export async function adminAiDraft(ctx, res) {
   const { req, db } = ctx;
   const user = getSessionUser(db, req);
   if (!user) return sendJson(res, 401, { ok: false, error: 'unauthorized', message: '로그인이 필요합니다. 다시 로그인한 뒤 시도해 주세요.' });
+  if (!canAccessAdmin(user)) return sendJson(res, 403, { ok: false, error: 'forbidden', message: '접근 권한이 없습니다.' });
   if (!isSameOrigin(req)) return sendJson(res, 403, { ok: false, error: 'forbidden', message: '허용되지 않은 요청입니다.' });
   let body;
   try { body = await parseRequest(req, 64 * 1024); } catch (e) {
@@ -935,6 +965,7 @@ export async function adminAiDraft(ctx, res) {
   if(mode!=='draft'){
     const article=store.getArticle(db,Number(f.article_id)||0);
     if(!article)return sendJson(res,404,{ok:false,error:'article_not_found',message:'수정할 기사를 찾을 수 없습니다.'});
+    if(!canEditArticle(user,article))return sendJson(res,403,{ok:false,error:'forbidden',message:'이 기사를 편집할 권한이 없습니다.'});
     const title=String(f.title||'').trim(), subtitle=String(f.subtitle||'').trim(), text=String(f.article_body||'').trim();
     if(text.length<AI_SOURCE_MIN_CHARS)return sendJson(res,400,{ok:false,error:'missing_source',message:'본문을 먼저 입력해 주세요.'});
     if(mode==='rewrite'){
@@ -1036,7 +1067,8 @@ function mediaUrlField(v) {
 function mediaAuth(ctx) {
   if (authorized(ctx)) return { ok: true, via: 'api_key' };
   const user = getSessionUser(ctx.db, ctx.req);
-  if (user) return { ok: true, via: 'session', user };
+  // v14.55: 관리자 세션은 직원(기자·관리자·본사)만 — 일반독자(reader)는 사진방 API 접근 불가
+  if (user && canAccessAdmin(user)) return { ok: true, via: 'session', user };
   return { ok: false };
 }
 
@@ -1070,6 +1102,8 @@ export async function createMediaLibraryItem(ctx, res) {
   const { req } = ctx;
   const auth = mediaAuth(ctx);
   if (!auth.ok) return apiError(res, 401, 'unauthorized', 'API 키(X-API-Key) 또는 관리자 로그인이 필요합니다.');
+  // v14.55: 사진방 업로드(POST)는 관리자·본사만 (기자 세션은 조회만)
+  if (auth.via === 'session' && !isAdminRole(auth.user)) return apiError(res, 403, 'forbidden', '사진방 업로드는 관리자만 할 수 있습니다.');
   let body;
   try { body = await parseRequest(req, 40 * 1024 * 1024); } catch (e) {
     return apiError(res, e.status || 400, 'bad_request', e.status === 413 ? '요청 본문이 너무 큽니다. (최대 40MB)' : '요청을 읽을 수 없습니다.');

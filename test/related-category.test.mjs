@@ -214,7 +214,7 @@ insUser.run('park', 'x', '박비활성', 'reporter', now, 'park@example.kr', 0, 
 insUser.run('choi', 'x', '최퇴사', 'reporter', now, 'choi@example.kr', 1, '2026-11-30T00:00:00.000Z', 'active');
 insUser.run('jung', 'x', '정삭제', 'reporter', now, 'jung@example.kr', 1, null, 'retired');
 
-/* ---------------------------------- 4-c) v14.54 기자 선택 정렬 — reporter 먼저(id 오름차순) → admin → hq · users.email 기본 컬럼 ---------------------------------- */
+/* ---------------------------------- 4-c) v14.55 기자 선택 정렬 — 고객사 reporter(id 오름차순) → admin 만 · reader·hq 제외 · users.email 기본 컬럼 ---------------------------------- */
 {
   const odb = new DatabaseSync(':memory:');
   initSchema(odb);
@@ -227,12 +227,13 @@ insUser.run('jung', 'x', '정삭제', 'reporter', now, 'jung@example.kr', 1, nul
   ins.run('songte', 'x', '송태은', 'reporter', now, 'kte3255@goodnews365.net');
   ins.run('parkms', 'x', '박무숙', 'reporter', now, 'goodnews@goodnews365.net');
   ins.run('kimcs', 'x', '김춘수', 'reporter', now, 'airbong365@goodnews365.net');
+  ins.run('reader1', 'x', '일반독자', 'reader', now, 'reader@example.kr');
   ins.run('etc', 'x', '기타 역할', 'editor', now, '');
-  assert.deepEqual(store.reporterNameOptions(odb), ['송경화', '송태은', '박무숙', '김춘수', '굿뉴스365 편집국', '온조 본사 관리자', '기타 역할'], 'reporter 는 id 오름차순으로 맨 위 → admin → hq → 기타 역할(이름순 아님)');
+  assert.deepEqual(store.reporterNameOptions(odb), ['송경화', '송태은', '박무숙', '김춘수', '굿뉴스365 편집국'], '고객사 reporter(id 오름차순) → admin 만 — reader·hq·기타 역할은 제외');
   const d = store.reporterDirectory(odb);
-  assert.deepEqual(d.map((x) => x.role), ['reporter', 'reporter', 'reporter', 'reporter', 'admin', 'hq', 'editor'], '역할 순서');
+  assert.deepEqual(d.map((x) => x.role), ['reporter', 'reporter', 'reporter', 'reporter', 'admin'], '역할 순서');
+  assert.ok(!d.some((x) => x.role === 'hq' || x.role === 'reader'), 'hq·reader 절대 미포함');
   assert.equal(d[0].email, 'irini1236@goodnews365.net', '이메일');
-  assert.equal(d[5].email, '', '이메일 NULL 은 빈 문자열');
   odb.close();
   // 옛 DB(users 테이블에 email 컬럼 없음) → initSchema 가 email 컬럼을 자동 추가하고 기존 행은 NULL 유지
   const old = new DatabaseSync(':memory:');

@@ -2580,3 +2580,12 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .home-band-main .home-mid-ad .ad-slot { width: 100%; max-width: 100%; }
 .mag-mid-ad { display: block; padding: 26px 0 4px; }
 .mag-bottom-ad { display: block; padding: 30px 0 8px; }
+
+/* v14.55: 회원 댓글 — 로그인 안내 · 내 의견 표시 · 회원 작성 폼 */
+.cm-login-hint{margin:8px 0 0;font-size:12.5px;color:#6b7280}
+.cm-login-hint a{color:#1d4ed8;text-decoration:underline}
+.cm-member-row{display:flex;align-items:center}
+.cm-member-as{font-size:14px;color:#334155}
+.cm-member-as small{color:#94a3b8;font-size:12px}
+.cm-mine{display:inline-block;margin:0 6px;padding:0 6px;border-radius:999px;font-size:11px;font-weight:700;background:#e0f2fe;color:#0369a1}
+.rd-reader-name{font-weight:700}

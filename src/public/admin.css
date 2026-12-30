@@ -793,3 +793,22 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 #reporterPick { width: 100%; margin-bottom: 6px; }
 .expo-hint { margin: 6px 0 0; font-size: 12px; color: #64748b; }
 .expo-chip span small { font-weight: 500; }
+
+/* v14.55: 역할별 관리자 화면 — 온조 본사 배지 · 회원·권한 관리 표 · 기자 잠금 안내 */
+.adm-role-badge{display:inline-block;margin-top:2px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em}
+.adm-role-badge.is-hq{background:#0f172a;color:#fbbf24}
+.adm-role-badge.is-reporter{background:#e0f2fe;color:#075985}
+.users-table td{vertical-align:middle}
+.td-users-id strong{font-weight:700}
+.adm-user-note{display:inline-block;margin-left:6px;font-size:11px;color:#93a1b5}
+.adm-role-select{padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13px;background:#fff}
+.role-pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#e2e8f0;color:#334155}
+.role-pill.role-reporter{background:#dbeafe;color:#1d4ed8}
+.role-pill.role-admin{background:#dcfce7;color:#166534}
+.role-pill.role-hq{background:#0f172a;color:#fbbf24}
+.role-pill.role-reader{background:#f1f5f9;color:#475569}
+.user-perm-check{display:block;margin:0 0 6px}
+.user-perm-check small{display:block;color:#8492a6;font-weight:400}
+.user-perm-check.is-locked{opacity:.55}
+.td-users-email{color:#64748b;font-size:13px}
+.adm-reporter-lock{padding:10px 12px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e}
