@@ -291,6 +291,37 @@ export function normalizeArticleBody(text) {
 }
 
 /**
+ * v14.74: 직선따옴표 공통 정규화 — 굽은따옴표(‘ ’ “ ”)를 연합뉴스 방식 직선따옴표(' ")로 통일한다.
+ *  · ‘ · ’ → '      · “ · ” → "
+ *  · HTML 태그(<img src="…">, <a href="…"> 등) 안쪽 속성·URL 은 건드리지 않고 태그 바깥 글자만 바꾼다.
+ *  · 문자열이 아니면 그대로 돌려준다(호출부의 타입 검증 보호).
+ *  예: normalizeQuotes('‘국감 우수의원’') → "'국감 우수의원'"
+ *  예: normalizeQuotes('인용 “발언” <img src="/a.jpg" alt="‘사진’">') → '인용 "발언" <img src="/a.jpg" alt="‘사진’">'
+ */
+export function normalizeQuotes(str) {
+  if (typeof str !== 'string' || !str) return str;
+  if (!/[\u2018\u2019\u201C\u201D]/.test(str)) return str;
+  const straight = (part) => part.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"');
+  const tagRe = /<\/?[A-Za-z][^<>]*>/g;
+  let out = '';
+  let last = 0;
+  let m;
+  while ((m = tagRe.exec(str))) {
+    out += straight(str.slice(last, m.index)) + m[0];
+    last = m.index + m[0].length;
+  }
+  return out + straight(str.slice(last));
+}
+
+// v14.74: 신년사·송년사·인사말 원문 보존 기사 판별 —
+//   제목에 신년사·송년사·인사말이 있거나 본문 배치가 greeting_box(원문 인사말 상자)면 원문 보존 기사다.
+//   원문 보존 기사의 본문은 "원문 그대로" 실어야 하므로 굽은따옴표를 직선으로 바꾸지 않는다(제목·부제·캡션/alt 는 직선 통일).
+export function isGreetingPreservedArticle(title, bodyLayout = '') {
+  if (String(bodyLayout || '').trim() === 'greeting_box') return true;
+  return /신년사|송년사|인사말/.test(String(title || ''));
+}
+
+/**
  * v14.66: 타사 이관 부제 무손실 정규화 헬퍼 — 타사 홈페이지·CMS 에서 옮겨 온 부제를 '원 기사 그대로' 보존한다.
  *  원칙: "타사 이전은 그 회사 것 그대로 옮겨줘야 해. 현재 온조 기준에 맞춰서 옮기면 안돼."
  *  · 줄바꿈: \r\n · \r → \n

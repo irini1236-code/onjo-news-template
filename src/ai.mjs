@@ -3,7 +3,7 @@
 // Local-only quota logging is allowed outside production or explicit demo mode.
 // A licensed production request must reserve before AI and settle only success.
 // Stored results are reused if settlement or CMS retries fail; no duplicate AI.
-import { nowIso } from './util.mjs';
+import { nowIso, normalizeQuotes, isGreetingPreservedArticle } from './util.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 
 export const AI_ARTICLE_MONTHLY_LIMIT = 300;
@@ -295,6 +295,7 @@ export function buildArticlePrompt({ source, type, siteName, rewrite = false }) 
     '- 본문에 마크다운(**), # 소제목, 글머리 기호(-, •), 이모지, 표 기호(○, □, |)를 쓰지 않는다.',
     '- 담당자 연락처·붙임·파일 안내·보도자료 머리말(보도시점 등)은 본문에서 뺀다.',
     '- 직접 인용은 원문에 실제 발언이 있을 때만 쓰고, 수치·고유명사·직함은 원문 표기를 지킨다.',
+    '- 따옴표는 직선(곧은) 따옴표만 쓴다 — 작은따옴표 \' \', 큰따옴표 " " (연합뉴스 방식). 굽은따옴표(‘ ’ “ ”)는 쓰지 않는다.',
     '- 원문에 없는 해석·평가·전망·동기 추정·기대 효과는 덧붙이지 않는다. 기사는 마지막 확인된 사실이나 발언의 완결된 문장에서 끝낸다.',
     ...(rewrite ? ['- 기존 기사 재교정이다. 내용을 줄이기 위해 숫자·비율·고유명사·직함·날짜·유보 단서·발언을 지우지 않는다. 큰따옴표 안 직접인용은 원문 그대로 보존한다. 새로운 사실·인용·수치 금지. 문단은 화제 전환 및 인용 발언 앞에서 빈 줄로 구분한다.'] : []),
     `- ${def.instruction}`,
@@ -450,18 +451,21 @@ export function normalizeTags(raw) {
 export function normalizeDraft(raw, type = 'straight') {
   const j = raw && typeof raw === 'object' ? raw : {};
   const t = normalizeDraftType(type);
-  const body = cleanBody(j.body ?? j.content ?? j.article ?? '');
-  let title = clampTitle(j.title ?? j.headline ?? j.subject ?? '');
-  if (!title && body) {
-    const first = body.split(/\n|(?<=[.!?다])\s+/)[0] || '';
-    title = clampTitle(first);
+  // v14.74: 직선따옴표 공통 정규화 — AI 출력의 굽은따옴표(‘ ’ “ ”)를 직선(' ")으로 통일한다.
+  //   신년사·송년사·인사말 제목(원문 보존 기사)은 본문 원문을 그대로 둔다.
+  const bodyRaw = cleanBody(j.body ?? j.content ?? j.article ?? '');
+  let title = normalizeQuotes(clampTitle(j.title ?? j.headline ?? j.subject ?? ''));
+  if (!title && bodyRaw) {
+    const first = bodyRaw.split(/\n|(?<=[.!?다])\s+/)[0] || '';
+    title = normalizeQuotes(clampTitle(first));
   }
-  if (t === 'people' && title && !/^\[동정\]/.test(title)) title = clampTitle(`[동정] ${title.replace(/^\[?\s*동정\s*\]?\s*/, '')}`);
-  const subtitle = clampSubtitle(j.subtitle ?? j.sub_title ?? j.subhead ?? '');
+  if (t === 'people' && title && !/^\[동정\]/.test(title)) title = normalizeQuotes(clampTitle(`[동정] ${title.replace(/^\[?\s*동정\s*\]?\s*/, '')}`));
+  const body = isGreetingPreservedArticle(title) ? bodyRaw : normalizeQuotes(bodyRaw);
+  const subtitle = normalizeQuotes(clampSubtitle(j.subtitle ?? j.sub_title ?? j.subhead ?? ''));
   const summaryRaw = j.ai_summary ?? j.summary ?? j.summaryLine ?? j.summary_line ?? j.one_line_summary ?? '';
   const aiSummary = clampChars(Array.isArray(summaryRaw) ? summaryRaw.join(' ') : summaryRaw, AI_SUMMARY_MAX_CHARS);
   const tags = normalizeTags(j.tags ?? j.hashtags ?? j.keywords ?? '');
-  const imageCaption = clampChars(j.image_caption ?? j.caption ?? j.photo_caption ?? '', 200);
+  const imageCaption = normalizeQuotes(clampChars(j.image_caption ?? j.caption ?? j.photo_caption ?? '', 200));
   const imageCredit = clampChars(j.image_credit ?? j.credit ?? j.photo_credit ?? j.source ?? '', 80);
   return { title, subtitle, ai_summary: aiSummary, body, tags, image_caption: imageCaption, image_credit: imageCredit };
 }
@@ -507,7 +511,7 @@ export async function generateArticleDraft({ source, type = 'straight', siteName
         const rawTitle=String(parsed.title||'').trim();
         const rawSubs=String(parsed.subtitle||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
         if(!rawTitle||rawTitle.length>AI_TITLE_MAX_CHARS||/[\r\n]/.test(rawTitle)||rawSubs.length>2||rawSubs.some(x=>x.length>AI_SUBTITLE_MAX_CHARS))throw new Error('rewrite_length');
-        draft.subtitle=rawSubs.join('\n');
+        draft.subtitle=normalizeQuotes(rawSubs.join('\n'));
       }
       if (!draft.title || !draft.body) throw new Error(`${a.provider}_incomplete`);
       // 사진 출처(기관명)는 원문에서 확인되는 경우에만 남긴다 — 원문에 없는 출처를 지어내지 않게.

@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody } from '../util.mjs';
+import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody, normalizeQuotes, isGreetingPreservedArticle } from '../util.mjs';
 import { parseRequest, sendJson, redirect, clientIp, isSameOrigin } from '../http.mjs';
 import { checkApiKey, checkCsrf, getSessionUser, normalizeRole, canAccessAdmin, isAdminRole, canEditArticle, canDeleteComment } from '../auth.mjs';
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
@@ -315,11 +315,14 @@ export async function createArticle(ctx, res) {
   const f = body.fields || {};
   const files = body.files || {};
 
-  const title = pick(f, ['title', 'headline', 'subject'], 200);
+  // v14.74: 직선따옴표 공통 정규화 — 제목·부제·캡션/alt 와 (원문 보존 기사가 아니면) 본문에 적용.
+  const title = normalizeQuotes(pick(f, ['title', 'headline', 'subject'], 200));
   if (!title) return apiError(res, 400, 'missing_title', 'title(제목)은 필수입니다.');
   // v14.48: 본문 앞 [제호] 말머리 뒤 공백 1칸 · 줄 안 연속 공백 1칸 정리
-  const bodyText = normalizeArticleBody(pick(f, ['body', 'content', 'text'], 100000));
   const bodyLayout = pick(f, ['body_layout'], 20);
+  const bodyTextRaw = normalizeArticleBody(pick(f, ['body', 'content', 'text'], 100000));
+  // v14.74: 신년사·송년사·인사말 원문 보존 기사(제목에 신년사/송년사/인사말 · body_layout=greeting_box)는 본문 원문 유지
+  const bodyText = isGreetingPreservedArticle(title, bodyLayout) ? bodyTextRaw : normalizeQuotes(bodyTextRaw);
   if(bodyLayout && bodyLayout !== 'greeting_box')return apiError(res,400,'invalid_body_layout','지원하지 않는 본문 배치입니다.');
   // v14.47: 본문 정렬(선택 필드) — 생략하면 기본 'justify'(양쪽 정렬), 'left'만 왼쪽 정렬
   const bodyAlign = normBodyAlign(pick(f, ['body_align', 'bodyAlign'], 20));
@@ -332,7 +335,8 @@ export async function createArticle(ctx, res) {
     if (dup) return sendJson(res, 200, { ok: true, duplicated: true, id: dup.id, status: dup.status, url: articleFullUrl(ctx.settings, dup.id), article: articlePublic(ctx.settings, dup) });
   }
 
-  const subtitle = pickLines({...f,...(body.json||{})}, ['subtitle', 'sub_headline', 'summary'], 300);
+  // v14.74: 직선따옴표 정규화(부제)
+  const subtitle = normalizeQuotes(pickLines({...f,...(body.json||{})}, ['subtitle', 'sub_headline', 'summary'], 300));
   if(isOnjoExternal(externalId)&&!onjoSubtitleValid(subtitle))return apiError(res,400,'invalid_subtitle','부제는 최대 2줄, 줄당 40자까지 입력하세요.');
 
   const status = hasField(f, ['status']) ? normStatus(f.status) : (ctx.settings.default_status || 'published');
@@ -353,8 +357,10 @@ export async function createArticle(ctx, res) {
   let videoUrl = cleanVideoUrl(videoRaw);
   if(videoRaw&&!videoUrl)return apiError(res,400,'invalid_video_url','HTTPS 유튜브 주소 또는 유튜브 iframe을 입력해 주세요.');
 
-  const { caption, credit } = parseCaptionCredit(f, {});
-  const imageAlt = pick(f,['image_alt'],250);
+  const { caption: captionRaw, credit } = parseCaptionCredit(f, {});
+  // v14.74: 사진 캡션·alt 도 직선따옴표 통일
+  const caption = normalizeQuotes(captionRaw);
+  const imageAlt = normalizeQuotes(pick(f,['image_alt'],250));
   const imageLayout = pick(f, ['image_layout'], 20);
   if (imageLayout && !['left_200','left_420'].includes(imageLayout)) return apiError(res, 400, 'invalid_image_layout', '지원하지 않는 사진 배치입니다.');
   // v14.52: 대표 이미지 위치·크기 프리셋(선택) — 잘못된 값만 거절
@@ -568,6 +574,8 @@ async function patchPhotoOnly(ctx,res,id,body) {
     !text('image_caption',200)||!text('image_credit',80)||!text('image_alt',250)||!j.image_alt.trim()||
     !text('image_base64',28*1024*1024)||!j.image_base64)
     return apiError(res,400,'invalid_photo_patch','원본 사진 영수증과 사진 전용 수정값을 확인해 주세요.');
+  // v14.74: 사진 전용 교체의 캡션·alt 도 직선따옴표 통일
+  const photoCaption = normalizeQuotes(j.image_caption), photoAlt = normalizeQuotes(j.image_alt);
   if(!validPhotoBaseline(store.getArticle(ctx.db,id),j))return apiError(res,409,'article_changed','기자가 수정했거나 원본 사진 영수증이 달라 교체하지 않습니다.');
   const bytes=decodeBase64(j.image_base64);
   const dims=jpegSize(bytes);
@@ -584,7 +592,7 @@ async function patchPhotoOnly(ctx,res,id,body) {
   try{
     const current=store.getArticle(ctx.db,id);
     if(!validPhotoBaseline(current,j)){ctx.db.exec('ROLLBACK');return apiError(res,409,'article_changed','사진 저장 중 기사가 변경되어 교체하지 않습니다.');}
-    if(ctx.db.prepare('UPDATE articles SET image=?,image_caption=?,image_credit=?,image_alt=?,image_sha256=?,image_input_sha256=?,image_empty_confirmed=0,updated_at=? WHERE id=? AND external_id=? AND source=?').run(saved.url,j.image_caption,j.image_credit,j.image_alt,saved.sha256,saved.inputSha256,nowIso(),id,j.expected_external_id,'onjo-api').changes!==1)throw new Error('photo changed');
+    if(ctx.db.prepare('UPDATE articles SET image=?,image_caption=?,image_credit=?,image_alt=?,image_sha256=?,image_input_sha256=?,image_empty_confirmed=0,updated_at=? WHERE id=? AND external_id=? AND source=?').run(saved.url,photoCaption,j.image_credit,photoAlt,saved.sha256,saved.inputSha256,nowIso(),id,j.expected_external_id,'onjo-api').changes!==1)throw new Error('photo changed');
     const fresh=store.getArticle(ctx.db,id);
     ctx.db.exec('COMMIT');
     if (isPrivateMediaUrl(fresh.image)) registerPrivateMedia(ctx.db, privateMediaName(fresh.image), id);
@@ -610,7 +618,9 @@ export async function patchArticle(ctx, res, id) {
     const current=store.getArticle(ctx.db,id);
     if(!current || current.source!=='onjo-api' || current.external_id!==f.expected_external_id || withdrawalToken(current)!==f.expected_revision)
       return apiError(res,409,'article_changed','기자가 수정했거나 원본 영수증이 달라 자동 교체하지 않습니다.');
-    const title=f.title, subtitle=f.subtitle??'', text=normalizeArticleBody(f.body), summary=f.ai_summary??'';
+    // v14.74: 자동 텍스트 교체도 직선따옴표 통일(신년사·송년사·인사말 원문 보존 기사의 본문은 유지)
+    const greetingRev=isGreetingPreservedArticle(current.title,current.body_layout)||isGreetingPreservedArticle(typeof f.title==='string'?f.title:'');
+    const title=typeof f.title==='string'?normalizeQuotes(f.title):f.title, subtitle=typeof f.subtitle==='string'?normalizeQuotes(f.subtitle):(f.subtitle??''), textRaw=normalizeArticleBody(f.body), text=greetingRev?textRaw:normalizeQuotes(textRaw), summary=f.ai_summary??'';
     if(typeof title!=='string'||!title.trim()||title.length>30||/[\r\n]/.test(title)||typeof subtitle!=='string'||subtitle.split(/\r?\n/).length>2||subtitle.split(/\r?\n/).some(x=>x.length>40)||typeof text!=='string'||!text.trim()||text.length>100000||typeof summary!=='string'||summary.length>60)
       return apiError(res,400,'invalid_article_text','제목·부제·본문 규격을 확인하세요.');
     ctx.db.prepare('UPDATE articles SET title=?,subtitle=?,body=?,ai_summary=?,image_empty_confirmed=0,updated_at=? WHERE id=?').run(title,subtitle,text,summary,nowIso(),id);
@@ -630,11 +640,11 @@ export async function patchArticle(ctx, res, id) {
   const now = nowIso();
 
   if (hasField(f, ['title', 'headline', 'subject'])) {
-    const t = pick(f, ['title', 'headline', 'subject'], 200);
+    const t = normalizeQuotes(pick(f, ['title', 'headline', 'subject'], 200));
     if (!t) return apiError(res, 400, 'invalid_title', '제목은 비울 수 없습니다.');
     setVal('title', t);
   }
-  if (hasField(f, ['subtitle', 'sub_headline', 'summary'])) {const subtitle=pickLines({...f,...(body.json||{})},['subtitle','sub_headline','summary'],300);if(isOnjoExternal(existing.external_id)&&!onjoSubtitleValid(subtitle))return apiError(res,400,'invalid_subtitle','부제는 최대 2줄, 줄당 40자까지 입력하세요.');setVal('subtitle',subtitle);}
+  if (hasField(f, ['subtitle', 'sub_headline', 'summary'])) {const subtitle=normalizeQuotes(pickLines({...f,...(body.json||{})},['subtitle','sub_headline','summary'],300));if(isOnjoExternal(existing.external_id)&&!onjoSubtitleValid(subtitle))return apiError(res,400,'invalid_subtitle','부제는 최대 2줄, 줄당 40자까지 입력하세요.');setVal('subtitle',subtitle);}
   if (hasField(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'])) {
     setVal('ai_summary', normalizeAiSummary(pickLines(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'], 4000)));
   }
@@ -642,7 +652,10 @@ export async function patchArticle(ctx, res, id) {
   if (hasField(f, ['body', 'content', 'text'])) {
     const b = normalizeArticleBody(pick(f, ['body', 'content', 'text'], 100000));
     if (!b) return apiError(res, 400, 'invalid_body', '본문은 비울 수 없습니다.');
-    setVal('body', b);
+    // v14.74: 직선따옴표 통일 — 신년사·송년사·인사말 원문 보존 기사(기존·새 제목·body_layout)는 본문 원문 유지
+    const nextTitle = hasField(f, ['title', 'headline', 'subject']) ? pick(f, ['title', 'headline', 'subject'], 200) : String(existing.title || '');
+    const greetingBody = isGreetingPreservedArticle(existing.title, existing.body_layout) || isGreetingPreservedArticle(nextTitle);
+    setVal('body', greetingBody ? b : normalizeQuotes(b));
   }
   if (hasField(f, ['reporter', 'author', 'byline'])) setVal('reporter', pick(f, ['reporter', 'author', 'byline'], 40));
   if (hasField(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'])) setVal('reporter_email', pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80));
@@ -726,7 +739,7 @@ export async function patchArticle(ctx, res, id) {
 
   if (hasField(f, ['image_caption', 'caption', 'photo_caption', 'imageCaption', 'image_credit', 'credit', 'photo_source', 'photo_credit', 'imageCredit'])) {
     const cc = parseCaptionCredit(f, existing);
-    setVal('image_caption', cc.caption);
+    setVal('image_caption', normalizeQuotes(cc.caption));
     setVal('image_credit', cc.credit);
   }
 

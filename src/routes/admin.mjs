@@ -1,6 +1,6 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
-import { nowIso, normalizeHex, slugify, parseKstInput, kstInputToIso, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody, normalizeReporterName } from '../util.mjs';
+import { nowIso, normalizeHex, slugify, parseKstInput, kstInputToIso, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody, normalizeReporterName, normalizeQuotes, isGreetingPreservedArticle } from '../util.mjs';
 import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories } from '../db.mjs';
 import { stringifyHomeModules } from '../home-modules.mjs';
 import crypto from 'node:crypto';
@@ -211,9 +211,13 @@ export async function articleSave(ctx) {
   // v14.55: 새 기사는 기자·관리자·본사, 기존 기사는 canEditArticle(기자: 본인 기사 + 출력 전 / edit_published ON)
   if (existing ? !canEditArticle(user, existing) : !canCreateArticle(user)) return forbidden(res);
 
-  const title = str(f.title, 200);
+  // v14.74: 직선따옴표 공통 정규화 — 제목·부제·캡션/alt 와 (원문 보존 기사가 아니면) 본문에 적용.
+  const title = normalizeQuotes(str(f.title, 200));
+  const subtitle = normalizeQuotes(str(f.subtitle, 300));
   // v14.48: 저장 시 본문 앞 [제호] 말머리 뒤 공백을 정확히 1칸으로, 줄 안 연속 공백도 1칸으로 정리
-  const bodyText = normalizeArticleBody(String(f.body || '')).trim();
+  const bodyTextRaw = normalizeArticleBody(String(f.body || '')).trim();
+  // v14.74: 신년사·송년사·인사말 원문 보존 기사(제목 · body_layout=greeting_box)는 본문 원문 유지
+  const bodyText = isGreetingPreservedArticle(title, existing && existing.body_layout) || isGreetingPreservedArticle(existing ? existing.title : '') ? bodyTextRaw : normalizeQuotes(bodyTextRaw);
   if (!title) return back(res, backPath, '제목을 입력해 주세요.', true);
   if (!bodyText) return back(res, backPath, '본문을 입력해 주세요.', true);
 
@@ -404,7 +408,7 @@ export async function articleSave(ctx) {
   const reporterEmail = str(f.reporter_email, 80);
   const aiSummary = normalizeAiSummary(f.ai_summary, 1000);
   const tags = str(f.tags, 300);
-  const imageCaption = str(f.image_caption, 200);
+  const imageCaption = normalizeQuotes(str(f.image_caption, 200));
   const imageCredit = str(f.image_credit, 80);
   // v14.14: 동영상뉴스 전용 칸 — 유튜브·쇼츠 URL 또는 `<iframe … src="…">` HTML 전체를 받아
   //        저장용 video_url 하나로 정리한다(HTML 태그 자체는 저장·출력하지 않아 XSS 없음).
@@ -440,12 +444,12 @@ export async function articleSave(ctx) {
   let articleId;
   if (existing) {
     db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, secondary_category_id=?, region_primary=?, region_secondary=?, reporter=?,  reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, image_align=?, image_width=?, image_alt=?, image_sha256=?, image_input_sha256=?, image_empty_confirmed=0, is_top=?, is_top_news=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, body_align=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, secondaryCategoryId, regionPrimary, regionSecondary, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, imageAlign, imageWidth, image===existing.image ? existing.image_alt : '', image===existing.image ? existing.image_sha256 : '', image===existing.image ? existing.image_input_sha256 : '', isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
+      .run(title, subtitle, bodyText, aiSummary, tags, categoryId, secondaryCategoryId, regionPrimary, regionSecondary, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, imageAlign, imageWidth, image===existing.image ? normalizeQuotes(existing.image_alt || '') : '', image===existing.image ? existing.image_sha256 : '', image===existing.image ? existing.image_input_sha256 : '', isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
     articleId = id;
   } else {
     const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, region_primary, region_secondary, reporter, reporter_email, author_user_id, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_align, image_width, is_top, is_top_news, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
       VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
-      .run(title, str(f.subtitle, 300), bodyText, aiSummary, tags, categoryId, secondaryCategoryId, regionPrimary, regionSecondary, reporter, reporterEmail, Number(user.id) || null, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
+      .run(title, subtitle, bodyText, aiSummary, tags, categoryId, secondaryCategoryId, regionPrimary, regionSecondary, reporter, reporterEmail, Number(user.id) || null, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
     articleId = Number(info.lastInsertRowid);
   }
   // v14.57: 기존 기사(author_user_id 없음)는 기자가 편집할 수 없다(관리자 전용) — 작성자 계정 기록 코드 없음.
