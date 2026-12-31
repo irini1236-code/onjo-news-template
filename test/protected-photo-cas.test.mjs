@@ -55,7 +55,8 @@ try {
  for(const bad of [jpg.subarray(0,jpg.length-2),oversized,Buffer.from([255,216,255,192,0,11,8,0,1,0,1,1,1,17,0,255,217])])assert.equal((await req('PATCH',route,{...request,image_base64:bad.toString('base64')})).status,400);
  assert.equal(uploadCalls,calls);
  const ok=await req('PATCH',route,request);assert.equal(ok.status,200,JSON.stringify(ok.j));assert.deepEqual(ok.j.updated,['image','image_caption','image_credit','image_alt']);
- const updated=ok.j.article;assert.match(updated.image,/\.jpg$/);assert.equal(updated.image_sha256,inputDigest);assert.match(lastUpload.url,/\.jpg$/);assert.equal(new Headers(lastUpload.headers).get('content-type'),'image/jpeg');assert.deepEqual(lastUpload.body,jpg);assert.equal(updated.image_input_sha256,inputDigest);assert.notEqual(updated.image,snapshot.image);assert.equal(updated.image_alt,request.image_alt);assert.deepEqual(protectedProjection(row(id)),protectedProjection(before));
+ // v14.80: photo_only 교체 사진도 WebP(quality 85, 800×1000 이내)로 압축 저장 — 원본 JPEG 해시는 image_input_sha256 에 남는다.
+ const updated=ok.j.article;assert.match(updated.image,/\.webp$/);assert.match(lastUpload.url,/\.webp$/);assert.equal(new Headers(lastUpload.headers).get('content-type'),'image/webp');assert.equal(lastUpload.body.subarray(0,4).toString('latin1'),'RIFF');assert.equal(lastUpload.body.subarray(8,12).toString('latin1'),'WEBP');assert.equal(updated.image_sha256,crypto.createHash('sha256').update(lastUpload.body).digest('hex'));assert.notEqual(updated.image_sha256,inputDigest);assert.ok(lastUpload.body.length<jpg.length);assert.equal(updated.image_input_sha256,inputDigest);assert.notEqual(updated.image,snapshot.image);assert.equal(updated.image_alt,request.image_alt);assert.deepEqual(protectedProjection(row(id)),protectedProjection(before));
  const actual=(await req('GET',route)).j.article;assert.equal(actual.photo_revision,updated.photo_revision);assert.equal(actual.image,updated.image);assert.equal(actual.image_credit,request.image_credit);
  assert.equal((await req('PATCH',route,request)).status,409);
  const html=await (await nativeFetch(base+'/article/'+id)).text();assert.ok(html.includes('alt="후착 사진 대체문구"'));assert.ok(html.includes('후착 실제 사진 설명'));
@@ -82,7 +83,7 @@ try {
  assert.equal((await req('PATCH',er,{...emptyProof(eg),expected_image_url:'https://evil.invalid'})).status,400);
  assert.equal(uploadCalls,emptyCalls);
  const attached=await req('PATCH',er,emptyProof(eg));assert.equal(attached.status,200,JSON.stringify(attached.j));
- const aa=attached.j.article;assert.equal(aa.image_state,'present-confirmed');assert.equal(aa.image_sha256,inputDigest);assert.match(aa.image,/\.jpg$/);assert.deepEqual(protectedProjection(row(ea.id)),protectedProjection(emptyBefore));
+ const aa=attached.j.article;assert.equal(aa.image_state,'present-confirmed');assert.equal(aa.image_input_sha256,inputDigest);assert.match(aa.image_sha256,/^[a-f0-9]{64}$/);assert.notEqual(aa.image_sha256,inputDigest);assert.match(aa.image,/\.webp$/);assert.deepEqual(protectedProjection(row(ea.id)),protectedProjection(emptyBefore));
  assert.equal(row(ea.id).image_empty_confirmed,0);assert.equal((await req('GET',er)).j.article.photo_revision,aa.photo_revision);
  assert.equal((await req('PATCH',er,emptyProof(eg))).status,409);
  // Pre-migration blank and manually altered article must not be baselined from GET.

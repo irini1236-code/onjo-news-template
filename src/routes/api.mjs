@@ -586,7 +586,8 @@ async function patchPhotoOnly(ctx,res,id,body) {
   let saved;
   // v14.56: 공개(published) 기사 사진만 공개 경로에, 등록대기·엠바고 기사 사진은 비공개 보관
   const photoVis = (store.getArticle(ctx.db,id)?.status === 'published') ? 'public' : 'private';
-  try{saved=await saveMedia(ctx.tenant,bytes,{allowed:['jpg'],maxBytes:20*1024*1024,articlePhoto:true,preserveJpeg:true,visibility:photoVis,baseUrl:siteUrlOf(ctx.settings)});}
+  // v14.80: 후착 사진(photo_only) 교체도 일반 업로드와 같은 WebP(quality 85, 800×1000 이내)로 압축 저장한다 — preserveJpeg 우회 제거.
+  try{saved=await saveMedia(ctx.tenant,bytes,{allowed:['jpg'],maxBytes:20*1024*1024,articlePhoto:true,visibility:photoVis,baseUrl:siteUrlOf(ctx.settings)});}
   catch{return apiError(res,400,'invalid_image','사진을 저장하지 못했습니다.');}
   if(!saved?.url||!(/^[a-f0-9]{64}$/.test(saved.sha256||''))||!(/^[a-f0-9]{64}$/.test(saved.inputSha256||'')))
     return apiError(res,500,'photo_receipt_unavailable','저장된 사진을 검증하지 못했습니다.');

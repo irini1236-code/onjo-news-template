@@ -544,7 +544,7 @@ export function validatePhotoJpeg(data) {
   const check=spawnSync('python3',['-c',script],{input:data,timeout:10000,maxBuffer:4096,windowsHide:true});
   return check.status===0;
 }
-export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 1024 * 1024, articlePhoto = false, preserveJpeg = false, visibility = 'public', baseUrl = '' } = {}) {
+export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 1024 * 1024, articlePhoto = false, visibility = 'public', baseUrl = '' } = {}) {
   if (!data || !data.length) { const e = new Error('empty file'); e.status = 400; throw e; }
   if (data.length > maxBytes) { const e = new Error('file too large'); e.status = 413; throw e; }
   const ext = sniffExt(data);
@@ -553,12 +553,13 @@ export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes =
     e.status = 400; throw e;
   }
   // v5: 사진(JPG/PNG/WebP)은 고화질 WebP로 자동 압축 저장 (GIF·MP4는 원본 유지)
+  // v14.80: preserveJpeg 우회 옵션 제거 — 후착 사진(photo_only) 교체를 포함한 모든 JPG/PNG/WebP 업로드가 WebP 로 변환된다.
   let outData = data;
   let outExt = ext;
   let compressed = false;
   let originalSize = data.length;
   let dims = null;
-  if (WEBP_EXTS.includes(ext) && !(preserveJpeg && ext === 'jpg')) {
+  if (WEBP_EXTS.includes(ext)) {
     const conv = compressToWebp(data, articlePhoto ? { maxWidth: 800, maxHeight: 1000 } : {});
     if (conv) {
       outData = conv.data;
