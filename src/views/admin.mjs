@@ -19,9 +19,59 @@ export const BRAND_PRESETS = [
   { name: '로즈', hex: '#BE185D' },
 ];
 
+// v14.83: 관리자 CMS 전체 테마 색(선택 설정 `login_bg_color`).
+//  · 비어 있으면 '' → 기존 대표색(brand_color) 팔레트 그대로(굿뉴스365·기본 템플릿 100% 그대로).
+//  · 있으면 그 색 계열로 관리자 CMS 전체(상단 바·사이드바·버튼·강조 카드·탭·링크·포커스)와 로그인 화면을 칠한다.
+export function adminThemeColor(settings) {
+  return normalizeHexOr(String((settings && settings.login_bg_color) || '').trim(), '');
+}
+
+function relLuminance(hex) {
+  const h = normalizeHexOr(hex, '#000000').slice(1);
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const v = parseInt(h.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+// 흰 글씨 대비 4.5:1 이상이 되는 가장 가까운(밝은) 잉크 농도 — 밝은 테마 색(예: #00ADEF)도 버튼·링크 글씨가 또렷하다.
+function themeInkWeight(c, start = 0.28) {
+  let w = start;
+  while (w < 0.8 && 1.05 / (relLuminance(mixHex(c, '#000000', w)) + 0.05) < 4.5) w += 0.02;
+  return w;
+}
+
+/**
+ * v14.83: 관리자 CMS 전체 테마 팔레트(선택 설정 `login_bg_color`).
+ *  · 대표색이 강렬한 사이트(빨강 등)도 관리자 CMS 는 이 색 계열로 통일한다. 비어 있으면 null → 대표색 팔레트 그대로.
+ *  · 버튼·링크(--brand): 흰 글씨 대비 4.5:1 이상(예 #00ADEF → #007DAC).
+ *  · 상단 바(--brand-night → --brand-deep): 깊은 남청과 섞은 오션/스카이블루 그라데이션(흰 글씨 4.6:1 이상).
+ *  · 삭제(위험) 버튼·경고 색은 admin.css 에서 빨강 그대로 둔다.
+ */
+export function adminThemePalette(settings) {
+  const c = adminThemeColor(settings);
+  if (!c) return null;
+  const inkW = themeInkWeight(c, 0.28);
+  return {
+    brand: mixHex(c, '#000000', inkW),
+    dark: mixHex(c, '#000000', Math.min(1, inkW + 0.12)),
+    deep: mixHex(c, '#001E3C', 0.36),
+    night: mixHex(c, '#001E3C', 0.55),
+    tint: mixHex(c, '#FFFFFF', 0.93),
+    soft: mixHex(c, '#FFFFFF', 0.85),
+    mid: mixHex(c, '#FFFFFF', 0.42),
+    onBrand: '#FFFFFF',
+    accent: mixHex(c, '#FF6B00', 0.35),
+    pageBg: mixHex(c, '#FFFFFF', 0.95),
+  };
+}
+
 export function adminPaletteStyle(settings) {
   const p = palette(settings.brand_color);
-  return `--brand:${p.brand};--brand-dark:${p.dark};--brand-deep:${p.deep};--brand-night:${p.night};--brand-tint:${p.tint};--brand-soft:${p.soft};--brand-mid:${p.mid};--on-brand:${p.onBrand};--brand-accent:${p.accent};--accent:${normalizeHexOr(settings.accent_color, '#F97316')};`;
+  const t = adminThemePalette(settings);
+  const k = t || p;
+  return `--brand:${k.brand};--brand-dark:${k.dark};--brand-deep:${k.deep};--brand-night:${k.night};--brand-tint:${k.tint};--brand-soft:${k.soft};--brand-mid:${k.mid};--on-brand:${k.onBrand};--brand-accent:${k.accent};--accent:${normalizeHexOr(settings.accent_color, '#F97316')};${t ? `--adm-page-bg:${t.pageBg};` : ''}`;
 }
 
 /**
@@ -29,10 +79,11 @@ export function adminPaletteStyle(settings) {
  *  · 설정 `login_bg_color`(선택)가 있으면 대표색(brand_color) 대신 그 색으로
  *    부담 없는 은은한 하늘빛 배경 그라데이션과 버튼·링킬 색을 만든다.
  *  · 비어 있으면 기존처럼 대표색 팔레트(adminPaletteStyle) 그대로.
+ *  · v14.83: 같은 색이 관리자 CMS 전체 테마(adminThemePalette)로도 쓰인다.
  */
 export function loginPaletteStyle(settings) {
   const base = adminPaletteStyle(settings);
-  const c = normalizeHexOr(String((settings && settings.login_bg_color) || '').trim(), '');
+  const c = adminThemeColor(settings);
   if (!c) return base;
   const bg1 = mixHex(c, '#FFFFFF', 0.94);
   const bg2 = mixHex(c, '#FFFFFF', 0.84);
@@ -120,7 +171,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=29">
+<link rel="stylesheet" href="/assets/admin.css?v=30">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -167,7 +218,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=29">
+<link rel="stylesheet" href="/assets/admin.css?v=30">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -208,7 +259,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=29">
+<link rel="stylesheet" href="/assets/admin.css?v=30">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -1482,11 +1533,11 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
         </div>
       </div>
       <div class="color-field">
-        <span class="adm-label">관리자 로그인 화면 배경색 <small>(선택) — 비우면 대표 색상의 어두운 배경</small></span>
+        <span class="adm-label">관리자 CMS 테마 색 <small>(선택) — 비우면 대표 색상. 관리자 상단 바·버튼·강조 카드·로그인 화면에 함께 적용</small></span>
         <div class="color-custom">
-          <input type="color" id="loginColorPicker" value="${esc(normalizeHexOr(s.login_bg_color, '#00ADEF'))}" aria-label="로그인 배경색 선택">
+          <input type="color" id="loginColorPicker" value="${esc(normalizeHexOr(s.login_bg_color, '#00ADEF'))}" aria-label="관리자 테마 색 선택">
           <input type="text" name="login_bg_color" id="loginColorInput" value="${esc(s.login_bg_color || '')}" maxlength="7" pattern="#[0-9A-Fa-f]{6}" placeholder="비우면 대표 색상">
-          <span class="color-preview">로그인·회원가입 화면의 은은한 배경 그라데이션과 버튼 색에만 적용됩니다</span>
+          <span class="color-preview">관리자 CMS 전체(상단 바·사이드바·버튼·노출 중 카드·탭·링크)와 로그인 화면에 적용됩니다 · 삭제 버튼 등 위험 색은 빨강 유지</span>
         </div>
       </div>
     </section>

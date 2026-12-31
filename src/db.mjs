@@ -75,6 +75,7 @@ export const DEFAULT_SETTINGS = {
   // v14.82: 검색 노출용 사이트 소개문(홈 meta description·og:description) — 비우면 태그라인을 쓴다.
   site_description: '',
   // v14.82: 관리자 로그인·회원가입 화면 배경·버튼 테마 색(선택) — 비우면 대표색(brand_color) 그대로.
+  // v14.83: 같은 값이 관리자 CMS 전체 테마(상단 바·버튼·강조 카드·탭·링크·포커스) 색으로도 쓰인다.
   login_bg_color: '',
   domain: '',
   site_url: '',

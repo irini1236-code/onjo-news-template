@@ -104,7 +104,7 @@ const adminMjs = read('src/views/admin.mjs');
 assert.ok(adminMjs.includes('name="subtitle" rows="2" maxlength="300"'), '부제 textarea maxlength="300" 유지');
 assert.ok(adminMjs.includes('신규 권장: 최대 2줄 · 줄당 40자'), '부제 라벨 안내 문구');
 assert.ok(adminMjs.includes('id="subtitleCounter" data-max-lines="2" data-max-chars="40"'), '부제 카운터 요소');
-assert.ok(adminMjs.includes('/assets/admin.css?v=29') && adminMjs.includes('/assets/admin.js?v=20'), '캐시 버스터 갱신');
+assert.ok(adminMjs.includes('/assets/admin.css?v=30') && adminMjs.includes('/assets/admin.js?v=20'), '캐시 버스터 갱신');
 assert.ok(!adminMjs.includes('/assets/admin.css?v=20') && !adminMjs.includes('/assets/admin.js?v=14'), '옛 캐시 버스터 제거');
 
 const adminJs = read('src/public/admin.js');
