@@ -3,7 +3,7 @@
 //             편집국이 직접 체크한 ‘탑뉴스’ 지정 기사는 맨 앞 + 지역 제한 예외) · /articles 목록은 순수 최신순 그대로
 //          ② 헤드라인 자동 폴백(reader)·시사픽 magazine ‘최신 뉴스’ 도 같은 분산 엔진
 //          ③ 시사픽 사이드바 칼럼(오피니언) 섹션 — 큰 사진 2×2 반복 대신 맨 위 1건 작은 둥근 프로필(60px) + 아래 3건 제목만
-//          ④ 서브면 좌·우 하단 균형 — .listing-side sticky + 목록 페이지당 기사 수(list_page_size, 기본 12)
+//          ④ 서브면 좌·우 하단 균형 — 목록 페이지당 기사 수 설정(list_page_size, 기본 12) · 관리자 설정 칸
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -189,8 +189,8 @@ assert.ok(css.includes('.sc-op-list li.sc-op-lead a { display: flex; align-items
 assert.ok(css.includes('.sc-op-thumb { flex: none; display: block; width: 60px; height: 60px; border-radius: 14px; overflow: hidden; background: var(--bg-soft); }'), '프로필 60px 둥근 사각');
 assert.ok(css.includes('.sc-op-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 15%; }'), '프로필 object-position center 15%');
 
-/* ---------------------------------- 7) 서브면 좌·우 하단 균형 — sticky + list_page_size(기본 12) ---------------------------------- */
-assert.ok(css.includes('@media (min-width: 1025px) {\n  .listing-side { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }'), 'PC에서 사이드바 sticky');
+/* ---------------------------------- 7) 서브면 좌·우 하단 균형 — list_page_size(기본 12) ---------------------------------- */
+assert.ok(!css.includes('.listing-side { position: sticky'), '사이드바 sticky 없음(사이드바가 화면보다 길면 잘려 보임)');
 assert.ok(reader.includes('function listPageSize(settings)'), 'listPageSize 헬퍼');
 assert.ok(reader.includes('Number.isFinite(n) && n >= 5 && n <= 30 ? n : 12'), '기본 12건(5~30)');
 assert.equal((reader.match(/const pageSize = listPageSize\(ctx\.settings\);/g) || []).length, 2, '/category/* · /articles 두 목록이 list_page_size 사용');
