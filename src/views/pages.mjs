@@ -84,9 +84,14 @@ function listMeta(a) {
 //  · 본문이 비면 부제만, 부제와 본문 첫 문장이 같으면 두 번 쓰지 않는다.
 function listExcerpt(a, settings, max = 360) {
   let text = String((a && a.body) || '');
+  // v14.72: substr(body,1,900) 로 본문이 잘려 끝에 미완성 태그(<img src="data:image… 처럼 '>' 없이 끝남)가 남으면 통째로 버린다
+  //        — 발췌에 &lt;img·data:image 같은 태그 조각이 새지 않게(지니 12:02 리뷰 회귀).
+  text = text.replace(/<[^>]*$/, ' ');
   text = text.replace(/<(?:img|br|hr)\b[^>]*>/gi, ' ').replace(/<\/(?:p|div|li|tr|h[1-6]|figure|figcaption|blockquote)\s*>/gi, ' ').replace(/<[^>]+>/g, '');
   text = text.replace(/&nbsp;/gi, ' ').replace(/&quot;/gi, '"').replace(/&#0*39;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&');
   text = text.replace(/\s+/g, ' ').trim();
+  // v14.72: 그래도 남는 data:image… 조각·미완성 태그 토막은 발췌에서 지운다
+  text = text.replace(/data:image\/[a-z0-9.+-]*[;,]?[a-z0-9=+\/]*/gi, ' ').replace(/<\/?[a-z][^>]*$/i, ' ').replace(/\s+/g, ' ').trim();
   if (!text) return '';
   const names = Array.from(new Set(['굿뉴스365', '시사픽', '온조데일리', (settings && settings.site_name) || ''].filter(Boolean)))
     .map((n) => String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));

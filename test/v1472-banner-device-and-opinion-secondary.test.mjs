@@ -11,7 +11,8 @@ import { initSchema, getAllSettings, categoryScopeIds } from '../src/db.mjs';
 import { bannerSlot, renderWingBanners, bannerDeviceOf, deviceAllows } from '../src/views/layout.mjs';
 import { renderHomePopup } from '../src/views/home.mjs';
 import { bannersPage, bannerFormPage } from '../src/views/admin.mjs';
-import { visibleArticles, listVisibleArticles, countVisible } from '../src/store.mjs';
+import { renderCategoryPage } from '../src/views/pages.mjs';
+import { visibleArticles, listVisibleArticles, listSearchVisible, countVisible } from '../src/store.mjs';
 
 const read = (rel) => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
 const css = read('src/public/style.css');
@@ -21,6 +22,7 @@ const adminView = read('src/views/admin.mjs');
 const adminRoute = read('src/routes/admin.mjs');
 const reader = read('src/routes/reader.mjs');
 const storeSrc = read('src/store.mjs');
+const pages = read('src/views/pages.mjs');
 const home = read('src/views/home.mjs');
 
 /* ---------------------------------- 0) 캐시 버스터 ---------------------------------- */
@@ -180,5 +182,47 @@ for (const rule of [
   '.footer-end .powered-by { grid-column: 1 / -1; justify-self: end; transform: none; }',
 ]) assert.ok(footerCss.includes(rule), rule);
 assert.ok(!css.includes('/* v14.71 추가 요청 — PC 푸터 하단'), '이전 v14.71 푸터 블록 제거');
+
+/* ---------------------------------- 5) 목록 발췌·첫 사진 회귀 (지니 12:02 리뷰 — substr(body,1,900) 경계) ---------------------------------- */
+assert.ok(storeSrc.includes('AS body_img_tag'), '목록 조회에 본문 첫 <img> 앞부분(body_img_tag) 컬럼');
+assert.ok(storeSrc.includes('function fillListImages'), '목록 첫 사진 폴백 헬퍼');
+assert.ok(storeSrc.includes("delete a.body_img_tag"), '헬퍼 컬럼은 응답 행에서 제거');
+assert.ok(pages.includes("text = text.replace(/<[^>]*$/, ' ');"), '잘린 미완성 태그 꼬리 제거');
+assert.ok(pages.includes('data:image'), 'data:image 조각 정리');
+
+const listSettings = { ...st, site_name: '굿뉴스365', site_type: 'feed', site_url: 'https://example.com', enable_translate: '0', donation_enabled: '0' };
+const renderList = (articles) => renderCategoryPage({ settings: listSettings, categories: cats, category: cats[0], children: [], parent: null, siblings: [], articles, total: articles.length, page: 1, totalPages: 1, rankingList: [], sideSections: [], banners: {}, tickerItems: [], lastEdited: '' });
+
+// 5-1) 긴 data:image 태그가 substr 900자에서 중간 잘림 → 발췌에 &lt;img·data:image 가 새지 않는다
+const dataImgBody = '[굿뉴스365] 첫 문단 문장입니다. '.repeat(22) + '<img src="data:image/png;base64,' + 'B'.repeat(3000) + '" alt="데이터 사진">' + ' 마지막 문장.';
+const aCut = Number(ins.run('긴 data 이미지 태그 중간 잘림', '', dataImgBody, fieldId, null, '2026-12-08T00:00:00.000Z', '2026-12-08T00:00:00.000Z', '2026-12-08T00:00:00.000Z').lastInsertRowid);
+const cutRow = listVisibleArticles(db, now, { limit: 60, offset: 0 }).find((r) => r.id === aCut);
+assert.ok(cutRow, '잘린 기사 행');
+assert.equal(Array.from(String(cutRow.body)).length, 900, '목록 본문은 substr 900자');
+assert.ok(!String(cutRow.body).includes('>'), '회귀 조건: 900자 끝이 미완성 <img 태그 중간에서 잘림');
+const cutHtml = renderList([cutRow]);
+const cutEx = /<p class="lc-excerpt[^"]*">([\s\S]*?)<\/p>/.exec(cutHtml);
+assert.ok(cutEx && cutEx[1].length > 20, '잘린 본문도 발췌를 그린다');
+assert.ok(!/&lt;img|&lt;\/?img|<img|data:image/i.test(cutEx[1]), '발췌에 잘린 img 태그·data:image 없음: ' + cutEx[1].slice(-60));
+assert.ok(cutEx[1].includes('첫 문단 문장입니다'), '본문 앞 글자는 그대로');
+
+// 5-2) 대표 이미지가 비어 있고 본문 첫 사진이 900자 뒤 → 목록 첫 사진 폴백(이전엔 사라졌음)
+const lateBody = '현장 취재 소개 문장입니다. '.repeat(70) + '<img src="https://media.example.com/late-photo.jpg" alt="뒤쪽 사진">' + ' 마무리 문장.';
+const aLate = Number(ins.run('본문 뒤쪽 첫 사진 폴백', '', lateBody, fieldId, null, '2026-12-07T00:00:00.000Z', '2026-12-07T00:00:00.000Z', '2026-12-07T00:00:00.000Z').lastInsertRowid);
+const lateRow = listVisibleArticles(db, now, { limit: 60, offset: 0 }).find((r) => r.id === aLate);
+assert.ok(lateRow, '늦은 사진 기사 행');
+assert.ok(!String(lateRow.body).includes('<img'), '회귀 조건: 900자 본문에는 첫 사진이 없음');
+assert.equal(lateRow.image, 'https://media.example.com/late-photo.jpg', '900자 뒤 첫 <img> 를 대표 사진으로 폴백');
+assert.ok(!Object.prototype.hasOwnProperty.call(lateRow, 'body_img_tag'), '헬퍼 컬럼은 응답에서 제거');
+const lateHtml = renderList([lateRow]);
+assert.ok(lateHtml.includes('src="https://media.example.com/late-photo.jpg"'), '목록 썸네일에 900자 뒤 사진 사용');
+// 검색 목록도 같은 폴백
+const foundLate = listSearchVisible(db, '본문 뒤쪽 첫 사진 폴백', now, { limit: 10, offset: 0 }).find((r) => r.id === aLate);
+assert.equal(foundLate && foundLate.image, 'https://media.example.com/late-photo.jpg', '검색 목록도 같은 첫 사진 폴백');
+// 대표 이미지가 있으면 본문 첫 사진으로 덮지 않는다
+const aOwn = Number(ins.run('대표 이미지 있음', '', lateBody, fieldId, null, '2026-12-06T00:00:00.000Z', '2026-12-06T00:00:00.000Z', '2026-12-06T00:00:00.000Z').lastInsertRowid);
+db.prepare('UPDATE articles SET image = ? WHERE id = ?').run('https://media.example.com/own.jpg', aOwn);
+const ownRow = listVisibleArticles(db, now, { limit: 60, offset: 0 }).find((r) => r.id === aOwn);
+assert.equal(ownRow.image, 'https://media.example.com/own.jpg', '대표 이미지 우선');
 
 console.log('PASS v1472-banner-device-and-opinion-secondary');

@@ -48,11 +48,25 @@ export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = 
 //  · 카드에 필요한 컬럼만 고르고 본문은 앞 900자(substr)만 읽는다(전체 본문 로드 안 함).
 //  · 조건·정렬·인덱스 사용은 visibleArticles 와 같고, 홈·API·관리자는 기존 visibleArticles 를 그대로 쓴다.
 const LIST_SELECT = `SELECT a.id, a.title, a.subtitle, substr(a.body, 1, 900) AS body, a.image, a.image_caption, a.image_alt,
+  CASE WHEN instr(lower(a.body), '<img') > 0 THEN substr(a.body, instr(lower(a.body), '<img'), 1200) ELSE '' END AS body_img_tag,
   a.article_type, a.video_url, a.video_orientation, a.status, a.embargo_at, a.published_at, a.created_at,
   c.name AS category_name, c.slug AS category_slug, c.parent_id AS category_parent_id,
   cp.name AS parent_category_name, cp.slug AS parent_category_slug, sc.name AS secondary_category_name, sc.slug AS secondary_category_slug,
   ${EFFECTIVE_TIME_SQL} AS effective_at
   FROM articles a LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id LEFT JOIN categories sc ON sc.id=a.secondary_category_id`;
+
+// v14.72: 목록 전용 행의 첫 사진 폴백(지니 12:02 리뷰 회귀) — 대표 사진(image)이 비어 있는 기사는
+//   substr(body,1,900) 밖(900자 뒤)에 첫 <img> 가 있어도 앞 1200자(body_img_tag)에서 첫 사진을 찾아 채운다.
+//   원문 body·DB 값은 그대로이고 목록 응답 객체에만 image 를 보충한다.
+function fillListImages(rows) {
+  for (const a of rows || []) {
+    if (!a || !Object.prototype.hasOwnProperty.call(a, 'body_img_tag')) continue;
+    const tag = a.body_img_tag;
+    delete a.body_img_tag;
+    if (!String(a.image || '').trim() && tag) a.image = firstBodyImage(tag);
+  }
+  return rows;
+}
 
 export function listVisibleArticles(db, now, { limit = 15, offset = 0, categoryIds = null } = {}) {
   const where = [VISIBLE_SQL];
@@ -62,22 +76,22 @@ export function listVisibleArticles(db, now, { limit = 15, offset = 0, categoryI
     params.push(...categoryIds, ...categoryIds);
   }
   params.push(limit, offset);
-  return db.prepare(`${LIST_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(...params);
+  return fillListImages(db.prepare(`${LIST_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(...params));
 }
 
 export function listSearchVisible(db, q, now, { limit = 12, offset = 0 } = {}) {
   const fq = ftsQuery(q);
   if (fq) {
     try {
-      return db.prepare(`${LIST_SELECT} JOIN articles_fts ON articles_fts.rowid = a.id
+      return fillListImages(db.prepare(`${LIST_SELECT} JOIN articles_fts ON articles_fts.rowid = a.id
         WHERE ${VISIBLE_SQL} AND articles_fts MATCH ?
-        ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, fq, limit, offset);
+        ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, fq, limit, offset));
     } catch { /* FTS5 미지원·오류 → LIKE 폴백 */ }
   }
   const pat = likePattern(q);
-  return db.prepare(`${LIST_SELECT}
+  return fillListImages(db.prepare(`${LIST_SELECT}
     WHERE ${VISIBLE_SQL} AND (a.title LIKE ? ESCAPE '\\' OR a.subtitle LIKE ? ESCAPE '\\' OR a.body LIKE ? ESCAPE '\\' OR a.reporter LIKE ? ESCAPE '\\')
-    ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, pat, pat, pat, pat, limit, offset);
+    ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, pat, pat, pat, pat, limit, offset));
 }
 
 export function countVisible(db, now, { categoryId = null, categoryIds = null, articleType = null } = {}) {
