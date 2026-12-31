@@ -248,9 +248,9 @@ try {
     assert.equal(row(idEmb2).status, 'draft', '일괄 등록대기(명시적 취소)는 허용');
     assert.equal(row(idEmb2).embargo_at, null, '등록대기로 내리면 엠바고 해제 시각 제거');
 
-    // (i) 손대지 않은 파일 확인
+    // (i) 손대지 않은 파일 확인 — v14.78: 온조 API 에도 미래 엠바고 가드(R23)가 생겨 관리자 전용 helper·문구만 확인한다
     const apiSrc = readFileSync(new URL('../src/routes/api.mjs', import.meta.url), 'utf8');
-    assert.ok(!apiSrc.includes('normalizeReporterName') && !apiSrc.includes('엠바고 해제 시각 전에는'), 'api.mjs 무변경');
+    assert.ok(!apiSrc.includes('normalizeReporterName') && !apiSrc.includes('해제 시각을 지우거나 엠바고 해제 후 출력하세요'), 'api.mjs 에 관리자 전용 가드 없음');
     const aiSrc = readFileSync(new URL('../src/ai.mjs', import.meta.url), 'utf8');
     assert.ok(!aiSrc.includes('v14.69'), 'ai.mjs 무변경');
   }

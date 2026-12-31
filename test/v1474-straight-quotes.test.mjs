@@ -35,6 +35,8 @@ assert.equal(normalizeQuotes(htmlIn), htmlOut, 'HTML <a> 속성·URL 보존 · �
 const imgHtml = '문단 “설명”\n\n<img src="/uploads/photo.jpg" alt="‘사진’ 설명"> 다음 ‘인용’이다.';
 assert.equal(normalizeQuotes(imgHtml), '문단 "설명"\n\n<img src="/uploads/photo.jpg" alt="‘사진’ 설명"> 다음 \'인용\'이다.', '본문 <img> 태그 속성 보존');
 assert.equal(normalizeQuotes('<img src="/a.jpg" alt="‘그대로’">'), '<img src="/a.jpg" alt="‘그대로’">', '태그뿐이면 무변경');
+// v14.78 회귀: 속성값 안에 `>` 가 있어도 태그를 끊지 않고 HTML 구조를 보존한다
+assert.equal(normalizeQuotes('<img src="x" alt="A > “B”">본문 “인용” ‘강조’'), '<img src="x" alt="A > “B”">본문 "인용" \'강조\'', '속성값 `>` 경계 — 태그 보존 · 바깥 글자만 직선화');
 // 두 번 적용해도 같은 결과(멱등)
 const once = normalizeQuotes(htmlIn);
 assert.equal(normalizeQuotes(once), once, '멱등');

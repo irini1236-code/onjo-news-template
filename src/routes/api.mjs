@@ -345,6 +345,9 @@ export async function createArticle(ctx, res) {
   const embargoRaw = pick(f, ['embargo_at', 'embargoAt', 'publish_at', 'publishAt', 'reserved_at'], 60);
   const embargoAt = parseKstInput(embargoRaw);
   if (status === 'embargo' && !embargoAt) return apiError(res, 400, 'missing_embargo_at', 'status=embargo 일 때 embargo_at(예약 시각)이 필요합니다. 예: "2026-12-28 09:00"');
+  // v14.78: 미래 엠바고 안전 가드(R23) — 해제 시각이 아직 오지 않은 엠바고 기사를 published 로 보내면 조기 공개를 막는다(미디어 저장 전).
+  if (status === 'published' && embargoAt && Date.parse(embargoAt) > Date.now())
+    return apiError(res, 409, 'embargo_not_over', '엠바고 해제 시각 전에는 출력할 수 없습니다. 해제 시각 이후에 출력하거나 status=embargo 로 예약하세요.', { embargo_at: embargoAt });
 
   const catRaw = pick(f, ['category_slug', 'categorySlug', 'category', 'section'], 120);
   const secRaw=pick(f,['category_secondary','secondary_category','secondary_category_slug'],120);
@@ -639,6 +642,21 @@ export async function patchArticle(ctx, res, id) {
   const setVal = (col, val, key) => { sets.push(`${col} = ?`); params.push(val); updated.push(key || col); };
   const now = nowIso();
 
+  // v14.78: 미래 엠바고 안전 가드(R23) — 사진 저장·공개 승격 등 미디어 처리 전에 먼저 검사한다.
+  //   published 로 전환·유지하려는 요청인데 요청의 embargo_at 이 미래이거나, 기존 레코드의 미래 embargo_at 이 해제 전이면 409 로 거부한다.
+  //   (요청에서 embargo_at 을 비워 보내도 기존 엠바고 해제 시각을 앞당겨 우회하지 못한다 — 해제 시각 이후에만 출력 가능)
+  if (hasField(f, ['status']) ? normStatus(f.status) === 'published' : existing.status === 'published') {
+    const reqEmbargoAt = hasField(f, ['embargo_at', 'embargoAt', 'publish_at', 'publishAt', 'reserved_at'])
+      ? parseKstInput(pick(f, ['embargo_at', 'embargoAt', 'publish_at', 'publishAt'], 60)) : null;
+    const nowMs = Date.now();
+    const reqMs = reqEmbargoAt ? Date.parse(reqEmbargoAt) : NaN;
+    const storedMs = existing.embargo_at ? Date.parse(String(existing.embargo_at)) : NaN;
+    const reqBlocked = Number.isFinite(reqMs) && reqMs > nowMs;
+    const storedBlocked = existing.status !== 'published' && Number.isFinite(storedMs) && storedMs > nowMs;
+    if (reqBlocked || storedBlocked)
+      return apiError(res, 409, 'embargo_not_over', '엠바고 해제 시각 전에는 출력할 수 없습니다. 해제 시각 이후에 출력하세요.', { embargo_at: storedBlocked ? existing.embargo_at : reqEmbargoAt });
+  }
+
   if (hasField(f, ['title', 'headline', 'subject'])) {
     const t = normalizeQuotes(pick(f, ['title', 'headline', 'subject'], 200));
     if (!t) return apiError(res, 400, 'invalid_title', '제목은 비울 수 없습니다.');
@@ -742,6 +760,11 @@ export async function patchArticle(ctx, res, id) {
     setVal('image_caption', normalizeQuotes(cc.caption));
     setVal('image_credit', cc.credit);
   }
+  // v14.78: image_alt 갱신(R57) — 일반 PATCH 에도 alt 를 받아 트림·직선따옴표 정규화 후 저장한다.
+  //   (신년사·송년사·인사말 원문 보존 기사도 캡션·alt 는 직선 통일 — 본문만 원문 유지)
+  if (hasField(f, ['image_alt'])) {
+    setVal('image_alt', normalizeQuotes(pick(f, ['image_alt'], 250)));
+  }
 
   // image replacement / removal
   // v14.56: 이번 수정으로 공개(published)가 되는 기사만 공개 경로에 올리고, 등록대기·엠바고 기사 사진은 비공개 보관한다.
@@ -843,7 +866,7 @@ export async function patchArticle(ctx, res, id) {
     const emIdx = updated.indexOf('reporter_email');
     if (emIdx >= 0 && emailAutoFilled) params[emIdx] = String(freshAuthor.email || '').slice(0, 80);
   }
-  if (updated.includes('image')) { setVal('image_alt',''); setVal('image_sha256',''); setVal('image_input_sha256',''); }
+  if (updated.includes('image')) { if (!updated.includes('image_alt')) setVal('image_alt',''); setVal('image_sha256',''); setVal('image_input_sha256',''); }
   if (!sets.length) return sendJson(res, 200, { ok: true, id, updated: [], article: articlePublic(ctx.settings, existing) });
   sets.push('image_empty_confirmed=0');
   setVal('updated_at', now, 'updated_at');

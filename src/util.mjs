@@ -297,18 +297,37 @@ export function normalizeArticleBody(text) {
  *  · 문자열이 아니면 그대로 돌려준다(호출부의 타입 검증 보호).
  *  예: normalizeQuotes('‘국감 우수의원’') → "'국감 우수의원'"
  *  예: normalizeQuotes('인용 “발언” <img src="/a.jpg" alt="‘사진’">') → '인용 "발언" <img src="/a.jpg" alt="‘사진’">'
+ *  v14.78: HTML 태그 스캐너 — 속성값(따옴표 안)의 `>` 에서 태그를 끊지 않는다.
+ *  예: normalizeQuotes('<img src="x" alt="A > “B”">본문 “인용”') → '<img src="x" alt="A > “B”">본문 "인용"'
  */
 export function normalizeQuotes(str) {
   if (typeof str !== 'string' || !str) return str;
   if (!/[\u2018\u2019\u201C\u201D]/.test(str)) return str;
   const straight = (part) => part.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"');
-  const tagRe = /<\/?[A-Za-z][^<>]*>/g;
+  // v14.78: 태그 안쪽을 스캔할 때 따옴표(" · ') 안의 `>` 는 태그 끝으로 보지 않는다 —
+  //   HTML 태그/속성은 한 덩이 그대로 보존하고, 태그 바깥 텍스트 노드만 직선따옴표로 바꾼다.
+  const atTagStart = (s, i) => s[i] === '<' && (/[A-Za-z]/.test(s[i + 1] || '') || (s[i + 1] === '/' && /[A-Za-z]/.test(s[i + 2] || '')));
   let out = '';
   let last = 0;
-  let m;
-  while ((m = tagRe.exec(str))) {
-    out += straight(str.slice(last, m.index)) + m[0];
-    last = m.index + m[0].length;
+  let i = 0;
+  while (i < str.length) {
+    if (!atTagStart(str, i)) { i++; continue; }
+    let j = i + 1;
+    let quote = '';
+    while (j < str.length) {
+      const c = str[j];
+      if (quote) { if (c === quote) quote = ''; }
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === '>') break;
+      j++;
+    }
+    if (j < str.length && str[j] === '>') {
+      out += straight(str.slice(last, i)) + str.slice(i, j + 1);
+      last = j + 1;
+      i = j + 1;
+    } else {
+      i++; // 닫는 '>' 가 없는 '<' 는 태그가 아니라 일반 글자로 둔다
+    }
   }
   return out + straight(str.slice(last));
 }
