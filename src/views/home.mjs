@@ -367,7 +367,9 @@ export function magazineHome(d) {
   const roll = (hero || []).slice(0, 5);
   const rollIds = new Set(roll.map((a) => a.id));
   // v6: 최신 뉴스는 롤링 헤드라인에 이미 나온 기사를 빼고 채운다(부족분만 fallback).
-  const latest = ((d.latestPool && d.latestPool.length) ? d.latestPool : rest.filter((a) => !rollIds.has(a.id))).slice(0, 8);
+  // v14.73: ‘최신 뉴스’도 지역 분산 — 같은 지역(세종·충남 등)이 8칸을 도배하지 않게 골라 담는다(부족분은 2건 → 최신순 폴백).
+  const latestPool = (d.latestPool && d.latestPool.length) ? d.latestPool : rest.filter((a) => !rollIds.has(a.id));
+  const latest = diversifyTopNews(latestPool, 8, { maxPerRegion: TOP_NEWS_MAX_PER_REGION });
   const topBanner = bannerSlot('top', banners, 'ad-wide');
   const strip = bannerSlot('strip', banners);
   const sideBanner = bannerSlot('side', banners);
@@ -626,6 +628,56 @@ function cleanHomeSummary(a, max = 96) {
   return truncate(text || raw, max);
 }
 
+/* ---------------------------------- v14.73 홈 탑뉴스 지역 분산 엔진 ---------------------------------- */
+
+// v14.73: 탑뉴스 ‘지역’ 버킷 키 — 같은 지역 기사가 한 슬롯을 도배하지 않게 묶는 단위.
+//   ① 기사에 지역(region_secondary, 없으면 region_primary)이 적혀 있으면 그 지역
+//   ② 없으면 지역 보도자료(local)의 하위 카테고리(천안시·세종시·아산시…)면 그 카테고리 slug
+//   ③ 둘 다 없으면 미지정 버킷 '' — 시도·정치·사회 기사는 '미지정' 한 버킷으로 묶여 역시 1칸씩만 먼저 들어간다.
+export function topNewsRegionKey(a) {
+  if (!a) return '';
+  const rs = String(a.region_secondary || '').trim();
+  if (rs) return rs;
+  const slug = String(a.category_slug || '').trim();
+  const pslug = String(a.parent_category_slug || '').trim();
+  const pname = String(a.parent_category_name || '').trim();
+  if (slug && (pslug === 'local' || /지역\s*보도자료/.test(pname))) return slug;
+  const rp = String(a.region_primary || '').trim();
+  if (rp) return rp;
+  return '';
+}
+
+// v14.73: 홈 탑뉴스 지역 분산 선택 — 후보(순서 = 우선순위: 편집국 지정 주요뉴스 → 최신순)에서 limit건을 고른다.
+//   · 1차: 지역 버킷마다 maxPerRegion(기본 1)건까지만 — 천안 6건이 몰려와도 천안은 1건만 먼저 들어간다.
+//   · 2차: 자리가 남으면 버킷마다 maxPerRegion+1(2)건까지 — 후보가 한두 지역뿐일 때의 완충.
+//   · 3차: 그래도 남으면 지역 제한 없이 후보 순서대로 — 빈 칸 없이 최신순으로 안전 폴백.
+export function diversifyTopNews(candidates, limit, { maxPerRegion = 1 } = {}) {
+  const list = (Array.isArray(candidates) ? candidates : []).filter(Boolean);
+  const n = Math.max(0, Math.floor(Number(limit) || 0));
+  const cap = Math.max(1, Math.floor(Number(maxPerRegion) || 1));
+  if (!n || !list.length) return [];
+  const out = [];
+  const used = new Set();
+  const counts = new Map();
+  const pass = (allowed) => {
+    for (const a of list) {
+      if (out.length >= n) break;
+      if (used.has(a.id)) continue;
+      const key = topNewsRegionKey(a) || '__none__';
+      if ((counts.get(key) || 0) >= allowed) continue;
+      out.push(a); used.add(a.id);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+  };
+  pass(cap);
+  if (out.length < n) pass(cap + 1);
+  if (out.length < n) pass(Infinity);
+  return out;
+}
+
+// v14.73: 탑뉴스 자동 채움의 지역별 1차 상한(1건 → 자리가 남으면 2건 → 최신순 폴백).
+export const TOP_NEWS_MAX_PER_REGION = 1;
+
 // v14.6 D타입 첫 화면 에디토리얼 선정 — 3/4 메인 포스터 + 1/4 롤링 목록(헤드라인 후보 4건)을 맨 앞에,
 // v14.10: 그 아래 'THE BRIEF 주요 뉴스 01·02·03' 3단 브리핑을 없애고 탑뉴스 카드 그리드 4건으로 바꾼다.
 // 탑뉴스 카드 = 커버에 안 나온 기사 중 사진 있는 최신 일반기사 → 사진 있는 기사 → 최신 기사 순으로 채운다(v14.19: 톱기사 체크 우선 없이 최신 발행순).
@@ -655,10 +707,12 @@ export function pickFeedEditorial(d, { heroCount = 4, topCount = 8 } = {}) {
   }
   const heroPicked = new Set(heroSlides.map((a) => a.id));
   const designatedIds = new Set(designated.map((a) => a.id));
-  for (const a of ordered) {
-    if (heroSlides.length >= heroCount) break;
-    if (heroPicked.has(a.id) || designatedIds.has(a.id) || !hasImg(a)) continue;
-    heroSlides.push(a); heroPicked.add(a.id);
+  // v14.73: 헤드라인 자동 채움도 지역 분산 — 지정 헤드라인이 모자랄 때 한 지역 기사로 커버가 도배되지 않게.
+  if (heroSlides.length < heroCount) {
+    const heroPool = ordered.filter((a) => !heroPicked.has(a.id) && !designatedIds.has(a.id) && hasImg(a));
+    for (const a of diversifyTopNews(heroPool, heroCount - heroSlides.length, { maxPerRegion: TOP_NEWS_MAX_PER_REGION })) {
+      heroSlides.push(a); heroPicked.add(a.id);
+    }
   }
   for (const a of designated) {
     if (heroSlides.length >= heroCount) break;
@@ -666,18 +720,13 @@ export function pickFeedEditorial(d, { heroCount = 4, topCount = 8 } = {}) {
     heroSlides.push(a); heroPicked.add(a.id);
   }
   if (!heroSlides.length) {
-    heroSlides.push(ordered[0]);
-    const heroTakenFb = new Set([ordered[0].id]);
-    const takeHeroFb = (pred, need) => {
-      for (const a of ordered) {
-        if (heroSlides.length >= heroCount || need <= 0) break;
-        if (heroTakenFb.has(a.id) || !pred(a)) continue;
-        heroSlides.push(a); heroTakenFb.add(a.id); need -= 1;
-      }
-    };
-    takeHeroFb((a) => isNews(a) && !!a.image, heroCount - 1);
-    takeHeroFb((a) => !!a.image, heroCount - heroSlides.length);
-    takeHeroFb(() => true, heroCount - heroSlides.length);
+    // v14.73: 폴백 헤드라인도 지역 분산 — 사진 있는 일반기사 → 사진 있는 기사 → 나머지 순, 각 최신순.
+    const fbPool = [
+      ...ordered.filter((a) => isNews(a) && !!a.image),
+      ...ordered.filter((a) => !(isNews(a) && !!a.image) && !!a.image),
+      ...ordered.filter((a) => !a.image),
+    ];
+    heroSlides = diversifyTopNews(fbPool, heroCount, { maxPerRegion: TOP_NEWS_MAX_PER_REGION });
   }
   const heroTaken = new Set(heroSlides.map((a) => a.id));
   const restOrdered = ordered.filter((a) => !heroTaken.has(a.id));
@@ -702,18 +751,21 @@ export function pickFeedEditorial(d, { heroCount = 4, topCount = 8 } = {}) {
     if (!a || heroTaken.has(a.id) || topNewsPicked.has(a.id)) continue;
     topNews.push(a); topNewsPicked.add(a.id);
   }
-  const takeTop = (pred, n) => {
-    const out = [];
-    for (const a of restOrdered) {
-      if (out.length >= n) break;
-      if (topNewsPicked.has(a.id) || picked.has(a.id) || !pred(a)) continue;
-      out.push(a); topNewsPicked.add(a.id);
+  // v14.73: 탑뉴스 자동 채움 — 편집국이 직접 체크한 ‘탑뉴스’(is_top_news)는 위에서 이미 맨 앞(지역 제한 예외)이고,
+  //   나머지 자리는 같은 지역(시·군·구)이 슬롯을 도배하지 않게 지역 분산(diversifyTopNews)으로 고른다.
+  //   후보 순서(사진 있는 일반기사 → 사진 있는 기사 → 나머지, 각 최신순)는 그대로 두고 고르기만 분산한다.
+  const autoTop = Math.max(0, TOP_NEWS_N - topNews.length);
+  if (autoTop > 0) {
+    const pool = restOrdered.filter((a) => !topNewsPicked.has(a.id) && !picked.has(a.id));
+    const tiered = [
+      ...pool.filter((a) => isNews(a) && !!a.image),
+      ...pool.filter((a) => !(isNews(a) && !!a.image) && !!a.image),
+      ...pool.filter((a) => !a.image),
+    ];
+    for (const a of diversifyTopNews(tiered, autoTop, { maxPerRegion: TOP_NEWS_MAX_PER_REGION })) {
+      topNews.push(a); topNewsPicked.add(a.id);
     }
-    return out;
-  };
-  topNews.push(...takeTop((a) => isNews(a) && !!a.image, TOP_NEWS_N - topNews.length));
-  if (topNews.length < TOP_NEWS_N) topNews.push(...takeTop((a) => !!a.image, TOP_NEWS_N - topNews.length));
-  if (topNews.length < TOP_NEWS_N) topNews.push(...takeTop(() => true, TOP_NEWS_N - topNews.length));
+  }
   return { heroSlides, topNews };
 }
 

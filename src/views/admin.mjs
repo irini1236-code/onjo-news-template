@@ -1570,6 +1570,9 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
       <label class="adm-field" id="ranking-days-setting"><span>많이 본 뉴스 집계 기간 (일) <small>기사 상세 등 서브면의 ‘많이 본 뉴스’에 최근 이 일수 이내 발행 기사만 노출합니다(기본 15일 · 1~365일). 최근 기간에 기사가 부족할 때만 오래된 기사로 부족분을 채웁니다.</small></span>
         <input type="number" name="ranking_days" min="1" max="365" step="1" value="${esc(s.ranking_days || '15')}" style="max-width:140px">
       </label>
+      <label class="adm-field" id="list-page-size-setting"><span>목록 페이지당 기사 수 <small>전체기사·카테고리·지역 보도자료 등 서브면 목록 한 페이지에 보여 줄 기사 수(5~30 · 기본 12). 오른쪽 사이드바 높이에 맞춰 조절하면 좌·우 하단 끝선이 비슷해집니다.</small></span>
+        <input type="number" name="list_page_size" min="5" max="30" step="1" value="${esc(s.list_page_size || '12')}" style="max-width:140px">
+      </label>
     </section>
 
     <section class="adm-card" id="side-sections">

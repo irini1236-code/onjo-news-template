@@ -2756,3 +2756,23 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   .footer-end { display: grid; grid-template-columns: auto auto; align-content: space-between; align-items: center; justify-items: end; gap: 10px 8px; }
   .footer-end .powered-by { grid-column: 1 / -1; justify-self: end; transform: none; }
 }
+
+/* v14.73 — ① 서브면 좌·우 하단 균형: PC(≥1025px)에서 목록이 사이드바보다 길어도
+   오른쪽이 비지 않게 사이드바(.listing-side)가 스크롤을 부드럽게 따라오는 sticky 로.
+   배너·모듈을 켜고 꺼도 자동으로 균형이 맞는다(사이드바가 화면보다 길면 자체 스크롤). */
+@media (min-width: 1025px) {
+  .listing-side { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .listing-side::-webkit-scrollbar { width: 6px; }
+  .listing-side::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, .18); border-radius: 6px; }
+}
+/* ② 서브면 사이드바 오피니언·칼럼 섹션 — 같은 필자 사진이 2×2로 반복되지 않게
+   맨 위 1건만 작은 둥근 프로필(60px · object-position center 15%), 아래 3건은 깔끔한 제목만. */
+.sc-op-list { display: flex; flex-direction: column; }
+.sc-op-list li a { display: block; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.sc-op-list li:last-child a { border-bottom: 0; padding-bottom: 2px; }
+.sc-op-list .sc-op-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; font-weight: 600; line-height: 1.45; letter-spacing: -.01em; }
+.sc-op-list li a:hover .sc-op-title { color: var(--brand); }
+.sc-op-list li.sc-op-lead a { display: flex; align-items: flex-start; gap: 12px; padding-top: 8px; }
+.sc-op-thumb { flex: none; display: block; width: 60px; height: 60px; border-radius: 14px; overflow: hidden; background: var(--bg-soft); }
+.sc-op-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 15%; }
+.sc-op-list li.sc-op-lead .sc-op-title { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; }

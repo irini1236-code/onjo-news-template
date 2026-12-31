@@ -1351,6 +1351,13 @@ export async function settingsPost(ctx) {
       const cn = parseInt(String(cur.ranking_days || '15'), 10);
       return Number.isFinite(cn) && cn >= 1 && cn <= 365 ? String(cn) : '15';
     })(),
+    // v14.73: 서브면 목록 페이지당 기사 수(5~30 · 기본 12) — 디폴트 12건(기존 15건에서 3건 축소).
+    list_page_size: (() => {
+      const n = parseInt(String(f.list_page_size || '').trim(), 10);
+      if (Number.isFinite(n) && n >= 5 && n <= 30) return String(n);
+      const cn = parseInt(String(cur.list_page_size || '12'), 10);
+      return Number.isFinite(cn) && cn >= 5 && cn <= 30 ? String(cn) : '12';
+    })(),
     side_cat_1: (() => { const w = str(f.side_cat_1, 60); return w && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(w) ? w : ''; })(),
     side_cat_2: (() => { const w = str(f.side_cat_2, 60); return w && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(w) ? w : ''; })(),
     side_cat_3: (() => { const w = str(f.side_cat_3, 60); return w && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(w) ? w : ''; })(),

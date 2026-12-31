@@ -35,7 +35,16 @@ function sideCatSections(sections, settings = null) {
     const items = raw.filter((a) => a && a.image).concat(raw.filter((a) => a && !a.image));
     const head = `<header class="side-box-head"><h3>${esc(sec.name)}</h3><a class="side-more" href="${categoryHref(settings, sec.slug)}">더보기 ${ICON.chevron}</a></header>`;
     let body = '';
-    if (idx === 0) {
+    // v14.73: 오피니언·칼럼·기자수첩 섹션은 2×2 포토 그리드 대신 깔끔한 세로 목록으로 —
+    //   같은 필자 프로필 사진이 4번 반복되지 않게 맨 위 1건만 작은 둥근 프로필(60px · center 15%), 아래 3건은 제목만.
+    const isOpSec = ['opinion', 'column', 'reporter-note', 'guest'].includes(String(sec.slug || ''))
+      || /오피니언|칼럼|기자수첩|특별기고/.test(String(sec.name || '').replace(/\s+/g, ''));
+    if (isOpSec) {
+      const list = items.slice(0, 4);
+      const lead = list[0];
+      const rest = list.slice(1);
+      body = `<ul class="sc-op-list">${lead ? `<li class="sc-op-lead"><a href="/article/${lead.id}">${lead.image ? `<span class="sc-op-thumb">${thumbHtml(lead)}</span>` : ''}<span class="sc-op-title">${esc(lead.title)}</span></a></li>` : ''}${rest.map((a) => `<li><a href="/article/${a.id}"><span class="sc-op-title">${esc(a.title)}</span></a></li>`).join('')}</ul>`;
+    } else if (idx === 0) {
       // v14.22: 첫 위젯(현장n이슈 등)도 지역 보도자료처럼 ‘왼쪽 사진 + 오른쪽 제목’ 가로 목록 — 사진은 조금 더 크게(112×72).
       const list0 = items.slice(0, 5);
       body = `<ul class="sc-list sc-list-lg">${list0.map((a) => `<li${a.image ? '' : ' class="sc-li-noimg"'}><a href="/article/${a.id}">${a.image ? `<span class="sc-thumb-lg">${thumbHtml(a)}</span>` : ''}<span class="sc-row-title">${esc(a.title)}</span></a></li>`).join('')}</ul>`;

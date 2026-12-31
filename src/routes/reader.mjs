@@ -8,7 +8,7 @@ import { getAllSettings, listCategories, topCategories, publicRootCategories, is
 import * as store from '../store.mjs';
 import { issueCaptcha, svgFromToken } from '../captcha.mjs';
 import { getSessionUser, hashPassword, createSession, setSessionCookie, checkCsrf, normalizeRole, isAdminRole, canDeleteComment } from '../auth.mjs';
-import { renderHomePage, pickFeedEditorial } from '../views/home.mjs';
+import { renderHomePage, pickFeedEditorial, diversifyTopNews, TOP_NEWS_MAX_PER_REGION } from '../views/home.mjs';
 import { resolveHomeModules, editorialCounts, moduleOpts } from '../home-modules.mjs';
 import {
   renderCategoryPage, renderAllArticlesPage, renderSearchPage, renderMediaListPage, renderVideoListPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
@@ -39,6 +39,13 @@ function leadWithPhoto(list, leadCount = 1) {
     arr.splice(k, 0, pick);
   }
   return arr;
+}
+
+// v14.73: 서브면 목록 기본 페이지당 기사 수 — 설정 list_page_size(5~30, 기본 12).
+//   왼쪽 목록과 오른쪽 사이드바의 하단 끝선이 비슷해지도록 고객사별로 조절할 수 있다(비어 있으면 12건).
+function listPageSize(settings) {
+  const n = parseInt(String((settings && settings.list_page_size) || ''), 10);
+  return Number.isFinite(n) && n >= 5 && n <= 30 ? n : 12;
 }
 
 // v14.14: 영상 카테고리 — 설정 `video_category_slug` 에 해당하는 카테고리(없거나 비었으면 null).
@@ -122,7 +129,12 @@ export function home(ctx, res) {
   const { db, now } = ctx;
   const all = store.visibleArticles(db, now, { limit: 120 });
   // 헤드라인 톱기사 묶음(최신순) — 타입 A: 1~3위 슬라이드 캐러셀 + 4~6위 가운데 카드 3장. 타입 B: 1~5위 롤링.
-  const hero = store.headlineStories(db, now, 6);
+  let hero = store.headlineStories(db, now, 6);
+  // v14.73: 편집국이 ‘헤드라인’(is_top)으로 직접 지정한 기사가 하나도 없을 때 headlineStories 가 돌려주는
+  //        최신 6건 자동 폴백도 지역이 한쪽으로 쏠리지 않게 — 최신 48건 후보에서 지역 분산(1건→2건→최신순)으로 다시 고른다.
+  if (hero.length && !hero.some((a) => a && Number(a.is_top) === 1)) {
+    hero = diversifyTopNews(store.visibleArticles(db, now, { limit: 48 }), 6, { maxPerRegion: TOP_NEWS_MAX_PER_REGION });
+  }
   // v14.52: 관리자 ‘노출 위치 [✓] 탑뉴스’(is_top_news=1) 기사 — 탑뉴스 카드 앞자리에 먼저 배치한다.
   const topNewsDesignated = store.topNewsStories(db, now, 12);
   const top = hero[0] || all[0] || null;
@@ -324,7 +336,7 @@ export function category(ctx, res, slug, query) {
   // v14.14: 영상 카테고리(굿뉴스TV 등)는 일반 목록이 아니라 온조 영상 템플릿 화면으로 렌더링한다.
   if (isVideoCategory(ctx.settings, cat.slug)) return renderVideoTemplate(ctx, res, { vcat: cat, page });
   // v14.12 카테고리 목록도 전체기사와 같은 페이지당 15건 — 우측 사이드바 높이와 좌우 균형.
-  const pageSize = 15;
+  const pageSize = listPageSize(ctx.settings);
   const children = childCategories(ctx.categories, cat.id);
   const parent = cat.parent_id != null ? (ctx.categories.find((c) => Number(c.id) === Number(cat.parent_id)) || null) : null;
   const siblings = parent ? childCategories(ctx.categories, parent.id) : [];
@@ -345,7 +357,7 @@ export function category(ctx, res, slug, query) {
 // 전체기사 목록(/articles) — 상단 메뉴 ‘전체’. 최신 발행순 + 페이지네이션 + 사이드바.
 export function allArticles(ctx, res, query) {
   const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
-  const pageSize = 15;
+  const pageSize = listPageSize(ctx.settings);
   const total = store.countVisible(ctx.db, ctx.now);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   // v14.71: 목록 카드 전용 가벼운 조회(본문 앞 900자 발췌)
