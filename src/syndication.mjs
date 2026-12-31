@@ -177,7 +177,7 @@ export function buildZumXml(db, settings, opts = {}) {
   xml += '</channel>\n';
 
   for (const a of rows) {
-    const report = kstStamp(a.published_at || a.created_at);
+    const report = kstStamp(a.created_at || a.published_at); // 옛 report_date = wr_datetime(등록 시각)
     const createdMs = Date.parse(a.created_at || '');
     const updatedMs = Date.parse(a.updated_at || '');
     const modified = Number.isFinite(createdMs) && Number.isFinite(updatedMs) && updatedMs > createdMs;

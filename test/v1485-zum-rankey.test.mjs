@@ -100,6 +100,7 @@ assert.ok(b1.includes('<image><![CDATA[ https://media.onjo.kr/goodnews365/tenant
 assert.ok(b1.includes('<url><![CDATA[ https://www.goodnews365.net/article/348101 ]]></url>'), 'canonical article URL');
 const b2 = blocks.find((b) => b.includes(`<newsId>${a2Id}</newsId>`));
 assert.ok(b2.includes('<status>U</status>') && b2.includes('<modify_date>2026-12-31 20:00:00</modify_date>'), 'edited article status U + modify_date');
+assert.ok(b2.includes('<report_date>2026-12-31 18:00:00</report_date>'), 'report_date = created_at(wr_datetime) KST like old');
 const b3 = blocks.find((b) => b.includes(`<newsId>${a3Id}</newsId>`));
 assert.ok(b3.includes('<image><![CDATA[ https://www.goodnews365.net/pwa-icon/512.png ]]></image>'), 'fallback image when none');
 assert.ok(xml.trim().endsWith('</zum>') && xml.includes('<name><![CDATA[ 굿뉴스365 ]]></name>') && xml.includes('<url>https://www.goodnews365.net</url>'), 'channel name/url');
