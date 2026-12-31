@@ -264,6 +264,47 @@ export function normalizeArticleBody(text) {
   return s;
 }
 
+/**
+ * v14.66: 타사 이관 부제 무손실 정규화 헬퍼 — 타사 홈페이지·CMS 에서 옮겨 온 부제를 '원 기사 그대로' 보존한다.
+ *  원칙: "타사 이전은 그 회사 것 그대로 옮겨줘야 해. 현재 온조 기준에 맞춰서 옮기면 안돼."
+ *  · 줄바꿈: \r\n · \r → \n
+ *  · <br> · <br/> · <br /> (속성 포함) · </p><p> 문단 경계 → \n  (개행은 절대 평탄화하지 않는다)
+ *  · 허용된 HTML 서식 태그(p·span·strong·b·em·i·u·font·a 등)만 제거 —
+ *    <스무살 입사했습니다> · <고마> · <국가정보자원관리원 본원> 같은 일반 텍스트 꺾쇠(<>)는 100% 보존
+ *  · &nbsp; · &lt; · &gt; · &quot; · &#39; · &amp; 같은 HTML 엔티티만 글자로 복원
+ *  · 줄 안의 연속 공백([ \t\u00a0]+)만 ' ' 한 칸으로 줄이고 각 줄 앞뒤만 trim — 줄바꿈(\n)은 그대로 유지
+ *  사용: 향후 타사 이관 스크립트가 부제를 DB 에 넣기 직전에 적용한다.
+ *  (온조 API 의 onjoSubtitleValid 와 별개 — 이관 데이터를 강제로 변형·차단하지 않는다)
+ *  예: normalizeMigratedSubtitle('<p>첫 줄<br/>둘째 줄 &lt;고마&gt;</p>') → '첫 줄\n둘째 줄 <고마>'
+ */
+const MIGRATED_SUBTITLE_TAGS = 'p|div|span|strong|b|em|i|u|s|font|a|small|big|sup|sub|h[1-6]|blockquote|ul|ol|li|section|article|header|footer|center|mark';
+export function normalizeMigratedSubtitle(input) {
+  let s = String(input ?? '').replace(/\r\n?/g, '\n');
+  s = s.replace(/<br\b[^<>]*\/?>/gi, '\n');
+  s = s.replace(/<\/p\s*>\s*<p(?:\s[^<>]*)?\s*>/gi, '\n');
+  s = s.replace(new RegExp(`<\\/?(?:${MIGRATED_SUBTITLE_TAGS})(?:\\s[^<>]*)?\\s*\\/?>`, 'gi'), '');
+  s = s
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, '&');
+  return s.split('\n').map((line) => line.replace(/[ \t\u00a0]+/g, ' ').trim()).join('\n');
+}
+
+/**
+ * v14.66: 기사 공유용 og:title — 부제가 아무리 길어도 og:title 만 '제목 - 부제 첫 줄(최대 40자)' · 전체 최대 110자로 자른다.
+ *  상세 화면의 부제 원문(<p class="art-sub">)은 절대 자르지 않는다.
+ */
+export function articleOgTitle(title, subtitle = '', { max = 110, subMax = 40 } = {}) {
+  const t = String(title ?? '').replace(/\s+/g, ' ').trim();
+  const firstLine = String(subtitle ?? '').split(/\r?\n/).map((line) => line.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
+  if (!firstLine) return truncate(t, max);
+  const sub = truncate(firstLine, subMax);
+  return truncate(`${t} - ${sub}`, max);
+}
+
 export function bodyToHtml(text, prefixHtml = '') {
   const raw = String(text ?? '').replace(/\r\n/g, '\n').trim();
   if (!raw) return '';

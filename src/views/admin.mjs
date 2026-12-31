@@ -100,7 +100,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=20">
+<link rel="stylesheet" href="/assets/admin.css?v=21">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -127,7 +127,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=14" defer></script>
+<script src="/assets/admin.js?v=15" defer></script>
 </body>
 </html>`;
 }
@@ -147,7 +147,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=20">
+<link rel="stylesheet" href="/assets/admin.css?v=21">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -167,7 +167,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=14" defer></script>
+<script src="/assets/admin.js?v=15" defer></script>
 </body>
 </html>`;
 }
@@ -188,7 +188,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=20">
+<link rel="stylesheet" href="/assets/admin.css?v=21">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -212,7 +212,7 @@ export function signupPage({ settings, error = '', values = {} }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 일반독자 회원가입</p>
 </div>
-<script src="/assets/admin.js?v=14" defer></script>
+<script src="/assets/admin.js?v=15" defer></script>
 </body>
 </html>`;
 }
@@ -645,7 +645,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
       <div class="editor-main">
         <section class="adm-card">
           <label class="adm-field"><span>제목 <em>*</em></span><input type="text" name="title" value="${esc(a.title)}" maxlength="140" required placeholder="기사 제목을 입력하세요"></label>
-          <label class="adm-field"><span>부제</span><textarea name="subtitle" rows="2" maxlength="300" placeholder="부제 또는 요약 (선택)">${esc(a.subtitle)}</textarea></label>
+          <label class="adm-field adm-field-subtitle"><span>부제 <small>신규 권장: 최대 2줄 · 줄당 40자</small><span class="sub-counter" id="subtitleCounter" data-max-lines="2" data-max-chars="40" aria-live="polite">0줄/2 · 최장 0자/40</span></span><textarea name="subtitle" rows="2" maxlength="300" placeholder="부제 또는 요약 (선택)">${esc(a.subtitle)}</textarea></label>
           <label class="adm-field"><span>✨ AI 핵심 한 줄 요약 <small>기사 상세 맨 위 ‘AI 핵심 한 줄 요약’ 박스(설정 ON 시)</small></span>
             <textarea name="ai_summary" rows="2" maxlength="1000" placeholder="예: 세종시의회가 내년도 예산안 1조 2천억 원을 편성해 복지·교통·행정수도에 집중한다.">${esc(a.ai_summary || '')}</textarea></label>
           ${isNew ? '' : `<section class="adm-card ai-editor-tools" id="aiEditorTools" data-csrf="${esc(csrf)}" data-article-id="${Number(a.id)}">

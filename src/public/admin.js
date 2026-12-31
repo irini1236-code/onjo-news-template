@@ -961,4 +961,31 @@
     });
   })();
 
+  // v14.66: 부제 실시간 카운터 — 새 기사 권장 기준(최대 2줄 · 줄당 40자) 안내만 한다.
+  //   기준을 넘으면 경고색(주황)만 바뀌고 저장은 절대 막지 않는다(긴 이관 부제 편집 방해 금지).
+  (function initSubtitleCounter() {
+    var form = document.getElementById('editorForm');
+    if (!form) return;
+    var ta = form.querySelector('textarea[name="subtitle"]');
+    var out = document.getElementById('subtitleCounter');
+    if (!ta || !out) return;
+    var maxLines = Number(out.getAttribute('data-max-lines')) || 2;
+    var maxChars = Number(out.getAttribute('data-max-chars')) || 40;
+    function update() {
+      var raw = String(ta.value || '').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+      var lines = raw ? raw.split('\n') : [];
+      var longest = 0;
+      for (var i = 0; i < lines.length; i += 1) {
+        var len = lines[i].trim().length;
+        if (len > longest) longest = len;
+      }
+      var over = lines.length > maxLines || longest > maxChars;
+      out.textContent = lines.length + '줄/' + maxLines + ' · 최장 ' + longest + '자/' + maxChars;
+      out.classList.toggle('is-over', over);
+      out.title = over ? '신규 기사 권장 기준(최대 ' + maxLines + '줄 · 줄당 ' + maxChars + '자)을 넘었습니다. 저장은 그대로 됩니다.' : '';
+    }
+    ta.addEventListener('input', update);
+    update();
+  })();
+
 })();

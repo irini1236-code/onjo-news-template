@@ -18,6 +18,11 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.66 (3곳 공통 타사 이관 부제 무손실 헬퍼 · `og:title` 상한 · 관리자 편집창 부제 실시간 카운터)**: `admin.css?v=21` · `admin.js?v=15`
+  - **타사 이관 부제 무손실 정규화 헬퍼** `normalizeMigratedSubtitle(input)` (`src/util.mjs`): 타사 홈페이지·CMS에서 옮겨 온 부제·제목을 '원 기사 그대로' 보존하기 위한 공통 정규화. `\r\n`·`\r` → `\n` · `<br>`/`<br/>`/`<br />`(속성 포함)·`</p><p>` → `\n` · 허용된 HTML 서식 태그(`p`·`span`·`strong`·`b`·`em`·`i`·`u`·`font`·`a` 등)만 제거하고 **`<스무살 입사했습니다>`·`<고마>`·`<국가정보자원관리원 본원>` 같은 일반 텍스트 꺾쇠(`<>`)는 100% 보존** · `&nbsp;`·`&lt;`·`&gt;`·`&amp;` 등 엔티티만 글자로 복원 · 줄 안 연속 공백만 한 칸으로 줄이고 각 줄 trim — **개행은 절대 평탄화하지 않음**. 이관 스크립트가 부제를 DB에 넣기 직전에 적용: `import { normalizeMigratedSubtitle } from './src/util.mjs'`. 온조 API `onjoSubtitleValid`(온조 external 전용)와는 별개로, 이관 데이터를 강제 변형·차단하지 않는다.
+  - **`og:title` 길이 상한** `articleOgTitle(title, subtitle, { max: 110, subMax: 40 })` (`src/util.mjs` · `src/views/pages.mjs`): 공유용 `og:title`(·`twitter:title`)은 `제목 - 부제 첫 줄(최대 40자)` · 전체 최대 110자로 자른다. 상세 화면 부제 원문(`<p class="art-sub">`)은 절대 자르지 않는다.
+  - **관리자 편집창 부제 안내·카운터** (`src/views/admin.mjs` · `src/public/admin.js` · `src/public/admin.css`): 부제 `<textarea name="subtitle" rows="2" maxlength="300">`는 그대로 유지. 라벨 옆 `신규 권장: 최대 2줄 · 줄당 40자` + 실시간 카운터 `M줄/2 · 최장 N자/40` — 2줄 초과 또는 줄당 40자 초과 시 **주황 경고색(`#c2410c`)만** 표시하고 저장은 막지 않는다(긴 이관 부제 편집 방해 금지).
+  - 단위테스트 `test/subtitle-migration.test.mjs` 추가.
 - **v14.51 (3곳 공통 공개 홈 메모리 캐시 — TTL 60초 · 쓰기 시 즉시 무효화 · `X-Home-Cache` 헤더)**: 신규 `src/home-cache.mjs`
   - **대상**: 공개 홈 `GET/HEAD /` HTML만. 쿼리스트링이 없거나 안전 파라미터(`utm_*`·`fbclid`·`gclid`·`_ga` 등)만 있을 때. 캐시 키는 `tenant.slug|PC·모바일`(수동 AdSense 배너 기기 분기).
   - **제외(바이패스)**: 관리자 세션 쿠키(`ns_sid`)·미리보기/드래프트 쿠키, `?preview=`·`?draft=`·`?page=`·임의 쿼리스트링, GET/HEAD 외 메서드 → 이 경우 `X-Home-Cache: BYPASS`(캐시 읽지도 쓰지도 않음).

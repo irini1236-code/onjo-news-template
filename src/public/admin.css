@@ -949,3 +949,6 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 @media (max-width: 380px) {
   .recent-table td.td-recent-actions > *, .articles-table td.td-actions > * { flex: 1 1 calc(50% - 4px); }
 }
+/* v14.66: 부제 실시간 카운터 — 신규 권장(최대 2줄 · 줄당 40자) 안내. 기준을 넘으면 경고색만 표시하고 저장은 막지 않음 */
+.adm-field > span .sub-counter { margin-left: 8px; font-size: 11.5px; font-weight: 600; color: var(--ink-4); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.adm-field > span .sub-counter.is-over { color: #c2410c; }

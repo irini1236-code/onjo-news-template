@@ -1,7 +1,7 @@
 // Reader pages: category list, search, article detail, report form, policy pages, 404.
 
 import {
-  esc, truncate, fmtDateTime, fmtDate, bodyToHtml, normalizeArticleBody, composeCaption, youtubeEmbed, parseAiSummary,
+  esc, truncate, fmtDateTime, fmtDate, bodyToHtml, normalizeArticleBody, articleOgTitle, composeCaption, youtubeEmbed, parseAiSummary,
   articleYoutubeId, youtubeThumbUrl, josa, firstBodyImage, reporterLabel, cleanReporterName,
 } from '../util.mjs';
 import {
@@ -539,7 +539,8 @@ export function renderArticlePage(p) {
     canonicalPath,
     og: {
       type: 'article',
-      title: `${a.title}${a.subtitle ? ` - ${a.subtitle}` : ''}`,
+      // v14.66: og:title 상한 — 부제 첫 줄 최대 40자 · 전체 최대 110자(긴 이관 부제로 수백 자가 되지 않게). 상세 화면 <p class="art-sub"> 부제 원문은 그대로.
+      title: articleOgTitle(a.title, a.subtitle),
       image: a.image || firstBodyImage(rawBody) || settings.og_image || '',
       imageAlt: a.image_alt || a.image_caption || a.title,
       publishedTime: new Date(publishedTime).toISOString(),
