@@ -42,7 +42,7 @@ assert.ok(adminCss.includes('var(--login-btn, var(--brand))'), 'login button var
 assert.ok(adminCss.includes('var(--login-link, var(--brand))') && adminCss.includes('var(--login-copy, rgba(255, 255, 255, .55))'), 'login link/copy vars');
 assert.ok(adminCss.includes('.adm-login-form .adm-field input:focus { border-color: var(--login-btn, var(--brand));'), 'login focus ring follows login theme');
 assert.ok(pagesSrc.includes('포토 뉴스 모음입니다') && pagesSrc.includes('영상 뉴스 모음입니다'), 'photo/video list descriptions');
-assert.ok(adminViews.includes('/assets/admin.css?v=31') && adminViews.includes('/assets/admin.js?v=21'), 'cache busters bumped');
+assert.ok(adminViews.includes('/assets/admin.css?v=32') && adminViews.includes('/assets/admin.js?v=21'), 'cache busters bumped');
 
 /* ---------------------------------- ① 홈 소개문 ---------------------------------- */
 assert.equal(siteDescription({ site_name: '굿뉴스365', tagline: '바른시각 곧은소리', site_description: '  세종·충남·대전 지역 뉴스와 정치·행정·경제·문화 소식을 빠르고 정확하게 전하는 인터넷신문 굿뉴스365입니다.  ' }),
@@ -123,6 +123,6 @@ assert.ok(skyLogin.includes('--login-bg-1:#F0FAFE'), 'soft sky gradient start fr
 assert.ok(skyLogin.includes('--login-bg-3:#9EE0F9') && skyLogin.includes('--login-btn:#007DAC'), 'sky tint gradient + readable deep-sky button');
 assert.ok(skyLogin.includes('--login-link:#00729E') && skyLogin.includes('--login-copy:#005373'), 'readable link/copy colors');
 assert.ok(!skyLogin.includes('--login-bg-1:#37') && skyLogin.includes('--login-bg-1:#F0FAFE'), 'login background vars come from the sky-blue login color, not the red brand');
-assert.ok(skyLogin.includes('/assets/admin.css?v=31'), 'login page css v29');
+assert.ok(skyLogin.includes('/assets/admin.css?v=32'), 'login page css v29');
 
 console.log('PASS v1482-seo-snippet');

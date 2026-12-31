@@ -30,6 +30,7 @@ import { clearHomeCache } from '../home-cache.mjs';
 import { notifyArticleChanged, ZUM_SECTIONS } from '../syndication.mjs';
 // v14.86: IndexNow — 설정 화면에 키를 보여 주려고 유효 키를 미리 발급·확인한다
 import { ensureIndexNowKey } from '../indexnow.mjs';
+import { isProtectedAdBanner, adsenseProtectedPayload } from '../ad-guard.mjs'; // v14.87: 애드센스 수익광고 배너 삭제 보호 잠금
 
 function str(v, max = 500) {
   return String(v ?? '').trim().slice(0, max);
@@ -1114,6 +1115,9 @@ export async function bannerDelete(ctx, id) {
   if (!checkCsrf(ctx.user, body.fields)) return back(ctx.res, '/admin/banners', '보안 토큰이 확인되지 않았습니다.', true);
   const b = store.bannerById(ctx.db, id);
   if (!b) return back(ctx.res, '/admin/banners', '배너를 찾을 수 없습니다.', true);
+  // v14.87: 구글 애드센스 수익광고 배너는 실수로 지워지지 않도록 서버에서도 409 adsense_protected 로 거부한다.
+  //          (일시 중단은 배너 게재 ON/OFF = 미사용/사용 전환, 내용 변경은 수정 저장으로 그대로 가능)
+  if (isProtectedAdBanner(b)) return sendJson(ctx.res, 409, adsenseProtectedPayload());
   ctx.db.prepare('DELETE FROM banners WHERE id = ?').run(id);
   if (b.image && b.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, b.image);
   if (b.notice_image && b.notice_image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, b.notice_image);

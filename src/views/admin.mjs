@@ -9,6 +9,7 @@ import { normalizeRole, hasPerm, canPublishArticle, canManageBanners, canManageU
 import { REGIONS, findRegion } from '../regions.mjs';
 // v14.85: 포털 제휴 — ZUM 검색제휴 피드 설정 · 뉴스랭키 전송 상태(인증키는 환경변수명만 안내)
 import { ZUM_SECTIONS, RANKEY_CHANNELS, rankeyConfigured } from '../syndication.mjs';
+import { isProtectedAdBanner, ADSENSE_LOCK_BADGE, ADSENSE_DELETE_LOCK_TITLE } from '../ad-guard.mjs'; // v14.87: 애드센스 수익광고 배너 삭제 보호 잠금
 
 export const BRAND_PRESETS = [
   { name: '딥네이비', hex: '#1E3A8A' },
@@ -173,7 +174,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=31">
+<link rel="stylesheet" href="/assets/admin.css?v=32">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -220,7 +221,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=31">
+<link rel="stylesheet" href="/assets/admin.css?v=32">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -261,7 +262,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=31">
+<link rel="stylesheet" href="/assets/admin.css?v=32">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -1122,11 +1123,16 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
   // v14.72: 배너 노출 기기 뱃지 — 전체 / PC / 모바일 (목록에서 한눈에)
   const devKey = (b) => (['pc', 'mobile'].includes(b && b.device) ? b.device : 'all');
   const devBadge = (b) => { const dv = devKey(b); return `<span class="banner-dev-badge is-${dv}" title="노출 기기: ${{ all: 'PC + 모바일 모두', pc: 'PC만 표시', mobile: '모바일만 표시' }[dv]}">${{ all: '전체', pc: 'PC', mobile: '모바일' }[dv]}</span>`; };
+  // v14.87: 구글 애드센스 수익광고 보호 잠금 — 제목 옆 🔒 배지 + 삭제 버튼 disabled(서버도 409 거부). 미사용/사용 전환·수정은 그대로 허용.
+  const adLocked = (b) => isProtectedAdBanner(b);
+  const lockBadge = (b) => (adLocked(b) ? `<span class="badge badge-adlock" title="${esc(ADSENSE_DELETE_LOCK_TITLE)}">${ADSENSE_LOCK_BADGE}</span>` : '');
+  const lockCount = banners.filter(adLocked).length;
   const body = `
   <div class="adm-toolbar">
     <p class="adm-toolbar-note">배너 슬롯: 헤드라인 아래(top) · 헤더 띠배너(header) · 우측 사이드바(side) · 상단 2열 띠배너(strip) · 섹션 아래 띠배너(section) · 기사 본문 배너(article_mid·article_bottom) · 메인 팝업 · 날개. 이미지·GIF·MP4를 모두 지원합니다.</p>
     <a class="btn-adm btn-adm-primary" href="/admin/banners/new">＋ 새 배너 등록</a>
   </div>
+  ${lockCount ? `<p class="adm-adlock-note">🔒 <strong>수익광고 보호</strong>(구글 애드센스) 배너 ${lockCount}개는 실수로 지우지 못하게 <strong>삭제가 잠겨</strong> 있습니다. 잠시 끄려면 <strong>‘미사용 전환’</strong>, 문구·크기 변경은 <strong>‘수정’</strong>을 이용하세요.</p>` : ''}
   <section class="adm-card">
     ${banners.length ? `<div class="adm-table-wrap"><table class="adm-table">
       <thead><tr><th>번호</th><th>배너</th><th>위치</th><th>게재 기간</th><th>상태</th><th>관리</th></tr></thead>
@@ -1134,14 +1140,14 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
         const st = stateOf(b);
         return `<tr>
           <td class="td-num">${b.id}</td>
-          <td class="td-banner"><div class="banner-thumb">${bannerMedia(b)}</div><div><strong>${esc(b.title || '(제목 없음)')}</strong>${devBadge(b)}<span class="td-sub">${b.ad_type === 'adsense' ? esc(`AdSense 수동 단위 · ${b.ad_format === 'auto' ? '반응형' : `${Number(b.ad_width) || 0}×${Number(b.ad_height) || 0}`} · ${{ all: 'PC·모바일', pc: 'PC 전용', mobile: '모바일 전용' }[b.device] || 'PC·모바일'} · slot ${b.ad_slot || ''}`) : `${esc(b.media_type === 'video' ? 'MP4 영상' : (b.media_type === 'gif' ? 'GIF' : '이미지'))}${b.link_url ? ` · ${esc(truncate(b.link_url, 38))}` : (String(b.notice_body || '').trim() || b.notice_image ? ' · 공고 원문 페이지(/banner/' + b.id + ')' : ' · 링크 없음')}`}</span></div></td>
+          <td class="td-banner"><div class="banner-thumb">${bannerMedia(b)}</div><div><strong>${esc(b.title || '(제목 없음)')}</strong>${lockBadge(b)}${devBadge(b)}<span class="td-sub">${b.ad_type === 'adsense' ? esc(`AdSense 수동 단위 · ${b.ad_format === 'auto' ? '반응형' : `${Number(b.ad_width) || 0}×${Number(b.ad_height) || 0}`} · ${{ all: 'PC·모바일', pc: 'PC 전용', mobile: '모바일 전용' }[b.device] || 'PC·모바일'} · slot ${b.ad_slot || ''}`) : `${esc(b.media_type === 'video' ? 'MP4 영상' : (b.media_type === 'gif' ? 'GIF' : '이미지'))}${b.link_url ? ` · ${esc(truncate(b.link_url, 38))}` : (String(b.notice_body || '').trim() || b.notice_image ? ' · 공고 원문 페이지(/banner/' + b.id + ')' : ' · 링크 없음')}`}</span></div></td>
           <td><span class="cat-tag">${esc((BANNER_POSITIONS[b.position] || {}).name || b.position)}</span></td>
           <td class="td-time">${b.starts_at ? esc(fmtShort(b.starts_at)) : '즉시'} ~ ${b.ends_at ? esc(fmtShort(b.ends_at)) : '제한 없음'}</td>
           <td><span class="badge badge-${st.cls}">${st.label}</span></td>
           <td class="td-actions">
-            <form method="post" action="/admin/banners/${b.id}/toggle"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs ${b.active ? 'btn-adm-ghost' : 'btn-adm-primary'}">${b.active ? 'OFF 전환' : 'ON 전환'}</button></form>
+            <form method="post" action="/admin/banners/${b.id}/toggle"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs ${b.active ? 'btn-adm-ghost' : 'btn-adm-primary'}"${adLocked(b) ? ' title="일시 중단해도 삭제되지 않고 그대로 보관됩니다."' : ''}>${adLocked(b) ? (b.active ? '미사용 전환' : '사용 전환') : (b.active ? 'OFF 전환' : 'ON 전환')}</button></form>
             <a class="btn-adm btn-adm-xs btn-adm-ghost" href="/admin/banners/${b.id}/edit">수정</a>
-            <form method="post" action="/admin/banners/${b.id}/delete" data-confirm="이 배너를 삭제하시겠습니까?"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>
+            <form method="post" action="/admin/banners/${b.id}/delete"${adLocked(b) ? '' : ' data-confirm="이 배너를 삭제하시겠습니까?"'}><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger${adLocked(b) ? ' is-adlocked' : ''}"${adLocked(b) ? ` disabled aria-disabled="true" title="${esc(ADSENSE_DELETE_LOCK_TITLE)}"` : ''}>삭제</button></form>
           </td>
         </tr>`;
       }).join('')}</tbody>
@@ -1154,6 +1160,7 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
 export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
   const b = banner || { id: 0, title: '', position: 'top', media_type: 'image', image: '', link_url: '', notice_body: '', notice_image: '', ad_type: 'image', ad_slot: '', ad_width: 0, ad_height: 0, ad_format: '', device: 'all', starts_at: '', ends_at: '', active: 1, sort: 0 };
   const isAd = b.ad_type === 'adsense';
+  const formAdLocked = !isNew && isProtectedAdBanner(b); // v14.87: 기존 애드센스 수익광고 배너는 삭제가 잠겨 있음 안내
   // v14.72: 노출 기기 선택 단추(전체 / PC만 표시 / 모바일만 표시) — 이미지·AdSense 배너 모두 공통
   const devVal = ['all', 'pc', 'mobile'].includes(b.device) ? b.device : 'all';
   const adsenseClient = String(settings && settings.adsense_client_id || '').trim();
@@ -1161,6 +1168,7 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
   const body = `<form method="post" action="/admin/banners/save" enctype="multipart/form-data" class="editor-form">
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
     <input type="hidden" name="id" value="${b.id || ''}">
+    ${formAdLocked ? `<p class="adm-adlock-note">🔒 이 배너는 구글 애드센스 수익 광고로 <strong>삭제가 잠겨</strong> 있습니다. 수정 저장과 게재 ON/OFF(미사용 전환)는 그대로 가능합니다.</p>` : ''}
     <div class="editor-grid">
       <div class="editor-main">
         <section class="adm-card">

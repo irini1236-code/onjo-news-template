@@ -134,6 +134,12 @@ ul { list-style: none; margin: 0; padding: 0; }
 .badge-warn { background: #fffbeb; color: #b45309; }
 .badge-muted { background: #f3f4f6; color: #6b7280; }
 .badge-brand { background: var(--brand-tint); color: var(--brand-dark); }
+/* v14.87: 구글 애드센스 수익광고 보호 잠금 — 🔒 배지 · 안내 줄 · 잠긴 삭제 버튼 */
+.badge-adlock { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; margin-left: 6px; vertical-align: 1px; }
+.adm-adlock-note { margin: 0 0 14px; padding: 10px 14px; border: 1px solid #c7d2fe; border-radius: 10px; background: #f5f7ff; color: #3730a3; font-size: 12.5px; line-height: 1.6; }
+.editor-form > .adm-adlock-note { margin: 0 0 14px; }
+.btn-adm-danger[disabled], .btn-adm-danger:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.35); }
+.btn-adm-danger[disabled]:hover, .btn-adm-danger:disabled:hover { background: #fff; }
 .articles-table td { vertical-align: middle; }
 
 .adm-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
