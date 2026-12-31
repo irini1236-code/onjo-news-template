@@ -432,24 +432,12 @@ function warmUpBoot(reg) {
   const t = slug ? getTenant(slug) : null;
   if (!t) return;
   if (String(process.env.ONJO_WARM_HOME || '') === '0') return;
-  const entry = (reg.tenants || []).find((x) => x.slug === slug) || {};
-  const host = entry.domain || '';
-  const uas = [
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
-  ];
-  const t0 = Date.now();
-  (async () => {
-    for (const ua of uas) {
-      try {
-        const headers = { 'user-agent': ua };
-        if (host) headers.host = host;
-        const r = await fetch(`http://127.0.0.1:${PORT}/?_warm=1`, { headers });
-        await r.arrayBuffer();
-      } catch { /* ignore */ }
-    }
-    console.log(`[news-template] boot warm-up ${Date.now() - t0}ms`);
-  })();
+  // v14.81: HTTP 왕복 대신 같은 프로세스에서 홈 HTML(데스크톱·모바일)을 미리 렌더해 캐시·스냅샷을 채운다.
+  //   (운영 host-guard 는 loopback 호스트를 /api/health 에서만 허용해 http 워밍은 403 이었다)
+  try {
+    const ms = reader.warmHome(t);
+    console.log(`[news-template] boot warm-up ${ms}ms`);
+  } catch (e) { console.warn('[news-template] boot warm-up failed:', e && e.message ? e.message : e); }
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

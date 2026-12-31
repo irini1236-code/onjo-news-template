@@ -122,6 +122,29 @@ export function notFound(ctx, res, message = '') {
   sendHtml(res, 404, html);
 }
 
+// v14.81: 부팅 워밍업 — HTTP 왕복 없이(운영 host-guard 가 loopback 을 /api/health 에서만 허용) 같은 프로세스에서
+//   홈 HTML(데스크톱·모바일)을 미리 렌더해 메모리 캐시·디스크 스냅샷을 채운다. server.listen 직후 1회 호출.
+export function warmHome(tenant) {
+  if (!tenant) return 0;
+  const t0 = Date.now();
+  for (const mobile of [false, true]) {
+    try {
+      const ctx = baseCtx(tenant);
+      ctx.query = new URLSearchParams('_warm=1');
+      ctx.method = 'GET';
+      ctx.path = '/';
+      ctx.url = new URL('http://localhost/?_warm=1');
+      ctx.req = { headers: { 'user-agent': mobile
+        ? 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+        : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' } };
+      ctx.user = null;
+      const res = { headersSent: false, writableEnded: false, writeHead() { this.headersSent = true; return this; }, setHeader() {}, getHeader() { return undefined; }, end() { this.writableEnded = true; }, write() {} };
+      home(ctx, res);
+    } catch (e) { console.warn('[news-template] warmHome failed:', e && e.message ? e.message : e); }
+  }
+  return Date.now() - t0;
+}
+
 export function home(ctx, res) {
   // v14.51: 공개 홈 메모리 캐시(TTL 60초) — 쓰기 시 즉시 무효화. 캐시 대상이 아니면(관리자·미리보기 등) BYPASS.
   // v14.81: 부팅 워밍업(/?_warm=1)은 캐시를 건너뛰고 새로 렌더해 캐시·디스크 스냅샷을 채운다.
