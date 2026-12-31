@@ -2692,3 +2692,61 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   .feed-local-col.is-opinion .feed-local-lead .feed-card-thumb { flex-basis: 72px; width: 72px; height: 72px; }
   .feed-op-thumb { flex-basis: 72px; width: 72px; height: 72px; }
 }
+
+/* ==========================================================================
+   v14.71 서브면 기사 목록(전체기사·카테고리·지역 보도자료·검색) — 사진 옆 본문 앞부분 요약
+            · 제목 → 부제(1줄) → 본문 리드(부제 있으면 3줄 · 없으면 4줄) → 메타(맨 아래)
+            · 사진과 글 높이를 맞춰(align-items: stretch) 메타 줄을 사진 하단선에 정렬
+   ========================================================================== */
+.list-card { align-items: stretch; }
+/* 사진 칸은 열 너비(100%)를 지키고 높이만 행 높이에 맞춘다 — aspect-ratio 가 높이에서 너비를 역산해 글을 덮지 않게 */
+.lc-thumb { width: 100%; }
+.lc-body { display: flex; flex-direction: column; }
+.list-card .lc-sum { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; margin: 0 0 6px; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.lc-excerpt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin: 0 0 10px; font-size: 14.5px; line-height: 1.6; color: var(--ink-3); word-break: keep-all; }
+.lc-excerpt.is-with-sub { -webkit-line-clamp: 3; }
+.list-card .lc-meta { margin-top: auto; padding-top: 2px; }
+
+/* v14.71 추가 요청 — 카테고리·전체기사 머리말: ‘총 N건의 기사’ 줄을 없애고 제목과 칩 바 사이를 또렷하게 */
+.listing-page .page-head .cat-chips { margin-top: 12px; }
+.listing-page .page-head h1:has(+ .cat-chips) { margin-bottom: 0; }
+.listing-page .page-head h1:last-child { margin-bottom: 0; }
+
+/* v14.71 — magazine(시사픽) 목록: 좁은 화면에서 사이드바가 아래로 내려간 뒤에도 본문 칸이 0px 로 무너지지 않게 */
+@media (max-width: 1120px) {
+  .type-magazine .listing-layout { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
+
+/* v14.71 모바일(≤680px) — 목록 카드 본문 요약은 2줄 이하로 콤팩트하게, 사진은 16:9 그대로 */
+@media (max-width: 680px) {
+  .list-card, .type-magazine .list-card, .type-briefing .list-card { align-items: start; }
+  .lc-excerpt, .lc-excerpt.is-with-sub { -webkit-line-clamp: 2; margin-bottom: 5px; font-size: 13px; line-height: 1.5; }
+  .list-card .lc-sum { margin-bottom: 4px; font-size: 13px; line-height: 1.5; }
+  .list-card .lc-meta { margin-top: 0; padding-top: 0; }
+}
+
+/* v14.71 추가 요청 — 오피니언·특별기고·칼럼 목록(is-opinion-list): 인물 사진은 96×96 둥근 사각 프로필(이마 안 잘리게 center 15%) */
+.is-opinion-list .list-card,
+.type-magazine .is-opinion-list .list-card { grid-template-columns: 96px minmax(0, 1fr); gap: 20px; align-items: start; padding: 20px 0; }
+.is-opinion-list .lc-thumb { width: 96px; height: 96px; aspect-ratio: 1/1; border-radius: 14px; }
+.is-opinion-list .lc-thumb img { object-fit: cover; object-position: center 15%; }
+.is-opinion-list .lc-title { font-size: 21px; }
+.is-opinion-list .lc-body { padding-top: 2px; }
+.is-opinion-list .lc-excerpt { -webkit-line-clamp: 3; }
+.is-opinion-list .lc-excerpt:not(.is-with-sub) { -webkit-line-clamp: 4; }
+@media (max-width: 680px) {
+  .is-opinion-list .list-card,
+  .type-magazine .is-opinion-list .list-card { grid-template-columns: 76px minmax(0, 1fr); gap: 13px; padding: 15px 0; }
+  .is-opinion-list .lc-thumb { width: 76px; height: 76px; border-radius: 12px; }
+  .is-opinion-list .lc-title { font-size: 16px; }
+  .is-opinion-list .lc-excerpt,
+  .is-opinion-list .lc-excerpt:not(.is-with-sub) { -webkit-line-clamp: 2; }
+}
+
+/* v14.71 추가 요청 — PC 푸터 하단: 왼쪽(COPYRIGHT + 심의서약 배지)과 오른쪽(앱 설치·맨 위로·POWERED BY 온조)의 하단 기준선을 일직선으로.
+   · 배지는 위 텍스트에 바짝 붙이지 않고 여유 있게(margin-top 16px) */
+@media (min-width: 681px) {
+  .footer-bottom-row { align-items: flex-end; }
+  .footer-bottom-row .footer-inc-row { margin-top: 16px; }
+  .footer-bottom-row .powered-by { transform: none; }
+}

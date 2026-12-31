@@ -157,6 +157,8 @@ export function home(ctx, res) {
   const siteType = ['classic', 'magazine', 'briefing', 'feed'].includes(ctx.settings.site_type) ? ctx.settings.site_type : 'classic';
   // v14.20: D타입 홈 모듈(home_modules) — 모듈 순서·노출·개수 옵션은 reader 데이터 양(양)에도 반영한다.
   const feedModules = siteType === 'feed' ? resolveHomeModules(ctx.settings, ctx.categories) : [];
+  // v14.71: D타입 홈 ‘오피니언’ 박스의 범위 — opinion_cols(기자수첩·칼럼 2열) 모듈이 실제로 켜져 렌더될 때만 오피니언 자체 기사로 제한한다.
+  const opinionColsOn = siteType === 'feed' && feedModules.some((m) => m && m.type === 'opinion_cols' && m.on !== false);
   const feedOpt = (type) => moduleOpts(feedModules, type) || {};
   const feedCatCount = (slug) => {
     const m = feedModules.find((x) => x.type === 'cat_feed' && x.slug === slug);
@@ -301,9 +303,11 @@ export function home(ctx, res) {
     // v14.19: 모든 영상 기사(영상 카테고리 ∪ 동영상뉴스 article_type='video' ∪ video_url 보유 ∪ [✓] 영상)를
     //        최신 발행순으로 보여 준다 — 굿뉴스365처럼 새 영상이 주제 카테고리에 올라와도 굿뉴스TV 맨 앞에 온다.
     videos: store.mediaArticles(db, now, { flag: 'is_main_video', categoryIds: videoCat ? categoryScopeIds(ctx.categories, videoCat) : null, limit: videoLimit }),
-    // v14.15: D타입은 기자수첩·칼럼을 2열 블록으로 따로 보여 주므로 하단 오피니언 박스는 오피니언 자체 기사만(중복 방지).
+    // v14.71: D타입 홈 ‘오피니언’ 박스 — opinion_cols(기자수첩·칼럼 2열) 모듈이 실제로 켜져 렌더될 때만 중복 방지를 위해
+    //   오피니언 자체 기사만(opinionColsOn), 꺼져 있으면(현재 굿뉴스365) 오피니언 + 하위 카테고리(기자수첩·칼럼·특별기고 등)
+    //   전체를 최신 발행순(published_at DESC, id DESC)으로 뽑는다.
     opinions: opinionCat
-      ? store.visibleArticles(db, now, siteType === 'feed'
+      ? store.visibleArticles(db, now, (siteType === 'feed' && opinionColsOn)
         ? { categoryId: opinionCat.id, limit: 5 }
         : { categoryIds: categoryScopeIds(ctx.categories, opinionCat), limit: 5 })
       : [],
@@ -328,7 +332,8 @@ export function category(ctx, res, slug, query) {
   const scopeIds = categoryScopeIds(ctx.categories, cat);
   const total = store.countVisible(ctx.db, ctx.now, { categoryIds: scopeIds });
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const articles = store.visibleArticles(ctx.db, ctx.now, { categoryIds: scopeIds, limit: pageSize, offset: (page - 1) * pageSize });
+  // v14.71: 목록 카드 전용 가벼운 조회(본문 앞 900자 발췌) — 카테고리·지역 보도자료 목록
+  const articles = store.listVisibleArticles(ctx.db, ctx.now, { categoryIds: scopeIds, limit: pageSize, offset: (page - 1) * pageSize });
   const html = renderCategoryPage({
     ...docProps(ctx), activeSlug: cat.slug, category: cat, children, parent, siblings, articles, total, page, totalPages,
     rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
@@ -343,7 +348,8 @@ export function allArticles(ctx, res, query) {
   const pageSize = 15;
   const total = store.countVisible(ctx.db, ctx.now);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const articles = store.visibleArticles(ctx.db, ctx.now, { limit: pageSize, offset: (page - 1) * pageSize });
+  // v14.71: 목록 카드 전용 가벼운 조회(본문 앞 900자 발췌)
+  const articles = store.listVisibleArticles(ctx.db, ctx.now, { limit: pageSize, offset: (page - 1) * pageSize });
   const html = renderAllArticlesPage({
     ...docProps(ctx), activeSlug: 'articles', articles, total, page, totalPages,
     rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
@@ -410,7 +416,7 @@ export function search(ctx, res, query) {
   if (q) {
     total = store.countSearch(ctx.db, q, ctx.now);
     totalPages = Math.max(1, Math.ceil(total / pageSize));
-    articles = store.searchVisible(ctx.db, q, ctx.now, { limit: pageSize, offset: (page - 1) * pageSize });
+    articles = store.listSearchVisible(ctx.db, q, ctx.now, { limit: pageSize, offset: (page - 1) * pageSize });
   }
   const html = renderSearchPage({
     ...docProps(ctx), activeSlug: '', q, articles, total, page, totalPages,

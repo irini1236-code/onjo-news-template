@@ -77,16 +77,43 @@ function listMeta(a) {
   return `<div class="lc-meta">${cat}${cat && date ? '<span class="lc-sep" aria-hidden="true">|</span>' : ''}${date ? `<time class="lc-date" datetime="${esc(iso)}">${esc(date)}</time>` : ''}</div>`;
 }
 
+// v14.71: 서브면 기사 목록(전체기사·카테고리·지역 보도자료·검색) 카드 — 사진 옆 본문 앞부분 요약.
+//  · 본문(DB body)에서 HTML 태그를 걷어내고 [굿뉴스365]·[시사픽] 같은 제호 말머리와 사진 캡션을 떼어낸 뒤
+//    연속 공백을 한 칸으로 정리해 앞 360자만 발췌한다.
+//  · 부제가 있으면 부제 1줄 + 본문 3줄, 부제가 없으면 본문 4줄(발췌 280~360자)로 사진 높이를 채운다.
+//  · 본문이 비면 부제만, 부제와 본문 첫 문장이 같으면 두 번 쓰지 않는다.
+function listExcerpt(a, settings, max = 360) {
+  let text = String((a && a.body) || '');
+  text = text.replace(/<(?:img|br|hr)\b[^>]*>/gi, ' ').replace(/<\/(?:p|div|li|tr|h[1-6]|figure|figcaption|blockquote)\s*>/gi, ' ').replace(/<[^>]+>/g, '');
+  text = text.replace(/&nbsp;/gi, ' ').replace(/&quot;/gi, '"').replace(/&#0*39;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&');
+  text = text.replace(/\s+/g, ' ').trim();
+  if (!text) return '';
+  const names = Array.from(new Set(['굿뉴스365', '시사픽', '온조데일리', (settings && settings.site_name) || ''].filter(Boolean)))
+    .map((n) => String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (names.length) text = text.replace(new RegExp('^\\s*\\[(?:' + names.join('|') + ')\\]\\s*'), '');
+  text = text.replace(/^.{0,60}?사진\s*=\s*[^\s\]]+\s*/, '').trim();
+  if (!text) return '';
+  return truncate(text, max);
+}
+
 function listCards(articles, settings) {
-  return `<ul class="list-cards">${articles.map((a) => `
+  return `<ul class="list-cards">${articles.map((a) => {
+    const sub = String((a && a.subtitle) || '').replace(/\s+/g, ' ').trim();
+    const subText = sub ? truncate(sub, 130) : '';
+    const excerpt = listExcerpt(a, settings);
+    const sameAsSub = excerpt && excerpt.replace(/[\s…]+$/, '') === subText.replace(/[\s…]+$/, '');
+    const ex = excerpt && !sameAsSub ? excerpt : '';
+    return `
     <li class="list-card">
       <a class="lc-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}">${thumbHtml(a)}${typeBadge(a)}</a>
       <div class="lc-body">
         <h3 class="lc-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
-        <p class="lc-sum">${esc(listSummary(a, settings, 130))}</p>
+        ${sub ? `<p class="lc-sum">${esc(subText)}</p>` : ''}
+        ${ex ? `<p class="lc-excerpt${sub ? ' is-with-sub' : ''}">${esc(ex)}</p>` : ''}
         ${listMeta(a)}
       </div>
-    </li>`).join('')}</ul>`;
+    </li>`;
+  }).join('')}</ul>`;
 }
 
 function listingFrame({ settings, categories, banners, rankingList, tickerItems, lastEdited, head, bodyClass, inner, activeSlug = '', viewer = null }) {
@@ -113,12 +140,18 @@ export function renderCategoryPage(p) {
     const nAll = siblings.length + 1;
     subChips = `<nav class="cat-chips" aria-label="${esc(parent.name)} 하위 메뉴"><a class="cat-chip" href="/category/${encodeURIComponent(parent.slug)}"${chipAria(parent.name, nAll)}>${esc(chipAll(parent.name, nAll))}</a>${siblings.map((k) => `<a class="cat-chip${k.slug === category.slug ? ' is-active' : ''}" href="/category/${encodeURIComponent(k.slug)}">${esc(k.name)}</a>`).join('')}</nav>`;
   }
-  const inner = `<main id="main" class="listing-page">
+  // v14.71 추가 요청: 오피니언·특별기고·칼럼 목록 카드의 인물 사진은 큰 가로 박스 대신 96×96 둥근 사각 프로필로.
+  //  · 기자수첩(현장 가로 사진이 많은 곳)은 프로필 규칙에서 뺀다.
+  const catLabel = (c) => String((c && c.name) || '').replace(/\s+/g, '');
+  const isNoteCol = (c) => !!c && (String(c.slug || '') === 'reporter-note' || catLabel(c) === '기자수첩');
+  const isOpinionCol = (c) => !!c && (['opinion', 'guest', 'column'].includes(String(c.slug || ''))
+    || ['오피니언', '특별기고', '칼럼', '오피니언전체'].includes(catLabel(c)));
+  const opinionProfile = !isNoteCol(category) && !isNoteCol(parent) && (isOpinionCol(category) || isOpinionCol(parent));
+  const inner = `<main id="main" class="listing-page${opinionProfile ? ' is-opinion-list' : ''}">
     <div class="container">
       ${bannerSlot('top', banners, 'ad-top')}
       <header class="page-head">
         <h1>${esc(category.name)}</h1>
-        <p class="page-desc">총 <strong>${total}</strong>건의 기사${children.length ? ` <span class="page-desc-sub">— ${esc(category.name)} 전체 (${children.map((k) => esc(k.name)).join(' · ')} 기사 포함)</span>` : ''}</p>
         ${subChips}
       </header>
       <div class="listing-layout">
@@ -147,7 +180,6 @@ export function renderAllArticlesPage(p) {
     <div class="container">
       <header class="page-head">
         <h1>전체 기사</h1>
-        <p class="page-desc">최신 발행순 · 총 <strong>${total}</strong>건의 기사</p>
       </header>
       <div class="listing-layout">
         <div class="listing-main">

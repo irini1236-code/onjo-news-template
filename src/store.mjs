@@ -44,6 +44,42 @@ export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = 
   return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(...params));
 }
 
+// v14.71: 서브면 목록(전체기사·카테고리·지역 보도자료·검색) 카드 전용 조회 — 28만 건 아카이브에서도 가볍게.
+//  · 카드에 필요한 컬럼만 고르고 본문은 앞 900자(substr)만 읽는다(전체 본문 로드 안 함).
+//  · 조건·정렬·인덱스 사용은 visibleArticles 와 같고, 홈·API·관리자는 기존 visibleArticles 를 그대로 쓴다.
+const LIST_SELECT = `SELECT a.id, a.title, a.subtitle, substr(a.body, 1, 900) AS body, a.image, a.image_caption, a.image_alt,
+  a.article_type, a.video_url, a.video_orientation, a.status, a.embargo_at, a.published_at, a.created_at,
+  c.name AS category_name, c.slug AS category_slug, c.parent_id AS category_parent_id,
+  cp.name AS parent_category_name, cp.slug AS parent_category_slug, sc.name AS secondary_category_name, sc.slug AS secondary_category_slug,
+  ${EFFECTIVE_TIME_SQL} AS effective_at
+  FROM articles a LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id LEFT JOIN categories sc ON sc.id=a.secondary_category_id`;
+
+export function listVisibleArticles(db, now, { limit = 15, offset = 0, categoryIds = null } = {}) {
+  const where = [VISIBLE_SQL];
+  const params = [now];
+  if (Array.isArray(categoryIds) && categoryIds.length) {
+    where.push(`(a.category_id IN (${categoryIds.map(() => '?').join(',')}) OR a.secondary_category_id IN (${categoryIds.map(() => '?').join(',')}))`);
+    params.push(...categoryIds, ...categoryIds);
+  }
+  params.push(limit, offset);
+  return db.prepare(`${LIST_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(...params);
+}
+
+export function listSearchVisible(db, q, now, { limit = 12, offset = 0 } = {}) {
+  const fq = ftsQuery(q);
+  if (fq) {
+    try {
+      return db.prepare(`${LIST_SELECT} JOIN articles_fts ON articles_fts.rowid = a.id
+        WHERE ${VISIBLE_SQL} AND articles_fts MATCH ?
+        ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, fq, limit, offset);
+    } catch { /* FTS5 미지원·오류 → LIKE 폴백 */ }
+  }
+  const pat = likePattern(q);
+  return db.prepare(`${LIST_SELECT}
+    WHERE ${VISIBLE_SQL} AND (a.title LIKE ? ESCAPE '\\' OR a.subtitle LIKE ? ESCAPE '\\' OR a.body LIKE ? ESCAPE '\\' OR a.reporter LIKE ? ESCAPE '\\')
+    ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, pat, pat, pat, pat, limit, offset);
+}
+
 export function countVisible(db, now, { categoryId = null, categoryIds = null, articleType = null } = {}) {
   // 아카이브(28만 건+)에서도 빠르게: OR 조건 대신 'published' 와 '공개된 embargo' 를 나눠 세면
   // (status, category_id) 인덱스를 그대로 탄다(COVERING INDEX).
