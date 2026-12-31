@@ -20,7 +20,7 @@ assert.ok(layout.includes('/assets/style.css?v=69'), 'style.css?v=69');
 assert.ok(!layout.includes('/assets/style.css?v=64'), 'old style v64 removed');
 assert.ok(layout.includes('/assets/app.js?v=22'), 'app.js?v=22');
 assert.ok(!layout.includes('/assets/app.js?v=21'), 'old app v21 removed');
-assert.ok(adminViews.includes('/assets/admin.css?v=27'), 'admin.css?v=27');
+assert.ok(adminViews.includes('/assets/admin.css?v=28'), 'admin.css?v=28');
 assert.ok(!adminViews.includes('/assets/admin.css?v=24'), 'old admin.css v24 removed');
 assert.ok(adminViews.includes('/assets/admin.js?v=19'), 'admin.js?v=19 (tooltip 갱신)');
 

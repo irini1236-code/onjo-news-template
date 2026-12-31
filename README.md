@@ -18,6 +18,11 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.79 (관리자 로그인 화면 한 화면 맞춤 — 스크롤 0 · 3곳 공통)**: `admin.css?v=28` (`style.css?v=69` · `app.js?v=22` · `admin.js?v=19` 유지)
+  - **로그인 화면 스크롤 0** (`src/public/admin.css`): `body.adm-login-body` 에 `margin: 0` 이 빠져 있어 1280×720·1366×768·390×844 어디서나 기본 body 여백 8px(위·아래 16px)만큼 스크롤이 생기던 것을 수정했다. `min-height: 100vh` → `100vh`+`100dvh`, 상하 패딩 `24px` → `18px 24px`.
+  - **컴팩트 여백**: 카드 `36/34/26` → `28/30/20px`, 헤드 `margin-bottom 24` → `16px`, 로고 `54` → `46px`, 기관명 `22` → `21px`, 필드 간격 `14` → `11px`, 하단 링크 `18` → `14px`, 카피 `18` → `12px`. 짧은 화면(`@media (max-height: 560px)`)에서는 카드·입력칸·버튼까지 더 줄여 로그인 버튼과 하단 링크가 한 화면에 다 보인다.
+  - **비밀번호 눈 토글 점검**: `/admin/login`·`/signup`·`/admin/settings` 비밀번호 변경(현재·새·확인)·본사 마스터 키 — 서버 렌더 `input[type=password]` 7곳 모두 `pwWrap()`(눈 버튼)으로 감싸져 있고, 서버가 감싸지 않은 칸은 `admin.js` 가 자동으로 `.pw-wrap`+눈 버튼을 붙인다(빠진 칸 없음 — 변경 없음).
+  - 단위 테스트 `test/v1479-login-one-screen.test.mjs` 추가(3곳) · 기존 테스트의 `admin.css?v=27` 단언을 `v=28` 로 갱신.
 - **v14.78 (웹 원본 3건 일괄 수리 — 미래 엠바고 가드 · 따옴표 속성 경계 · PATCH image_alt — 3곳 공통)**: `style.css?v=69` · `app.js?v=22` · `admin.css?v=27` · `admin.js?v=19` 유지 (프런트 변경 없음)
   - **온조 API 미래 엠바고 가드 (R23)** (`src/routes/api.mjs`): `POST /api/onjo/articles` · `PATCH /api/onjo/articles/:id` 에서 `status=published`(별칭 `출력됨` 등 포함)인데 `embargo_at` 이 아직 오지 않았거나 기존 레코드의 미래 `embargo_at` 이 해제 전이면 **`409 embargo_not_over`** 로 거부한다(미디어 저장·공개 승격 전에 먼저 검사). 요청에서 `embargo_at` 을 비워 보내도 기존 엠바고 해제 시각을 앞당겨 우회하지 못하며, 해제 시각이 지난(과거) `embargo_at` 이나 이미 풀린 엠바고는 정상 통과한다. `status=embargo` 예약·`draft` 저장·엠바고 기사의 제목·본문 수정은 그대로 허용.
   - **`normalizeQuotes` HTML 속성 따옴표 깨짐 수정 (v14.74 회귀)** (`src/util.mjs`): HTML 태그 정규식(`/<[^>]+>/`)을 **따옴표 인식 태그 스캐너**로 교체 — 속성값(따옴표 안)의 `>` 에서 태그를 끊지 않는다. `<img src="x" alt="A > “B”">본문 “인용” ‘강조’` → `<img src="x" alt="A > “B”">본문 "인용" '강조'` (태그·속성 구조 100% 보존, 태그 바깥 텍스트만 직선따옴표로 정규화).
