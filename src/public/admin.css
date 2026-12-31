@@ -403,6 +403,7 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .adm-login-sub { font-size: 13.5px; color: var(--ink-3); }
 .adm-login-form .adm-field { margin-bottom: 11px; }
 .adm-login-form input { height: 46px; }
+.adm-login-form .adm-field input:focus { border-color: var(--login-btn, var(--brand)); box-shadow: 0 0 0 4px var(--login-bg-2, var(--brand-tint)); }
 .adm-login-form .btn-adm { height: 48px; margin-top: 4px; }
 .adm-login-form .btn-adm-primary { background: var(--login-btn, var(--brand)); box-shadow: 0 10px 20px -12px var(--login-btn, var(--brand)); font-weight: 700; }
 .adm-login-form .btn-adm-primary:hover { background: var(--login-btn-dark, var(--brand-dark)); }

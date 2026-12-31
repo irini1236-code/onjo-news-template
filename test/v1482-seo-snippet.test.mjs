@@ -40,6 +40,8 @@ assert.ok(adminViews.includes('style="${loginPaletteStyle(settings)}"'), 'login 
 assert.ok(adminCss.includes('var(--login-bg-1, var(--brand-night))'), 'login bg gradient vars');
 assert.ok(adminCss.includes('var(--login-btn, var(--brand))'), 'login button var');
 assert.ok(adminCss.includes('var(--login-link, var(--brand))') && adminCss.includes('var(--login-copy, rgba(255, 255, 255, .55))'), 'login link/copy vars');
+assert.ok(adminCss.includes('.adm-login-form .adm-field input:focus { border-color: var(--login-btn, var(--brand));'), 'login focus ring follows login theme');
+assert.ok(pagesSrc.includes('포토 뉴스 모음입니다') && pagesSrc.includes('영상 뉴스 모음입니다'), 'photo/video list descriptions');
 assert.ok(adminViews.includes('/assets/admin.css?v=29') && adminViews.includes('/assets/admin.js?v=20'), 'cache busters bumped');
 
 /* ---------------------------------- ① 홈 소개문 ---------------------------------- */
