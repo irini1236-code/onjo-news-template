@@ -518,13 +518,15 @@ export function categoryScopeIds(categories, cat) {
 }
 
 export function articleStatusView(article, nowMs = Date.now()) {
-  if (article.status === 'published') return { key: 'published', label: '즉시출력', cls: 'ok' };
-  if (article.status === 'draft') return { key: 'draft', label: '등록대기', cls: 'muted' };
+  // v14.77: 화면 표시 라벨 통일 — 상태 값(DB enum published·draft·embargo)은 그대로 두고 표시만 바꾼다.
+  //   published → 출력됨 · draft → 출력대기 · embargo → 엠바고 (해제 전은 warn 색, 해제 후는 ok 색)
+  if (article.status === 'published') return { key: 'published', label: '출력됨', cls: 'ok' };
+  if (article.status === 'draft') return { key: 'draft', label: '출력대기', cls: 'muted' };
   if (article.status === 'embargo') {
     const due = article.embargo_at && Date.parse(article.embargo_at) <= nowMs;
     return due
-      ? { key: 'embargo', label: '엠바고 해제', cls: 'ok' }
-      : { key: 'embargo', label: '엠바고 예약', cls: 'warn' };
+      ? { key: 'embargo', label: '엠바고', cls: 'ok' }
+      : { key: 'embargo', label: '엠바고', cls: 'warn' };
   }
   return { key: article.status || 'unknown', label: article.status || '', cls: 'muted' };
 }

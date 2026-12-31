@@ -184,14 +184,14 @@ try {
   assert.ok(r.loc.includes('err=1') && locText(r.loc).includes('선택'), 'empty ids: ' + r.loc);
   // (e) 상태 일괄 전환 → 등록대기(draft), 엠바고 해제 시각 제거
   r = await post({ _csrf: sessionToken, ids: `${idStart29},${idStart30}`, action: 'status:draft', back: '/admin/articles?type=photo' });
-  assert.ok(locText(r.loc).includes('2건을 등록대기'), r.loc);
+  assert.ok(locText(r.loc).includes('2건을 출력대기로 전환했습니다'), r.loc);
   assert.ok(r.loc.startsWith('/admin/articles?type=photo&msg=') || r.loc.startsWith('/admin/articles?type=photo&'), 'back path kept: ' + r.loc);
   assert.equal(cnt(idStart29).status, 'draft');
   assert.equal(cnt(idStart30).status, 'draft');
   assert.equal(cnt(idStart30).embargo_at, null);
   // (f) 상태 일괄 전환 → 즉시출력(published): published_at 채움
   r = await post({ _csrf: sessionToken, ids: `${idStart29},${idStart30}`, action: 'status:published' });
-  assert.ok(locText(r.loc).includes('2건을 즉시출력'), r.loc);
+  assert.ok(locText(r.loc).includes('2건을 출력했습니다'), r.loc);
   assert.equal(cnt(idStart29).status, 'published');
   assert.equal(cnt(idStart30).status, 'published');
   assert.ok(cnt(idStart30).published_at && cnt(idStart30).published_at !== '2027-01-05T00:00:00.000Z', 'published_at refreshed from embargo');

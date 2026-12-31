@@ -32,7 +32,7 @@ assert.equal(nfmt('9876543'), '9,876,543');
 
 // 2) 대시보드 통계 카드 — 모든 수량에 쉼표
 const dashAdmin = dashboardPage({ settings: st, user: adminUser, csrf: adminUser.token, stats, storage, recent, query: q, aiQuota: quota });
-for (const s of ['280,522', '280,498', '즉시출력 280,000 · 엠바고 해제 498', '활성 배너', '전체 1,234건', '새 제보', '1,234']) assert.ok(dashAdmin.includes(s), s);
+for (const s of ['280,522', '280,498', '출력됨 280,000 · 엠바고 해제 498', '활성 배너', '전체 1,234건', '새 제보', '1,234']) assert.ok(dashAdmin.includes(s), s);
 // 최근 기사 표 — 기사 번호(ID)는 쉼표 없이 한 줄(nowrap), 조회수는 쉼표
 assert.ok(dashAdmin.includes('<td class="td-num td-recent-id">347951</td>'), 'article id without comma');
 assert.ok(!dashAdmin.includes('347,951'), 'article id must not be comma-formatted');

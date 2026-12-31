@@ -480,7 +480,7 @@ export async function articleSave(ctx) {
 
   // v14.51: 기사 저장 → 홈 캐시 즉시 무효화
   clearHomeCache(tenant && tenant.slug);
-  const msg = existing ? '기사가 수정 저장되었습니다.' : (status === 'embargo' ? '엠바고 예약 기사가 저장되었습니다. 지정한 시각에 자동 공개됩니다.' : status === 'draft' ? '기사가 등록대기로 저장되었습니다.' : '기사가 즉시출력되었습니다.');
+  const msg = existing ? '기사가 수정 저장되었습니다.' : (status === 'embargo' ? '엠바고 예약 기사가 저장되었습니다. 지정한 시각에 자동 공개됩니다.' : status === 'draft' ? '기사가 출력대기로 저장되었습니다.' : '기사가 출력되었습니다.');
   return back(res, existing ? `/admin/articles/${articleId}/edit` : '/admin/articles', msg);
 }
 
@@ -560,13 +560,13 @@ export async function articlesBulk(ctx) {
         for (const r of rows) if (isPrivateMediaUrl(r.image)) await promoteArticleImage(tenant, db, r, { baseUrl: siteUrlOf(ctx.settings || {}) });
       } catch { /* ignore */ }
       clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 상태 전환 → 홈 캐시 즉시 무효화
-      if (blocked.size) return back(res, dest, `선택한 기사 ${changes}건을 즉시출력(으)로 전환했습니다. 엠바고 해제 시각 전인 ${blocked.size}건은 출력하지 않았습니다.`);
-      return back(res, dest, `선택한 기사 ${changes}건을 즉시출력(으)로 전환했습니다.`);
+      if (blocked.size) return back(res, dest, `선택한 기사 ${changes}건을 출력했습니다. 엠바고 해제 시각 전인 ${blocked.size}건은 출력하지 않았습니다.`);
+      return back(res, dest, `선택한 기사 ${changes}건을 출력했습니다.`);
     } else {
       // v14.67: 일괄 등록대기 — 내려도 기존 출력 시각(published_at)은 비운다(다시 출력하면 '최초 입력 시각' 또는 새 지정 시각).
       changes = Number(db.prepare(`UPDATE articles SET status='draft', image_empty_confirmed=0, embargo_at=NULL, published_at=NULL, updated_at = ? WHERE id IN (${marks})`).run(now, ...ids).changes) || 0;
       clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 상태 전환 → 홈 캐시 즉시 무효화
-      return back(res, dest, `선택한 기사 ${changes}건을 등록대기(으)로 전환했습니다.`);
+      return back(res, dest, `선택한 기사 ${changes}건을 출력대기로 전환했습니다.`);
     }
   }
   return back(res, dest, '알 수 없는 일괄 작업입니다.', true);

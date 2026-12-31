@@ -133,8 +133,8 @@ function articlePublic(settings, a) {
 
 function normStatus(v) {
   const s = String(v ?? '').trim().toLowerCase();
-  if (['published', 'publish', 'now', '즉시출력', '즉시', '출력'].includes(s)) return 'published';
-  if (['draft', 'pending', '등록대기', '대기', 'hold'].includes(s)) return 'draft';
+  if (['published', 'publish', 'now', '즉시출력', '즉시', '출력', '출력됨'].includes(s)) return 'published';
+  if (['draft', 'pending', '등록대기', '출력대기', '대기', 'hold'].includes(s)) return 'draft';
   if (['embargo', 'reserved', 'scheduled', 'schedule', '엠바고', '예약'].includes(s)) return 'embargo';
   return null;
 }
@@ -341,7 +341,7 @@ export async function createArticle(ctx, res) {
 
   const status = hasField(f, ['status']) ? normStatus(f.status) : (ctx.settings.default_status || 'published');
   if (!status) return apiError(res, 400, 'invalid_status', 'status 값은 published / draft / embargo 중 하나여야 합니다.');
-  if(bodyLayout==='greeting_box'&&status!=='draft')return apiError(res,400,'greeting_draft_required','신년사·송년사는 등록대기로 등록해 주세요.');
+  if(bodyLayout==='greeting_box'&&status!=='draft')return apiError(res,400,'greeting_draft_required','신년사·송년사는 출력대기로 등록해 주세요.');
   const embargoRaw = pick(f, ['embargo_at', 'embargoAt', 'publish_at', 'publishAt', 'reserved_at'], 60);
   const embargoAt = parseKstInput(embargoRaw);
   if (status === 'embargo' && !embargoAt) return apiError(res, 400, 'missing_embargo_at', 'status=embargo 일 때 embargo_at(예약 시각)이 필요합니다. 예: "2026-12-28 09:00"');

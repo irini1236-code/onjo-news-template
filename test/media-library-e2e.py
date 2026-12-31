@@ -249,7 +249,7 @@ def run(browser):
     pg.fill('#editorForm textarea[name="body"]', body_val + "\n\n이 기사는 사진방 연동을 시험하기 위한 임시 기사입니다.")
     pg.click('.editor-actions button[type=submit]')
     pg.wait_for_load_state("networkidle")
-    check("기사 저장 → 즉시출력", "즉시출력되었습니다" in flash_text(pg), flash_text(pg))
+    check("기사 저장 → 즉시출력", "기사가 출력되었습니다" in flash_text(pg), flash_text(pg))
     pg.goto(BASE + "/admin/articles?q=" + urllib.request.quote("사진방 E2E 테스트 기사"), wait_until="networkidle")
     link = pg.locator(".articles-table a.td-article-title").first
     href = link.get_attribute("href") or ""

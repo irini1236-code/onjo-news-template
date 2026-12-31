@@ -100,7 +100,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=26">
+<link rel="stylesheet" href="/assets/admin.css?v=27">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -127,7 +127,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=18" defer></script>
+<script src="/assets/admin.js?v=19" defer></script>
 </body>
 </html>`;
 }
@@ -147,7 +147,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=26">
+<link rel="stylesheet" href="/assets/admin.css?v=27">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -167,7 +167,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=18" defer></script>
+<script src="/assets/admin.js?v=19" defer></script>
 </body>
 </html>`;
 }
@@ -188,7 +188,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=26">
+<link rel="stylesheet" href="/assets/admin.css?v=27">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -212,7 +212,7 @@ export function signupPage({ settings, error = '', values = {} }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 일반독자 회원가입</p>
 </div>
-<script src="/assets/admin.js?v=18" defer></script>
+<script src="/assets/admin.js?v=19" defer></script>
 </body>
 </html>`;
 }
@@ -328,8 +328,8 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
   const recentActions = (a) => {
     const canEditRow = canPub || a.status !== 'published' || (role === 'reporter' && hasPerm(user, 'edit_published'));
     const statusForm = a.status === 'draft'
-      ? `<form method="post" action="/admin/articles/bulk" data-confirm="이 기사를 즉시출력하시겠습니까? 바로 공개됩니다."><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="ids" value="${a.id}"><input type="hidden" name="back" value="/admin"><button type="submit" name="action" value="status:published" class="btn-adm btn-adm-xs btn-adm-primary">출력</button></form>`
-      : `<form method="post" action="/admin/articles/bulk" data-confirm="${a.status === 'embargo' ? '이 기사의 엠바고 예약을 취소하고 등록대기로 내리시겠습니까?' : '이 기사를 등록대기로 내리시겠습니까? 공개 화면에서 사라집니다.'}"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="ids" value="${a.id}"><input type="hidden" name="back" value="/admin"><button type="submit" name="action" value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost">등록대기</button></form>`;
+      ? `<form method="post" action="/admin/articles/bulk" data-confirm="이 기사를 출력하시겠습니까? 바로 공개됩니다."><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="ids" value="${a.id}"><input type="hidden" name="back" value="/admin"><button type="submit" name="action" value="status:published" class="btn-adm btn-adm-xs btn-adm-primary">출력</button></form>`
+      : `<form method="post" action="/admin/articles/bulk" data-confirm="${a.status === 'embargo' ? '이 기사의 엠바고 예약을 취소하고 출력대기로 내리시겠습니까?' : '이 기사를 출력대기로 내리시겠습니까? 공개 화면에서 사라집니다.'}"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="ids" value="${a.id}"><input type="hidden" name="back" value="/admin"><button type="submit" name="action" value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost">출력대기</button></form>`;
     const deleteForm = `<form method="post" action="/admin/articles/${a.id}/delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다."><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>`;
     return `<td class="td-recent-actions">${canEditRow ? `<a class="btn-adm btn-adm-xs btn-adm-ghost" href="/admin/articles/${a.id}/edit">수정</a>` : ''}${canPub ? statusForm + deleteForm : ''}</td>`;
   };
@@ -340,8 +340,8 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
   <div class="dash-mobile-bar"><a class="btn-adm btn-adm-primary" href="/admin/articles/new">＋ 새 기사 작성</a></div>
   <div class="stat-grid">
     ${stat('전체 기사', nfmt(stats.total), isReporter ? '내 기사 관리' : '관리자 + 온조 송고')}
-    ${stat('노출 중', nfmt(stats.visible), `즉시출력 ${nfmt(stats.published)} · 엠바고 해제 ${nfmt(stats.embargoReleased)}`, 'is-brand')}
-    ${stat('등록대기', nfmt(stats.draft), '미공개 초안')}
+    ${stat('노출 중', nfmt(stats.visible), `출력됨 ${nfmt(stats.published)} · 엠바고 해제 ${nfmt(stats.embargoReleased)}`, 'is-brand')}
+    ${stat('출력대기', nfmt(stats.draft), '미공개 초안')}
     ${stat('엠바고 예약', nfmt(stats.embargo), '예약 시각 도래 시 자동 노출', 'is-warn')}
     ${isReporter ? '' : stat('활성 배너', nfmt(stats.bannersOn), `전체 ${nfmt(stats.banners)}건`)}
     ${isReporter ? '' : stat('새 제보', nfmt(stats.reportsNew), '확인 대기 중', stats.reportsNew ? 'is-alert' : '')}
@@ -430,8 +430,8 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
   // v14.62: 행 바로가기 상태 전환 — 기존 일괄 작업 엔드포인트(/admin/articles/bulk)를 1건씩 재사용(관리자·본사 전용 가드 그대로).
   const rowStatusForm = (a) => {
     const isDraft = a.status === 'draft';
-    const confirmMsg = isDraft ? '이 기사를 즉시출력하시겠습니까? 바로 공개됩니다.' : (a.status === 'embargo' ? '이 기사의 엠바고 예약을 취소하고 등록대기로 내리시겠습니까?' : '이 기사를 등록대기로 내리시겠습니까? 공개 화면에서 사라집니다.');
-    return `<form method="post" action="/admin/articles/bulk" class="art-act-status" data-confirm="${confirmMsg}"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="ids" value="${a.id}"><input type="hidden" name="back" value="${esc(listUrl)}"><button type="submit" name="action" value="${isDraft ? 'status:published' : 'status:draft'}" class="btn-adm btn-adm-xs ${isDraft ? 'btn-adm-primary' : 'btn-adm-ghost'}">${isDraft ? '출력' : '등록대기'}</button></form>`;
+    const confirmMsg = isDraft ? '이 기사를 출력하시겠습니까? 바로 공개됩니다.' : (a.status === 'embargo' ? '이 기사의 엠바고 예약을 취소하고 출력대기로 내리시겠습니까?' : '이 기사를 출력대기로 내리시겠습니까? 공개 화면에서 사라집니다.');
+    return `<form method="post" action="/admin/articles/bulk" class="art-act-status" data-confirm="${confirmMsg}"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="ids" value="${a.id}"><input type="hidden" name="back" value="${esc(listUrl)}"><button type="submit" name="action" value="${isDraft ? 'status:published' : 'status:draft'}" class="btn-adm btn-adm-xs ${isDraft ? 'btn-adm-primary' : 'btn-adm-ghost'}">${isDraft ? '출력' : '출력대기'}</button></form>`;
   };
   // v14.69: 기사관리 한 줄 표 — 입력·수정·발행 시간 3종을 한국시간(YYYY-MM-DD HH:mm)으로 고정 표시한다.
   //   데스크톱은 전체 날짜, 좁은 화면(카드형)은 월일 HH:mm 짧은 표기를 쓴다(.tm-full / .tm-short).
@@ -456,7 +456,7 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
   };
   const body = `
   <div class="adm-toolbar">
-    <div class="adm-tabs">${tab('', '전체', counts.total)}${tab('published', '즉시출력', counts.published)}${tab('draft', '등록대기', counts.draft)}${tab('embargo', '엠바고 예약', counts.embargo)}</div>
+    <div class="adm-tabs">${tab('', '전체', counts.total)}${tab('published', '출력됨', counts.published)}${tab('draft', '출력대기', counts.draft)}${tab('embargo', '엠바고 예약', counts.embargo)}</div>
     <a class="btn-adm btn-adm-primary" href="/admin/articles/new">＋ 새 기사 작성</a>
   </div>
   <form class="adm-filters" method="get" action="/admin/articles">
@@ -476,8 +476,8 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
     <span class="bulk-count"><strong id="bulkCount">0</strong>건 선택</span>
     <div class="bulk-group">
       <span class="bulk-label">상태 일괄 전환</span>
-      <button type="submit" name="action" value="status:published" class="btn-adm btn-adm-xs btn-adm-primary" data-bulk-btn>즉시출력</button>
-      <button type="submit" name="action" value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn>등록대기</button>
+      <button type="submit" name="action" value="status:published" class="btn-adm btn-adm-xs btn-adm-primary" data-bulk-btn>선택 출력</button>
+      <button type="submit" name="action" value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn>선택 출력대기</button>
     </div>
     <div class="bulk-group">
       <span class="bulk-label">섹션(카테고리) 이동</span>
@@ -506,7 +506,7 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
         } else {
           pubCell = `<td class="td-time td-art-published is-empty" title="발행시간 -${a.embargo_at ? ` · 희망 엠바고 ${esc(fmtDateTimeDash(a.embargo_at))}` : ''}"><span class="tm-full">-</span><span class="tm-short">-</span></td>`;
         }
-        return `<tr data-id="${a.id}">
+        return `<tr data-id="${a.id}" data-status="${a.status}">
           ${canPub ? `<td class="td-check"><input type="checkbox" class="art-check" value="${a.id}" aria-label="기사 #${a.id} 선택"></td>` : '<td class="td-check"></td>'}
           <td class="td-article">
             <div class="td-article-main">
@@ -667,7 +667,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const relMap = new Map((relatedItems || []).map((r) => [Number(r.id), r]));
   const relList = relIds.map((id) => relMap.get(id)).filter(Boolean);
   const relFmtDate = (r) => fmtShort ? fmtShort(r.published_at || r.created_at || '') : '';
-  const relMeta = (r) => `#${r.id} · ${esc(relFmtDate(r))}${r.parent_category_name ? ` · ${esc(r.parent_category_name)}` : ''}${r.category_name ? ` › ${esc(r.category_name)}` : ''}${r.status && r.status !== 'published' ? ` · ${r.status === 'draft' ? '등록대기' : r.status === 'embargo' ? '엠바고' : esc(r.status)}` : ''}`;
+  const relMeta = (r) => `#${r.id} · ${esc(relFmtDate(r))}${r.parent_category_name ? ` · ${esc(r.parent_category_name)}` : ''}${r.category_name ? ` › ${esc(r.category_name)}` : ''}${r.status && r.status !== 'published' ? ` · ${r.status === 'draft' ? '출력대기' : r.status === 'embargo' ? '엠바고' : esc(r.status)}` : ''}`;
   // v14.68: 관련기사 — 접힘/펼침 + 좌우 셔틀(추천 후보 ↔ 선택된 관련기사). 오른쪽으로 옮긴 기사만 related_ids 로 저장된다.
   // v14.69: 관련기사 항목은 ‘체크박스 + 제목’만 — ID·메타·키워드 배지는 화면에서 빼고 툴팁(title)으로만 남긴다. 오른쪽은 ↑/↓/빼기만 컴팩트하게.
   const relItemHtml = (r) => `<li class="rel-cur-item" data-id="${Number(r.id)}" data-title="${esc(r.title)}" data-meta="${esc(relMeta(r))}"><label class="rel-check" title="선택"><input type="checkbox" data-rel-sel-check value="${Number(r.id)}" aria-label="${esc(r.title)} 선택"></label><span class="rel-cur-title" title="${esc(r.title)} · ${esc(relMeta(r))}">${esc(r.title)}</span><span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-up title="위로" aria-label="위로">↑</button><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-down title="아래로" aria-label="아래로">↓</button><button type="button" class="btn-adm btn-adm-xs btn-adm-danger" data-rel-remove title="빼기" aria-label="빼기">빼기</button></span></li>`;
@@ -786,18 +786,18 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
           <header class="adm-card-head"><h2>발행 설정</h2></header>
           ${canPub ? `
           <div class="status-radios status-radios-compact">
-            <label class="status-radio"><input type="radio" name="status" value="published" ${status === 'published' ? 'checked' : ''}><span><strong>즉시출력</strong></span></label>
-            <label class="status-radio"><input type="radio" name="status" value="draft" ${status === 'draft' ? 'checked' : ''}><span><strong>등록대기</strong></span></label>
+            <label class="status-radio"><input type="radio" name="status" value="published" ${status === 'published' ? 'checked' : ''}><span><strong>출력됨</strong></span></label>
+            <label class="status-radio"><input type="radio" name="status" value="draft" ${status === 'draft' ? 'checked' : ''}><span><strong>출력대기</strong></span></label>
             <label class="status-radio"><input type="radio" name="status" value="embargo" ${status === 'embargo' ? 'checked' : ''}><span><strong>엠바고 예약</strong></span></label>
           </div>
           <label class="adm-field embargo-field" id="embargoField"><span>엠바고 해제 시각 (한국시간)</span><input type="datetime-local" name="embargo_at" id="embargoAtInput" value="${esc(embargoValue)}"><small class="adm-hint embargo-inline-hint">‘엠바고 예약’일 때만 적용 — 이 시각 전까지 비공개, 시각이 되면 자동 공개·출력됩니다.</small></label>
           ${embargoDesiredNote}` : `
-          <p class="adm-hint adm-reporter-lock"><strong>기자 권한</strong> — 새 기사는 <strong>등록대기</strong>로만 저장됩니다. 즉시출력·엠바고 발행은 관리자만 가능합니다.${a.id ? (a.status === 'published' ? ' 이 기사는 이미 출력되어, 수정 저장해도 출력 상태가 유지됩니다.' : '') : ''}</p>
-          <label class="adm-field embargo-field embargo-desired-field" id="embargoField"><span>희망 엠바고 해제 시각 (한국시간) <small>선택</small></span><input type="datetime-local" name="embargo_at" id="embargoAtInput" value="${esc(embargoValue)}"><small class="adm-hint embargo-inline-hint">등록대기에 적어 두면 관리자가 엠바고 예약으로 출력할 때 이 시각을 그대로 씁니다.</small></label>`}
+          <p class="adm-hint adm-reporter-lock"><strong>기자 권한</strong> — 새 기사는 <strong>출력대기</strong>로만 저장됩니다. 출력·엠바고 발행은 관리자만 가능합니다.${a.id ? (a.status === 'published' ? ' 이 기사는 이미 출력되어, 수정 저장해도 출력 상태가 유지됩니다.' : '') : ''}</p>
+          <label class="adm-field embargo-field embargo-desired-field" id="embargoField"><span>희망 엠바고 해제 시각 (한국시간) <small>선택</small></span><input type="datetime-local" name="embargo_at" id="embargoAtInput" value="${esc(embargoValue)}"><small class="adm-hint embargo-inline-hint">출력대기에 적어 두면 관리자가 엠바고 예약으로 출력할 때 이 시각을 그대로 씁니다.</small></label>`}
           <label class="adm-field pubat-field" id="publishedAtField"><span>입력·출력 일시 (한국시간) <small>${canPub ? '비우면 자동' : '선택 · 희망 시각'}</small></span>
             <input type="datetime-local" name="published_at_input" id="publishedAtInput" value="${esc(pubAtValue)}">
             <input type="hidden" name="published_at_orig" value="${esc(pubAtValue)}">
-            <small class="adm-hint pubat-inline-hint">${canPub ? '비워 두면 자동(새 기사는 저장 시각 · 등록대기→출력은 최초 입력 시각 · 이미 출력된 기사는 그대로). 직접 정하면 그 시각으로 저장됩니다.' : '희망 시각을 적어 두면 관리자가 출력할 때 이 시각을 유지합니다. 비워 두면 저장하지 않습니다.'}</small>
+            <small class="adm-hint pubat-inline-hint">${canPub ? '비워 두면 자동(새 기사는 저장 시각 · 출력대기→출력은 최초 입력 시각 · 이미 출력된 기사는 그대로). 직접 정하면 그 시각으로 저장됩니다.' : '희망 시각을 적어 두면 관리자가 출력할 때 이 시각을 유지합니다. 비워 두면 저장하지 않습니다.'}</small>
           </label>
           ${a.id ? `<dl class="kv kv-sm"><dt>현재 상태</dt><dd><span class="badge badge-${sv.cls}">${sv.label}</span></dd><dt>입력</dt><dd>${esc(fmtDateTime(a.created_at))}</dd><dt>수정</dt><dd>${esc(fmtDateTime(a.updated_at))}</dd><dt>조회수</dt><dd>${nfmt(a.views)}</dd></dl>` : ''}
           <div class="article-type-field" id="articleTypeField">
@@ -1342,7 +1342,7 @@ export function usersPage({ settings, user, csrf, users = [], query }) {
   };
   const body = `
   <div class="adm-toolbar">
-    <p class="adm-toolbar-note">회원 ${nfmt(list.length)}명 · 일반독자는 회원가입 시 기본 역할입니다. 역할 분류(일반독자 ↔ 기자 ↔ 관리자)와 <strong>기자에게만 적용되는 추가 권한</strong> 2종(출력된 기사 편집 · 배너 등록·수정·삭제)을 회원별로 켜고 끌 수 있습니다. 즉시출력·기사 삭제·설정·카테고리·제보·회원 관리는 관리자 전용입니다.</p>
+    <p class="adm-toolbar-note">회원 ${nfmt(list.length)}명 · 일반독자는 회원가입 시 기본 역할입니다. 역할 분류(일반독자 ↔ 기자 ↔ 관리자)와 <strong>기자에게만 적용되는 추가 권한</strong> 2종(출력된 기사 편집 · 배너 등록·수정·삭제)을 회원별로 켜고 끌 수 있습니다. 출력·기사 삭제·설정·카테고리·제보·회원 관리는 관리자 전용입니다.</p>
   </div>
   <section class="adm-card">
     ${list.length ? `<div class="adm-table-wrap"><table class="adm-table users-table">

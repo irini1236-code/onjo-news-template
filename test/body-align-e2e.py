@@ -93,7 +93,7 @@ def run(browser):
     pg.fill('#editorForm textarea[name="body"]', "첫 문단입니다. 기사 본문 정렬을 시험하기 위한 임시 문단으로, 문장이 길어져도 가지런하게 보이는지 확인합니다.\n\n둘째 문단입니다. 줄바꿈과 줄 간격이 자연스러운지 확인합니다.")
     pg.click(".editor-actions button[type=submit]")
     pg.wait_for_load_state("networkidle")
-    check("기사 저장 → 즉시출력", "즉시출력되었습니다" in flash_text(pg), flash_text(pg))
+    check("기사 저장 → 즉시출력", "기사가 출력되었습니다" in flash_text(pg), flash_text(pg))
     pg.goto(BASE + "/admin/articles?q=" + urllib.request.quote(TITLE), wait_until="networkidle")
     href = pg.locator(".articles-table a.td-article-title").first.get_attribute("href") or ""
     m = re.search(r"/admin/articles/(\d+)/edit", href)

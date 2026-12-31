@@ -271,7 +271,7 @@
       return '#' + Number(it.id) + (date ? ' · ' + date : '')
         + (it.parent_category_name ? ' · ' + it.parent_category_name : '')
         + (it.category_name ? ' › ' + it.category_name : '')
-        + (it.status && it.status !== 'published' ? ' · ' + (it.status === 'draft' ? '등록대기' : it.status === 'embargo' ? '엠바고' : it.status) : '');
+        + (it.status && it.status !== 'published' ? ' · ' + (it.status === 'draft' ? '출력대기' : it.status === 'embargo' ? '엠바고' : it.status) : '');
     };
     var mapItem = function (it) {
       return { id: Number(it.id), title: String(it.title || ''), meta: metaOf(it), matched: Array.isArray(it.matched) ? it.matched : [] };

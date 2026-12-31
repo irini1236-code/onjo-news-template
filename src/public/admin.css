@@ -820,10 +820,10 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .adm-reporter-lock{padding:10px 12px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e}
 
 /* ---------------------------------- v14.62: 모바일(≤720px) 관리자 — 최근 기사·기사 관리 카드형 목록 · 터치용 바로가기 ---------------------------------- */
-/* 데스크톱(>720px)에서는 숨기는 모바일 전용 요소: 대시보드 상단 작성 버튼 · 최근 기사 행 바로가기 칸 · 기사 관리 출력/등록대기 버튼 */
+/* 데스크톱(>720px)에서는 숨기는 모바일 전용 요소: 대시보드 상단 작성 버튼 · 최근 기사 행 바로가기 칸 */
+/* v14.77: 기사 관리 행의 상태 버튼(출력 / 출력대기)은 PC 한 줄 표에서도 그대로 보인다 */
 .dash-mobile-bar { display: none; }
 .recent-table .td-recent-actions { display: none; }
-.td-actions > .art-act-status { display: none; }
 
 @media (max-width: 720px) {
   /* 공통 셸 — 상단 제목·버튼 줄이 390px에서도 가로로 넘치지 않게 감싸기 */
@@ -990,7 +990,6 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .articles-table .td-actions > * { display: inline-flex; margin: 0; }
 .articles-table .td-actions form { display: inline-flex; }
 .articles-table .td-actions .btn-adm-xs { padding: 4px 7px; font-size: 11.5px; border-radius: 7px; }
-.articles-table .td-actions > .art-act-status { display: none; }
 .articles-table td.td-art-status { white-space: nowrap; }
 .articles-table td.td-time { padding-left: 6px; padding-right: 6px; font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; white-space: nowrap; }
 .articles-table td.td-time.is-empty { color: var(--ink-4); }
