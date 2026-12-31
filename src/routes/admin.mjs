@@ -555,6 +555,30 @@ export function adminArticleSearch(ctx) {
   });
 }
 
+/**
+ * POST /admin/api/articles/related-suggest — v14.68 관련기사 자동 추천(관리자 전용 JSON).
+ *  · JSON 본문 { exclude, title, subtitle, tags, body, selected } · 헤더 X-CSRF-Token 또는 _csrf 필수.
+ *  · 지명·기관·상투어를 뺀 본문 핵심어로 FTS5 bm25 랭킹 → 발행(published) 기사 후보 최대 15건(최대 20).
+ */
+export async function adminArticleSuggest(ctx) {
+  const { req, res, user, db } = ctx;
+  if (!canAccessAdmin(user)) return sendJson(res, 403, { ok: false, error: 'forbidden', message: '접근 권한이 없습니다.' });
+  if (!isSameOrigin(req)) return sendJson(res, 403, { ok: false, error: 'forbidden', message: '허용되지 않은 요청입니다.' });
+  let parsed;
+  try { parsed = await parseRequest(req, 512 * 1024); } catch (e) { return sendJson(res, (e && e.status) === 413 ? 413 : 400, { ok: false, error: 'bad_request', message: '요청을 읽을 수 없습니다.' }); }
+  const f = (parsed && parsed.fields) || {};
+  const csrf = String((req.headers && req.headers['x-csrf-token']) || f._csrf || '').trim();
+  if (!checkCsrf(user, { _csrf: csrf })) return sendJson(res, 403, { ok: false, error: 'csrf', message: '보안 토큰이 확인되지 않았습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.' });
+  const excludeId = Number(f.exclude || 0) || null;
+  const selected = store.parseIdList(f.selected || '');
+  const limit = Math.max(1, Math.min(20, parseInt(f.limit || '15', 10) || 15));
+  const r = store.suggestRelatedArticles(db, {
+    excludeId, excludeIds: selected, limit,
+    title: str(f.title, 300), subtitle: str(f.subtitle, 400), tags: str(f.tags, 300), body: String(f.body || '').slice(0, 20000),
+  });
+  return sendJson(res, 200, { ok: true, keywords: r.keywords, count: r.items.length, items: r.items });
+}
+
 const AI_EXTRACT_MAX_TOTAL = 60 * 1024 * 1024;
 
 /**

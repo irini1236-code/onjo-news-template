@@ -957,3 +957,49 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 /* v14.66: 부제 실시간 카운터 — 신규 권장(최대 2줄 · 줄당 40자) 안내. 기준을 넘으면 경고색만 표시하고 저장은 막지 않음 */
 .adm-field > span .sub-counter { margin-left: 8px; font-size: 11.5px; font-weight: 600; color: var(--ink-4); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .adm-field > span .sub-counter.is-over { color: #c2410c; }
+
+/* ---------------------------------- v14.68: 관련기사 접힘/펼침 + 좌우 셔틀 박스 ---------------------------------- */
+.related-panel.adm-card { padding: 0; overflow: hidden; }
+.related-panel > summary.related-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 16px 22px; cursor: pointer; list-style: none; user-select: none; transition: background .15s; }
+.related-panel > summary.related-summary::-webkit-details-marker { display: none; }
+.related-panel > summary.related-summary:hover { background: var(--brand-tint, #eef2ff); }
+.related-panel[open] > summary.related-summary { border-bottom: 1px solid var(--line-2, #e5e7eb); }
+.related-summary-title { font-size: 16.5px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink, #0f172a); }
+.related-summary-dot { color: var(--ink-4, #94a3b8); font-weight: 700; }
+.related-summary-hint { flex: 1 1 220px; min-width: 0; font-size: 12.5px; color: var(--ink-3, #64748b); line-height: 1.45; }
+.related-chev { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--bg, #f1f5f9); color: var(--ink-3, #64748b); font-size: 13px; line-height: 1; transition: transform .18s; margin-left: auto; }
+.related-panel[open] .related-chev { transform: rotate(180deg); }
+.related-body { padding: 16px 22px 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.related-desc, .rel-foot-hint { margin: 0; font-size: 12.5px; color: #64748b; line-height: 1.5; }
+.rel-shuttle { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: start; }
+.rel-box { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid #dbe3ee; border-radius: 12px; background: #f8fafc; }
+.rel-box-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: #334155; }
+.rel-box-head strong { font-weight: 800; }
+.rel-box-count { font-size: 11.5px; font-weight: 700; color: #475569; }
+.rel-box .rel-results, .rel-box .rel-cur-list { margin: 0; max-height: 340px; overflow-y: auto; padding-right: 2px; }
+.rel-box .rel-search-row { flex-wrap: wrap; margin: 0; gap: 6px; }
+.rel-box .rel-search-row .rel-search-input { flex: 1 1 100%; height: 36px; }
+.rel-box .rel-search-row .btn-adm { flex: 1 1 0; min-width: 0; }
+.rel-arrows { display: flex; flex-direction: column; gap: 8px; align-self: center; justify-content: center; }
+.rel-arrow-btn { white-space: nowrap; min-width: 74px; }
+.rel-lbl-mobile { display: none; }
+.rel-check { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; cursor: pointer; }
+.rel-check input { width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: var(--brand, #1e3a8a); }
+.rel-result-item, .rel-cur-item { flex-wrap: wrap; }
+.rel-result-item .rel-cur-title, .rel-cur-item .rel-cur-title { flex: 1 1 120px; white-space: normal; word-break: break-word; line-height: 1.4; }
+.rel-result-item .rel-cur-meta, .rel-cur-item .rel-cur-meta { flex: 1 1 100%; white-space: normal; font-size: 11.5px; color: #64748b; padding-left: 30px; }
+.rel-match { display: inline-block; padding: 1px 7px; border-radius: 999px; background: #e0f2fe; color: #0369a1; font-size: 11px; font-weight: 700; white-space: normal; }
+.rel-keywords { margin: 0; font-size: 11.5px; color: #0369a1; line-height: 1.45; word-break: break-word; }
+@media (max-width: 680px) {
+  .related-panel > summary.related-summary { padding: 13px 14px; }
+  .related-summary-title { font-size: 15px; }
+  .related-summary-hint { flex: 1 1 100%; order: 5; }
+  .related-body { padding: 12px 12px 16px; }
+  .rel-shuttle { grid-template-columns: minmax(0, 1fr); }
+  .rel-arrows { flex-direction: row; justify-content: center; }
+  .rel-arrow-btn { flex: 1 1 0; min-width: 0; min-height: 42px; }
+  .rel-lbl-desktop { display: none; }
+  .rel-lbl-mobile { display: inline; }
+  .rel-box .rel-results, .rel-box .rel-cur-list { max-height: 280px; }
+  .rel-cur-item .rel-cur-meta, .rel-result-item .rel-cur-meta { padding-left: 0; }
+}

@@ -221,35 +221,113 @@
     });
   })();
 
-  // v14.52: 관련기사 수동 관리 — 현재 목록(위·아래·빼기) + 찾기(제목·ID) → [+ 붙이기]. hidden related_ids 로 저장.
+  // v14.68: 관련기사 — 접힘/펼침(details) + 본문 내용 기반 자동 추천 + 좌우 셔틀 박스(체크 → 추가 →/← 삭제).
+  //   왼쪽 후보(추천·검색)를 체크해 오른쪽으로 옮긴 기사만 hidden related_ids 로 저장된다. 순서 변경(↑/↓) · 개별 빼기 유지.
   (function initRelatedManager() {
     var card = document.getElementById('relatedCard');
     var input = document.getElementById('relatedIdsInput');
     var list = document.getElementById('relCurrentList');
     if (!card || !input || !list) return;
     var countEl = document.getElementById('relCount');
+    var selCountEl = document.getElementById('relSelCount');
+    var candCountEl = document.getElementById('relCandCount');
     var searchInput = document.getElementById('relSearchInput');
     var searchBtn = document.getElementById('relSearchBtn');
+    var suggestBtn = document.getElementById('relSuggestBtn');
     var results = document.getElementById('relResults');
     var status = document.getElementById('relSearchStatus');
+    var keywordsEl = document.getElementById('relKeywords');
+    var addBtn = document.getElementById('relAddBtn');
+    var removeBtn = document.getElementById('relRemoveBtn');
     var endpoint = card.getAttribute('data-search-endpoint') || '/admin/api/articles/search';
+    var suggestEndpoint = card.getAttribute('data-suggest-endpoint') || '/admin/api/articles/related-suggest';
     var currentId = card.getAttribute('data-current-id') || '';
+    var csrf = card.getAttribute('data-csrf') || '';
+    var form = document.getElementById('editorForm');
     var state = [];
+    var candidates = [];
+    var candMode = '';
+    var checkedCand = {};
+    var checkedSel = {};
+    var suggestLoaded = false;
+    var suggestBusy = false;
+    var EMPTY_SEL_MSG = '아직 붙인 관련기사가 없습니다. 왼쪽 추천 후보를 체크해 [추가 →]를 누르거나, 위 검색창에서 제목·기사 번호로 찾아 추가하세요.';
     Array.prototype.forEach.call(list.querySelectorAll('li[data-id]'), function (li) {
       state.push({ id: Number(li.getAttribute('data-id')), title: li.getAttribute('data-title') || '', meta: li.getAttribute('data-meta') || '' });
     });
     var escHtml = function (x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+    var setStatus = function (msg, kind) { if (!status) return; status.textContent = msg || ''; status.className = 'rel-search-status' + (kind ? ' is-' + kind : ''); };
+    var metaOf = function (it) {
+      var date = String(it.published_at || '').slice(0, 10);
+      return '#' + Number(it.id) + (date ? ' · ' + date : '')
+        + (it.parent_category_name ? ' · ' + it.parent_category_name : '')
+        + (it.category_name ? ' › ' + it.category_name : '')
+        + (it.status && it.status !== 'published' ? ' · ' + (it.status === 'draft' ? '등록대기' : it.status === 'embargo' ? '엠바고' : it.status) : '');
+    };
+    var mapItem = function (it) {
+      return { id: Number(it.id), title: String(it.title || ''), meta: metaOf(it), matched: Array.isArray(it.matched) ? it.matched : [] };
+    };
+    var inState = function (id) { for (var i = 0; i < state.length; i += 1) if (state[i].id === id) return true; return false; };
+    var checkedCandIds = function () {
+      var out = [];
+      for (var i = 0; i < candidates.length; i += 1) {
+        var id = candidates[i].id;
+        if (checkedCand[id] && !inState(id) && out.indexOf(id) < 0) out.push(id);
+      }
+      return out;
+    };
+    var checkedSelIds = function () {
+      var out = [];
+      for (var i = 0; i < state.length; i += 1) if (checkedSel[state[i].id]) out.push(state[i].id);
+      return out;
+    };
+    var updateButtons = function () {
+      if (addBtn) addBtn.disabled = checkedCandIds().length === 0;
+      if (removeBtn) removeBtn.disabled = checkedSelIds().length === 0;
+    };
+    var renderCandidates = function () {
+      if (!results) { updateButtons(); return; }
+      var visible = candidates.filter(function (c) { return !inState(c.id); });
+      if (candCountEl) candCountEl.textContent = visible.length ? visible.length + '건' : '';
+      if (!visible.length) {
+        var msg = candMode === 'search' ? '검색 결과가 없습니다.' : (candMode === 'suggest' ? '추천 후보가 없습니다. 검색창에서 직접 찾아 보세요.' : '‘관련기사’를 펼치면 제목·본문 내용이 비슷한 기사를 자동으로 추천합니다.');
+        results.innerHTML = '<li class="rel-empty" id="relCandEmpty">' + escHtml(msg) + '</li>';
+        updateButtons();
+        return;
+      }
+      results.innerHTML = visible.map(function (it) {
+        var checked = checkedCand[it.id] ? ' checked' : '';
+        var matchHtml = it.matched && it.matched.length ? '<span class="rel-match">' + escHtml(it.matched.join(' · ')) + '</span>' : '';
+        return '<li class="rel-result-item" data-id="' + it.id + '" data-title="' + escHtml(it.title) + '" data-meta="' + escHtml(it.meta) + '">'
+          + '<label class="rel-check" title="선택"><input type="checkbox" data-rel-cand-check value="' + it.id + '" aria-label="' + escHtml(it.title) + ' 선택"' + checked + '></label>'
+          + '<span class="rel-cur-num">' + it.id + '</span>'
+          + '<span class="rel-cur-title">' + escHtml(it.title) + '</span>'
+          + '<span class="rel-cur-meta">' + escHtml(it.meta) + '</span>' + matchHtml + '</li>';
+      }).join('');
+      updateButtons();
+    };
     var sync = function () {
       input.value = state.map(function (x) { return x.id; }).join(',');
       if (countEl) countEl.textContent = state.length + '건';
-      if (!state.length) { list.innerHTML = '<li class="rel-empty" id="relEmpty">아직 붙인 관련기사가 없습니다. 아래에서 제목·기사 번호로 찾아 [+ 붙이기]하세요.</li>'; return; }
-      list.innerHTML = state.map(function (x, i) {
-        return '<li class="rel-cur-item" data-id="' + x.id + '" data-title="' + escHtml(x.title) + '" data-meta="' + escHtml(x.meta) + '">'
-          + '<span class="rel-cur-num">' + x.id + '</span><span class="rel-cur-title">' + escHtml(x.title) + '</span><span class="rel-cur-meta">' + escHtml(x.meta) + '</span>'
-          + '<span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-up title="위로"' + (i === 0 ? ' disabled' : '') + '>↑</button>'
-          + '<button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-down title="아래로"' + (i === state.length - 1 ? ' disabled' : '') + '>↓</button>'
-          + '<button type="button" class="btn-adm btn-adm-xs btn-adm-danger" data-rel-remove>빼기</button></span></li>';
-      }).join('');
+      if (selCountEl) selCountEl.textContent = state.length + '건';
+      var keep = {};
+      state.forEach(function (x) { if (checkedSel[x.id]) keep[x.id] = true; });
+      checkedSel = keep;
+      if (!state.length) {
+        list.innerHTML = '<li class="rel-empty" id="relEmpty">' + escHtml(EMPTY_SEL_MSG) + '</li>';
+      } else {
+        list.innerHTML = state.map(function (x, i) {
+          var checked = checkedSel[x.id] ? ' checked' : '';
+          return '<li class="rel-cur-item" data-id="' + x.id + '" data-title="' + escHtml(x.title) + '" data-meta="' + escHtml(x.meta) + '">'
+            + '<label class="rel-check" title="선택"><input type="checkbox" data-rel-sel-check value="' + x.id + '" aria-label="' + escHtml(x.title) + ' 선택"' + checked + '></label>'
+            + '<span class="rel-cur-num">' + x.id + '</span><span class="rel-cur-title">' + escHtml(x.title) + '</span><span class="rel-cur-meta">' + escHtml(x.meta) + '</span>'
+            + '<span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-up title="위로"' + (i === 0 ? ' disabled' : '') + '>↑</button>'
+            + '<button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-down title="아래로"' + (i === state.length - 1 ? ' disabled' : '') + '>↓</button>'
+            + '<button type="button" class="btn-adm btn-adm-xs btn-adm-danger" data-rel-remove>빼기</button></span></li>';
+        }).join('');
+      }
+      renderCandidates();
+      updateButtons();
     };
     list.addEventListener('click', function (ev) {
       var btn = ev.target.closest ? ev.target.closest('[data-rel-up],[data-rel-down],[data-rel-remove]') : null;
@@ -258,52 +336,116 @@
       if (!li) return;
       var id = Number(li.getAttribute('data-id'));
       var idx = -1;
-      for (var i = 0; i < state.length; i++) if (state[i].id === id) { idx = i; break; }
+      for (var i = 0; i < state.length; i += 1) if (state[i].id === id) { idx = i; break; }
       if (idx < 0) return;
-      if (btn.hasAttribute('data-rel-remove')) { state.splice(idx, 1); }
+      if (btn.hasAttribute('data-rel-remove')) { state.splice(idx, 1); delete checkedSel[id]; }
       else if (btn.hasAttribute('data-rel-up') && idx > 0) { var t = state[idx - 1]; state[idx - 1] = state[idx]; state[idx] = t; }
       else if (btn.hasAttribute('data-rel-down') && idx < state.length - 1) { var t2 = state[idx + 1]; state[idx + 1] = state[idx]; state[idx] = t2; }
       sync();
     });
-    var setStatus = function (msg, kind) { if (!status) return; status.textContent = msg || ''; status.className = 'rel-search-status' + (kind ? ' is-' + kind : ''); };
+    list.addEventListener('change', function (ev) {
+      var cb = ev.target;
+      if (!cb || !cb.hasAttribute || !cb.hasAttribute('data-rel-sel-check')) return;
+      var id = Number(cb.value);
+      if (cb.checked) checkedSel[id] = true; else delete checkedSel[id];
+      updateButtons();
+    });
+    if (results) results.addEventListener('change', function (ev) {
+      var cb = ev.target;
+      if (!cb || !cb.hasAttribute || !cb.hasAttribute('data-rel-cand-check')) return;
+      var id = Number(cb.value);
+      if (cb.checked) checkedCand[id] = true; else delete checkedCand[id];
+      updateButtons();
+    });
+    if (addBtn) addBtn.addEventListener('click', function () {
+      var ids = checkedCandIds();
+      if (!ids.length) { setStatus('왼쪽 후보에서 관련기사로 추가할 기사를 먼저 체크해 주세요.', 'err'); return; }
+      var added = 0;
+      ids.forEach(function (id) {
+        var c = null;
+        for (var i = 0; i < candidates.length; i += 1) if (candidates[i].id === id) { c = candidates[i]; break; }
+        if (!c || inState(id)) return;
+        state.push({ id: c.id, title: c.title, meta: c.meta });
+        added += 1;
+      });
+      checkedCand = {};
+      sync();
+      setStatus(added + '건을 관련기사에 추가했습니다. ‘저장’을 눌러야 기사에 반영됩니다.', 'ok');
+    });
+    if (removeBtn) removeBtn.addEventListener('click', function () {
+      var ids = checkedSelIds();
+      if (!ids.length) { setStatus('오른쪽 관련기사에서 뺄 기사를 먼저 체크해 주세요.', 'err'); return; }
+      state = state.filter(function (x) { return ids.indexOf(x.id) < 0; });
+      checkedSel = {};
+      sync();
+      setStatus(ids.length + '건을 관련기사에서 뺐습니다. ‘저장’을 눌러야 기사에 반영됩니다.', 'ok');
+    });
     var doSearch = function () {
       var q = searchInput ? String(searchInput.value || '').trim() : '';
-      if (!q) { setStatus('찾을 기사 제목이나 기사 번호(ID)를 입력해 주세요.', 'err'); if (searchInput) searchInput.focus(); return; }
+      if (!q) { setStatus('찾을 기사 제목·키워드나 기사 번호(ID)를 입력해 주세요.', 'err'); if (searchInput) searchInput.focus(); return; }
+      candMode = 'search'; checkedCand = {};
+      if (keywordsEl) { keywordsEl.hidden = true; keywordsEl.textContent = ''; }
       setStatus('찾는 중…', 'info');
-      if (results) results.innerHTML = '';
+      if (results) results.innerHTML = '<li class="rel-empty">찾는 중…</li>';
       fetch(endpoint + '?q=' + encodeURIComponent(q) + (currentId ? '&exclude=' + encodeURIComponent(currentId) : ''), { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'fetch' } })
         .then(function (r) { return r.json().catch(function () { return { ok: false, message: '응답을 읽을 수 없습니다.' }; }); })
         .then(function (d) {
-          if (!d || !d.ok) { setStatus((d && d.message) || '찾기에 실패했습니다.', 'err'); return; }
-          var items = d.items || [];
-          if (!items.length) { setStatus('‘' + q + '’ 검색 결과가 없습니다.', 'err'); return; }
-          setStatus('검색 결과 ' + items.length + '건 — [+ 붙이기]를 누르면 관련기사로 연결됩니다.', 'ok');
-          if (!results) return;
-          results.innerHTML = items.map(function (it) {
-            var date = String(it.published_at || '').slice(0, 10);
-            var meta = '#' + it.id + (date ? ' · ' + date : '') + (it.parent_category_name ? ' · ' + escHtml(it.parent_category_name) : '') + (it.category_name ? ' › ' + escHtml(it.category_name) : '') + (it.status !== 'published' ? ' · ' + (it.status === 'draft' ? '등록대기' : it.status === 'embargo' ? '엠바고' : escHtml(it.status)) : '');
-            return '<li class="rel-result-item" data-id="' + Number(it.id) + '" data-title="' + escHtml(it.title) + '" data-meta="' + escHtml(meta) + '"><span class="rel-cur-num">' + Number(it.id) + '</span><span class="rel-cur-title">' + escHtml(it.title) + '</span><span class="rel-cur-meta">' + meta + '</span><span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-primary" data-rel-add>+ 붙이기</button></span></li>';
-          }).join('');
+          if (!d || !d.ok) { candidates = []; renderCandidates(); setStatus((d && d.message) || '찾기에 실패했습니다.', 'err'); return; }
+          candidates = (d.items || []).map(mapItem);
+          renderCandidates();
+          if (!candidates.length) setStatus('‘' + q + '’ 검색 결과가 없습니다.', 'err');
+          else setStatus('검색 결과 ' + candidates.length + '건 — 체크한 뒤 [추가 →]를 누르면 관련기사로 연결됩니다.', 'ok');
         })
-        .catch(function () { setStatus('네트워크 오류로 찾기에 실패했습니다.', 'err'); });
+        .catch(function () { candidates = []; renderCandidates(); setStatus('네트워크 오류로 찾기에 실패했습니다.', 'err'); });
+    };
+    var formValue = function (name) {
+      var el = form ? form.querySelector('[name="' + name + '"]') : null;
+      return el ? String(el.value || '') : '';
+    };
+    var loadSuggest = function (force) {
+      if (suggestBusy) return;
+      if (!force && suggestLoaded) return;
+      var payload = {
+        exclude: currentId || '',
+        title: formValue('title').slice(0, 300),
+        subtitle: formValue('subtitle').slice(0, 400),
+        tags: formValue('tags').slice(0, 300),
+        body: formValue('body').slice(0, 20000),
+        selected: state.map(function (x) { return x.id; }).join(',')
+      };
+      if (!(payload.title + payload.subtitle + payload.tags + payload.body).trim()) {
+        candMode = 'suggest';
+        setStatus('제목·본문을 입력한 뒤 ‘추천 다시’를 누르면 내용이 비슷한 기사를 찾아 드립니다.', 'info');
+        return;
+      }
+      suggestBusy = true; suggestLoaded = true; candMode = 'suggest'; checkedCand = {};
+      if (suggestBtn) suggestBtn.disabled = true;
+      setStatus('본문 내용이 비슷한 기사를 찾는 중…', 'info');
+      if (results && !candidates.length) results.innerHTML = '<li class="rel-empty">추천 불러오는 중…</li>';
+      fetch(suggestEndpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch' }, body: JSON.stringify(payload) })
+        .then(function (r) { return r.json().catch(function () { return { ok: false, message: '응답을 읽을 수 없습니다.' }; }); })
+        .then(function (d) {
+          suggestBusy = false; if (suggestBtn) suggestBtn.disabled = false;
+          if (!d || !d.ok) { candidates = []; renderCandidates(); setStatus((d && d.message) || '추천을 불러오지 못했습니다. 검색으로 찾아 주세요.', 'err'); return; }
+          candidates = (d.items || []).map(mapItem);
+          var kws = Array.isArray(d.keywords) ? d.keywords : [];
+          if (keywordsEl) { keywordsEl.textContent = kws.length ? '본문 핵심어: ' + kws.join(', ') : ''; keywordsEl.hidden = !kws.length; }
+          renderCandidates();
+          if (!candidates.length) setStatus('본문과 비슷한 기사를 찾지 못했습니다. 검색창에서 키워드나 기사 번호로 찾아 보세요.', 'err');
+          else setStatus('본문 내용과 비슷한 기사 ' + candidates.length + '건을 추천했습니다. 체크한 뒤 [추가 →]를 누르세요.', 'ok');
+        })
+        .catch(function () {
+          suggestBusy = false; if (suggestBtn) suggestBtn.disabled = false;
+          candidates = []; renderCandidates();
+          setStatus('네트워크 오류로 추천을 불러오지 못했습니다. 검색으로 찾아 주세요.', 'err');
+        });
     };
     if (searchBtn) searchBtn.addEventListener('click', doSearch);
     if (searchInput) searchInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); doSearch(); } });
-    if (results) results.addEventListener('click', function (ev) {
-      var btn = ev.target.closest ? ev.target.closest('[data-rel-add]') : null;
-      if (!btn) return;
-      var li = btn.closest('li[data-id]');
-      if (!li) return;
-      var id = Number(li.getAttribute('data-id'));
-      if (state.some(function (x) { return x.id === id; })) { setStatus('이미 붙인 기사입니다.', 'err'); return; }
-      state.push({ id: id, title: li.getAttribute('data-title') || '', meta: li.getAttribute('data-meta') || '' });
-      sync();
-      btn.textContent = '붙임 ✓'; btn.disabled = true;
-      setStatus('#' + id + ' 기사를 관련기사에 붙였습니다.', 'ok');
-    });
+    if (suggestBtn) suggestBtn.addEventListener('click', function () { loadSuggest(true); });
+    card.addEventListener('toggle', function () { if (card.open && !suggestLoaded) loadSuggest(false); });
     sync();
   })();
-
   // v14.14: 동영상뉴스(article_type=video) 선택 시에만 동영상 iframe·유튜브 URL 입력 칸을 연다.
   var videoField = document.getElementById('videoField');
   var typeRadios = document.querySelectorAll('input[name="article_type"]');

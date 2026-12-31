@@ -312,6 +312,180 @@ export function searchAdminArticles(db, q, { excludeId = null, limit = 20 } = {}
   return fillBodyImages(out);
 }
 
+/* ---------------------------------- v14.68: 관련기사 자동 추천 — 본문 내용 유사도(FTS5 bm25) ---------------------------------- */
+
+// 지명·기관·보도자료 상투어 — ‘세종시’처럼 넓은 지명만 겹치는 기사가 쏟아지지 않게 추천 핵심어에서 제외한다.
+const SUGGEST_STOP_WORDS = new Set(`세종 세종시 세종특별자치시 충남 충청남도 충북 충청북도 대전 대전시 아산 아산시 천안 천안시 서산 서산시 홍성 홍성군 예산 예산군 논산 논산시 공주 공주시 보령 보령시 청양 청양군 당진 당진시 태안 태안군 부여 부여군 서천 서천군 금산 금산군 계룡 계룡시 충남도 충북도 전남도 전북도 경남도 경북도 충청권 호남 영남 수도권
+서울 서울시 부산 부산시 대구 대구시 인천 인천시 광주 광산구 울산 울산시 경기 경기도 강원 강원도 강원특별자치도 전남 전라남도 전북 전라북도 전북특별자치도 경북 경상북도 경남 경상남도 제주 제주도 제주시 청주 청주시 충주 충주시 제천 제천시
+시청 군청 도청 구청 시의회 군의회 도의회 국회 정부 행정복지센터 주민센터 읍사무소 면사무소 교육청 경찰청 경찰서 소방서 소방청 보건소 복지관 문화원 체육회
+굿뉴스365 굿뉴스 시사픽 기자 뉴스 신문 보도자료 편집국 취재 사진 자료 제공 배포
+밝혔다 말했다 전했다 설명했다 강조했다 당부했다 덧붙였다 밝히며 말하며 전하며
+진행 개최 추진 지원 사업 관련 통해 위해 위한 대한 이번 올해 지난 내년 작년 오는 오늘 어제 내일 예정 최근 현재 향후 앞으로 함께 각각 모든 다시 본격
+완료 착수 계획 발표 운영 마련 실시 확대 강화 개선 구축 조성 설치 보수 공사 행사 프로그램 상담 홍보 캠페인 점검 대상 지역 주민 시민 도민 국민
+관계자 담당자 책임자 기관 단체 기업 회사 대표 의원 시장 군수 도지사 구청장 장관 차관 위원장 회장
+있다 한다 된다 이다 했다 하는 되고 되어 이며 하며 그리고 하지만 등을 등이 에서 으로 까지 부터 보다 처럼 같은 있도록 하도록 되도록
+회의 간담회 설명회 브리핑 기념 촬영 참석 축사 격려 방문 현장`.split(/\s+/).filter(Boolean));
+
+const SUGGEST_PARTICLES = ['으로부터', '에서는', '에서도', '에게서', '이라고', '이라는', '이라도', '이지만', '입니다', '했습니다', '하겠습니다', '에서', '에게', '한테', '까지', '부터', '보다', '처럼', '같이', '밖에', '마저', '조차', '이나', '이란', '인데', '이며', '이고', '이라', '라는', '라고', '하고', '에도', '으로', '로는', '로도', '하면', '했다', '한다', '된다', '이다', '은', '는', '이', '가', '을', '를', '의', '에', '도', '만', '와', '과', '란', '로'].sort((a, b) => b.length - a.length);
+
+function suggestTokens(text) {
+  const clean = String(text || '').replace(/<[^>]*>/g, ' ').replace(/&[a-zA-Z#0-9]+;/g, ' ').replace(/\[[^\]]*\]/g, ' ').toLowerCase();
+  const out = [];
+  const re = /[가-힣a-z][가-힣a-z0-9]{1,}/g;
+  let m;
+  while ((m = re.exec(clean))) {
+    let w = m[0];
+    if (/^[가-힣]+$/.test(w)) {
+      for (const p of SUGGEST_PARTICLES) {
+        if (w.length - p.length >= 2 && w.endsWith(p)) { w = w.slice(0, -p.length); break; }
+      }
+    }
+    if (w.length < 2 || w.length > 20 || /^\d+$/.test(w)) continue;
+    if (/(다|요|며)$/.test(w)) continue; // 서술어 어미(‘투입됐다’ 등)
+    if (w.length >= 3 && /(해|돼|되어|되고|받아|받는|하며|되며)$/.test(w)) continue; // 활용해·증가해 같은 동사 활용형
+    if (SUGGEST_STOP_WORDS.has(w)) continue;
+    if (/(?:시청|군청|도청|구청|시의회|군의회|도의회|교육청|주민센터|행정복지센터|읍사무소|면사무소)$/.test(w)) continue;
+    out.push(w);
+  }
+  return out;
+}
+
+/** v14.68: 관련기사 추천용 핵심어 — 제목(6) · 태그(5) · 부제(3) · 본문 앞부분(1) 가중 빈도, 지명·상투어·조사 제외. */
+export function extractSuggestKeywords({ title = '', subtitle = '', tags = '', body = '' } = {}) {
+  const counts = new Map();
+  const add = (text, weight) => { for (const w of suggestTokens(text)) counts.set(w, (counts.get(w) || 0) + weight); };
+  add(title, 6);
+  add(String(tags || '').split(/[,\n#]+/).join(' '), 5);
+  add(subtitle, 3);
+  add(String(body || '').slice(0, 6000), 1);
+  return [...counts.entries()].map(([term, weight]) => ({ term, weight })).sort((a, b) => b.weight - a.weight || a.term.localeCompare(b.term));
+}
+
+function suggestOccurrences(hay, term) {
+  let n = 0; let i = 0;
+  while ((i = hay.indexOf(term, i)) !== -1) { n += 1; i += term.length; }
+  return n;
+}
+
+/**
+ * v14.68: 관련기사 자동 추천 — 현재 기사의 제목·태그·부제·본문에서 희귀 핵심어를 뽑고 FTS5 bm25 로
+ * 발행(published) 기사 중 관련도 높은 후보를 최대 limit(기본 15·최대 20)건 돌려준다.
+ *  · 넓은 지명·기관명·보도자료 상투어는 핵심어에서 빼고, 너무 흔한 단어(문서 빈도 상한)도 뺀다.
+ *  · 핵심어 2개 이상이 겹치는 기사를 우선하고, 같은 조건이면 bm25 관련도 → 최신순.
+ *  · 현재 기사 자신과 이미 선택된 기사(excludeIds)는 제외. FTS5 를 못 쓰면 LIKE 로 안전 폴백.
+ */
+const suggestTotalCache = new WeakMap(); // db 별 발행 기사 수(30초 캐시)
+const suggestResultCache = new WeakMap(); // db 별 추천 결과(같은 기사·핵심어·제외 목록 → 20초 캐시, ‘추천 다시’ 즉시 응답)
+export function suggestRelatedArticles(db, { excludeId = null, excludeIds = [], title = '', subtitle = '', tags = '', body = '', limit = 15 } = {}) {
+  const lim = Math.max(1, Math.min(20, Number(limit) || 15));
+  const skip = new Set((Array.isArray(excludeIds) ? excludeIds : parseIdList(excludeIds)).map(Number).filter((n) => n > 0));
+  if (Number(excludeId) > 0) skip.add(Number(excludeId));
+  const ranked = extractSuggestKeywords({ title, subtitle, tags, body });
+  if (!ranked.length) return { keywords: [], count: 0, items: [] };
+  let rcache = suggestResultCache.get(db);
+  if (!rcache) { rcache = new Map(); suggestResultCache.set(db, rcache); }
+  const cacheKey = `${Number(excludeId) || 0}|${[...skip].sort((a, b) => a - b).join(',')}|${lim}|${ranked.slice(0, 10).map((k) => k.term + ':' + k.weight).join(',')}`;
+  const cached = rcache.get(cacheKey);
+  if (cached && Date.now() - cached.at < 20000) return cached.value;
+  const picks = ranked.slice(0, 16);
+  let total = 0;
+  const tc = suggestTotalCache.get(db);
+  if (tc && Date.now() - tc.at < 30000) total = tc.n;
+  else {
+    try { total = Number(db.prepare("SELECT COUNT(*) AS n FROM articles WHERE status = 'published'").get().n || 0); } catch { total = 0; }
+    suggestTotalCache.set(db, { at: Date.now(), n: total });
+  }
+  // 문서 빈도 상한 — 발행 기사의 0.2%(최소 30건). 너무 흔한 지명·일반명사는 핵심어에서 뺀다.
+  const commonCap = Math.max(30, Math.ceil(total * 0.002));
+
+  let ftsOk = true;
+  const scored = [];
+  const commons = [];
+  let dfStmt = null;
+  try { dfStmt = db.prepare(`SELECT COUNT(*) AS n FROM (SELECT articles_fts.rowid AS rid FROM articles_fts JOIN articles a ON a.id = articles_fts.rowid WHERE articles_fts MATCH ? AND a.status = 'published' LIMIT ?)`); } catch { dfStmt = null; }
+  for (const k of picks) {
+    if (Array.from(k.term).length < 3) continue; // trigram FTS 는 3글자 이상만 색인 매칭
+    if (!dfStmt) { ftsOk = false; break; }
+    let df;
+    try { df = Number(dfStmt.get(`"${k.term}"`, commonCap + 1).n || 0); } catch { ftsOk = false; break; }
+    if (df <= 0) continue;
+    if (df > commonCap) commons.push({ term: k.term, weight: k.weight, df });
+    else scored.push({ term: k.term, weight: k.weight, df });
+    if (scored.length >= 6) break; // 희귀 핵심어 6개를 찾으면 더 세지 않는다(속도)
+  }
+  if (!scored.length && commons.length) scored.push(...commons.slice(0, 4)); // 고유어가 거의 없어 흔한 말만 남은 극단적 경우 — bm25 상위만
+  if (!scored.length) ftsOk = false; // 2글자 핵심어만 있거나 발행 기사에 없음 → LIKE 폴백
+  let kwTerms = [];
+  let items = [];
+  if (ftsOk) {
+    scored.sort((a, b) => (b.weight / Math.log2(2 + b.df)) - (a.weight / Math.log2(2 + a.df)));
+    kwTerms = scored.slice(0, 6).map((k) => k.term);
+    const matchExpr = kwTerms.map((t) => `"${t}"`).join(' OR ');
+    let rows = null;
+    try {
+      rows = db.prepare(`SELECT a.id, a.title, a.subtitle, a.tags, a.status, a.published_at, a.created_at,
+          c.name AS category_name, cp.name AS parent_category_name,
+          bm25(articles_fts, 6.0, 2.0, 1.0, 0.2) AS rank, substr(a.body, 1, 4000) AS body_head
+        FROM articles_fts JOIN articles a ON a.id = articles_fts.rowid
+        LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id
+        WHERE articles_fts MATCH ? AND a.status = 'published' ORDER BY rank LIMIT ?`).all(matchExpr, Math.min(120, lim * 8 + 20));
+    } catch { rows = null; }
+    if (Array.isArray(rows)) items = scoreSuggestRows(rows, kwTerms, skip, lim, true);
+    else { ftsOk = false; kwTerms = []; }
+  }
+  if (!ftsOk) {
+    // LIKE 폴백 — FTS5 미지원·오류 또는 2글자 핵심어만 있을 때
+    kwTerms = picks.map((k) => k.term).slice(0, 6);
+    const clause = `(a.title LIKE ? ESCAPE '\\' OR a.subtitle LIKE ? ESCAPE '\\' OR a.tags LIKE ? ESCAPE '\\' OR a.body LIKE ? ESCAPE '\\')`;
+    const likes = kwTerms.map(() => clause).join(' OR ');
+    const pats = [];
+    for (const t of kwTerms) { const p = likePattern(t); pats.push(p, p, p, p); }
+    try {
+      const rows = db.prepare(`SELECT a.id, a.title, a.subtitle, a.tags, a.status, a.published_at, a.created_at,
+          c.name AS category_name, cp.name AS parent_category_name, 0 AS rank, substr(a.body, 1, 4000) AS body_head
+        FROM articles a LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id
+        WHERE a.status = 'published' AND (${likes}) ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(...pats, Math.min(200, lim * 10 + 30));
+      items = scoreSuggestRows(rows, kwTerms, skip, lim, false);
+    } catch { items = []; }
+  }
+  const out = { keywords: kwTerms, count: items.length, items };
+  if (rcache.size >= 60) rcache.clear();
+  rcache.set(cacheKey, { at: Date.now(), value: out });
+  return out;
+}
+
+function scoreSuggestRows(rows, kwTerms, skip, lim, useRank) {
+  const kws = kwTerms.map((t) => ({ raw: t, low: t.toLowerCase() }));
+  const list = [];
+  for (const r of rows || []) {
+    const id = Number(r.id);
+    if (skip.has(id)) continue;
+    const hay = `${r.title || ''} ${r.subtitle || ''} ${r.tags || ''} ${r.body_head || ''}`.toLowerCase();
+    const matched = [];
+    let occ = 0;
+    for (const k of kws) { if (hay.includes(k.low)) { matched.push(k.raw); occ += suggestOccurrences(hay, k.low); } }
+    if (!matched.length) continue;
+    list.push({ r, id, matched, overlap: matched.length, occ, rank: Number(r.rank) || 0 });
+  }
+  list.sort((a, b) => {
+    const a2 = a.overlap >= 2 ? 1 : 0; const b2 = b.overlap >= 2 ? 1 : 0;
+    if (a2 !== b2) return b2 - a2;
+    if (b.overlap !== a.overlap) return b.overlap - a.overlap;
+    if (useRank && a.rank !== b.rank) return a.rank - b.rank;
+    if (!useRank && b.occ !== a.occ) return b.occ - a.occ;
+    const at = String(a.r.published_at || a.r.created_at || ''); const bt = String(b.r.published_at || b.r.created_at || '');
+    if (at !== bt) return bt < at ? -1 : 1;
+    return b.id - a.id;
+  });
+  return list.slice(0, lim).map((x) => ({
+    id: x.id, title: x.r.title, status: x.r.status,
+    published_at: x.r.published_at || x.r.created_at || '',
+    category_name: x.r.category_name || '', parent_category_name: x.r.parent_category_name || '',
+    matched: x.matched, score: x.occ,
+    rank: useRank ? Math.round(x.rank * 1000) / 1000 : null,
+  }));
+}
+
 export function activeBanners(db, now) {
   const rows = db.prepare(`SELECT * FROM banners
     WHERE active = 1
