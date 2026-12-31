@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { nowIso, fmtDateTime, fmtLongDate, articleYoutubeId, firstBodyImage } from '../util.mjs';
+import { nowIso, fmtDateTime, fmtLongDate, articleYoutubeId, firstBodyImage, isMobileUa } from '../util.mjs';
 import { getAllSettings, listCategories, topCategories, publicRootCategories, isPhantomRoot, childCategories, categoryScopeIds } from '../db.mjs';
 import * as store from '../store.mjs';
 import { issueCaptcha, svgFromToken } from '../captcha.mjs';
@@ -18,7 +18,10 @@ import { robotsTxt, sitemapXml, sitemapPagesXml, sitemapChunkXml, rssXml, favico
 import { sendHtml, sendText, redirect, parseRequest, clientIp, isSameOrigin } from '../http.mjs';
 import { signupPage } from '../views/admin.mjs';
 import { setThumbBrand, isVideoCategory, videoCategorySlug, normalizeAdsenseClientId, siteUrlOf } from '../views/layout.mjs';
-import { homeCacheKey, homeCacheGet, homeCacheSet, clearHomeCache } from '../home-cache.mjs';
+import { homeCacheKey, homeCacheGet, homeCacheSet, clearHomeCache, readHomeSnapshot, homeSnapshotUsable } from '../home-cache.mjs';
+
+// v14.81: 스냅샷 응답 뒤 정상 렌더까지의 유예(15초)
+const HOME_SNAPSHOT_TTL_MS = 15_000;
 import { promoteArticleImage, isPrivateMediaUrl } from '../uploads.mjs';
 
 // v14.22: 홈 카드(4단 카테고리 박스·카테고리 섹션)의 대표(썸네일) 자리에 사진이 없는 기사가 올라 로고 자리표시가 뜨지 않도록,
@@ -121,10 +124,22 @@ export function notFound(ctx, res, message = '') {
 
 export function home(ctx, res) {
   // v14.51: 공개 홈 메모리 캐시(TTL 60초) — 쓰기 시 즉시 무효화. 캐시 대상이 아니면(관리자·미리보기 등) BYPASS.
-  const cacheKey = ctx.homeCacheKey !== undefined ? ctx.homeCacheKey : homeCacheKey(ctx);
-  if (ctx.homeCacheKey === undefined && cacheKey) {
+  // v14.81: 부팅 워밍업(/?_warm=1)은 캐시를 건너뛰고 새로 렌더해 캐시·디스크 스냅샷을 채운다.
+  const warm = !!(ctx.query && typeof ctx.query.get === 'function' && ctx.query.get('_warm') === '1');
+  let cacheKey = ctx.homeCacheKey !== undefined ? ctx.homeCacheKey : homeCacheKey(ctx);
+  if (warm && !cacheKey && ctx.tenant) {
+    const ua = ctx.req && ctx.req.headers && ctx.req.headers['user-agent'];
+    cacheKey = `${ctx.tenant.slug || 'default'}|${isMobileUa(ua) ? 'm' : 'd'}`;
+  }
+  if (!warm && ctx.homeCacheKey === undefined && cacheKey) {
     const cached = homeCacheGet(cacheKey);
     if (cached != null) { sendHtml(res, 200, cached, { 'X-Home-Cache': 'HIT' }); return; }
+  }
+  // v14.81: 컨테이너 재시작 직후(cold DB)에는 홈 렌더가 5~12초 이벤트 루프를 막는다 — 마지막 정상 홈 스냅샷을 즉시 응답하고
+  //   15초 뒤 정상 렌더로 넘긴다. 스냅샷이 없으면 그냥 렌더한다.
+  if (!warm && cacheKey && homeSnapshotUsable()) {
+    const snap = readHomeSnapshot(ctx.tenant, cacheKey);
+    if (snap) { homeCacheSet(cacheKey, snap, null, HOME_SNAPSHOT_TTL_MS); sendHtml(res, 200, snap, { 'X-Home-Cache': 'SNAPSHOT' }); return; }
   }
   const { db, now } = ctx;
   const all = store.visibleArticles(db, now, { limit: 120 });
@@ -325,7 +340,7 @@ export function home(ctx, res) {
       : [],
   };
   const html = renderHomePage({ ...docProps(ctx), activeSlug: '', data });
-  if (cacheKey) homeCacheSet(cacheKey, html);
+  if (cacheKey) homeCacheSet(cacheKey, html, ctx.tenant);
   sendHtml(res, 200, html, { 'X-Home-Cache': cacheKey ? 'MISS' : 'BYPASS' });
 }
 
@@ -420,10 +435,20 @@ export function mediaList(ctx, res, type, query) {
   sendHtml(res, 200, html);
 }
 
+// v14.81: 검색 결과 HTML 메모리 캐시(5분) — 같은 검색어 반복 요청(크롤러·새로고침)이 FTS(수 초)를 다시 돌리지 않게.
+const searchHtmlCache = new Map();
+const SEARCH_HTML_TTL_MS = 5 * 60_000;
+export function clearSearchHtmlCache() { searchHtmlCache.clear(); }
+
 export function search(ctx, res, query) {
   const q = String(query.get('q') || '').trim().slice(0, 80);
   const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
   const pageSize = 12;
+  const cacheKey = q ? `${(ctx.tenant && ctx.tenant.slug) || ''}|${q}|${page}` : '';
+  if (cacheKey) {
+    const hit = searchHtmlCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < SEARCH_HTML_TTL_MS) { sendHtml(res, 200, hit.html); return; }
+  }
   let articles = []; let total = 0; let totalPages = 1;
   if (q) {
     total = store.countSearch(ctx.db, q, ctx.now);
@@ -435,6 +460,10 @@ export function search(ctx, res, query) {
     rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
     sideSections: sideSectionsFor(ctx),
   });
+  if (cacheKey) {
+    if (searchHtmlCache.size > 100) searchHtmlCache.clear();
+    searchHtmlCache.set(cacheKey, { at: Date.now(), html });
+  }
   sendHtml(res, 200, html);
 }
 

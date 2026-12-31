@@ -2,7 +2,7 @@
 
 import { esc, fmtRfc822, KST_OFFSET_MS } from '../util.mjs';
 import { siteUrlOf, absUrl } from './layout.mjs';
-import { visibleArticles, countVisible } from '../store.mjs';
+import { visibleArticles, countVisible, sitemapArticles } from '../store.mjs';
 import { listCategories } from '../db.mjs';
 
 function xmlEsc(v) {
@@ -50,13 +50,24 @@ export function sitemapPagesXml(tenant, settings, now) {
 }
 
 /** v13: 분할된 기사 사이트맵 한 페이지 — /sitemap-{n}.xml (1부터 시작, 페이지당 chunkSize 건). 범위 밖이면 null. */
+// v14.81: 사이트맵 청크 XML 메모리 캐시(5분) — 크롤러가 같은 청크를 반복 요청해도 매번 다시 만들지 않는다.
+const sitemapChunkCache = new Map();
+const SITEMAP_CHUNK_TTL_MS = 5 * 60_000;
+export function clearSitemapChunkCache() { sitemapChunkCache.clear(); }
+
 export function sitemapChunkXml(tenant, settings, now, page) {
   const total = countVisible(tenant.db, now);
   const { chunkSize } = sitemapLimits();
   const pages = Math.ceil(total / chunkSize);
   if (!Number.isInteger(page) || page < 1 || page > pages) return null;
+  const cacheKey = `${tenant && tenant.slug ? tenant.slug : ''}|${page}|${chunkSize}`;
+  const hit = sitemapChunkCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < SITEMAP_CHUNK_TTL_MS) return hit.body;
   const urls = articleSitemapUrls(tenant, settings, now, { limit: chunkSize, offset: (page - 1) * chunkSize });
-  return urlsetXml(urls);
+  const body = urlsetXml(urls);
+  if (sitemapChunkCache.size > 64) sitemapChunkCache.clear();
+  sitemapChunkCache.set(cacheKey, { at: Date.now(), body });
+  return body;
 }
 
 /** Sitemap 분할 설정 — 환경변수로 조정 가능(테스트·운영 튜닝용). */
@@ -92,7 +103,7 @@ function staticSitemapUrls(tenant, settings, now) {
 function articleSitemapUrls(tenant, settings, now, { limit, offset }) {
   const base = siteUrlOf(settings) || '';
   const lastModOf = (a) => new Date(a.updated_at || a.effective_at || a.created_at || now).toISOString();
-  const articles = visibleArticles(tenant.db, now, { limit, offset });
+  const articles = sitemapArticles(tenant.db, now, { limit, offset });
   return articles.map((a) => ({
     loc: `${base}/article/${a.id}`, lastmod: lastModOf(a), freq: 'weekly', prio: '0.8',
     image: a.image ? absUrl(settings, a.image) : '', title: a.title, category: a.category_name || '',

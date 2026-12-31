@@ -27,6 +27,15 @@ function likePattern(q) {
   return `%${String(q).replace(/[\\%_]/g, '\\$&')}%`;
 }
 
+// v14.81 (12-31 P0 장애): 짧은 검색어(3글자 미만 토큰)의 LIKE 폴백은 28만 건 전체를 훑지 않는다.
+//   `body LIKE '%…%'` 전수 스캔이 동기 SQLite 로 이벤트 루프를 통째로 얼려, 컨테이너 재시작 직후
+//   /search 1건이 서버 전체를 167초 멈추게 했다(2.4GB DB cold 읽기).
+//   → 제목·부제·본문·기자명을 최근 SHORT_SEARCH_WINDOW 건(id 기준) 안에서만 찾는다. 3글자 이상은 기존 FTS5(trigram).
+export const SHORT_SEARCH_WINDOW = 5000;
+function shortSearchSql() {
+  return "(a.title LIKE ? ESCAPE '\\' OR a.subtitle LIKE ? ESCAPE '\\' OR a.body LIKE ? ESCAPE '\\' OR a.reporter LIKE ? ESCAPE '\\') AND a.id > (SELECT COALESCE(MAX(id), 0) - ? FROM articles)";
+}
+
 export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = null, categoryIds = null, articleType = null, excludeId = null, mainPhoto = false, mainVideo = false } = {}) {
   const where = [VISIBLE_SQL];
   const params = [now];
@@ -42,6 +51,15 @@ export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = 
   if (mainVideo) where.push('a.is_main_video = 1');
   params.push(limit, offset);
   return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(...params));
+}
+
+// v14.81: 사이트맵 전용 경량 조회 — 본문(body)을 읽지 않는다.
+//   40,000건 청크가 SELECT a.* 로 본문까지 메모리에 올려 1GB·2초 블로킹을 만들었다.
+export function sitemapArticles(db, now, { limit = 1000, offset = 0 } = {}) {
+  return db.prepare(`SELECT a.id, a.title, a.image, a.status, a.embargo_at, a.published_at, a.created_at, a.updated_at,
+      c.name AS category_name, ${EFFECTIVE_TIME_SQL} AS effective_at
+    FROM articles a LEFT JOIN categories c ON c.id = a.category_id
+    WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, limit, offset);
 }
 
 // v14.71: 서브면 목록(전체기사·카테고리·지역 보도자료·검색) 카드 전용 조회 — 28만 건 아카이브에서도 가볍게.
@@ -90,8 +108,8 @@ export function listSearchVisible(db, q, now, { limit = 12, offset = 0 } = {}) {
   }
   const pat = likePattern(q);
   return fillListImages(db.prepare(`${LIST_SELECT}
-    WHERE ${VISIBLE_SQL} AND (a.title LIKE ? ESCAPE '\\' OR a.subtitle LIKE ? ESCAPE '\\' OR a.body LIKE ? ESCAPE '\\' OR a.reporter LIKE ? ESCAPE '\\')
-    ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, pat, pat, pat, pat, limit, offset));
+    WHERE ${VISIBLE_SQL} AND ${shortSearchSql()}
+    ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, pat, pat, pat, pat, SHORT_SEARCH_WINDOW, limit, offset));
 }
 
 export function countVisible(db, now, { categoryId = null, categoryIds = null, articleType = null } = {}) {
@@ -250,8 +268,8 @@ export function searchVisible(db, q, now, { limit = 100, offset = 0 } = {}) {
   }
   const pat = likePattern(q);
   return fillBodyImages(db.prepare(`${BASE_SELECT}
-    WHERE ${VISIBLE_SQL} AND (a.title LIKE ? ESCAPE '\\' OR a.subtitle LIKE ? ESCAPE '\\' OR a.body LIKE ? ESCAPE '\\' OR a.reporter LIKE ? ESCAPE '\\')
-    ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, pat, pat, pat, pat, limit, offset));
+    WHERE ${VISIBLE_SQL} AND ${shortSearchSql()}
+    ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, pat, pat, pat, pat, SHORT_SEARCH_WINDOW, limit, offset));
 }
 
 export function countSearch(db, q, now) {
@@ -265,8 +283,8 @@ export function countSearch(db, q, now) {
   }
   const pat = likePattern(q);
   const row = db.prepare(`SELECT COUNT(*) AS n FROM articles a
-    WHERE ${VISIBLE_SQL} AND (a.title LIKE ? ESCAPE '\\' OR a.subtitle LIKE ? ESCAPE '\\' OR a.body LIKE ? ESCAPE '\\' OR a.reporter LIKE ? ESCAPE '\\')`)
-    .get(now, pat, pat, pat, pat);
+    WHERE ${VISIBLE_SQL} AND ${shortSearchSql()}`)
+    .get(now, pat, pat, pat, pat, SHORT_SEARCH_WINDOW);
   return row ? Number(row.n) : 0;
 }
 

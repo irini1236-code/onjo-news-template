@@ -8,6 +8,8 @@
 //  · 무효화: API/관리자 쓰기 핸들러에서 clearHomeCache(slug) 를 직접 호출하고,
 //            db.prepare 래퍼(attachHomeCacheInvalidation)가 articles·banners·settings·categories 쓰기를 자동 감지해 한 번 더 비운다.
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { parseCookies } from './http.mjs';
 import { isMobileUa } from './util.mjs';
 
@@ -105,13 +107,16 @@ export function homeCacheGet(key) {
   return e.html;
 }
 
-export function homeCacheSet(key, html) {
+export function homeCacheSet(key, html, tenant = null, ttlOverrideMs = 0) {
   if (!key || typeof html !== 'string' || !html) return false;
   const bytes = Buffer.byteLength(html, 'utf8');
   if (bytes > MAX_ENTRY_BYTES) return false;
   const now = Date.now();
+  const ttl = Number(ttlOverrideMs) > 0 ? Math.min(Number(ttlOverrideMs), MAX_TTL_MS) : ttlMs;
   entries.delete(key);
-  entries.set(key, { html, bytes, expiresAt: now + ttlMs });
+  entries.set(key, { html, bytes, expiresAt: now + ttl });
+  snapshotEligible = false;
+  if (tenant) writeHomeSnapshot(tenant, key, html);
   // 만료된 엔트리 정리
   for (const [k, v] of entries) {
     if (now >= v.expiresAt) entries.delete(k);
@@ -141,6 +146,42 @@ export function clearHomeCache(tenantSlug) {
   }
   invalidations += 1;
   return removed;
+}
+
+// v14.81: 홈 HTML 디스크 스냅샷 — 컨테이너 재시작 직후 빈 메모리 캐시를 마지막 정상 홈으로 즉시 채운다.
+//   (cold DB 에서 홈 렌더가 5~12초 이벤트 루프를 막던 문제 완화. 24시간 지난 스냅샷은 쓰지 않는다.)
+const SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60_000;
+const snapshotLastWrite = new Map();
+// 스냅샷은 프로세스 시작 직후 첫 렌더 전(재시작 직후)에만 쓴다 — 한 번이라도 렌더했거나 무효화·만료 뒤에는 항상 새로 렌더.
+let snapshotEligible = true;
+export function homeSnapshotUsable() { return snapshotEligible; }
+export function homeSnapshotPath(tenant, key) {
+  if (!tenant || !tenant.dir || !key) return '';
+  const dev = String(key).split('|')[1] || 'd';
+  const safe = String(dev).replace(/[^a-z0-9_-]/gi, '') || 'd';
+  return path.join(tenant.dir, `home-snapshot-${safe}.html`);
+}
+export function readHomeSnapshot(tenant, key) {
+  const p = homeSnapshotPath(tenant, key);
+  if (!p) return null;
+  try {
+    const st = fs.statSync(p);
+    if (Date.now() - st.mtimeMs > SNAPSHOT_MAX_AGE_MS) return null;
+    return fs.readFileSync(p, 'utf8');
+  } catch { return null; }
+}
+export function writeHomeSnapshot(tenant, key, html) {
+  const p = homeSnapshotPath(tenant, key);
+  if (!p || !html) return false;
+  const now = Date.now();
+  if (now - (snapshotLastWrite.get(p) || 0) < 30_000) return false;
+  snapshotLastWrite.set(p, now);
+  try {
+    const tmp = `${p}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, html, 'utf8');
+    fs.renameSync(tmp, p);
+    return true;
+  } catch { return false; }
 }
 
 export function homeCacheStats() {

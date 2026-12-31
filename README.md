@@ -18,6 +18,10 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.81 (12-31 P0 대응: 검색·사이트맵·홈 캐시 — 동기 SQLite 가 이벤트 루프를 얼리던 문제 차단, 공통)**: 프런트 변경 없음 (`style.css?v=69` 유지)
+  - **원인(12-31 23:00~23:14 굿뉴스365 먹통)**: 컨테이너 재시작 직후 cold DB(2.4GB·28만 건)에서 3글자 미만 검색어의 `body LIKE '%…%'` 전수 스캔(동기 `node:sqlite`)이 이벤트 루프를 167초 정지시켰다. 홈 렌더 1.5초(cold 5~9초)·사이트맵 40,000건 `SELECT a.*`(21MB·메모리 +1GB)·잦은 재배포(하루 20회)·`healthcheckPath` 미설정이 겹쳤다.
+  - **수정**: ① 짧은 검색어 LIKE 폴백은 `SHORT_SEARCH_WINDOW = 5000`(최근 5,000건 id 윈도우) 안에서만 제목·부제·본문·기자명을 찾는다(3글자 이상은 기존 FTS5 trigram 그대로) ② 사이트맵은 본문을 읽지 않는 `sitemapArticles()` + 청크 XML 5분 메모리 캐시 ③ 홈 캐시: 테넌트 폴더에 `home-snapshot-{d|m}.html` 디스크 스냅샷(재시작 직후 첫 렌더 전 1회만 서빙) · 부팅 워밍업(`/?_warm=1`, 데스크톱·모바일) · listen 직후 기본 테넌트 선오픈 ④ 검색 결과 HTML 5분 캐시 ⑤ 1초 이상 느린 요청 `[slow]` 로그.
+  - 단위 테스트 `test/v1481-slow-search-guard.test.mjs` 추가(3곳).
 - **v14.80 (후착 사진 `photo_only` 교체도 WebP 자동 압축 통일 — 3곳 공통)**: 프런트 변경 없음 (`style.css?v=69` · `app.js?v=22` · `admin.css?v=28` · `admin.js?v=19` 유지)
   - **원인**: `PATCH /api/onjo/articles/:id` 의 사진 전용 CAS(`photo_only`) 경로만 `saveMedia(..., preserveJpeg:true)` 로 호출해 JPEG(800×1000 이내)를 WebP 재압축 없이 원본 그대로 보관하고 있었다(2026-12-31 하나은행 후착 사진 `.jpg` 113,944B 사례). 일반 업로드(`POST /api/onjo/articles` · 일반 `PATCH` · 관리자 사진 교체·자르기·사진방·배너·공지·로고)는 모두 `saveMedia` → `compressToWebp`(quality 85, 기사 사진 최대 800×1000 · 그 외 최대 가로 1200px)를 거쳐 `.webp` 로 저장되고 있었다.
   - **수정** (`src/uploads.mjs` · `src/routes/api.mjs`): `saveMedia` 의 `preserveJpeg` 우회 옵션을 제거해 모든 JPG·PNG·WebP 업로드가 WebP 로 변환되게 하고(GIF·MP4 는 기존처럼 원본 유지), `patchPhotoOnly` 도 `saveMedia(..., articlePhoto:true)` 로 저장하도록 통일했다. 업로드 입력 검증(JPEG · 800×1000 이내 · Pillow 디코드)은 그대로다.

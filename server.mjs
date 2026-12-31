@@ -99,6 +99,14 @@ function maybeSweepEmbargoMedia(tenant) {
 
 export function createNewsServer() {
   const server = http.createServer(async (req, res) => {
+    // v14.81: 1초 이상 걸린 요청은 [slow] 로그로 남긴다(Railway 로그에서 이벤트 루프 정체 원인 추적용).
+    const startedAt = Date.now();
+    if (typeof res.on === 'function') {
+      res.on('finish', () => {
+        const ms = Date.now() - startedAt;
+        if (ms >= 1000) console.warn(`[slow] ${req.method} ${req.url} ${ms}ms`);
+      });
+    }
     try {
       await handle(req, res);
     } catch (err) {
@@ -417,6 +425,33 @@ async function handle(req, res) {
 
 /* ---------------------------------- main ---------------------------------- */
 
+// v14.81: 부팅 워밍업 — (1) 기본 테넌트 DB 를 미리 연다(첫 요청 지연 제거)
+//   (2) 홈 HTML 캐시(데스크톱·모바일)를 미리 렌더해 둔다(재시작 직후 cold 홈 렌더 블로킹 방지). ONJO_WARM_HOME=0 이면 홈 렌더 생략.
+function warmUpBoot(reg) {
+  const slug = process.env.TENANT || reg.default || (reg.tenants[0] && reg.tenants[0].slug);
+  const t = slug ? getTenant(slug) : null;
+  if (!t) return;
+  if (String(process.env.ONJO_WARM_HOME || '') === '0') return;
+  const entry = (reg.tenants || []).find((x) => x.slug === slug) || {};
+  const host = entry.domain || '';
+  const uas = [
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+  ];
+  const t0 = Date.now();
+  (async () => {
+    for (const ua of uas) {
+      try {
+        const headers = { 'user-agent': ua };
+        if (host) headers.host = host;
+        const r = await fetch(`http://127.0.0.1:${PORT}/?_warm=1`, { headers });
+        await r.arrayBuffer();
+      } catch { /* ignore */ }
+    }
+    console.log(`[news-template] boot warm-up ${Date.now() - t0}ms`);
+  })();
+}
+
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isMain) {
@@ -429,6 +464,8 @@ if (isMain) {
     console.log(`[news-template] listening on http://${HOST}:${PORT}`);
     console.log(`[news-template] data dir: ${DATA_DIR}`);
     console.log(`[news-template] default tenant: ${def} · tenants: ${reg.tenants.map((t) => `${t.slug}(${t.domain})`).join(', ') || 'none'}`);
+    // v14.81: 첫 사용자 요청이 아니라 여기서 테넌트 DB 를 열고 홈 캐시·스냅샷을 채운다.
+    setImmediate(() => { try { warmUpBoot(reg); } catch (e) { console.warn('[news-template] boot warm-up failed:', e && e.message ? e.message : e); } });
   });
   const shutdown = (sig) => {
     console.log(`[news-template] ${sig} received, shutting down…`);
