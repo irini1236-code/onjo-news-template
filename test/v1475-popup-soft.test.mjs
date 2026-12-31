@@ -10,8 +10,8 @@ const home = read('src/views/home.mjs');
 const pages = read('src/views/pages.mjs');
 
 /* 0) 캐시 버스터 — 스타일시트 변경분이 새로 받아지도록 v68 */
-assert.ok(layout.includes('/assets/style.css?v=68'), 'style.css?v=68');
-assert.ok(!layout.includes('/assets/style.css?v=67'), 'old style v67 removed');
+assert.ok(layout.includes('/assets/style.css?v=69'), 'style.css?v=69');
+assert.ok(!layout.includes('/assets/style.css?v=68'), 'old style v67 removed');
 
 /* 1) 카드 — 24px 둥근 모서리 · overflow hidden · 부드럽고 깊은 2겹 그림자 · 페이드/스케일 인 */
 const cardRule = css.match(/\.home-popup-card \{[^}]+\}/);
@@ -49,6 +49,12 @@ assert.ok(css.includes('.home-popup-foot .home-popup-close { font-weight: 700; c
 assert.ok(css.includes('@keyframes home-popup-dim-in { from { opacity: 0; } to { opacity: 1; } }'), 'dim keyframes');
 assert.ok(css.includes('@keyframes home-popup-card-in { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: none; } }'), 'card keyframes');
 assert.ok(css.includes('@media (prefers-reduced-motion: reduce) { .home-popup-dim, .home-popup-card { animation: none; } }'), 'reduced motion');
+
+/* 5-1) z-index — iOS PWA 설치 안내(9100)·하단 설치 바(9000)보다 팝업이 위에 */
+const popupRule = css.match(/\.home-popup \{[^}]+\}/);
+const pwaCss = read('src/public/pwa.css');
+assert.ok(popupRule && popupRule[0].includes('z-index: 9300'), 'popup z-index 9300');
+assert.ok(pwaCss.includes('z-index: 9100') && pwaCss.includes('z-index: 9000'), 'pwa guide 9100 / bar 9000 below popup');
 
 /* 6) 모바일 — 20px 라운드 · 알약 버튼 유지 */
 assert.ok(css.includes('.home-popup-card, .home-popup-cards.is-two .home-popup-card { width: min(360px, 100%); border-radius: 20px; }'), 'mobile radius 20px');
