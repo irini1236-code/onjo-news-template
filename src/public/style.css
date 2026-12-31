@@ -2658,3 +2658,37 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   .art-body figure:has(> figcaption) img { border-radius: 0 !important; }
   .art-figure:not(.art-portrait):not(.art-poster):has(> .art-zoom-wrap.is-portrait) figcaption { margin-top: 0; }
 }
+
+/* ==========================================================================
+   v14.70 ① 지역 보도자료 등 하위 카테고리 칩 바 — PC(1280~1440)에서 18개 칩이 2줄로 꺾이지 않고 한 줄
+            · 좁은 화면/모바일은 2줄로 꺾지 않고 가로 스와이프(스크롤바 숨김)
+   ② D타입 홈 '오피니언' 박스 — 박스 틀은 그대로, 첫 기사 증명사진만 80×80 둥근 사각으로 줄여 제목 왼쪽에 나란히
+   ========================================================================== */
+.cat-chips { flex-wrap: nowrap; gap: 4px; padding: 2px 0; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; -webkit-overflow-scrolling: touch; }
+.cat-chips::-webkit-scrollbar { display: none; }
+.cat-chip { flex: 0 0 auto; padding: 5px 9px; font-size: 13px; line-height: 1.25; letter-spacing: -.02em; }
+
+/* 오피니언 홈 카드 — ① 4단 지역 칸의 '오피니언' 칸 */
+.feed-local-col[data-region="opinion"] .feed-local-lead,
+.feed-local-col.is-opinion .feed-local-lead { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; }
+.feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-thumb,
+.feed-local-col.is-opinion .feed-local-lead .feed-card-thumb { flex: 0 0 80px; width: 80px; height: 80px; aspect-ratio: 1/1; border-radius: 14px; }
+.feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-thumb img,
+.feed-local-col.is-opinion .feed-local-lead .feed-card-thumb img { object-fit: cover; object-position: center 20%; }
+.feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-body,
+.feed-local-col.is-opinion .feed-local-lead .feed-card-body { flex: 1 1 auto; min-width: 0; padding-top: 0; }
+.feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-title,
+.feed-local-col.is-opinion .feed-local-lead .feed-card-title { min-height: 0; font-size: 15.5px; line-height: 1.38; }
+/* 오피니언 홈 카드 — ② 기자수첩·칼럼 2열 블록(opinion_cols) */
+.feed-op-lead { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; }
+.feed-op-thumb { flex: 0 0 80px; width: 80px; height: 80px; aspect-ratio: 1/1; border-radius: 14px; }
+.feed-op-thumb img { object-position: center 20%; }
+.feed-op-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 17px; line-height: 1.38; }
+@media (max-width: 680px) {
+  .cat-chip { padding: 5px 8px; font-size: 12.5px; }
+  .feed-local-col[data-region="opinion"] .feed-local-lead,
+  .feed-local-col.is-opinion .feed-local-lead { gap: 10px; }
+  .feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-thumb,
+  .feed-local-col.is-opinion .feed-local-lead .feed-card-thumb { flex-basis: 72px; width: 72px; height: 72px; }
+  .feed-op-thumb { flex-basis: 72px; width: 72px; height: 72px; }
+}

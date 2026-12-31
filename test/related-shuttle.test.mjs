@@ -212,7 +212,7 @@ try {
   assert.ok(html.includes(`data-rel-sel-check value="${rA}"`) && html.includes('data-rel-up') && html.includes('data-rel-down') && html.includes('data-rel-remove'), '오른쪽 항목 체크박스·순서 이동');
   assert.ok(html.indexOf(`data-id="${rA}"`) < html.indexOf(`data-id="${rB}"`), '초기 순서 유지');
   assert.ok(!html.includes('rel-cur-num') && !html.includes('rel-cur-meta') && !html.includes('rel-match') && !html.includes('rel-keywords'), '제목만 표시 — ID 뱃지·메타 줄·키워드 뱃지 없음');
-  assert.ok(html.includes(`<span class="rel-cur-title" title="${escAttr(relMetaOf(rA))}">`), '제목 + title 툴툴팁');
+  assert.ok(html.includes(`<span class="rel-cur-title" title="${escAttr(store.getArticle(db, rA).title + ' · ' + relMetaOf(rA))}">`), '제목 + title 툴툴팁(잘린 제목은 툴팁으로 전체 확인)');
   // 관련기사 0건일 때 뱃지 0건 · 빈 안내
   const html0 = editorPage({ settings, user: adminUser, csrf: adminUser.token, article: { ...art, related_ids: '' }, categories: cats, isNew: false, query: new URLSearchParams(), relatedItems: [] });
   assert.ok(html0.includes('id="relCount">0건<') && html0.includes('id="relEmpty"'), '0건 뱃지·빈 안내');
@@ -232,15 +232,15 @@ try {
   assert.ok(/\.rel-shuttle \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/.test(css), '좌/우 셔틀 그리드');
   assert.ok(css.includes('.rel-result-item, .rel-cur-item { flex-wrap: nowrap; align-items: flex-start; gap: 6px; padding: 4px 8px;'), 'v14.69 간결 목록 스타일');
   assert.ok(css.includes('.rel-cur-item .rel-cur-tools .btn-adm { padding: 2px 6px; min-height: 24px;'), '컴팩트 ↑/↓/빼기 버튼');
-  const cssTail = css.slice(css.lastIndexOf('@media (max-width: 680px)'));
-  assert.ok(/\.rel-shuttle \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(cssTail), '모바일 세로 스택');
-  assert.ok(cssTail.includes('.rel-lbl-mobile { display: inline; }') && cssTail.includes('.rel-arrows { flex-direction: row'), '모바일 화살표 행');
+  // v14.70: 맨 뒤에 관련기사 셔틀용 @media (max-width: 680px) 블록이 추가되어 전체 css에서 확인한다
+  assert.ok(/\.rel-shuttle \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(css), '모바일 세로 스택');
+  assert.ok(css.includes('.rel-lbl-mobile { display: inline; }') && css.includes('.rel-arrows { flex-direction: row'), '모바일 화살표 행');
   assert.ok(!/\.rel-(?:box|shuttle)[^{]*\{[^}]*(?:min-width: *[1-9]\d{2}px|width: *[1-9]\d{2}px)/.test(css), '고정 폭으로 가로 넘침 없음');
   const srv = read('server.mjs');
   assert.ok(srv.includes("'/admin/api/articles/related-suggest'") && srv.includes('admin.adminArticleSuggest(ctx)'), 'server.mjs 라우트 등록');
   assert.ok(srv.includes('articles\\/related-suggest'), '역할별 접근 정규식에 추천 경로 포함(기자·관리자)');
   const viewSrc = read('src/views/admin.mjs');
-  assert.ok(viewSrc.includes('/assets/admin.css?v=24') && viewSrc.includes('/assets/admin.js?v=17'), '캐시 버스터 v23/v16');
+  assert.ok(viewSrc.includes('/assets/admin.css?v=25') && viewSrc.includes('/assets/admin.js?v=18'), '캐시 버스터 v23/v16');
   // 손대지 않은 파일
   const apiSrc = read('src/routes/api.mjs');
   assert.ok(!apiSrc.includes('related-suggest') && !apiSrc.includes('suggestRelatedArticles'), 'api.mjs 무변경');

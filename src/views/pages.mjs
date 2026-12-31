@@ -101,11 +101,17 @@ export function renderCategoryPage(p) {
   const { settings, categories, category, children = [], parent = null, siblings = [], articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited , viewer = null } = p;
   const canonicalPath = `/category/${encodeURIComponent(category.slug)}${page > 1 ? `?page=${page}` : ''}`;
   // 2차 하위 메뉴가 있는 상위 카테고리는 하위 카테고리 칩을, 하위 카테고리는 같은 상위 메뉴의 칩을 보여준다.
+  // v14.70: 지역 보도자료처럼 칩이 많은(8개 이상) 하위 메뉴 바는 첫 칩 문구를 '전체'로 짧게 줄여 PC(1280~1440)에서 2줄로 꺾이지 않고 한 줄에 들어가게 한다.
+  //        칩이 적은 바('뉴스 전체'·'오피니언 전체' 등)는 매체명이 드러나게 그대로 둔다. URL·aria-label·활성 상태(.is-active)는 그대로 유지.
+  const chipAll = (name, n) => (n >= 8 ? '전체' : `${name} 전체`);
+  const chipAria = (name, n) => (n >= 8 ? ` aria-label="${esc(name)} 전체"` : '');
   let subChips = '';
   if (children.length) {
-    subChips = `<nav class="cat-chips" aria-label="하위 카테고리"><a class="cat-chip is-active" href="/category/${encodeURIComponent(category.slug)}">${esc(category.name)} 전체</a>${children.map((k) => `<a class="cat-chip" href="/category/${encodeURIComponent(k.slug)}">${esc(k.name)}</a>`).join('')}</nav>`;
+    const nAll = children.length + 1;
+    subChips = `<nav class="cat-chips" aria-label="하위 카테고리"><a class="cat-chip is-active" href="/category/${encodeURIComponent(category.slug)}"${chipAria(category.name, nAll)}>${esc(chipAll(category.name, nAll))}</a>${children.map((k) => `<a class="cat-chip" href="/category/${encodeURIComponent(k.slug)}">${esc(k.name)}</a>`).join('')}</nav>`;
   } else if (parent) {
-    subChips = `<nav class="cat-chips" aria-label="${esc(parent.name)} 하위 메뉴"><a class="cat-chip" href="/category/${encodeURIComponent(parent.slug)}">${esc(parent.name)} 전체</a>${siblings.map((k) => `<a class="cat-chip${k.slug === category.slug ? ' is-active' : ''}" href="/category/${encodeURIComponent(k.slug)}">${esc(k.name)}</a>`).join('')}</nav>`;
+    const nAll = siblings.length + 1;
+    subChips = `<nav class="cat-chips" aria-label="${esc(parent.name)} 하위 메뉴"><a class="cat-chip" href="/category/${encodeURIComponent(parent.slug)}"${chipAria(parent.name, nAll)}>${esc(chipAll(parent.name, nAll))}</a>${siblings.map((k) => `<a class="cat-chip${k.slug === category.slug ? ' is-active' : ''}" href="/category/${encodeURIComponent(k.slug)}">${esc(k.name)}</a>`).join('')}</nav>`;
   }
   const inner = `<main id="main" class="listing-page">
     <div class="container">

@@ -309,7 +309,7 @@
         var checked = checkedCand[it.id] ? ' checked' : '';
         return '<li class="rel-result-item" data-id="' + it.id + '" data-title="' + escHtml(it.title) + '" data-meta="' + escHtml(it.meta) + '">'
           + '<label class="rel-check" title="선택"><input type="checkbox" data-rel-cand-check value="' + it.id + '" aria-label="' + escHtml(it.title) + ' 선택"' + checked + '></label>'
-          + '<span class="rel-cur-title" title="' + escHtml(it.meta) + '">' + escHtml(it.title) + '</span></li>';
+          + '<span class="rel-cur-title" title="' + escHtml(it.title + (it.meta ? ' · ' + it.meta : '')) + '">' + escHtml(it.title) + '</span></li>';
       }).join('');
       updateButtons();
     };
@@ -327,7 +327,7 @@
           var checked = checkedSel[x.id] ? ' checked' : '';
           return '<li class="rel-cur-item" data-id="' + x.id + '" data-title="' + escHtml(x.title) + '" data-meta="' + escHtml(x.meta) + '">'
             + '<label class="rel-check" title="선택"><input type="checkbox" data-rel-sel-check value="' + x.id + '" aria-label="' + escHtml(x.title) + ' 선택"' + checked + '></label>'
-            + '<span class="rel-cur-title" title="' + escHtml(x.meta) + '">' + escHtml(x.title) + '</span>'
+            + '<span class="rel-cur-title" title="' + escHtml(x.title + (x.meta ? ' · ' + x.meta : '')) + '">' + escHtml(x.title) + '</span>'
             + '<span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-up title="위로" aria-label="위로"' + (i === 0 ? ' disabled' : '') + '>↑</button>'
             + '<button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-down title="아래로" aria-label="아래로"' + (i === state.length - 1 ? ' disabled' : '') + '>↓</button>'
             + '<button type="button" class="btn-adm btn-adm-xs btn-adm-danger" data-rel-remove title="빼기" aria-label="빼기">빼기</button></span></li>';

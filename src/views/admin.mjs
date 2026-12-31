@@ -100,7 +100,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=24">
+<link rel="stylesheet" href="/assets/admin.css?v=25">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -127,7 +127,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=17" defer></script>
+<script src="/assets/admin.js?v=18" defer></script>
 </body>
 </html>`;
 }
@@ -147,7 +147,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=24">
+<link rel="stylesheet" href="/assets/admin.css?v=25">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -167,7 +167,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=17" defer></script>
+<script src="/assets/admin.js?v=18" defer></script>
 </body>
 </html>`;
 }
@@ -188,7 +188,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=24">
+<link rel="stylesheet" href="/assets/admin.css?v=25">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -212,7 +212,7 @@ export function signupPage({ settings, error = '', values = {} }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 일반독자 회원가입</p>
 </div>
-<script src="/assets/admin.js?v=17" defer></script>
+<script src="/assets/admin.js?v=18" defer></script>
 </body>
 </html>`;
 }
@@ -670,7 +670,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const relMeta = (r) => `#${r.id} · ${esc(relFmtDate(r))}${r.parent_category_name ? ` · ${esc(r.parent_category_name)}` : ''}${r.category_name ? ` › ${esc(r.category_name)}` : ''}${r.status && r.status !== 'published' ? ` · ${r.status === 'draft' ? '등록대기' : r.status === 'embargo' ? '엠바고' : esc(r.status)}` : ''}`;
   // v14.68: 관련기사 — 접힘/펼침 + 좌우 셔틀(추천 후보 ↔ 선택된 관련기사). 오른쪽으로 옮긴 기사만 related_ids 로 저장된다.
   // v14.69: 관련기사 항목은 ‘체크박스 + 제목’만 — ID·메타·키워드 배지는 화면에서 빼고 툴팁(title)으로만 남긴다. 오른쪽은 ↑/↓/빼기만 컴팩트하게.
-  const relItemHtml = (r) => `<li class="rel-cur-item" data-id="${Number(r.id)}" data-title="${esc(r.title)}" data-meta="${esc(relMeta(r))}"><label class="rel-check" title="선택"><input type="checkbox" data-rel-sel-check value="${Number(r.id)}" aria-label="${esc(r.title)} 선택"></label><span class="rel-cur-title" title="${esc(relMeta(r))}">${esc(r.title)}</span><span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-up title="위로" aria-label="위로">↑</button><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-down title="아래로" aria-label="아래로">↓</button><button type="button" class="btn-adm btn-adm-xs btn-adm-danger" data-rel-remove title="빼기" aria-label="빼기">빼기</button></span></li>`;
+  const relItemHtml = (r) => `<li class="rel-cur-item" data-id="${Number(r.id)}" data-title="${esc(r.title)}" data-meta="${esc(relMeta(r))}"><label class="rel-check" title="선택"><input type="checkbox" data-rel-sel-check value="${Number(r.id)}" aria-label="${esc(r.title)} 선택"></label><span class="rel-cur-title" title="${esc(r.title)} · ${esc(relMeta(r))}">${esc(r.title)}</span><span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-up title="위로" aria-label="위로">↑</button><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-down title="아래로" aria-label="아래로">↓</button><button type="button" class="btn-adm btn-adm-xs btn-adm-danger" data-rel-remove title="빼기" aria-label="빼기">빼기</button></span></li>`;
   const relCurrentHtml = relList.length ? relList.map(relItemHtml).join('') : '<li class="rel-empty" id="relEmpty">아직 붙인 관련기사가 없습니다. 왼쪽 추천 후보를 체크해 [추가 →]를 누르거나, 위 검색창에서 제목·기사 번호로 찾아 추가하세요.</li>';
   const isFeedHome = String(settings.site_type || 'classic') === 'feed';
   // v14.53: 기자명 선택 드롭다운 — users에 등록된 현직 활성 계정만. 옛 기사에 저장돼 있던 외부 기고자·퇴사자

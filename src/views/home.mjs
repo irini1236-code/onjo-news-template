@@ -795,6 +795,12 @@ function feedOpinionCols(sections, settings = null) {
 // D타입 지역 블록 — 하위 카테고리(세종·천안·아산·충남)를 4칸 둥근 카드 칼럼으로.
 function feedRegionBlock(blocks, settings = null) {
   if (!blocks || !blocks.length) return '';
+  // v14.70: '오피니언' 칸(증명사진이 대표 사진인 칼럼)은 is-opinion 으로 표시해 — style.css에서 사진만 80×80으로 줄여 제목 왼쪽에 둔다.
+  const isOpinionCol = (cat) => {
+    const slug = String((cat && cat.slug) || '');
+    const name = String((cat && cat.name) || '');
+    return slug === 'opinion' || name.includes('오피니언');
+  };
   return blocks.map((block) => {
     const parent = block.cat || {};
     const cols = (block.children || []).map((child) => {
@@ -802,7 +808,7 @@ function feedRegionBlock(blocks, settings = null) {
       const lead = list[0];
       const more = list.slice(1, 4);
       const href = categoryHref(settings, child.cat.slug);
-      return `<section class="feed-local-col" data-region="${esc(child.cat.slug)}">
+      return `<section class="feed-local-col${isOpinionCol(child.cat) ? ' is-opinion' : ''}" data-region="${esc(child.cat.slug)}">
           <header class="feed-local-head">
             <h3><a href="${href}">${esc(child.cat.name)}</a></h3>
             <a class="feed-local-more" href="${href}" aria-label="${esc(child.cat.name)} 더보기">더보기 ${ICON.chevron}</a>
