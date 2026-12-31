@@ -393,7 +393,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .report-meta { max-width: 520px; }
 
 /* ---------------------------------- login ---------------------------------- */
-body.adm-login-body { display: flex; align-items: center; justify-content: center; min-height: 100vh; min-height: 100dvh; margin: 0; padding: 18px 24px; background: linear-gradient(160deg, var(--brand-night) 0%, var(--brand-deep) 60%, var(--brand-dark) 100%); }
+body.adm-login-body { display: flex; align-items: center; justify-content: center; min-height: 100vh; min-height: 100dvh; margin: 0; padding: 18px 24px; background: linear-gradient(160deg, var(--login-bg-1, var(--brand-night)) 0%, var(--login-bg-2, var(--brand-deep)) 60%, var(--login-bg-3, var(--brand-dark)) 100%); }
 .adm-login-wrap { width: 100%; max-width: 420px; }
 .adm-login-card { padding: 28px 30px 20px; border-radius: 22px; background: #fff; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .55); }
 .adm-login-head { display: flex; flex-direction: column; align-items: center; gap: 5px; margin-bottom: 16px; text-align: center; }
@@ -404,9 +404,11 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .adm-login-form .adm-field { margin-bottom: 11px; }
 .adm-login-form input { height: 46px; }
 .adm-login-form .btn-adm { height: 48px; margin-top: 4px; }
+.adm-login-form .btn-adm-primary { background: var(--login-btn, var(--brand)); box-shadow: 0 10px 20px -12px var(--login-btn, var(--brand)); font-weight: 700; }
+.adm-login-form .btn-adm-primary:hover { background: var(--login-btn-dark, var(--brand-dark)); }
 .adm-login-foot { margin-top: 14px; text-align: center; font-size: 13px; }
-.adm-login-foot a { color: var(--brand); font-weight: 600; }
-.adm-login-copy { margin-top: 12px; text-align: center; font-size: 12px; color: rgba(255, 255, 255, .55); }
+.adm-login-foot a { color: var(--login-link, var(--brand)); font-weight: 600; }
+.adm-login-copy { margin-top: 12px; text-align: center; font-size: 12px; color: var(--login-copy, rgba(255, 255, 255, .55)); }
 /* v14.79: 로그인 화면 한 화면 맞춤 — 짧은 화면(노트북 브라우저·작업표시줄 제외 높이)에서도 스크롤 0 */
 @media (max-height: 560px) {
   body.adm-login-body { padding: 8px 16px; }

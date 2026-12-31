@@ -82,6 +82,20 @@ export function normalizeAdsenseClientId(raw) {
   return s;
 }
 
+/**
+ * v14.82: 검색 노출용 사이트 소개문 — 홈 <meta name="description">·og:description 에 쓴다.
+ *  ① 관리자 설정 site_description(사이트 소개문) ② 태그라인 ③ 기본값 순.
+ *  (이전에는 태그라인 한 줄뿐이라 구글이 첫 기사 문장을 홈 설명으로 끌어다 썼다.)
+ */
+export function siteDescription(settings) {
+  const s = settings || {};
+  const intro = String(s.site_description || '').replace(/\s+/g, ' ').trim();
+  if (intro) return intro;
+  const name = String(s.site_name || '').trim() || '뉴스';
+  const tag = String(s.tagline || '').replace(/\s+/g, ' ').trim();
+  return tag ? `${name} — ${tag}` : `${name} 최신 뉴스`;
+}
+
 /** Build <head> inner HTML for a reader page. */
 export function renderHead({ settings, title, description, canonicalPath = '/', og = {}, jsonLd = [], noindex = false }) {
   const siteName = settings.site_name || '뉴스';
@@ -499,7 +513,7 @@ export function renderSiteFooter({ settings, categories }) {
   // v14.20: 푸터 정리 — 상단(로고 옆·SNS 단추 왼쪽)에 매체 안내 링크 줄(매체소개·찾아오시는 길·이용약관 …),
   //         하단에는 법적 표기 · 열린보도원칙 · 저작권 줄만 남긴다(카테고리 메뉴·하단 중복 링크 줄 제거).
   const policyLinks = `<nav class="fl-links footer-links" aria-label="매체 안내"><a href="/about">매체소개</a><a href="/location">찾아오시는 길</a><a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a><a href="/youth">청소년보호정책</a><a href="/ombudsman">고충처리인</a><a href="/ethics">윤리강령</a><a href="/copyright">저작권보호정책</a><a href="/email-policy">이메일무단수집거부</a><a href="/report">기사제보</a></nav>`;
-  return `<footer class="site-footer">
+  return `<footer class="site-footer" data-nosnippet>
     <div class="container footer-top">
       <div class="footer-brand">
         <a class="brand brand-footer" href="/">${logoHtml(settings, { light: true })}</a>
@@ -619,12 +633,14 @@ export function adsenseUnitHtml(b, client) {
 function bannerInner(b, banners) {
   if (bannerIsAdsense(b)) return adsenseUnitHtml(b, banners && banners.__client);
   const isVideo = b.media_type === 'video';
+  // v14.82: 배너 이미지 alt 는 장식용으로 비운다(alt="") — "하단뉴스 상단 배너" 같은 내부 위치·운영 라벨이
+  //        구글 스니펫에 긁히지 않게. 링크의 접근성 이름은 aria-label(광고주명)으로 남긴다.
   const media = isVideo
     ? `<video src="${esc(b.image)}" autoplay muted loop playsinline preload="metadata"></video>`
-    : `<img src="${esc(b.image)}" alt="${esc(b.title || '광고 배너')}" loading="lazy">`;
+    : `<img src="${esc(b.image)}" alt="" aria-hidden="true" loading="lazy">`;
   const link = bannerLink(b);
   return link
-    ? `<a class="ad-link${link.notice ? ' ad-link-notice' : ''}" href="${esc(link.href)}"${link.external ? ' target="_blank" rel="noopener sponsored"' : ''}>${media}</a>`
+    ? `<a class="ad-link${link.notice ? ' ad-link-notice' : ''}" href="${esc(link.href)}"${link.external ? ' target="_blank" rel="noopener sponsored"' : ''} aria-label="${esc(String(b.title || '').trim() || '광고 배너')}">${media}</a>`
     : media;
 }
 
@@ -664,7 +680,7 @@ export function bannerSlot(position, banners, extraClass = '') {
   const isStrip = position === 'strip' || position === 'section';
   const isTwoCol = isStrip && list.length === 2;
   const isThreeCol = isStrip && list.length >= 3;
-  return `<div class="ad-slot ad-${esc(position)}${position === 'section' ? ' ad-strip' : ''}${extraClass ? ' ' + extraClass : ''}${isTwoCol ? ' is-2col' : ''}${isThreeCol ? ' is-3col' : ''}" aria-label="광고">${items}</div>`;
+  return `<div class="ad-slot ad-${esc(position)}${position === 'section' ? ' ad-strip' : ''}${extraClass ? ' ' + extraClass : ''}${isTwoCol ? ' is-2col' : ''}${isThreeCol ? ' is-3col' : ''}" aria-label="광고" data-nosnippet>${items}</div>`;
 }
 
 /**
@@ -679,7 +695,7 @@ export function renderWingBanners(banners) {
     const ad = bannerIsAdsense(b);
     const dv = bannerDeviceOf(b);
     const dev = dv === 'all' ? '' : ` ad-dev-${dv}`;
-    return `<aside class="wing-banner wing-${side}${dev}" data-device="${dv}" aria-label="광고"><div class="ad-item${ad ? ' ad-adsense' : (b.media_type === 'video' ? ' ad-video' : '')}${dev}" data-banner-id="${Number(b.id) || 0}" data-device="${dv}"${ad ? ' data-ad-type="adsense"' : ''}>${bannerInner(b, banners)}</div></aside>`;
+    return `<aside class="wing-banner wing-${side}${dev}" data-device="${dv}" aria-label="광고" data-nosnippet><div class="ad-item${ad ? ' ad-adsense' : (b.media_type === 'video' ? ' ad-video' : '')}${dev}" data-banner-id="${Number(b.id) || 0}" data-device="${dv}"${ad ? ' data-ad-type="adsense"' : ''}>${bannerInner(b, banners)}</div></aside>`;
   };
   return `${one('wing_left', 'left')}${one('wing_right', 'right')}`;
 }

@@ -6,7 +6,7 @@ import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
 import { HOME_MODULE_BY_TYPE, defaultHomeModules, editorialCounts, moduleOpts } from '../home-modules.mjs';
 import {
   ICON, bannerSlot, typeBadge, thumbHtml, summaryOf, deviceAllows, bannerDeviceOf,
-  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml, categoryHref, tickerSnsHtml,
+  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml, categoryHref, tickerSnsHtml, siteDescription,
 } from './layout.mjs';
 
 // v14.22: 헤드라인 오른쪽 1/4 롤링 목록 카드 — 제목 아래에 부제(없으면 본문 1줄 요약)를 작고 연한 회색으로 함께 보여 준다.
@@ -1100,7 +1100,7 @@ export function renderHomePopup(banners) {
         </div>
       </article>`;
   }).join('');
-  return `<div class="home-popup" id="homePopup" role="dialog" aria-modal="true" aria-label="메인 팝업 안내" hidden>
+  return `<div class="home-popup" id="homePopup" role="dialog" aria-modal="true" aria-label="메인 팝업 안내" data-nosnippet hidden>
     <div class="home-popup-dim" data-popup-close></div>
     <div class="home-popup-cards${list.length > 1 ? ' is-two' : ''}">${cards}</div>
   </div>`;
@@ -1163,7 +1163,9 @@ export function renderHomePage({ settings, categories, activeSlug, tickerItems, 
   const head = renderHead({
     settings,
     title: '',
-    description: settings.tagline || `${settings.site_name} 최신 뉴스`,
+    // v14.82: 홈 설명 — 관리자 설정 site_description(사이트 소개문) → 태그라인 → 기본값.
+    //        (태그라인 한 줄뿐이면 구글이 첫 기사 문장을 홈 스니펫으로 끌어다 쓴다.)
+    description: siteDescription(settings),
     canonicalPath: '/',
     og: { type: 'website', image: settings.og_image || settings.logo_url || (data.top && data.top.image) || '' },
     jsonLd,

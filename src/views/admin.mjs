@@ -1,6 +1,6 @@
 // Admin CMS (기자·관리자) server-rendered views.
 
-import { esc, fmtDateTime, fmtDateTimeDash, fmtShort, fmtDate, toKstInput, isoToKstInput, formatBytes, palette, truncate, composeCaption, parseKstInput, normalizeReporterName } from '../util.mjs';
+import { esc, fmtDateTime, fmtDateTimeDash, fmtShort, fmtDate, toKstInput, isoToKstInput, formatBytes, palette, mixHex, truncate, composeCaption, parseKstInput, normalizeReporterName } from '../util.mjs';
 import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
 import { HOME_MODULE_CATALOG, HOME_MODULE_BY_TYPE, resolveHomeModules, moduleLabel } from '../home-modules.mjs';
 import { AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_EDIT_STYLES, AI_SOURCE_MAX_CHARS, kstMonthKey, settingMonthlyLimit } from '../ai.mjs';
@@ -22,6 +22,26 @@ export const BRAND_PRESETS = [
 export function adminPaletteStyle(settings) {
   const p = palette(settings.brand_color);
   return `--brand:${p.brand};--brand-dark:${p.dark};--brand-deep:${p.deep};--brand-night:${p.night};--brand-tint:${p.tint};--brand-soft:${p.soft};--brand-mid:${p.mid};--on-brand:${p.onBrand};--brand-accent:${p.accent};--accent:${normalizeHexOr(settings.accent_color, '#F97316')};`;
+}
+
+/**
+ * v14.82: 관리자 로그인·회원가입 화면 전용 테마.
+ *  · 설정 `login_bg_color`(선택)가 있으면 대표색(brand_color) 대신 그 색으로
+ *    부담 없는 은은한 하늘빛 배경 그라데이션과 버튼·링킬 색을 만든다.
+ *  · 비어 있으면 기존처럼 대표색 팔레트(adminPaletteStyle) 그대로.
+ */
+export function loginPaletteStyle(settings) {
+  const base = adminPaletteStyle(settings);
+  const c = normalizeHexOr(String((settings && settings.login_bg_color) || '').trim(), '');
+  if (!c) return base;
+  const bg1 = mixHex(c, '#FFFFFF', 0.94);
+  const bg2 = mixHex(c, '#FFFFFF', 0.84);
+  const bg3 = mixHex(c, '#FFFFFF', 0.62);
+  const btn = mixHex(c, '#000000', 0.28);
+  const btnDark = mixHex(c, '#000000', 0.40);
+  const link = mixHex(c, '#000000', 0.34);
+  const copy = mixHex(c, '#000000', 0.52);
+  return `${base}--login-bg-1:${bg1};--login-bg-2:${bg2};--login-bg-3:${bg3};--login-btn:${btn};--login-btn-dark:${btnDark};--login-link:${link};--login-copy:${copy};`;
 }
 
 export function flashHtml(query) {
@@ -100,7 +120,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=28">
+<link rel="stylesheet" href="/assets/admin.css?v=29">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -127,7 +147,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=19" defer></script>
+<script src="/assets/admin.js?v=20" defer></script>
 </body>
 </html>`;
 }
@@ -138,7 +158,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   const siteName = settings.site_name || '관리자';
   const type = SITE_TYPES[settings.site_type] ? settings.site_type : 'classic';
   return `<!doctype html>
-<html lang="ko" style="${adminPaletteStyle(settings)}">
+<html lang="ko" style="${loginPaletteStyle(settings)}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -147,7 +167,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=28">
+<link rel="stylesheet" href="/assets/admin.css?v=29">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -167,7 +187,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=19" defer></script>
+<script src="/assets/admin.js?v=20" defer></script>
 </body>
 </html>`;
 }
@@ -179,7 +199,7 @@ export function signupPage({ settings, error = '', values = {} }) {
   const type = SITE_TYPES[settings.site_type] ? settings.site_type : 'classic';
   const v = values || {};
   return `<!doctype html>
-<html lang="ko" style="${adminPaletteStyle(settings)}">
+<html lang="ko" style="${loginPaletteStyle(settings)}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -188,7 +208,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=28">
+<link rel="stylesheet" href="/assets/admin.css?v=29">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -212,7 +232,7 @@ export function signupPage({ settings, error = '', values = {} }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 일반독자 회원가입</p>
 </div>
-<script src="/assets/admin.js?v=19" defer></script>
+<script src="/assets/admin.js?v=20" defer></script>
 </body>
 </html>`;
 }
@@ -1412,6 +1432,7 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
         <label class="adm-field"><span>영문 제호 <small>(선택)</small></span><input type="text" name="site_name_en" value="${esc(s.site_name_en)}" maxlength="60"></label>
       </div>
       <label class="adm-field"><span>한 줄 소개 (태그라인)</span><input type="text" name="tagline" value="${esc(s.tagline)}" maxlength="100" placeholder="예: 세종의 오늘을 가장 먼저 기록하는 지역 언론"></label>
+      <label class="adm-field"><span>사이트 소개문 <small>(선택) — 홈 검색 노출 설명(meta description·og:description), 60~150자</small></span><input type="text" name="site_description" value="${esc(s.site_description || '')}" maxlength="220" placeholder="예: 세종·충남·대전 지역 뉴스와 정치·행정·경제·문화 소식을 빠르고 정확하게 전하는 인터넷신문 굿뉴스365입니다."></label>
       <div class="adm-row-2">
         <label class="adm-field"><span>도메인</span><input type="text" name="domain" value="${esc(s.domain)}" placeholder="예: onjodaily.kr"></label>
         <label class="adm-field"><span>사이트 URL <small>비우면 https://도메인</small></span><input type="text" name="site_url" value="${esc(s.site_url)}" placeholder="https://onjodaily.kr"></label>
@@ -1458,6 +1479,14 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
           <input type="color" id="accentColorPicker" value="${esc(normalizeHexOr(s.accent_color, '#F97316'))}" aria-label="강조 색상 선택">
           <input type="text" name="accent_color" id="accentColorInput" value="${esc(s.accent_color || '#F97316')}" maxlength="7" pattern="#[0-9A-Fa-f]{6}" placeholder="#F97316">
           <span class="color-preview">메뉴 줄 아래 포인트 라인에 적용됩니다</span>
+        </div>
+      </div>
+      <div class="color-field">
+        <span class="adm-label">관리자 로그인 화면 배경색 <small>(선택) — 비우면 대표 색상의 어두운 배경</small></span>
+        <div class="color-custom">
+          <input type="color" id="loginColorPicker" value="${esc(normalizeHexOr(s.login_bg_color, '#00ADEF'))}" aria-label="로그인 배경색 선택">
+          <input type="text" name="login_bg_color" id="loginColorInput" value="${esc(s.login_bg_color || '')}" maxlength="7" pattern="#[0-9A-Fa-f]{6}" placeholder="비우면 대표 색상">
+          <span class="color-preview">로그인·회원가입 화면의 은은한 배경 그라데이션과 버튼 색에만 적용됩니다</span>
         </div>
       </div>
     </section>

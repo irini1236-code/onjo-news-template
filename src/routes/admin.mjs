@@ -1292,6 +1292,9 @@ export async function settingsPost(ctx) {
     site_name: siteName,
     site_name_en: str(f.site_name_en, 60),
     tagline: str(f.tagline, 100),
+    // v14.82: 홈 검색 노출 설명문(사이트 소개문) · 로그인 화면 배경 테마 색(선택)
+    site_description: str(f.site_description, 220),
+    login_bg_color: normalizeHex(f.login_bg_color, '') || '',
     domain,
     site_url: siteUrl,
     logo_url: logoUrl,

@@ -136,6 +136,39 @@ function listingFrame({ settings, categories, banners, rankingList, tickerItems,
   return renderDocument({ settings, categories, activeSlug, tickerItems, banners, lastEdited, head: headHtml, body, bodyClass, viewer });
 }
 
+/* ---------------------------------- v14.82: 목록·섹션 검색 노출 설명문 ---------------------------------- */
+// 구글이 섹션 페이지의 짧은 설명 대신 푸터 법적 표기(제호·등록번호·주소)를 스니펫에 붙이던 문제를 막는다.
+//  · 섹션(카테고리)마다 그 이름·하위 메뉴를 엮은 60~90자 고유 문장을 만든다(푸터는 data-nosnippet 으로 차단).
+//  · 하위 메뉴가 있는 상위 섹션은 하위 메뉴 이름을, 하위 섹션은 상위 코너 이름을 넣는다.
+function sectionMetaDescription({ settings, category, parent = null, children = [] }) {
+  const name = String((settings && settings.site_name) || '').trim() || '뉴스';
+  const cat = String((category && category.name) || '').replace(/\s+/g, ' ').trim();
+  const kids = (children || []).map((c) => String((c && c.name) || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const parentName = String((parent && parent.name) || '').replace(/\s+/g, ' ').trim();
+  if (kids.length) {
+    const list = kids.slice(0, 6).join(', ');
+    return `${name} ${cat} 섹션의 최신 기사 모음입니다. ${list}${kids.length > 6 ? ' 등' : ''} 주요 소식을 한곳에서 빠르고 정확하게 확인하세요.`;
+  }
+  if (parentName) {
+    return `${name} ${cat} 섹션의 최신 기사 목록입니다. ${parentName} 코너의 ${cat} 관련 소식과 현장 취재 기사를 한곳에서 확인하세요.`;
+  }
+  return `${name} ${cat} 섹션의 최신 기사 목록입니다. ${cat} 코너의 주요 소식과 현장 취재 기사를 빠르고 정확하게 전해드립니다.`;
+}
+
+/** 전체 기사·포토·영상 목록의 고유 설명문 — 최상위 섹션 이름을 엮는다. */
+function listMetaDescription({ settings, categories = [], kind = 'all' }) {
+  const name = String((settings && settings.site_name) || '').trim() || '뉴스';
+  const tops = (categories || []).filter((c) => c && c.parent_id == null).map((c) => String(c.name || '').trim()).filter(Boolean);
+  const topList = tops.slice(0, 5).join(', ');
+  if (kind === 'all') {
+    return topList
+      ? `${name} 전체 기사 목록입니다. ${topList} 등 ${name}의 모든 기사를 최신 발행순으로 빠르게 확인하세요.`
+      : `${name} 전체 기사 목록입니다. ${name}가 발행한 모든 기사를 최신 발행순으로 빠르게 확인하세요.`;
+  }
+  const label = kind === 'photo' ? '포토' : '영상';
+  return `${name} ${label} 뉴스 모음입니다. 사진과 영상으로 전하는 ${label} 최신 기사를 한곳에서 빠르게 확인하세요.`;
+}
+
 /* ---------------------------------- category ---------------------------------- */
 
 export function renderCategoryPage(p) {
@@ -179,7 +212,15 @@ export function renderCategoryPage(p) {
   </main>`;
   return listingFrame({
     settings, categories, banners, rankingList, tickerItems, lastEdited, activeSlug: p.activeSlug || category.slug,
-    head: { title: `${category.name} 뉴스`, description: `${settings.site_name} ${category.name} 섹션 최신 기사`, canonicalPath, og: { type: 'website' } },
+    head: {
+      // v14.82: 섹션 이름을 그대로 제목으로(‘뉴스 뉴스’처럼 ‘뉴스’가 두 번 붙지 않게).
+      title: `${category.name}`,
+      description: sectionMetaDescription({ settings, category, parent, children }),
+      canonicalPath,
+      og: { type: 'website' },
+      // 빈 섹션·범위 밖 페이지(숫자 페이지네이션)는 색인하지 않는다.
+      noindex: Number(total) === 0 || page > totalPages,
+    },
     bodyClass: 'page-category',
     inner,
     viewer,
@@ -206,7 +247,13 @@ export function renderAllArticlesPage(p) {
   </main>`;
   return listingFrame({
     settings, categories, banners, rankingList, tickerItems, lastEdited, activeSlug: 'articles',
-    head: { title: '전체 기사', description: `${settings.site_name} 전체 기사 목록 — 최신 발행순`, canonicalPath, og: { type: 'website' } },
+    head: {
+      title: '전체 기사',
+      description: listMetaDescription({ settings, categories, kind: 'all' }),
+      canonicalPath,
+      og: { type: 'website' },
+      noindex: Number(total) === 0 || page > totalPages,
+    },
     bodyClass: 'page-articles',
     inner,
     viewer,
@@ -238,7 +285,13 @@ export function renderMediaListPage(p) {
   </main>`;
   return listingFrame({
     settings, categories, banners, rankingList, tickerItems, lastEdited, activeSlug: '',
-    head: { title: `${label} 뉴스`, description: `${settings.site_name} ${label} 최신 기사`, canonicalPath, og: { type: 'website' } },
+    head: {
+      title: `${label} 뉴스`,
+      description: listMetaDescription({ settings, categories, kind: type }),
+      canonicalPath,
+      og: { type: 'website' },
+      noindex: Number(total) === 0 || page > totalPages,
+    },
     bodyClass: `page-media page-media-${type}`,
     inner,
     viewer,
@@ -348,7 +401,15 @@ export function renderVideoListPage(p) {
   </main>`;
   return listingFrame({
     settings, categories, banners, rankingList, tickerItems, lastEdited, activeSlug: category ? category.slug : '',
-    head: { title: category ? `${category.name}` : '영상 뉴스', description: `${settings.site_name} ${label} — 영상 뉴스 모음`, canonicalPath, og: { type: 'website' } },
+    head: {
+      title: category ? `${category.name}` : '영상 뉴스',
+      description: category
+        ? sectionMetaDescription({ settings, category, parent: null, children: [] })
+        : listMetaDescription({ settings, categories, kind: 'video' }),
+      canonicalPath,
+      og: { type: 'website' },
+      noindex: Number(total) === 0 || page > totalPages,
+    },
     bodyClass: `page-media page-media-video video-template${category ? ' has-video-category' : ''}${theater ? ' video-theater' : ''}`,
     inner,
     viewer,
@@ -1122,6 +1183,8 @@ export function renderBannerNoticePage({ settings, categories, banners, tickerIt
     description: noticeBody ? truncate(noticeBody.replace(/\s+/g, ' '), 160) : (b.title || '공고 · 안내'),
     canonicalPath: `/banner/${Number(b.id) || 0}`,
     og: { type: 'article', image: posterSrc || '', imageAlt: posterAlt },
+    // v14.82: 배너 공고·안내 페이지는 광고성 안내라 검색 색인 대상이 아니다(사이트맵에도 없음).
+    noindex: true,
   });
   return renderDocument({ settings, categories, activeSlug: '', tickerItems, banners, lastEdited, head, body: inner, bodyClass: 'page-notice', viewer });
 }

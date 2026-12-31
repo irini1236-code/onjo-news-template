@@ -101,6 +101,16 @@
       if (/^#[0-9A-F]{6}$/.test(av)) { aPicker.value = av; }
     });
   }
+  // v14.82: 관리자 로그인 화면 배경색(login_bg_color) 피커 동기화 — 비워 두면(빈 값) 대표 색상 사용
+  var lPicker = document.getElementById('loginColorPicker');
+  var lInput = document.getElementById('loginColorInput');
+  if (lPicker && lInput) {
+    lPicker.addEventListener('input', function () { lInput.value = lPicker.value.toUpperCase(); });
+    lInput.addEventListener('input', function () {
+      var lv = lInput.value.trim().toUpperCase();
+      if (/^#[0-9A-F]{6}$/.test(lv)) { lPicker.value = lv; }
+    });
+  }
   document.querySelectorAll('.swatch[data-color]').forEach(function (sw) {
     sw.addEventListener('click', function () {
       var c = sw.getAttribute('data-color');
