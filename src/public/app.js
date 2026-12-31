@@ -181,8 +181,31 @@
       void board.offsetWidth;
       board.classList.add(dir < 0 ? 'vb-prev' : 'vb-next');
     };
-    prev.addEventListener('click', function () { go(page - 1, -1); });
-    next.addEventListener('click', function () { go(page + 1, 1); });
+    // v14.64: 모바일(≤680px)에서는 영상 카드가 한 줄 가로 스와이프(캐러셀)로 보이므로 ‹ › 단추도 페이지 전환 대신
+    //        스크롤 컨테이너를 카드 한 장씩 부드럽게 넘긴다(현재 카드 전체 + 다음 카드 끝 살짝).
+    var isSwipe = function () { return !!(window.matchMedia && window.matchMedia('(max-width: 680px)').matches); };
+    var cardStep = function () {
+      var cs = getComputedStyle(board);
+      var gap = parseFloat(cs.columnGap || cs.gap || '0') || 0;
+      return Math.round((cards[0] ? cards[0].getBoundingClientRect().width : board.clientWidth * 0.85) + gap);
+    };
+    var syncNav = function () {
+      if (!isSwipe()) { prev.disabled = false; next.disabled = false; return; }
+      var max = board.scrollWidth - board.clientWidth;
+      prev.disabled = board.scrollLeft <= 4;
+      next.disabled = max <= 4 || board.scrollLeft >= max - 4;
+    };
+    board.addEventListener('scroll', syncNav, { passive: true });
+    window.addEventListener('resize', syncNav);
+    syncNav();
+    prev.addEventListener('click', function () {
+      if (isSwipe()) { board.scrollBy({ left: -cardStep(), behavior: reduceMotion ? 'auto' : 'smooth' }); return; }
+      go(page - 1, -1);
+    });
+    next.addEventListener('click', function () {
+      if (isSwipe()) { board.scrollBy({ left: cardStep(), behavior: reduceMotion ? 'auto' : 'smooth' }); return; }
+      go(page + 1, 1);
+    });
   });
 
   /* ---------------------------------- v14.30: 영상 시어터 ‹ 이전 / 다음 › 전환 (같은 페이지에서 대표 iframe·제목·메타 즉시 교체) ---------------------------------- */
