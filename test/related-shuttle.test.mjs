@@ -79,9 +79,10 @@ assert.ok(!ids.includes(target), '현재 기사 자신 제외');
 assert.ok(!ids.includes(rDraft), '발행(published) 기사만 — 초안 제외');
 for (const f of filler) assert.ok(!ids.includes(f), '세종시만 겹치는 일반 기사는 추천에 없음');
 assert.ok(ids.includes(rA) && ids.includes(rB), '본문 핵심어가 겹치는 기사 포함');
-assert.ok(ids.indexOf(rA) < 3 && ids.indexOf(rB) < 3, '내용이 비슷한 기사가 최상위');
-assert.ok(res.items[0].matched.length >= 2 && res.items[1].matched.length >= 2, '핵심어 2개 이상 겹치는 기사 우선');
-if (ids.includes(rWeak)) assert.ok(ids.indexOf(rWeak) > Math.max(ids.indexOf(rA), ids.indexOf(rB)), '1개만 겹치는 기사는 뒤로');
+// v14.69: 추천 목록은 최신순(published_at DESC, id DESC) — rSel(12-23) → rWeak(12-22) → rB(12-21) → rA(12-20)
+assert.deepEqual(ids.slice(0, 4), [rSel, rWeak, rB, rA], '최신순 정렬: ' + ids.join(','));
+assert.ok(res.items.every((x, i) => i === 0 || String(res.items[i - 1].published_at) >= String(x.published_at)), 'published_at 내림차순');
+assert.ok(res.items[0].matched.length >= 1 && res.items.some((x) => x.matched.length >= 2), '겹친 핵심어 정보 유지');
 // 이미 선택된 기사(excludeIds)·limit
 const resSel = store.suggestRelatedArticles(db, { excludeId: target, excludeIds: [rA], title: targetRow.title, tags: targetRow.tags, body: targetRow.body, limit: 15 });
 assert.ok(!resSel.items.some((x) => x.id === rA) && resSel.items.some((x) => x.id === rB), '이미 선택된 기사 제외');
@@ -153,7 +154,8 @@ try {
   assert.ok(j.ok && Array.isArray(j.items) && j.items.length >= 2, '추천 반환: ' + JSON.stringify(j).slice(0, 200));
   assert.ok(j.keywords.includes('아인하우스'), '응답 핵심어');
   assert.ok(!j.items.some((x) => x.id === target || x.id === rSel || x.id === rDraft || filler.includes(x.id)), '자신·선택·초안·무관 기사 제외');
-  assert.ok(j.items.some((x) => x.id === rA && x.matched.includes('아인하우스')), '겹친 핵심어 표시');
+  assert.ok(j.items.some((x) => x.id === rA && x.matched.includes('아인하우스')), '겹친 핵심어 정보 유지');
+  assert.deepEqual(j.items.map((x) => x.id).slice(0, 3), [rWeak, rB, rA], 'API 응답도 최신순');
   assert.ok(apiMs < 500, 'API 응답 빠름: ' + apiMs.toFixed(1) + 'ms');
   // 기존 수동 related_ids 저장 호환 — 오른쪽으로 옮긴 id 순서 그대로 저장
   const save = await fetch(base + '/admin/articles/save', {
@@ -169,6 +171,16 @@ try {
 
 /* ---------------------------------- 4) 편집 화면 마크업 — 접힘 + 좌우 셔틀 박스 ---------------------------------- */
 {
+  const escAttr = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const relMetaOf = (id) => {
+    const a = store.getArticle(db, id);
+    const d = String(a.published_at || a.created_at || '').slice(0, 10);
+    const dt = new Date(a.published_at || a.created_at);
+    const p = new Date(dt.getTime() + 9 * 3600000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `#${id} · ${pad(p.getUTCMonth() + 1)}.${pad(p.getUTCDate())} ${pad(p.getUTCHours())}:${pad(p.getUTCMinutes())}`
+      + (a.parent_category_name ? ` · ${a.parent_category_name}` : '') + (a.category_name ? ` › ${a.category_name}` : '');
+  };
   const art = { ...store.getArticle(db, target), related_ids: `${rA},${rB}` };
   const relatedItems = [rA, rB].map((id) => {
     const a = store.getArticle(db, id);
@@ -194,11 +206,13 @@ try {
   assert.ok(html.includes('id="relAddBtn"') && html.includes('추가 →') && html.includes('id="relRemoveBtn"') && html.includes('← 삭제'), '추가 → / ← 삭제 버튼');
   assert.ok(html.includes('↓ 추가') && html.includes('↑ 삭제'), '모바일용 ↓ 추가 / ↑ 삭제 라벨');
   assert.ok(html.includes('data-rel-add-selected') && html.includes('data-rel-remove-selected'), '셔틀 버튼 훅');
-  // 오른쪽 항목: 체크박스 + 제목 + 메타 + ↑/↓/빼기
+  // 오른쪽 항목: 체크박스 + 제목만 — ID·메타·키워드 배지 없음, 툴툴팁(title)만 · ↑/↓/빼기 컴팩트
   const cbCount = (html.match(/data-rel-sel-check/g) || []).length;
   assert.equal(cbCount, 2, '선택된 관련기사 체크박스 2개');
   assert.ok(html.includes(`data-rel-sel-check value="${rA}"`) && html.includes('data-rel-up') && html.includes('data-rel-down') && html.includes('data-rel-remove'), '오른쪽 항목 체크박스·순서 이동');
   assert.ok(html.indexOf(`data-id="${rA}"`) < html.indexOf(`data-id="${rB}"`), '초기 순서 유지');
+  assert.ok(!html.includes('rel-cur-num') && !html.includes('rel-cur-meta') && !html.includes('rel-match') && !html.includes('rel-keywords'), '제목만 표시 — ID 뱃지·메타 줄·키워드 뱃지 없음');
+  assert.ok(html.includes(`<span class="rel-cur-title" title="${escAttr(relMetaOf(rA))}">`), '제목 + title 툴툴팁');
   // 관련기사 0건일 때 뱃지 0건 · 빈 안내
   const html0 = editorPage({ settings, user: adminUser, csrf: adminUser.token, article: { ...art, related_ids: '' }, categories: cats, isNew: false, query: new URLSearchParams(), relatedItems: [] });
   assert.ok(html0.includes('id="relCount">0건<') && html0.includes('id="relEmpty"'), '0건 뱃지·빈 안내');
@@ -210,10 +224,14 @@ try {
 /* ---------------------------------- 5) 스크립트·스타일·라우트 배선 ---------------------------------- */
 {
   const js = read('src/public/admin.js');
-  for (const k of ['initRelatedManager', 'related-suggest', 'data-rel-cand-check', 'data-rel-sel-check', 'X-CSRF-Token', "addEventListener('toggle'", 'checkedCandIds', 'checkedSelIds', '건을 관련기사에 추가했습니다', '건을 관련기사에서 뺐습니다', '본문 핵심어: ']) assert.ok(js.includes(k), 'admin.js ' + k);
+  for (const k of ['initRelatedManager', 'related-suggest', 'data-rel-cand-check', 'data-rel-sel-check', 'X-CSRF-Token', "addEventListener('toggle'", 'checkedCandIds', 'checkedSelIds', '건을 관련기사에 추가했습니다', '건을 관련기사에서 뺐습니다']) assert.ok(js.includes(k), 'admin.js ' + k);
+  assert.ok(!js.includes('rel-match') && !js.includes('rel-cur-num') && !js.includes('rel-cur-meta') && !js.includes('relKeywords'), 'admin.js — ID·메타·키워드 배지 렌더링 제거(제목만)');
+  assert.ok(js.includes('<span class="rel-cur-title" title="'), '후보/선택 항목 제목 + 툴툴팁');
   const css = read('src/public/admin.css');
   assert.ok(css.includes('.related-panel > summary.related-summary') && css.includes('.related-panel[open] .related-chev'), '접힘/펼침 스타일');
   assert.ok(/\.rel-shuttle \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/.test(css), '좌/우 셔틀 그리드');
+  assert.ok(css.includes('.rel-result-item, .rel-cur-item { flex-wrap: nowrap; align-items: flex-start; gap: 6px; padding: 4px 8px;'), 'v14.69 간결 목록 스타일');
+  assert.ok(css.includes('.rel-cur-item .rel-cur-tools .btn-adm { padding: 2px 6px; min-height: 24px;'), '컴팩트 ↑/↓/빼기 버튼');
   const cssTail = css.slice(css.lastIndexOf('@media (max-width: 680px)'));
   assert.ok(/\.rel-shuttle \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(cssTail), '모바일 세로 스택');
   assert.ok(cssTail.includes('.rel-lbl-mobile { display: inline; }') && cssTail.includes('.rel-arrows { flex-direction: row'), '모바일 화살표 행');
@@ -222,7 +240,7 @@ try {
   assert.ok(srv.includes("'/admin/api/articles/related-suggest'") && srv.includes('admin.adminArticleSuggest(ctx)'), 'server.mjs 라우트 등록');
   assert.ok(srv.includes('articles\\/related-suggest'), '역할별 접근 정규식에 추천 경로 포함(기자·관리자)');
   const viewSrc = read('src/views/admin.mjs');
-  assert.ok(viewSrc.includes('/assets/admin.css?v=23') && viewSrc.includes('/assets/admin.js?v=16'), '캐시 버스터 v23/v16');
+  assert.ok(viewSrc.includes('/assets/admin.css?v=24') && viewSrc.includes('/assets/admin.js?v=17'), '캐시 버스터 v23/v16');
   // 손대지 않은 파일
   const apiSrc = read('src/routes/api.mjs');
   assert.ok(!apiSrc.includes('related-suggest') && !apiSrc.includes('suggestRelatedArticles'), 'api.mjs 무변경');

@@ -530,6 +530,18 @@ export function reporterLabel(raw) {
   return `${name} 기자`;
 }
 
+// v14.69: 기자명 저장 정규화 — 이름만 입력하면(예: '송경화') 저장 시 ' 기자'를 자동으로 붙인다.
+//   이미 직함·부서로 끝나면(기자·특파원·칼럼니스트·객원기자·통신원·편집국·취재팀·편집부·사진부·논설위원·데스크·본부·팀·부·실·국 등) 그대로 두고, 빈 값은 빈 값 그대로.
+const REPORTER_TITLE_ENDINGS = [
+  ...REPORTER_TEAM_ENDINGS, '칼럼니스트', '객원기자', '논설위원', '데스크', '본부', '부장', '국장', '실장', '팀장', '팀', '부', '실', '국',
+];
+export function normalizeReporterName(raw) {
+  const name = cleanReporterName(raw);
+  if (!name) return '';
+  if (REPORTER_TITLE_ENDINGS.some((e) => name === e || name.endsWith(e))) return name;
+  return `${name} 기자`;
+}
+
 // v14.44: 수동 AdSense 배너의 노출 기기(pc/mobile) 판별 — 휴대폰 UA만 모바일로 본다(태블릿·PC는 PC).
 //   Android 태블릿 UA에는 보통 'Mobile'이 없어 PC로 분류된다.
 export function isMobileUa(ua) {

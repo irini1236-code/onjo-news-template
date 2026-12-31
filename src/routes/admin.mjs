@@ -1,6 +1,6 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
-import { nowIso, normalizeHex, slugify, parseKstInput, kstInputToIso, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody } from '../util.mjs';
+import { nowIso, normalizeHex, slugify, parseKstInput, kstInputToIso, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody, normalizeReporterName } from '../util.mjs';
 import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories } from '../db.mjs';
 import { stringifyHomeModules } from '../home-modules.mjs';
 import crypto from 'node:crypto';
@@ -224,9 +224,19 @@ export async function articleSave(ctx) {
       embargoAt = kstInputToIso(f.embargo_at);
       if (!embargoAt) return back(res, backPath, '엠바고 예약 시각을 입력해 주세요.', true);
     } else if (status === 'draft') {
-      // v14.67: 등록대기 초안 — 기자·관리자가 적어 둔 '희망 엠바고 해제 시각'(embargo_at)은 보존한다(공개되지 않음).
-      //   입력칸을 비워 저장했으면 지우고, 새 초안은 항상 null.
-      embargoAt = existing ? ((Object.hasOwn(f, 'embargo_at') && !str(f.embargo_at, 32)) ? null : (existing.embargo_at || null)) : null;
+      // v14.69: 등록대기 초안 — 관리자·기자 모두 입력한 '희망 엠바고 해제 시각'(embargo_at)을 일관되게 보존한다(공개되지 않음).
+      //   입력칸을 명시적으로 비우면 null, 새로 입력한 시각은 저장(형식 오류면 기존 값 보존 · 신규는 null).
+      if (Object.hasOwn(f, 'embargo_at')) {
+        const rawEmb = str(f.embargo_at, 32);
+        if (!rawEmb) embargoAt = null;
+        else {
+          const parsedEmb = kstInputToIso(rawEmb);
+          if (parsedEmb) embargoAt = parsedEmb;
+          else embargoAt = existing ? (existing.embargo_at || null) : null;
+        }
+      } else {
+        embargoAt = existing ? (existing.embargo_at || null) : null;
+      }
     } else {
       embargoAt = null;
     }
@@ -243,6 +253,17 @@ export async function articleSave(ctx) {
       }
     } else {
       embargoAt = existing ? (existing.embargo_at || null) : null;
+    }
+  }
+
+  // v14.69: 미래 엠바고 안전 가드 (지니 이슈 #5 지적) — 엠바고 해제 시각이 아직 오지 않은 기사를
+  //   published 로 전환하려 하면 차단한다(상태 유지 · 비공개 사진 승격 없음).
+  //   '엠바고 해제 시각' 칸을 명시적으로 비워 저장한 경우에만 해제(취소)로 보고 허용한다.
+  if (status === 'published' && existing && existing.status !== 'published') {
+    const storedEmbargoMs = existing.embargo_at ? Date.parse(String(existing.embargo_at)) : NaN;
+    const embargoCleared = Object.hasOwn(f, 'embargo_at') && !str(f.embargo_at, 32);
+    if (Number.isFinite(storedEmbargoMs) && storedEmbargoMs > Date.now() && !embargoCleared) {
+      return back(res, backPath, '엠바고 해제 시각 전에는 출력할 수 없습니다. 해제 시각을 지우거나 엠바고 해제 후 출력하세요.', true);
     }
   }
 
@@ -378,7 +399,8 @@ export async function articleSave(ctx) {
     publishedAt = null;
   }
 
-  const reporter = str(f.reporter, 40);
+  // v14.69: 이름만 입력해도 저장 시 '기자'를 자동으로 붙인다(이미 직함·부서로 끝나면 그대로).
+  const reporter = normalizeReporterName(str(f.reporter, 40));
   const reporterEmail = str(f.reporter_email, 80);
   const aiSummary = normalizeAiSummary(f.ai_summary, 1000);
   const tags = str(f.tags, 300);
@@ -517,20 +539,31 @@ export async function articlesBulk(ctx) {
     const target = action === 'status:published' ? 'published' : 'draft';
     let changes = 0;
     if (target === 'published') {
+      // v14.69: 미래 엠바고 안전 가드 — 엠바고 해제 시각이 아직 오지 않은 기사(초안의 희망 엠바고 포함)는
+      //   일괄 즉시출력에서 제외한다(상태 유지 · 비공개 사진 승격 없음). 해제 시각이 지난 기사와 초안은 그대로 출력한다.
+      const nowMs = Date.now();
+      const cand = db.prepare(`SELECT id, status, embargo_at FROM articles WHERE id IN (${marks})`).all(...ids);
+      const blocked = new Set(cand.filter((r) => r.status !== 'published' && r.embargo_at && Number.isFinite(Date.parse(String(r.embargo_at))) && Date.parse(String(r.embargo_at)) > nowMs).map((r) => Number(r.id)));
+      const allowed = ids.filter((aid) => !blocked.has(aid));
+      if (!allowed.length) return back(res, dest, '엠바고 해제 시각 전에는 출력할 수 없습니다. 해제 시각을 지우거나 엠바고 해제 후 출력하세요.', true);
+      const amarks = allowed.map(() => '?').join(',');
       // v14.66: 일괄 즉시출력 — 엠바고 해제는 embargo_at 유지 · 등록대기는 '최초 입력 시각'(created_at)으로 출력 · 이미 출력된 기사는 published_at 유지
       // v14.67: 초안에 '희망 입력·출력 일시'로 직접 지정해 둔 published_at 이 있으면 그 시각을 그대로 존중한다.
-      changes = Number(db.prepare(`UPDATE articles SET status='published', image_empty_confirmed=0, embargo_at=NULL, published_at = CASE WHEN status = 'embargo' AND embargo_at IS NOT NULL THEN embargo_at WHEN published_at IS NULL OR published_at = '' THEN COALESCE(NULLIF(created_at,''), ?) ELSE published_at END, updated_at = ? WHERE id IN (${marks})`).run(now, now, ...ids).changes) || 0;
+      changes = Number(db.prepare(`UPDATE articles SET status='published', image_empty_confirmed=0, embargo_at=NULL, published_at = CASE WHEN status = 'embargo' AND embargo_at IS NOT NULL THEN embargo_at WHEN published_at IS NULL OR published_at = '' THEN COALESCE(NULLIF(created_at,''), ?) ELSE published_at END, updated_at = ? WHERE id IN (${amarks})`).run(now, now, ...allowed).changes) || 0;
       // v14.56: 즉시출력으로 바뀐 기사에 비공개 사진이 남아 있으면 공개 경로로 승격한다.
       try {
-        const rows = db.prepare(`SELECT id, image FROM articles WHERE id IN (${marks})`).all(...ids);
+        const rows = db.prepare(`SELECT id, image FROM articles WHERE id IN (${amarks})`).all(...allowed);
         for (const r of rows) if (isPrivateMediaUrl(r.image)) await promoteArticleImage(tenant, db, r, { baseUrl: siteUrlOf(ctx.settings || {}) });
       } catch { /* ignore */ }
+      clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 상태 전환 → 홈 캐시 즉시 무효화
+      if (blocked.size) return back(res, dest, `선택한 기사 ${changes}건을 즉시출력(으)로 전환했습니다. 엠바고 해제 시각 전인 ${blocked.size}건은 출력하지 않았습니다.`);
+      return back(res, dest, `선택한 기사 ${changes}건을 즉시출력(으)로 전환했습니다.`);
     } else {
       // v14.67: 일괄 등록대기 — 내려도 기존 출력 시각(published_at)은 비운다(다시 출력하면 '최초 입력 시각' 또는 새 지정 시각).
       changes = Number(db.prepare(`UPDATE articles SET status='draft', image_empty_confirmed=0, embargo_at=NULL, published_at=NULL, updated_at = ? WHERE id IN (${marks})`).run(now, ...ids).changes) || 0;
+      clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 상태 전환 → 홈 캐시 즉시 무효화
+      return back(res, dest, `선택한 기사 ${changes}건을 등록대기(으)로 전환했습니다.`);
     }
-    clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 상태 전환 → 홈 캐시 즉시 무효화
-    return back(res, dest, `선택한 기사 ${changes}건을 ${target === 'published' ? '즉시출력' : '등록대기'}(으)로 전환했습니다.`);
   }
   return back(res, dest, '알 수 없는 일괄 작업입니다.', true);
 }

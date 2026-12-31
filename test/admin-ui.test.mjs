@@ -57,17 +57,18 @@ const dashHq = dashboardPage({ settings: st, user: hqUser, csrf: hqUser.token, s
 assert.ok(dashHq.includes('적용 중인 레이아웃'), 'layout card shown for hq');
 assert.ok(dashHq.includes('온조 자동화 API'), 'onjo api card shown for hq');
 
-// 4) 기사 관리 목록 — 탭 건수·총 건수·조회수 쉼표, 기사 번호는 그대로
+// 4) 기사 관리 목록 — 탭 건수·총 건수·조회수 쉼표, 기사 번호는 그대로(메타·툴팁에 쉼표 없이)
 const listHtml = articlesPage({
   settings: st, user: adminUser, csrf: adminUser.token,
-  rows: [{ id: 347951, title: '목록 기사', reporter: '김부원', source: 'admin', article_type: 'news', status: 'published', created_at: '2026-12-30T01:00:00.000Z', views: 54321, category_name: '사회', image: '' }],
+  rows: [{ id: 347951, title: '목록 기사', reporter: '김부원', source: 'admin', article_type: 'news', status: 'published', created_at: '2026-12-30T01:00:00.000Z', updated_at: '2026-12-30T02:30:00.000Z', published_at: '2026-12-30T01:00:00.000Z', views: 54321, category_name: '사회', image: '' }],
   total: 280522, page: 2, totalPages: 18702, status: '', q: '', categories: cats, query: q,
   counts: { total: 280522, published: 280000, draft: 12, embargo: 3 },
 });
 assert.ok(listHtml.includes('<em>280,522</em>') && listHtml.includes('<em>280,000</em>') && listHtml.includes('<em>12</em>') && listHtml.includes('<em>3</em>'));
 assert.ok(listHtml.includes('총 280,522건 · 2 / 18,702 페이지') || listHtml.includes('총 280,522건 · 2 / 18702 페이지'));
-assert.ok(listHtml.includes('<td class="td-num td-art-id">347951</td>') && !listHtml.includes('347,951'));
-assert.ok(listHtml.includes('<td class="td-num td-art-views">54,321</td>'));
+// v14.69 한 줄 표: 메타(#번호·카테고리·기자·조회)는 제목 툴툴팁/보조줌으로 — 번호에 쉼표 없음, 조회수는 쉼표
+assert.ok(listHtml.includes('#347951') && listHtml.includes('조회 54,321') && !listHtml.includes('347,951'));
+assert.ok(listHtml.includes('class="td-time td-art-created"') && listHtml.includes('2026-12-30 10:00') && listHtml.includes('2026-12-30 11:30'), '입력·수정 시간 셀(KST)');
 
 // 5) 기사 수정 화면 조회수 쉼표
 const ed = editorPage({

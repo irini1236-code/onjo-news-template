@@ -368,10 +368,10 @@ function suggestOccurrences(hay, term) {
 }
 
 /**
- * v14.68: 관련기사 자동 추천 — 현재 기사의 제목·태그·부제·본문에서 희귀 핵심어를 뽑고 FTS5 bm25 로
- * 발행(published) 기사 중 관련도 높은 후보를 최대 limit(기본 15·최대 20)건 돌려준다.
+ * v14.68: 관련기사 자동 추천 — 현재 기사의 제목·태그·부제·본문에서 희귀 핵심어를 뽑고 FTS5 로
+ * 발행(published) 기사 중 핵심어가 겹치는 후보를 최대 limit(기본 15·최대 20)건 돌려준다.
  *  · 넓은 지명·기관명·보도자료 상투어는 핵심어에서 빼고, 너무 흔한 단어(문서 빈도 상한)도 뺀다.
- *  · 핵심어 2개 이상이 겹치는 기사를 우선하고, 같은 조건이면 bm25 관련도 → 최신순.
+ *  · v14.69: 뽑힌 관련 기사 목록은 최신순(published_at DESC, id DESC)으로 정렬해 돌려준다.
  *  · 현재 기사 자신과 이미 선택된 기사(excludeIds)는 제외. FTS5 를 못 쓰면 LIKE 로 안전 폴백.
  */
 const suggestTotalCache = new WeakMap(); // db 별 발행 기사 수(30초 캐시)
@@ -423,12 +423,13 @@ export function suggestRelatedArticles(db, { excludeId = null, excludeIds = [], 
     const matchExpr = kwTerms.map((t) => `"${t}"`).join(' OR ');
     let rows = null;
     try {
+      // v14.69: bm25 관련도 순이 아니라 ‘최신순’으로 후보를 뽑는다 — 최근에 나간 관련 기사가 위로.
       rows = db.prepare(`SELECT a.id, a.title, a.subtitle, a.tags, a.status, a.published_at, a.created_at,
           c.name AS category_name, cp.name AS parent_category_name,
           bm25(articles_fts, 6.0, 2.0, 1.0, 0.2) AS rank, substr(a.body, 1, 4000) AS body_head
         FROM articles_fts JOIN articles a ON a.id = articles_fts.rowid
         LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id
-        WHERE articles_fts MATCH ? AND a.status = 'published' ORDER BY rank LIMIT ?`).all(matchExpr, Math.min(120, lim * 8 + 20));
+        WHERE articles_fts MATCH ? AND a.status = 'published' ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(matchExpr, Math.min(120, lim * 8 + 20));
     } catch { rows = null; }
     if (Array.isArray(rows)) items = scoreSuggestRows(rows, kwTerms, skip, lim, true);
     else { ftsOk = false; kwTerms = []; }
@@ -467,12 +468,8 @@ function scoreSuggestRows(rows, kwTerms, skip, lim, useRank) {
     if (!matched.length) continue;
     list.push({ r, id, matched, overlap: matched.length, occ, rank: Number(r.rank) || 0 });
   }
+  // v14.69: 화면은 ‘제목만 · 최신순’ — 관련 핵심어가 겹치는 후보를 발행 시각 최신순(published_at DESC, id DESC)으로 돌려준다.
   list.sort((a, b) => {
-    const a2 = a.overlap >= 2 ? 1 : 0; const b2 = b.overlap >= 2 ? 1 : 0;
-    if (a2 !== b2) return b2 - a2;
-    if (b.overlap !== a.overlap) return b.overlap - a.overlap;
-    if (useRank && a.rank !== b.rank) return a.rank - b.rank;
-    if (!useRank && b.occ !== a.occ) return b.occ - a.occ;
     const at = String(a.r.published_at || a.r.created_at || ''); const bt = String(b.r.published_at || b.r.created_at || '');
     if (at !== bt) return bt < at ? -1 : 1;
     return b.id - a.id;

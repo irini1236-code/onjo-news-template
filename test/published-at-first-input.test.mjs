@@ -1,4 +1,5 @@
 // v14.66: "최초 입력 시간으로 출력" — draft → published 전환 시 published_at = created_at (단건 저장 · 일괄 즉시출력 공통)
+// v14.69: 미래 엠바고 해제 전 출력 차단 규칙에 맞춰 엠바고 예제는 해제 시각이 지난 기사로 검증한다(미래 엠바고 차단은 article-list-and-reporter-norm 에서 검증).
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import os from 'node:os';
@@ -63,10 +64,11 @@ try {
   assert.equal(row(idB).status, 'published');
   assert.equal(row(idB).published_at, '2026-12-29T05:00:00.000Z', '이미 출력된 기사: published_at 유지');
 
-  /* 3) 엠바고 기사 — embargo_at 규칙 유지(published_at = embargo_at), 해제(published) 후에도 그 시각 유지 */
-  r = await post('/admin/articles/save', { _csrf: sessionToken, id: String(idC), title: '엠바고 C', body: '본문', status: 'embargo', embargo_at: '2027-01-05T09:00' });
+  /* 3) 엠바고 기사 — embargo_at 규칙 유지(published_at = embargo_at), 해제 시각이 지난 엠바고는 해제(published) 후에도 그 시각 유지 */
+  r = await post('/admin/articles/save', { _csrf: sessionToken, id: String(idC), title: '엠바고 C', body: '본문', status: 'embargo', embargo_at: '2026-12-29T09:00' });
   assert.equal(r.status, 302);
   assert.equal(row(idC).status, 'embargo');
+  assert.equal(row(idC).embargo_at, '2026-12-29T00:00:00.000Z');
   assert.equal(row(idC).published_at, row(idC).embargo_at, '엠바고 저장: published_at = embargo_at');
   const embargoAt = row(idC).embargo_at;
   r = await post('/admin/articles/save', { _csrf: sessionToken, id: String(idC), title: '엠바고 C', body: '본문', status: 'published' });
@@ -81,15 +83,15 @@ try {
   const pubD = Date.parse(row(idD).published_at);
   assert.ok(Number.isFinite(pubD) && pubD >= beforeD - 5000 && pubD <= Date.now() + 5000, 'created_at 빈 값 → now 폴백');
 
-  /* 5) 일괄 즉시출력 — draft → published: created_at · 엠바고 유지 · 이미 출력된 기사 유지 */
-  const idC2 = Number(ins.run('엠바고 C2', '본문', 'embargo', 'news', 1, '2026-12-28T00:00:00.000Z', '2026-12-28T00:00:00.000Z', '2027-01-03T00:00:00.000Z', '2027-01-03T00:00:00.000Z', 0, 'admin').lastInsertRowid);
+  /* 5) 일괄 즉시출력 — draft → published: created_at · 해제 시각이 지난 엠바고 유지 · 이미 출력된 기사 유지 */
+  const idC2 = Number(ins.run('엠바고 C2', '본문', 'embargo', 'news', 1, '2026-12-28T00:00:00.000Z', '2026-12-28T00:00:00.000Z', '2026-12-28T01:00:00.000Z', '2026-12-28T01:00:00.000Z', 0, 'admin').lastInsertRowid);
   const idPublished = Number(ins.run('출력 유지', '본문', 'published', 'news', 1, '2026-12-20T00:00:00.000Z', '2026-12-20T00:00:00.000Z', '2026-12-20T03:00:00.000Z', null, 0, 'admin').lastInsertRowid);
   r = await post('/admin/articles/bulk', { _csrf: sessionToken, ids: `${idE},${idC2},${idPublished}`, action: 'status:published' });
   assert.equal(r.status, 302, r.loc);
   assert.equal(row(idE).status, 'published');
   assert.equal(row(idE).published_at, createdDraft, '일괄 draft → published: created_at 사용');
   assert.equal(row(idC2).status, 'published');
-  assert.equal(row(idC2).published_at, '2027-01-03T00:00:00.000Z', '일괄 엠바고: embargo_at 시각 유지');
+  assert.equal(row(idC2).published_at, '2026-12-28T01:00:00.000Z', '일괄 엠바고: embargo_at 시각 유지');
   assert.equal(row(idC2).embargo_at, null, '일괄 published: embargo_at 해제');
   assert.equal(row(idPublished).status, 'published');
   assert.equal(row(idPublished).published_at, '2026-12-20T03:00:00.000Z', '일괄 이미 출력된 기사: published_at 유지');

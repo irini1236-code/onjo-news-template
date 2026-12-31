@@ -1,6 +1,6 @@
 // Admin CMS (기자·관리자) server-rendered views.
 
-import { esc, fmtDateTime, fmtShort, fmtDate, toKstInput, isoToKstInput, formatBytes, palette, truncate, composeCaption, parseKstInput } from '../util.mjs';
+import { esc, fmtDateTime, fmtDateTimeDash, fmtShort, fmtDate, toKstInput, isoToKstInput, formatBytes, palette, truncate, composeCaption, parseKstInput, normalizeReporterName } from '../util.mjs';
 import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
 import { HOME_MODULE_CATALOG, HOME_MODULE_BY_TYPE, resolveHomeModules, moduleLabel } from '../home-modules.mjs';
 import { AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_EDIT_STYLES, AI_SOURCE_MAX_CHARS, kstMonthKey, settingMonthlyLimit } from '../ai.mjs';
@@ -100,7 +100,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=23">
+<link rel="stylesheet" href="/assets/admin.css?v=24">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -127,7 +127,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=16" defer></script>
+<script src="/assets/admin.js?v=17" defer></script>
 </body>
 </html>`;
 }
@@ -147,7 +147,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=23">
+<link rel="stylesheet" href="/assets/admin.css?v=24">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -167,7 +167,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=16" defer></script>
+<script src="/assets/admin.js?v=17" defer></script>
 </body>
 </html>`;
 }
@@ -188,7 +188,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=23">
+<link rel="stylesheet" href="/assets/admin.css?v=24">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -212,7 +212,7 @@ export function signupPage({ settings, error = '', values = {} }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 일반독자 회원가입</p>
 </div>
-<script src="/assets/admin.js?v=16" defer></script>
+<script src="/assets/admin.js?v=17" defer></script>
 </body>
 </html>`;
 }
@@ -433,6 +433,27 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
     const confirmMsg = isDraft ? '이 기사를 즉시출력하시겠습니까? 바로 공개됩니다.' : (a.status === 'embargo' ? '이 기사의 엠바고 예약을 취소하고 등록대기로 내리시겠습니까?' : '이 기사를 등록대기로 내리시겠습니까? 공개 화면에서 사라집니다.');
     return `<form method="post" action="/admin/articles/bulk" class="art-act-status" data-confirm="${confirmMsg}"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="ids" value="${a.id}"><input type="hidden" name="back" value="${esc(listUrl)}"><button type="submit" name="action" value="${isDraft ? 'status:published' : 'status:draft'}" class="btn-adm btn-adm-xs ${isDraft ? 'btn-adm-primary' : 'btn-adm-ghost'}">${isDraft ? '출력' : '등록대기'}</button></form>`;
   };
+  // v14.69: 기사관리 한 줄 표 — 입력·수정·발행 시간 3종을 한국시간(YYYY-MM-DD HH:mm)으로 고정 표시한다.
+  //   데스크톱은 전체 날짜, 좁은 화면(카드형)은 월일 HH:mm 짧은 표기를 쓴다(.tm-full / .tm-short).
+  const timeCell = (cls, label, iso) => {
+    const full = iso ? fmtDateTimeDash(iso) : '';
+    if (!full) return `<td class="td-time ${cls} is-empty" title="${label} -"><span class="tm-full">-</span><span class="tm-short">-</span></td>`;
+    return `<td class="td-time ${cls}" title="${label} ${esc(full)}"><span class="tm-full">${esc(full)}</span><span class="tm-short">${esc(fmtShort(iso))}</span></td>`;
+  };
+  const artMetaOf = (a) => {
+    const bits = [`#${a.id}`];
+    if (a.category_name) bits.push(a.category_name);
+    bits.push(a.reporter || '기자 미지정');
+    bits.push(`조회 ${nfmt(a.views)}`);
+    bits.push(a.source === 'onjo-api' ? '온조 API 송고' : '관리자 작성');
+    bits.push(a.article_type === 'video' ? '동영상뉴스' : (a.article_type === 'photo' ? '포토뉴스' : '일반뉴스'));
+    if (a.is_top) bits.push('헤드라인');
+    if (a.is_breaking) bits.push('속보');
+    if (a.is_main_photo) bits.push('메인 포토');
+    if (a.is_main_video) bits.push('메인 영상');
+    if (a.status === 'draft' && a.embargo_at) bits.push(`희망 엠바고 ${fmtDateTimeDash(a.embargo_at)}`);
+    return bits.join(' · ');
+  };
   const body = `
   <div class="adm-toolbar">
     <div class="adm-tabs">${tab('', '전체', counts.total)}${tab('published', '즉시출력', counts.published)}${tab('draft', '등록대기', counts.draft)}${tab('embargo', '엠바고 예약', counts.embargo)}</div>
@@ -467,33 +488,46 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
   </form>` : ''}
   <section class="adm-card art-list-card">
     ${rows.length ? `<div class="adm-table-wrap articles-table-wrap"><table class="adm-table articles-table">
-      <thead><tr>${canPub ? '<th class="th-check"><label class="art-checkall"><input type="checkbox" id="checkAll" aria-label="전체 선택"><span>전체선택</span></label></th>' : '<th></th>'}<th>번호</th><th>기사</th><th>카테고리</th><th>상태</th><th>입력 · 예약 시각</th><th>조회</th><th>관리</th></tr></thead>
+      <thead><tr>${canPub ? '<th class="th-check"><label class="art-checkall"><input type="checkbox" id="checkAll" aria-label="전체 선택"><span>전체선택</span></label></th>' : '<th class="th-check"></th>'}<th class="th-article">제목</th><th class="th-status">출력 여부</th><th class="th-created">입력시간</th><th class="th-updated">수정시간</th><th class="th-published">발행시간</th></tr></thead>
       <tbody>${rows.map((a) => {
         const sv = articleStatusView(a);
         const canEditRow = canPub || a.status !== 'published' || (normalizeRole(user.role) === 'reporter' && hasPerm(user, 'edit_published'));
-        return `<tr>
+        const href = canEditRow ? `/admin/articles/${a.id}/edit` : `/article/${a.id}`;
+        const meta = artMetaOf(a);
+        // 발행시간 — 출력된 기사는 고정 출력 시각, 엠바고는 해제 예약 시각(‘엠바고 ’ 표시), 등록대기는 ‘-’
+        let pubCell;
+        if (a.status === 'embargo') {
+          const iso = a.embargo_at || a.published_at || '';
+          const full = iso ? `엠바고 ${fmtDateTimeDash(iso)}` : '엠바고';
+          const short = iso ? `엠바고 ${fmtShort(iso)}` : '엠바고';
+          pubCell = `<td class="td-time td-art-published is-embargo" title="발행시간(엠바고 해제 예약) ${esc(iso ? fmtDateTimeDash(iso) : '')}"><span class="tm-full">${esc(full)}</span><span class="tm-short">${esc(short)}</span></td>`;
+        } else if (a.status === 'published') {
+          pubCell = timeCell('td-art-published', '발행시간', a.published_at || '');
+        } else {
+          pubCell = `<td class="td-time td-art-published is-empty" title="발행시간 -${a.embargo_at ? ` · 희망 엠바고 ${esc(fmtDateTimeDash(a.embargo_at))}` : ''}"><span class="tm-full">-</span><span class="tm-short">-</span></td>`;
+        }
+        return `<tr data-id="${a.id}">
           ${canPub ? `<td class="td-check"><input type="checkbox" class="art-check" value="${a.id}" aria-label="기사 #${a.id} 선택"></td>` : '<td class="td-check"></td>'}
-          <td class="td-num td-art-id">${a.id}</td>
           <td class="td-article">
-            <a class="td-thumb" href="${canEditRow ? `/admin/articles/${a.id}/edit` : `/article/${a.id}`}">${a.image ? `<img src="${esc(a.image)}" alt="">` : '<span class="td-thumb-ph">無</span>'}</a>
-            <div class="td-article-body">
-              <a class="td-article-title" href="${canEditRow ? `/admin/articles/${a.id}/edit` : `/article/${a.id}`}">${esc(truncate(a.title, 52))}</a>
-              <span class="td-sub">${esc(a.reporter || '기자 미지정')} · ${a.source === 'onjo-api' ? '온조 API 송고' : '관리자 작성'} · ${a.article_type === 'video' ? '동영상뉴스' : (a.article_type === 'photo' ? '포토뉴스' : '일반뉴스')}${a.is_top ? ' · 헤드라인' : ''}${a.is_breaking ? ' · 속보' : ''}${a.is_main_photo ? ' · 메인 포토' : ''}${a.is_main_video ? ' · 메인 영상' : ''}</span>
+            <div class="td-article-main">
+              <a class="td-article-title" href="${href}" title="${esc(meta)}">${esc(a.title)}</a>
+              <span class="td-sub td-art-meta">${esc(meta)}</span>
+            </div>
+            <span class="art-flex-break" aria-hidden="true"></span>
+            <div class="td-actions">
+              ${a.status !== 'draft' ? `<a class="btn-adm btn-adm-xs art-act-view" href="/article/${a.id}" target="_blank" rel="noopener">보기</a>` : ''}
+              ${canEditRow ? `<a class="btn-adm btn-adm-xs btn-adm-ghost art-act-edit" href="/admin/articles/${a.id}/edit">수정</a>` : ''}
+              ${canPub ? rowStatusForm(a) : ''}
+              ${canPub ? `<form method="post" action="/admin/articles/${a.id}/delete" class="art-act-delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
+                <input type="hidden" name="_csrf" value="${esc(csrf)}">
+                <button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button>
+              </form>` : ''}
             </div>
           </td>
-          <td class="td-art-cat"><span class="cat-tag">${esc(a.category_name || '미분류')}</span></td>
-          <td class="td-art-status"><span class="badge badge-${sv.cls}">${sv.label}</span>${a.status === 'embargo' && a.embargo_at ? `<span class="td-sub">${esc(fmtShort(a.embargo_at))}</span>` : ''}</td>
-          <td class="td-time td-art-time">${esc(fmtDateTime(a.created_at))}</td>
-          <td class="td-num td-art-views">${nfmt(a.views)}</td>
-          <td class="td-actions">
-            ${a.status !== 'draft' ? `<a class="btn-adm btn-adm-xs art-act-view" href="/article/${a.id}" target="_blank" rel="noopener">보기</a>` : ''}
-            ${canEditRow ? `<a class="btn-adm btn-adm-xs btn-adm-ghost art-act-edit" href="/admin/articles/${a.id}/edit">수정</a>` : ''}
-            ${canPub ? rowStatusForm(a) : ''}
-            ${canPub ? `<form method="post" action="/admin/articles/${a.id}/delete" class="art-act-delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
-              <input type="hidden" name="_csrf" value="${esc(csrf)}">
-              <button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button>
-            </form>` : ''}
-          </td>
+          <td class="td-art-status"><span class="badge badge-${sv.cls}">${sv.label}</span></td>
+          ${timeCell('td-art-created', '입력시간', a.created_at || '')}
+          ${timeCell('td-art-updated', '수정시간', a.updated_at || '')}
+          ${pubCell}
         </tr>`;
       }).join('')}</tbody>
     </table></div>` : `<div class="adm-empty">${hasFilter ? '선택한 조건에 맞는 기사가 없습니다.' : '등록된 기사가 없습니다.'} <a href="/admin/articles/new">새 기사 작성 →</a></div>`}
@@ -595,7 +629,9 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const role = normalizeRole(user && user.role);
   // 저장된 엠바고 시각이 있으면 그대로, 없으면(새 기사 포함) 오늘 날짜·다음 정각 기본값
   // v14.67: 기자(reporter) 화면의 '희망 엠바고 해제 시각'은 저장된 값만 보여 준다(임의 기본값을 채워 저장되지 않게).
-  const embargoValue = canPub ? (isoToKstInput(a.embargo_at) || nextFullHourKstInput()) : isoToKstInput(a.embargo_at);
+  // v14.69: 관리자 화면의 엠바고 칸 기본값 — 등록대기 초안은 저장된 희망 시각이 있을 때만 채우고, 새 초안/출력 기사는 다음 정각을 채운다.
+  //   (초안을 그대로 저장해도 원하지 않는 희망 엠바고가 끼어들지 않게 등록대기 초안은 빈 값으로 둔다)
+  const embargoValue = canPub ? (isoToKstInput(a.embargo_at) || (a.id && status === 'draft' ? '' : nextFullHourKstInput())) : isoToKstInput(a.embargo_at);
   // v14.67: 입력·출력 일시 — DB published_at 을 한국시간 datetime-local 값(YYYY-MM-DDTHH:mm)으로 채운다.
   //   저장 시 hidden published_at_orig 와 비교해 사용자가 실제로 바꾼 경우에만 반영한다(안 건드리면 초 단위까지 그대로).
   const pubAtValue = isoToKstInput(a.published_at);
@@ -633,13 +669,14 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const relFmtDate = (r) => fmtShort ? fmtShort(r.published_at || r.created_at || '') : '';
   const relMeta = (r) => `#${r.id} · ${esc(relFmtDate(r))}${r.parent_category_name ? ` · ${esc(r.parent_category_name)}` : ''}${r.category_name ? ` › ${esc(r.category_name)}` : ''}${r.status && r.status !== 'published' ? ` · ${r.status === 'draft' ? '등록대기' : r.status === 'embargo' ? '엠바고' : esc(r.status)}` : ''}`;
   // v14.68: 관련기사 — 접힘/펼침 + 좌우 셔틀(추천 후보 ↔ 선택된 관련기사). 오른쪽으로 옮긴 기사만 related_ids 로 저장된다.
-  const relItemHtml = (r) => `<li class="rel-cur-item" data-id="${Number(r.id)}" data-title="${esc(r.title)}" data-meta="${relMeta(r)}"><label class="rel-check" title="선택"><input type="checkbox" data-rel-sel-check value="${Number(r.id)}" aria-label="${esc(r.title)} 선택"></label><span class="rel-cur-num">${Number(r.id)}</span><span class="rel-cur-title">${esc(r.title)}</span><span class="rel-cur-meta">${relMeta(r)}</span><span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-up title="위로">↑</button><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-down title="아래로">↓</button><button type="button" class="btn-adm btn-adm-xs btn-adm-danger" data-rel-remove>빼기</button></span></li>`;
+  // v14.69: 관련기사 항목은 ‘체크박스 + 제목’만 — ID·메타·키워드 배지는 화면에서 빼고 툴팁(title)으로만 남긴다. 오른쪽은 ↑/↓/빼기만 컴팩트하게.
+  const relItemHtml = (r) => `<li class="rel-cur-item" data-id="${Number(r.id)}" data-title="${esc(r.title)}" data-meta="${esc(relMeta(r))}"><label class="rel-check" title="선택"><input type="checkbox" data-rel-sel-check value="${Number(r.id)}" aria-label="${esc(r.title)} 선택"></label><span class="rel-cur-title" title="${esc(relMeta(r))}">${esc(r.title)}</span><span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-up title="위로" aria-label="위로">↑</button><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-down title="아래로" aria-label="아래로">↓</button><button type="button" class="btn-adm btn-adm-xs btn-adm-danger" data-rel-remove title="빼기" aria-label="빼기">빼기</button></span></li>`;
   const relCurrentHtml = relList.length ? relList.map(relItemHtml).join('') : '<li class="rel-empty" id="relEmpty">아직 붙인 관련기사가 없습니다. 왼쪽 추천 후보를 체크해 [추가 →]를 누르거나, 위 검색창에서 제목·기사 번호로 찾아 추가하세요.</li>';
   const isFeedHome = String(settings.site_type || 'classic') === 'feed';
   // v14.53: 기자명 선택 드롭다운 — users에 등록된 현직 활성 계정만. 옛 기사에 저장돼 있던 외부 기고자·퇴사자
   //   바이라인은 아래 직접 입력 칸(a.reporter / a.reporter_email)에 그대로 보존하고 드롭다운에는 넣지 않는다.
   const repDir = Array.isArray(reporterDirectory) ? reporterDirectory.filter((d) => d && d.name).map((d) => ({ name: String(d.name), email: String(d.email || ''), role: String(d.role || ''), source: d.source || 'user' })) : [];
-  const repOptions = repDir.map((d) => `<option value="${esc(d.name)}" data-email="${esc(d.email)}" ${d.name === a.reporter ? 'selected' : ''}>${esc(d.name)}${d.email ? ` · ${esc(d.email)}` : ''}</option>`).join('');
+  const repOptions = repDir.map((d) => `<option value="${esc(d.name)}" data-email="${esc(d.email)}" ${normalizeReporterName(d.name) === normalizeReporterName(a.reporter) ? 'selected' : ''}>${esc(d.name)}${d.email ? ` · ${esc(d.email)}` : ''}</option>`).join('');
   const repDirJson = JSON.stringify(repDir).replace(/</g, '\\u003c');
   // v14.32: 새 기사 작성·기사 수정 화면 콤팩트 동선 —
   //   왼쪽: 제목 → 부제 → AI 요약 → 본문 → 태그 → (가로 한 줄) 카테고리·기자명·기자 이메일
@@ -674,7 +711,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
             <label class="adm-field"><span>지역</span><select name="region_primary" id="regionPrimary" aria-label="지역"><option value="" ${regPrimaryVal ? '' : 'selected'}>미분류</option>${regRoots}</select></label>
             <label class="adm-field"><span>하위분류</span><select name="region_secondary" id="regionSecondary" aria-label="하위분류"${regChildren.length ? '' : ' disabled'}>${regOptions}</select></label>
             <input type="hidden" name="category_id" id="categoryIdLegacy" value="">
-            <label class="adm-field"><span>기자명 <small>현직 기자 계정만 — 고르면 이메일 자동 입력 · 아래 칸에 직접 입력도 가능</small></span><select id="reporterPick" data-reporter-pick aria-label="기자 선택"><option value="">— 직접 입력 —</option>${repOptions}</select><input type="text" name="reporter" id="reporterName" value="${esc(a.reporter)}" maxlength="40" placeholder="예: 김세종 기자" list="reporterNameList" autocomplete="off"><datalist id="reporterNameList">${reporterOptions.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
+            <label class="adm-field"><span>기자명 <small>현직 기자 계정만 — 고르면 이메일 자동 · 이름만 입력하면 ‘기자’ 자동</small></span><select id="reporterPick" data-reporter-pick aria-label="기자 선택"><option value="">— 직접 입력 —</option>${repOptions}</select><input type="text" name="reporter" id="reporterName" value="${esc(a.reporter)}" maxlength="40" placeholder="예: 이름만 입력 ('기자' 자동)" list="reporterNameList" autocomplete="off"><datalist id="reporterNameList">${reporterOptions.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
             <label class="adm-field"><span>기자 이메일</span><input type="email" name="reporter_email" id="reporterEmail" value="${esc(a.reporter_email)}" maxlength="80" placeholder="기사 하단에 표시"></label>
           </div>
         </section>
@@ -695,7 +732,6 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
                   <button type="button" class="btn-adm btn-adm-primary btn-adm-sm" id="relSearchBtn">검색</button>
                   <button type="button" class="btn-adm btn-adm-ghost btn-adm-sm" id="relSuggestBtn" title="현재 제목·본문 내용으로 다시 추천">추천 다시</button>
                 </div>
-                <p class="rel-keywords" id="relKeywords" hidden></p>
                 <p class="rel-search-status" id="relSearchStatus" role="status" aria-live="polite"></p>
                 <ul class="rel-results rel-cand-list" id="relResults"><li class="rel-empty" id="relCandEmpty">‘관련기사’를 펼치면 제목·본문 내용이 비슷한 기사를 자동으로 추천합니다.</li></ul>
               </section>

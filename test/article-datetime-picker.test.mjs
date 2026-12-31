@@ -134,36 +134,44 @@ try {
   assert.equal(row(id3).status, 'published');
   assert.equal(row(id3).published_at, '2027-01-02T00:00:00.000Z', '지정해 둔 희망 시각 존중(created_at 아님)');
 
-  /* H) draft → published: 관리자가 이번 저장에서 published_at_input 을 바꾸면 그 시각이 우선 */
-  r = await post('/admin/articles/save', { _csrf: adminToken, id: String(id5), title: '희망엠바고 초안', body: '본문', status: 'published', published_at_input: '2027-01-03T10:00', published_at_orig: '', embargo_at: '2027-01-10T09:00' });
+  /* H) draft → published: 관리자가 이번 저장에서 published_at_input 을 바꾸면 그 시각이 우선
+     v14.69: 희망 엠바고 시각이 미래인 초안은 그대로 출력이 막히므로, 해제 시각 칸을 비워 저장(명시적 해제)해 출력한다 */
+  r = await post('/admin/articles/save', { _csrf: adminToken, id: String(id5), title: '희망엠바고 초안', body: '본문', status: 'published', published_at_input: '2027-01-03T10:00', published_at_orig: '', embargo_at: '' });
   assert.equal(r.status, 302, r.loc);
   assert.equal(row(id5).status, 'published');
   assert.equal(row(id5).published_at, '2027-01-03T01:00:00.000Z', '관리자가 바꾼 지정 시각 저장');
   assert.equal(row(id5).embargo_at, null, 'published 저장 시 희망 엠바고 시각 해제');
 
-  /* I) 엠바고 예약: embargo_at 이 published_at 이 된다 · 해제(published) 시 그 시각 유지 */
-  r = await post('/admin/articles/save', { _csrf: adminToken, id: String(id4), title: '엠바고 4', body: '본문', status: 'embargo', embargo_at: '2027-01-06T07:00' });
+  /* I) 엠바고 예약: embargo_at 이 published_at 이 된다 · 해제 시각이 지난 엠바고는 해제(published) 시 그 시각 유지 */
+  r = await post('/admin/articles/save', { _csrf: adminToken, id: String(id4), title: '엠바고 4', body: '본문', status: 'embargo', embargo_at: '2026-12-29T07:00' });
   assert.equal(r.status, 302, r.loc);
-  assert.equal(row(id4).embargo_at, '2027-01-05T22:00:00.000Z');
-  assert.equal(row(id4).published_at, '2027-01-05T22:00:00.000Z', '엠바고: published_at = embargo_at');
-  r = await post('/admin/articles/save', { _csrf: adminToken, id: String(id4), title: '엠바고 4', body: '본문', status: 'published', published_at_input: '2027-01-06T07:00', published_at_orig: '2027-01-06T07:00' });
+  assert.equal(row(id4).embargo_at, '2026-12-28T22:00:00.000Z');
+  assert.equal(row(id4).published_at, '2026-12-28T22:00:00.000Z', '엠바고: published_at = embargo_at');
+  r = await post('/admin/articles/save', { _csrf: adminToken, id: String(id4), title: '엠바고 4', body: '본문', status: 'published', published_at_input: '2026-12-29T07:00', published_at_orig: '2026-12-29T07:00' });
   assert.equal(r.status, 302);
-  assert.equal(row(id4).published_at, '2027-01-05T22:00:00.000Z', '엠바고 → published: 해제 시각 유지');
+  assert.equal(row(id4).status, 'published');
+  assert.equal(row(id4).published_at, '2026-12-28T22:00:00.000Z', '엠바고 → published: 해제 시각 유지');
   assert.equal(row(id4).embargo_at, null);
 
-  /* J) 등록대기 저장은 지정한 희망 시각을 초안에 보관하고, 비우면 지운다 */
+  /* J) 등록대기 저장은 지정한 희망 시각을 초안에 보관하고, 비우면 지운다 — v14.69: 관리자도 입력한 희망 embargo_at 을 보존 */
   r = await post('/admin/articles/save', { _csrf: adminToken, id: String(id6), title: '일괄 지정 초안', body: '본문', status: 'draft', published_at_input: '2027-02-01T09:00', published_at_orig: '2027-02-01T09:00', embargo_at: '2027-02-01T09:00' });
   assert.equal(r.status, 302, r.loc);
   assert.equal(row(id6).status, 'draft');
   assert.equal(row(id6).published_at, '2027-02-01T00:00:00.000Z', '초안에 희망 입력·출력 일시 보관(안 건드림)');
-  assert.equal(row(id6).embargo_at, null, '새 초안은 엠바고 시각 없음');
+  assert.equal(row(id6).embargo_at, '2027-02-01T00:00:00.000Z', '관리자도 입력한 희망 엠바고 시각 보존');
   r = await post('/admin/articles/save', { _csrf: adminToken, id: String(id6), title: '일괄 지정 초안', body: '본문', status: 'draft', published_at_input: '2027-01-20T18:00', published_at_orig: '2027-02-01T09:00' });
   assert.equal(r.status, 302);
   assert.equal(row(id6).published_at, '2027-01-20T09:00:00.000Z', '초안에서 희망 시각 변경');
+  assert.equal(row(id6).embargo_at, '2027-02-01T00:00:00.000Z', 'embargo_at 필드가 없으면 기존 희망 시각 보존');
   // 다시 원래 지정값으로 되돌려 둔다
   r = await post('/admin/articles/save', { _csrf: adminToken, id: String(id6), title: '일괄 지정 초안', body: '본문', status: 'draft', published_at_input: '2027-02-01T09:00', published_at_orig: '2027-01-20T18:00' });
   assert.equal(r.status, 302);
   assert.equal(row(id6).published_at, '2027-02-01T00:00:00.000Z');
+  // 희망 엠바고 시각을 명시적으로 비워 저장 → 제거 (미래 엠바고 시각이 남으면 일괄 출력이 막힌다)
+  r = await post('/admin/articles/save', { _csrf: adminToken, id: String(id6), title: '일괄 지정 초안', body: '본문', status: 'draft', published_at_input: '2027-02-01T09:00', published_at_orig: '2027-02-01T09:00', embargo_at: '' });
+  assert.equal(r.status, 302);
+  assert.equal(row(id6).embargo_at, null, '관리자가 희망 엠바고 시각을 비우면 제거');
+  assert.equal(row(id6).published_at, '2027-02-01T00:00:00.000Z', '희망 출력 시각은 유지');
 
   /* K) 기자(reporter) — 즉시출력 권한은 여전히 차단(상태는 draft), 희망 입력·출력 일시·희망 엠바고 시각은 저장 */
   r = await post('/admin/articles/save', { _csrf: repToken, id: '', title: '기자 새 기사', body: '본문', status: 'published', published_at_input: '2027-01-05T07:30', published_at_orig: '', embargo_at: '2027-01-05T09:00' }, repToken);
@@ -246,7 +254,7 @@ try {
 
   /* O) 화면 캐시 버스터 · api.mjs 무변경 */
   const adminViewSrc = readFileSync(new URL('../src/views/admin.mjs', import.meta.url), 'utf8');
-  assert.ok(adminViewSrc.includes('/assets/admin.css?v=23'), 'admin.css?v=23');
+  assert.ok(adminViewSrc.includes('/assets/admin.css?v=24'), 'admin.css?v=24');
   const apiSrc = readFileSync(new URL('../src/routes/api.mjs', import.meta.url), 'utf8');
   assert.ok(!apiSrc.includes('published_at_input') && !apiSrc.includes('kstInputToIso'), 'api.mjs 는 이 기능으로 변경되지 않음');
 } finally {

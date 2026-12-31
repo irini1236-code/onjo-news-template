@@ -23,7 +23,7 @@ const recent = [
   { id: 348006, title: '서산시, 체납관리TF팀 신설', category_name: '서산시', reporter: '박무숙', status: 'draft', created_at: '2026-12-31T00:00:00.000Z', views: 0 },
   { id: 348005, title: '세종시의회, 내년도 예산안 심사 착수', category_name: '세종', reporter: '이명우', status: 'published', published_at: '2026-12-30T00:00:00.000Z', views: 17 },
 ];
-const row = (over = {}) => ({ id: 348006, title: '서산시, 체납관리TF팀 신설', reporter: '박무숙', source: 'admin', article_type: 'news', status: 'draft', created_at: '2026-12-30T15:00:00.000Z', views: 0, category_name: '서산시', image: '', ...over });
+const row = (over = {}) => ({ id: 348006, title: '서산시, 체납관리TF팀 신설', reporter: '박무숙', source: 'admin', article_type: 'news', status: 'draft', created_at: '2026-12-30T15:00:00.000Z', updated_at: '2026-12-30T16:00:00.000Z', views: 0, category_name: '서산시', image: '', ...over });
 
 /* ---------- 1) CSS: 모바일 카드형 레이아웃 · 지역 칸 폭 ---------- */
 assert.ok(css.includes('@media (max-width: 720px)'), '모바일 720px 분기');
@@ -32,9 +32,13 @@ for (const sel of [
   '.recent-table td.td-recent-title { order: 1; flex: 1 1 100%; min-width: 0; }',
   '.recent-table td.td-recent-actions { order: 6; flex: 1 1 100%; display: flex;',
   '.articles-table thead { display: none; }',
-  '.articles-table td.td-article { order: 2; flex: 1 1 calc(100% - 30px);',
-  '.articles-table td.td-actions { order: 8; flex: 1 1 100%; display: flex;',
-  '.articles-table td.td-actions > .art-act-status { display: flex; }',
+  '.articles-table td.td-article { display: contents; }',
+  '.articles-table .td-actions { order: 8; flex: 1 1 100%; display: flex;',
+  '.articles-table .td-actions > .art-act-status { display: flex; }',
+  '.articles-table .art-flex-break { display: block; order: 4; flex: 0 0 100%;',
+  '.articles-table td.td-art-created::before { content: "입력시간"; }',
+  '.articles-table td.td-art-updated::before { content: "수정시간"; }',
+  '.articles-table td.td-art-published::before { content: "발행시간"; }',
   '.dash-mobile-bar { display: flex; margin-bottom: 14px; }',
   '.adm-toolbar .btn-adm-primary { margin-left: 0; width: 100%; min-height: 44px;',
   '.ed-inline-row.ed-category-row { grid-template-columns: repeat(2, minmax(0, 1fr));',
@@ -86,7 +90,9 @@ const list = articlesPage({
   counts: { total: 2, published: 1, draft: 1, embargo: 0 },
 });
 assert.ok(list.includes('class="adm-card art-list-card"') && list.includes('articles-table-wrap'), '목록 카드·wrap 클래스');
-assert.ok(list.includes('<td class="td-num td-art-id">348006</td>') && list.includes('<td class="td-art-cat">') && list.includes('<td class="td-art-status">') && list.includes('<td class="td-time td-art-time">'), '목록 td 클래스');
+assert.ok(list.includes('td-time td-art-created') && list.includes('td-time td-art-updated') && list.includes('td-time td-art-published') && list.includes('<td class="td-art-status">'), '목록 td 클래스(입력·수정·발행 3시간)');
+assert.ok(list.includes('2026-12-31 00:00') && list.includes('2026-12-30 09:00') && list.includes('2026-12-31 01:00'), 'KST 입력·발행 시간 표기');
+assert.ok(list.includes('<td class="td-time td-art-published is-empty"') && list.includes('<span class="tm-full">-</span>'), '등록대기 발행시간 -');
 assert.ok(list.includes('class="btn-adm btn-adm-xs btn-adm-ghost art-act-edit"'), '수정 버튼 클래스');
 assert.ok(list.includes('class="art-act-status"') && list.includes('name="action" value="status:published"') && list.includes('>출력</button>'), 'draft 행 출력 버튼');
 assert.ok(list.includes('name="action" value="status:draft"') && list.includes('>등록대기</button>'), 'published 행 등록대기 버튼');
@@ -102,6 +108,7 @@ const listEmb = articlesPage({
   counts: { total: 1, published: 0, draft: 0, embargo: 1 },
 });
 assert.ok(listEmb.includes('name="action" value="status:draft"') && listEmb.includes('엠바고 예약을 취소하고 등록대기로 내리시겠습니까?'), '엠바고 행 처리');
+assert.ok(listEmb.includes('td-art-published is-embargo') && listEmb.includes('엠바고 2026-12-31 15:00') && listEmb.includes('엠바고 12.31 15:00'), '엠바고 예약 시각 표시');
 
 // 기자(reporter) 목록 — 상태 전환·삭제 버튼 없음, 체크박스 칸 빈 칸
 const listRep = articlesPage({

@@ -198,24 +198,34 @@
   })();
 
   // v14.52: 기자명 선택 드롭다운 — 고르면 기자 이메일 칸을 그 기자의 이메일로 즉시 채운다(직접 입력도 가능).
+  // v14.69: 이름만 입력해도(예: '송경화') 저장 시 '기자'가 자동으로 붙으므로 화면에서도 ‘송경화 기자’로 맞춰 보여 준다.
   (function initReporterPick() {
     var pick = document.querySelector('[data-reporter-pick]');
     if (!pick) return;
     var form = document.getElementById('editorForm');
     var nameEl = form ? form.querySelector('input[name="reporter"]') : null;
     var emailEl = form ? form.querySelector('input[name="reporter_email"]') : null;
+    var TITLE_ENDINGS = ['기자', '기자단', '취재기자단', '편집국', '취재팀', '특별취재팀', '보도국', '보도팀', '편집팀', '편집부', '사회부', '정치부', '경제부', '문화부', '사진부', '영상팀', '뉴스룸', '논설위원', '편집위원', '앵커', '객원기자', '명예기자', '시민기자', '통신원', '특파원', '홍보팀', '홍보실', '공보관', '대변인', '취재단', '칼럼니스트', '데스크', '본부', '부장', '국장', '실장', '팀장', '팀', '부', '실', '국'];
+    var normReporter = function (raw) {
+      var v = String(raw == null ? '' : raw).replace(/^[\s\/／|｜·•]+/, '').replace(/\s+/g, ' ').trim();
+      if (!v) return '';
+      for (var i = 0; i < TITLE_ENDINGS.length; i += 1) { if (v === TITLE_ENDINGS[i] || v.slice(-TITLE_ENDINGS[i].length) === TITLE_ENDINGS[i]) return v; }
+      return v + ' 기자';
+    };
     pick.addEventListener('change', function () {
       var v = pick.value;
       if (!v) { if (nameEl) { try { nameEl.focus(); } catch (e) {} } return; }
-      if (nameEl) { nameEl.value = v; nameEl.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (nameEl) { nameEl.value = normReporter(v); nameEl.dispatchEvent(new Event('input', { bubbles: true })); }
       var opt = pick.options[pick.selectedIndex];
       var em = opt ? (opt.getAttribute('data-email') || '') : '';
       if (emailEl) { emailEl.value = em; emailEl.dispatchEvent(new Event('input', { bubbles: true })); }
     });
     if (nameEl) nameEl.addEventListener('input', function () {
+      var typed = normReporter(nameEl.value);
       var match = false;
       for (var i = 0; i < pick.options.length; i++) {
-        if (pick.options[i].value && pick.options[i].value === nameEl.value) { pick.selectedIndex = i; match = true; break; }
+        var ov = pick.options[i].value;
+        if (ov && (ov === nameEl.value || normReporter(ov) === typed)) { pick.selectedIndex = i; match = true; break; }
       }
       if (!match) pick.value = '';
     });
@@ -236,7 +246,6 @@
     var suggestBtn = document.getElementById('relSuggestBtn');
     var results = document.getElementById('relResults');
     var status = document.getElementById('relSearchStatus');
-    var keywordsEl = document.getElementById('relKeywords');
     var addBtn = document.getElementById('relAddBtn');
     var removeBtn = document.getElementById('relRemoveBtn');
     var endpoint = card.getAttribute('data-search-endpoint') || '/admin/api/articles/search';
@@ -295,14 +304,12 @@
         updateButtons();
         return;
       }
+      // v14.69: 후보는 ‘체크박스 + 제목’만 — ID·메타·키워드 배지는 표시하지 않고 툴팁(title)으로만 남긴다.
       results.innerHTML = visible.map(function (it) {
         var checked = checkedCand[it.id] ? ' checked' : '';
-        var matchHtml = it.matched && it.matched.length ? '<span class="rel-match">' + escHtml(it.matched.join(' · ')) + '</span>' : '';
         return '<li class="rel-result-item" data-id="' + it.id + '" data-title="' + escHtml(it.title) + '" data-meta="' + escHtml(it.meta) + '">'
           + '<label class="rel-check" title="선택"><input type="checkbox" data-rel-cand-check value="' + it.id + '" aria-label="' + escHtml(it.title) + ' 선택"' + checked + '></label>'
-          + '<span class="rel-cur-num">' + it.id + '</span>'
-          + '<span class="rel-cur-title">' + escHtml(it.title) + '</span>'
-          + '<span class="rel-cur-meta">' + escHtml(it.meta) + '</span>' + matchHtml + '</li>';
+          + '<span class="rel-cur-title" title="' + escHtml(it.meta) + '">' + escHtml(it.title) + '</span></li>';
       }).join('');
       updateButtons();
     };
@@ -320,10 +327,10 @@
           var checked = checkedSel[x.id] ? ' checked' : '';
           return '<li class="rel-cur-item" data-id="' + x.id + '" data-title="' + escHtml(x.title) + '" data-meta="' + escHtml(x.meta) + '">'
             + '<label class="rel-check" title="선택"><input type="checkbox" data-rel-sel-check value="' + x.id + '" aria-label="' + escHtml(x.title) + ' 선택"' + checked + '></label>'
-            + '<span class="rel-cur-num">' + x.id + '</span><span class="rel-cur-title">' + escHtml(x.title) + '</span><span class="rel-cur-meta">' + escHtml(x.meta) + '</span>'
-            + '<span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-up title="위로"' + (i === 0 ? ' disabled' : '') + '>↑</button>'
-            + '<button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-down title="아래로"' + (i === state.length - 1 ? ' disabled' : '') + '>↓</button>'
-            + '<button type="button" class="btn-adm btn-adm-xs btn-adm-danger" data-rel-remove>빼기</button></span></li>';
+            + '<span class="rel-cur-title" title="' + escHtml(x.meta) + '">' + escHtml(x.title) + '</span>'
+            + '<span class="rel-cur-tools"><button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-up title="위로" aria-label="위로"' + (i === 0 ? ' disabled' : '') + '>↑</button>'
+            + '<button type="button" class="btn-adm btn-adm-xs btn-adm-ghost" data-rel-down title="아래로" aria-label="아래로"' + (i === state.length - 1 ? ' disabled' : '') + '>↓</button>'
+            + '<button type="button" class="btn-adm btn-adm-xs btn-adm-danger" data-rel-remove title="빼기" aria-label="빼기">빼기</button></span></li>';
         }).join('');
       }
       renderCandidates();
@@ -384,7 +391,6 @@
       var q = searchInput ? String(searchInput.value || '').trim() : '';
       if (!q) { setStatus('찾을 기사 제목·키워드나 기사 번호(ID)를 입력해 주세요.', 'err'); if (searchInput) searchInput.focus(); return; }
       candMode = 'search'; checkedCand = {};
-      if (keywordsEl) { keywordsEl.hidden = true; keywordsEl.textContent = ''; }
       setStatus('찾는 중…', 'info');
       if (results) results.innerHTML = '<li class="rel-empty">찾는 중…</li>';
       fetch(endpoint + '?q=' + encodeURIComponent(q) + (currentId ? '&exclude=' + encodeURIComponent(currentId) : ''), { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'fetch' } })
@@ -428,8 +434,6 @@
           suggestBusy = false; if (suggestBtn) suggestBtn.disabled = false;
           if (!d || !d.ok) { candidates = []; renderCandidates(); setStatus((d && d.message) || '추천을 불러오지 못했습니다. 검색으로 찾아 주세요.', 'err'); return; }
           candidates = (d.items || []).map(mapItem);
-          var kws = Array.isArray(d.keywords) ? d.keywords : [];
-          if (keywordsEl) { keywordsEl.textContent = kws.length ? '본문 핵심어: ' + kws.join(', ') : ''; keywordsEl.hidden = !kws.length; }
           renderCandidates();
           if (!candidates.length) setStatus('본문과 비슷한 기사를 찾지 못했습니다. 검색창에서 키워드나 기사 번호로 찾아 보세요.', 'err');
           else setStatus('본문 내용과 비슷한 기사 ' + candidates.length + '건을 추천했습니다. 체크한 뒤 [추가 →]를 누르세요.', 'ok');
