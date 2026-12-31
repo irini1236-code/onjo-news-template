@@ -169,7 +169,7 @@ export function buildZumXml(db, settings, opts = {}) {
   }).slice(offset, offset + limit);
 
   const name = String((settings && settings.site_name) || '').trim();
-  const fallbackImage = absUrl(settings || {}, '/pwa-icon/icon-512.png');
+  const fallbackImage = absUrl(settings || {}, (settings && settings.og_image) || '/pwa-icon/512.png');
   let xml = "<?xml version='1.0' encoding='UTF-8' ?>\n";
   xml += '<zum>\n<channel>\n';
   xml += `<name><![CDATA[ ${cdata(name)} ]]></name>\n`;

@@ -101,7 +101,7 @@ assert.ok(b1.includes('<url><![CDATA[ https://www.goodnews365.net/article/348101
 const b2 = blocks.find((b) => b.includes(`<newsId>${a2Id}</newsId>`));
 assert.ok(b2.includes('<status>U</status>') && b2.includes('<modify_date>2026-12-31 20:00:00</modify_date>'), 'edited article status U + modify_date');
 const b3 = blocks.find((b) => b.includes(`<newsId>${a3Id}</newsId>`));
-assert.ok(b3.includes('<image><![CDATA[ https://www.goodnews365.net/pwa-icon/icon-512.png ]]></image>'), 'fallback image when none');
+assert.ok(b3.includes('<image><![CDATA[ https://www.goodnews365.net/pwa-icon/512.png ]]></image>'), 'fallback image when none');
 assert.ok(xml.trim().endsWith('</zum>') && xml.includes('<name><![CDATA[ 굿뉴스365 ]]></name>') && xml.includes('<url>https://www.goodnews365.net</url>'), 'channel name/url');
 
 // range: 최근 60분(10:00 KST 기준 09:00 KST 이후 날짜) — created_at/updated_at 이 그 이후인 기사만
