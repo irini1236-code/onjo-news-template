@@ -147,7 +147,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=65">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=66">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -575,9 +575,14 @@ export function bannerLink(b) {
 /** AdSense 배너에 고를 수 있는 노출 기기 — 설정값 그대로 관리자 선택지에도 쓴다. */
 export const AD_DEVICE_LABELS = { all: 'PC · 모바일 모두', pc: 'PC 전용', mobile: '모바일 전용' };
 
+/** 배너 노출 기기 값 정규화 — all | pc | mobile (없거나 이상하면 all) */
+export function bannerDeviceOf(b) {
+  return ['all', 'pc', 'mobile'].includes(b && b.device) ? b.device : 'all';
+}
+
 /** 요청 기기(banners.__mobile)와 device 설정이 맞지 않으면 false. __mobile 이 없으면 PC 로 본다. */
-function deviceAllows(b, banners) {
-  const dv = ['all', 'pc', 'mobile'].includes(b && b.device) ? b.device : 'all';
+export function deviceAllows(b, banners) {
+  const dv = bannerDeviceOf(b);
   if (dv === 'all') return true;
   const mobile = !!(banners && banners.__mobile);
   return dv === 'mobile' ? mobile : !mobile;
@@ -626,12 +631,14 @@ function bannerInner(b, banners) {
 /** 배너 한 칸의 바깥 <div class="ad-item ..."> */
 function bannerItemHtml(b, banners) {
   const ad = bannerIsAdsense(b);
-  const dev = ['pc', 'mobile'].includes(b.device) ? ` ad-dev-${b.device}` : '';
+  // v14.72: 노출 기기(전체/PC만/모바일만)를 이미지·GIF·MP4 배너에도 — CSS 미디어 쿼리용 ad-dev-* 클래스 + data-device
+  const dv = bannerDeviceOf(b);
+  const dev = dv === 'all' ? '' : ` ad-dev-${dv}`;
   const link = ad ? null : bannerLink(b);
   const cls = ad
     ? `ad-item ad-adsense${dev}${b.ad_format === 'auto' ? ' ad-adsense-auto' : ''}`
-    : `ad-item${b.media_type === 'video' ? ' ad-video' : ''}${link && link.notice ? ' ad-notice' : ''}`;
-  return `<div class="${cls}" data-banner-id="${Number(b.id) || 0}"${ad ? ' data-ad-type="adsense"' : ''}>${bannerInner(b, banners)}</div>`;
+    : `ad-item${dev}${b.media_type === 'video' ? ' ad-video' : ''}${link && link.notice ? ' ad-notice' : ''}`;
+  return `<div class="${cls}" data-banner-id="${Number(b.id) || 0}" data-device="${dv}"${ad ? ' data-ad-type="adsense"' : ''}>${bannerInner(b, banners)}</div>`;
 }
 
 /** 슬롯에 실제로 그릴 수 있는 배너만 남긴다 — 기기 설정 + (AdSense: 게시자 ID·슬롯 / 이미지: 주소) */
@@ -670,8 +677,9 @@ export function renderWingBanners(banners) {
     const b = usableBanners(position, banners)[0];
     if (!b) return '';
     const ad = bannerIsAdsense(b);
-    const dev = ad && ['pc', 'mobile'].includes(b.device) ? ` ad-dev-${b.device}` : '';
-    return `<aside class="wing-banner wing-${side}${dev}" aria-label="광고"><div class="ad-item${ad ? ' ad-adsense' : (b.media_type === 'video' ? ' ad-video' : '')}" data-banner-id="${Number(b.id) || 0}"${ad ? ' data-ad-type="adsense"' : ''}>${bannerInner(b, banners)}</div></aside>`;
+    const dv = bannerDeviceOf(b);
+    const dev = dv === 'all' ? '' : ` ad-dev-${dv}`;
+    return `<aside class="wing-banner wing-${side}${dev}" data-device="${dv}" aria-label="광고"><div class="ad-item${ad ? ' ad-adsense' : (b.media_type === 'video' ? ' ad-video' : '')}${dev}" data-banner-id="${Number(b.id) || 0}" data-device="${dv}"${ad ? ' data-ad-type="adsense"' : ''}>${bannerInner(b, banners)}</div></aside>`;
   };
   return `${one('wing_left', 'left')}${one('wing_right', 'right')}`;
 }

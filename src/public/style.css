@@ -2583,6 +2583,9 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 @media (min-width: 681px) {
   .ad-item.ad-dev-mobile, .wing-banner.ad-dev-mobile { display: none !important; }
 }
+/* v14.72: 배너 노출 기기 — 홈 레이어 팝업 카드도 PC 전용/모바일 전용을 미디어 쿼리로 한쪽만 보이게 */
+@media (max-width: 680px) { .home-popup-card.ad-dev-pc { display: none !important; } }
+@media (min-width: 681px) { .home-popup-card.ad-dev-mobile { display: none !important; } }
 /* 메인 중간·하단 수동 광고 자리 여백 — 기사 읽기를 방해하지 않게 넉넉한 상하 여백 */
 .home-mid-ad { display: block; padding: 30px 0 4px; }
 .home-bottom-ad { display: block; padding: 34px 0 10px; }
@@ -2743,10 +2746,13 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   .is-opinion-list .lc-excerpt:not(.is-with-sub) { -webkit-line-clamp: 2; }
 }
 
-/* v14.71 추가 요청 — PC 푸터 하단: 왼쪽(COPYRIGHT + 심의서약 배지)과 오른쪽(앱 설치·맨 위로·POWERED BY 온조)의 하단 기준선을 일직선으로.
-   · 배지는 위 텍스트에 바짝 붙이지 않고 여유 있게(margin-top 16px) */
+/* v14.72 — PC 푸터 하단 컴팩트: COPYRIGHT 줄을 위 ‘열린보도원칙’ 줄 바로 아래(20px)로 붙이고,
+   오른쪽(앱 설치·맨 위로·POWERED BY 온조)은 두 줄로 압축한다(앱 설치 + ▲ 한 줄 · POWERED BY 아래 한 줄).
+   왼쪽 열은 행 높이를 꽉 채워(wrap) 심의서약 배지를 맨 아래에 둔다 → 배지 하단선 = POWERED BY 하단선. */
 @media (min-width: 681px) {
-  .footer-bottom-row { align-items: flex-end; }
-  .footer-bottom-row .footer-inc-row { margin-top: 16px; }
-  .footer-bottom-row .powered-by { transform: none; }
+  .footer-bottom-row { align-items: stretch; margin-top: 20px; }
+  .footer-bottom-left { justify-content: flex-start; }
+  .footer-bottom-row .footer-inc-row { margin-top: auto; padding-top: 16px; }
+  .footer-end { display: grid; grid-template-columns: auto auto; align-content: space-between; align-items: center; justify-items: end; gap: 10px 8px; }
+  .footer-end .powered-by { grid-column: 1 / -1; justify-self: end; transform: none; }
 }

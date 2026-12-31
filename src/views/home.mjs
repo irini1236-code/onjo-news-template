@@ -5,7 +5,7 @@ import { esc, truncate, articleYoutubeId, youtubeThumbUrl } from '../util.mjs';
 import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
 import { HOME_MODULE_BY_TYPE, defaultHomeModules, editorialCounts, moduleOpts } from '../home-modules.mjs';
 import {
-  ICON, bannerSlot, typeBadge, thumbHtml, summaryOf,
+  ICON, bannerSlot, typeBadge, thumbHtml, summaryOf, deviceAllows, bannerDeviceOf,
   cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml, categoryHref, tickerSnsHtml,
 } from './layout.mjs';
 
@@ -1021,7 +1021,8 @@ export function feedHome(d) {
  * 서버에서는 hidden 상태로 그리고, app.js가 ‘오늘 하루 숨김’ 기록을 확인해 표시한다.
  */
 export function renderHomePopup(banners) {
-  const list = ((banners && banners.popup) || []).filter((b) => b && b.image).slice(0, 2);
+  // v14.72: 팝업 배너도 노출 기기(전체/PC만/모바일만)를 지킨다 — 서버(deviceAllows) + CSS 미디어 쿼리 이중
+  const list = ((banners && banners.popup) || []).filter((b) => b && b.image && deviceAllows(b, banners)).slice(0, 2);
   if (!list.length) return '';
   const opLink = (b) => {
     const url = String(b.link_url || '').trim();
@@ -1038,7 +1039,8 @@ export function renderHomePopup(banners) {
     const inner = lnk
       ? `<a class="home-popup-link" href="${esc(lnk.href)}"${lnk.external ? ' target="_blank" rel="noopener sponsored"' : ''}>${media}</a>`
       : media;
-    return `<article class="home-popup-card" data-popup-id="${Number(b.id) || 0}">
+    const dv = bannerDeviceOf(b);
+    return `<article class="home-popup-card${dv === 'all' ? '' : ` ad-dev-${dv}`}" data-popup-id="${Number(b.id) || 0}" data-device="${dv}">
         <div class="home-popup-media">${inner}</div>
         <div class="home-popup-foot">
           <button type="button" class="home-popup-today" data-popup-today>오늘 하루 보지 않기</button>

@@ -71,7 +71,8 @@ const ua = { id: 1, username: 'admin', display_name: '관리자', role: 'admin' 
 const form = bannerFormPage({ settings: { ...st, adsense_client_id: 'ca-pub-8545285715317791' }, user: ua, csrf: 'c', banner: ad, isNew: false, query: new URLSearchParams() });
 assert.ok(form.includes('name="ad_type"') && form.includes('name="ad_slot"') && form.includes('name="ad_width"') && form.includes('name="ad_height"') && form.includes('name="ad_format"') && form.includes('name="device"'));
 assert.ok(form.includes('value="3219561135"') && form.includes('value="720"') && form.includes('value="90"'));
-assert.ok(form.includes('<option value="pc" selected>PC 전용</option>'));
+assert.ok(form.includes('type="radio" name="device" value="pc" checked)') || form.includes('type="radio" name="device" value="pc" checked>'), '기기 선택 단추(PC만 표시)');
+assert.ok(form.includes('type="radio" name="device" value="all"') && form.includes('type="radio" name="device" value="mobile"'), '기기 선택 단추 3종');
 assert.ok(form.indexOf('id="adsenseFields"') > 0 && form.indexOf('id="imageFields"') > 0);
 const list = bannersPage({ settings: st, user: ua, csrf: 'c', banners: [ad, img], query: new URLSearchParams() });
 assert.ok(list.includes('AdSense 수동 단위') && list.includes('slot 3219561135') && list.includes('PC 전용') && list.includes('banner-adsense-ph'));

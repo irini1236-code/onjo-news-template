@@ -100,7 +100,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=25">
+<link rel="stylesheet" href="/assets/admin.css?v=26">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -147,7 +147,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=25">
+<link rel="stylesheet" href="/assets/admin.css?v=26">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -188,7 +188,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=25">
+<link rel="stylesheet" href="/assets/admin.css?v=26">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -983,6 +983,7 @@ export function bannerGuideHtml() {
         <li><b>기사 본문 배너(article_mid·article_bottom)</b> 1200×180 → 기사 본문 2문단 뒤·하단에서 본문 폭(804px)에 <b>가로 꽉 차게</b> 비례 축소됩니다.</li>
         <li><b>메인 팝업</b>(popup) 480×600·500×500 → 폭 480px(2개 나란히면 420px), 높이 최대 640px. 방문자가 <b>오늘 하루 보지 않기</b>를 누르면 그 팝업의 하루 숨김 기록이 브라우저에 저장됩니다. <b>좌·우 날개 배너</b>(wing_left·wing_right) 160×600 → 넓은 PC 화면(1580px 이상)에서만 본문 양옆에 고정·스크롤 따라감.</li>
         <li><b>Google AdSense 수동 단위</b> — ‘배너 종류’에서 <b>Google AdSense 수동 광고 단위</b>를 고르고 <code>data-ad-slot</code>·크기(px)·노출 기기를 넣으면 그 자리에만 광고가 나옵니다. ⚙ 설정에 게시자 ID(<code>adsense_client_id</code>)가 있어야 하며, 자동 광고는 켜지 않습니다. 새 자리 <code>main_mid</code>(2단 밴드 왼쪽 본문 칼럼 맨 아래·제보 박스 옆 728×90급)·<code>home_bottom</code>(메인 하단 728×90급)도 이제 쓸 수 있습니다.</li>
+        <li><b>노출 기기</b> — 배너 정보의 <b>전체 (PC + 모바일) / PC만 표시 / 모바일만 표시</b> 단추로 고릅니다. PC만 표시는 모바일(680px 이하)에서, 모바일만 표시는 PC에서 숨겨지며 이미지·GIF·MP4와 AdSense 수동 단위 모두 같습니다.</li>
         <li><b>파일</b> — JPG·PNG·GIF·WebP·MP4, 20MB 이하. <b>온조 배너 API 연동 키</b> — <code>position</code> 값에 표의 영문 키(<code>top</code>·<code>header</code>·<code>side</code>·<code>strip</code>·<code>section</code>·<code>article_mid</code>·<code>article_bottom</code>·<code>popup</code>·<code>wing_left</code>·<code>wing_right</code>)를 그대로 보내면 됩니다 (<code>POST /api/onjo/banners</code>).</li>
       </ul>
     </div>
@@ -997,6 +998,9 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
     if (b.ends_at && Date.parse(b.ends_at) < now) return { label: '기간 만료', cls: 'muted' };
     return { label: '게재 중', cls: 'ok' };
   };
+  // v14.72: 배너 노출 기기 뱃지 — 전체 / PC / 모바일 (목록에서 한눈에)
+  const devKey = (b) => (['pc', 'mobile'].includes(b && b.device) ? b.device : 'all');
+  const devBadge = (b) => { const dv = devKey(b); return `<span class="banner-dev-badge is-${dv}" title="노출 기기: ${{ all: 'PC + 모바일 모두', pc: 'PC만 표시', mobile: '모바일만 표시' }[dv]}">${{ all: '전체', pc: 'PC', mobile: '모바일' }[dv]}</span>`; };
   const body = `
   <div class="adm-toolbar">
     <p class="adm-toolbar-note">배너 슬롯: 헤드라인 아래(top) · 헤더 띠배너(header) · 우측 사이드바(side) · 상단 2열 띠배너(strip) · 섹션 아래 띠배너(section) · 기사 본문 배너(article_mid·article_bottom) · 메인 팝업 · 날개. 이미지·GIF·MP4를 모두 지원합니다.</p>
@@ -1009,7 +1013,7 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
         const st = stateOf(b);
         return `<tr>
           <td class="td-num">${b.id}</td>
-          <td class="td-banner"><div class="banner-thumb">${bannerMedia(b)}</div><div><strong>${esc(b.title || '(제목 없음)')}</strong><span class="td-sub">${b.ad_type === 'adsense' ? esc(`AdSense 수동 단위 · ${b.ad_format === 'auto' ? '반응형' : `${Number(b.ad_width) || 0}×${Number(b.ad_height) || 0}`} · ${{ all: 'PC·모바일', pc: 'PC 전용', mobile: '모바일 전용' }[b.device] || 'PC·모바일'} · slot ${b.ad_slot || ''}`) : `${esc(b.media_type === 'video' ? 'MP4 영상' : (b.media_type === 'gif' ? 'GIF' : '이미지'))}${b.link_url ? ` · ${esc(truncate(b.link_url, 38))}` : (String(b.notice_body || '').trim() || b.notice_image ? ' · 공고 원문 페이지(/banner/' + b.id + ')' : ' · 링크 없음')}`}</span></div></td>
+          <td class="td-banner"><div class="banner-thumb">${bannerMedia(b)}</div><div><strong>${esc(b.title || '(제목 없음)')}</strong>${devBadge(b)}<span class="td-sub">${b.ad_type === 'adsense' ? esc(`AdSense 수동 단위 · ${b.ad_format === 'auto' ? '반응형' : `${Number(b.ad_width) || 0}×${Number(b.ad_height) || 0}`} · ${{ all: 'PC·모바일', pc: 'PC 전용', mobile: '모바일 전용' }[b.device] || 'PC·모바일'} · slot ${b.ad_slot || ''}`) : `${esc(b.media_type === 'video' ? 'MP4 영상' : (b.media_type === 'gif' ? 'GIF' : '이미지'))}${b.link_url ? ` · ${esc(truncate(b.link_url, 38))}` : (String(b.notice_body || '').trim() || b.notice_image ? ' · 공고 원문 페이지(/banner/' + b.id + ')' : ' · 링크 없음')}`}</span></div></td>
           <td><span class="cat-tag">${esc((BANNER_POSITIONS[b.position] || {}).name || b.position)}</span></td>
           <td class="td-time">${b.starts_at ? esc(fmtShort(b.starts_at)) : '즉시'} ~ ${b.ends_at ? esc(fmtShort(b.ends_at)) : '제한 없음'}</td>
           <td><span class="badge badge-${st.cls}">${st.label}</span></td>
@@ -1029,6 +1033,8 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
 export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
   const b = banner || { id: 0, title: '', position: 'top', media_type: 'image', image: '', link_url: '', notice_body: '', notice_image: '', ad_type: 'image', ad_slot: '', ad_width: 0, ad_height: 0, ad_format: '', device: 'all', starts_at: '', ends_at: '', active: 1, sort: 0 };
   const isAd = b.ad_type === 'adsense';
+  // v14.72: 노출 기기 선택 단추(전체 / PC만 표시 / 모바일만 표시) — 이미지·AdSense 배너 모두 공통
+  const devVal = ['all', 'pc', 'mobile'].includes(b.device) ? b.device : 'all';
   const adsenseClient = String(settings && settings.adsense_client_id || '').trim();
   const posOptions = Object.entries(BANNER_POSITIONS).map(([k, v]) => `<option value="${k}" ${b.position === k ? 'selected' : ''}>${esc(v.name)} — ${esc(v.where)}</option>`).join('');
   const body = `<form method="post" action="/admin/banners/save" enctype="multipart/form-data" class="editor-form">
@@ -1040,6 +1046,13 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
           <header class="adm-card-head"><h2>배너 정보</h2></header>
           <label class="adm-field"><span>배너 제목 <small>관리용 이름·이미지 대체 텍스트</small></span><input type="text" name="title" value="${esc(b.title)}" maxlength="120" required placeholder="예: 세종시 소상공인 특별금융 지원사업"></label>
           <label class="adm-field"><span>노출 위치</span><select name="position">${posOptions}</select></label>
+          <div class="adm-field"><span>노출 기기 <small>전체 → PC·모바일 모두 · PC만 표시 → 모바일 화면(680px 이하)에서 숨김 · 모바일만 표시 → PC에서 숨김</small></span>
+            <div class="dev-pick-field" role="radiogroup" aria-label="노출 기기">
+              <label class="dev-pick-opt"><input type="radio" name="device" value="all" ${devVal === 'all' ? 'checked' : ''}><span>전체 (PC + 모바일)</span></label>
+              <label class="dev-pick-opt"><input type="radio" name="device" value="pc" ${devVal === 'pc' ? 'checked' : ''}><span>PC만 표시</span></label>
+              <label class="dev-pick-opt"><input type="radio" name="device" value="mobile" ${devVal === 'mobile' ? 'checked' : ''}><span>모바일만 표시</span></label>
+            </div>
+          </div>
           <label class="adm-field"><span>클릭 시 이동할 링크 URL <small>(선택, http:// 또는 https:// — 비우고 아래 공고 내용을 넣으면 ‘공고 · 안내 원문 보기’ 페이지로 연결)</small></span><input type="text" name="link_url" value="${esc(b.link_url)}" placeholder="https://example.com"></label>
         </section>
         <section class="adm-card" id="adsenseCard">
@@ -1058,13 +1071,8 @@ export function bannerFormPage({ settings, user, csrf, banner, isNew, query }) {
               </select></label>
               <label class="adm-field"><span>가로 px <small>고정 크기일 때 (예: 720 · 970 · 300 · 120 · 160)</small></span><input type="number" name="ad_width" min="0" max="2000" step="1" value="${Number(b.ad_width) || 0}"></label>
               <label class="adm-field"><span>세로 px <small>고정 크기일 때 (예: 90 · 100 · 240 · 600)</small></span><input type="number" name="ad_height" min="0" max="2000" step="1" value="${Number(b.ad_height) || 0}"></label>
-              <label class="adm-field"><span>노출 기기</span><select name="device">
-                <option value="all" ${b.device === 'all' || !b.device ? 'selected' : ''}>PC · 모바일 모두</option>
-                <option value="pc" ${b.device === 'pc' ? 'selected' : ''}>PC 전용</option>
-                <option value="mobile" ${b.device === 'mobile' ? 'selected' : ''}>모바일 전용</option>
-              </select></label>
             </div>
-            <p class="adm-hint">고정 크기는 AdSense에서 만든 단위와 같은 px로 적어 주세요. PC 전용·모바일 전용은 기기(UA)와 화면 폭에 맞춰 한쪽에만 보입니다. 고정 크기 예: 기사 하단 PC 720×90·970×90, 모바일 320×100, 우측 사이드 300×100, 좌측 날개 120×240·160×600.</p>
+            <p class="adm-hint">고정 크기는 AdSense에서 만든 단위와 같은 px로 적어 주세요. 노출 기기는 위 ‘배너 정보’의 <b>전체 / PC만 표시 / 모바일만 표시</b> 단추로 고릅니다(PC만 표시는 모바일 680px 이하에서, 모바일만 표시는 PC에서 숨김). 고정 크기 예: 기사 하단 PC 720×90·970×90, 모바일 320×100, 우측 사이드 300×100, 좌측 날개 120×240·160×600.</p>
           </div>
         </section>
         <section class="adm-card" id="noticeFields">

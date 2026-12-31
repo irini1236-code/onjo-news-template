@@ -272,7 +272,7 @@ export function home(ctx, res) {
     }
   }
   // 최신 뉴스 목록 — 헤드라인에 이미 나온 기사를 빼고 채운다(부족분만 fallback). 오피니언·칼럼은 오른쪽 칼럼 상자에 따로 보여 준다.
-  const latestSource = (siteType === 'classic' && opinionCat) ? all.filter((a) => a.category_id !== opinionCat.id) : all;
+  const latestSource = (siteType === 'classic' && opinionCat) ? all.filter((a) => Number(a.category_id) !== Number(opinionCat.id) && Number(a.secondary_category_id) !== Number(opinionCat.id)) : all;
   const latestPool = dedupe(latestSource, (siteType === 'magazine' || siteType === 'feed') ? 8 : 9);
   const videoCat = videoCategoryOf(ctx.settings, ctx.categories);
   // v14.20: D타입 모듈 옵션(개수)에 맞춰 영상·포토·많이 본 뉴스 양을 조정한다.

@@ -955,6 +955,7 @@ export async function bannerSave(ctx) {
 
   // v14.44: 수동 Google AdSense 배너 — ad_type 'image'(기본 이미지·GIF·MP4) | 'adsense'(data-ad-slot 단위)
   const adType = f.ad_type === 'adsense' ? 'adsense' : 'image';
+  // v14.72: 노출 기기(전체 all / PC만 pc / 모바일만 mobile) — 이미지·GIF·MP4 배너도 등록판 단추에서 고른 값을 그대로 저장한다(이전에는 이미지 배너는 all 로 고정).
   let device = ['all', 'pc', 'mobile'].includes(String(f.device || '')) ? String(f.device) : 'all';
   let adFormat = ['auto', 'fluid'].includes(String(f.ad_format || '')) ? String(f.ad_format) : '';
   let adSlot = String(f.ad_slot || '').replace(/[^0-9]/g, '').slice(0, 20);
@@ -967,7 +968,7 @@ export async function bannerSave(ctx) {
     if (!/^\d{6,20}$/.test(adSlot)) return back(res, backPath, 'AdSense 광고 단위 번호(data-ad-slot 숫자)를 입력해 주세요.', true);
     if (!adFormat && !(adWidth > 0 && adHeight > 0)) return back(res, backPath, '고정 크기 AdSense 광고는 가로·세로 크기(px)를 입력해 주세요. (반응형은 형식에서 반응형 선택)', true);
   } else {
-    adSlot = ''; adFormat = ''; adWidth = 0; adHeight = 0; device = 'all';
+    adSlot = ''; adFormat = ''; adWidth = 0; adHeight = 0;
   }
 
   let image = existing ? existing.image : '';

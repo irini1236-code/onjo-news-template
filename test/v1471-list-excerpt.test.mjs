@@ -20,7 +20,7 @@ const storeSrc = read('src/store.mjs');
 const reader = read('src/routes/reader.mjs');
 
 /* ---------------------------------- 0) 캐시 버스터 ---------------------------------- */
-assert.ok(layout.includes('/assets/style.css?v=65'), 'style.css?v=65');
+assert.ok(layout.includes('/assets/style.css?v=66'), 'style.css?v=66');
 assert.ok(!layout.includes('/assets/style.css?v=64'), 'old style v64 removed');
 
 /* ---------------------------------- 공통 픽스처 ---------------------------------- */
@@ -134,10 +134,10 @@ assert.ok(mobile.includes('.list-card, .type-magazine .list-card, .type-briefing
 const mobile2 = css.slice(css.indexOf('/* v14.71 추가 요청 — 오피니언'));
 assert.ok(mobile2.includes('.is-opinion-list .lc-thumb { width: 76px; height: 76px; border-radius: 12px; }'), '모바일 프로필 76×76');
 assert.ok(css.includes('.type-magazine .listing-layout { grid-template-columns: minmax(0, 1fr); gap: 32px; }'), 'magazine 좁은 화면 본문 칸 0px 방지');
-const footerCss = css.slice(css.indexOf('/* v14.71 추가 요청 — PC 푸터 하단'));
-assert.ok(footerCss.length > 0 && footerCss.includes('.footer-bottom-row { align-items: flex-end; }'), '푸터 하단 기준선 정렬');
-assert.ok(footerCss.includes('.footer-bottom-row .footer-inc-row { margin-top: 16px; }'), '심의서약 배지 위 여백');
-assert.ok(footerCss.includes('.footer-bottom-row .powered-by { transform: none; }'), 'POWERED BY 하단선 보정');
+const footerCss = css.slice(css.indexOf('/* v14.72 — PC 푸터 하단 컴팩트'));
+assert.ok(footerCss.length > 0 && footerCss.includes('.footer-bottom-row { align-items: stretch; margin-top: 20px; }'), 'PC 푸터 하단 컴팩트 정렬(v14.72)');
+assert.ok(footerCss.includes('.footer-bottom-row .footer-inc-row { margin-top: auto; padding-top: 16px; }'), '심의서약 배지 맨 아래(margin-top auto)');
+assert.ok(footerCss.includes('.footer-end .powered-by { grid-column: 1 / -1; justify-self: end; transform: none; }'), 'POWERED BY 하단선 보정');
 
 /* ---------------------------------- 6) 28만 건 안전 목록 쿼리 ---------------------------------- */
 assert.ok(storeSrc.includes('substr(a.body, 1, 900) AS body'), '목록 쿼리는 본문 앞 900자만(substr)');

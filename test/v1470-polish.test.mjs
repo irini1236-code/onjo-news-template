@@ -16,11 +16,11 @@ const app = read('src/public/app.js');
 const adminJs = read('src/public/admin.js');
 
 /* ---------------------------------- 0) 캐시 버스터 ---------------------------------- */
-assert.ok(layout.includes('/assets/style.css?v=65'), 'style.css?v=65');
+assert.ok(layout.includes('/assets/style.css?v=66'), 'style.css?v=66');
 assert.ok(!layout.includes('/assets/style.css?v=64'), 'old style v64 removed');
 assert.ok(layout.includes('/assets/app.js?v=22'), 'app.js?v=22');
 assert.ok(!layout.includes('/assets/app.js?v=21'), 'old app v21 removed');
-assert.ok(adminViews.includes('/assets/admin.css?v=25'), 'admin.css?v=25');
+assert.ok(adminViews.includes('/assets/admin.css?v=26'), 'admin.css?v=26');
 assert.ok(!adminViews.includes('/assets/admin.css?v=24'), 'old admin.css v24 removed');
 assert.ok(adminViews.includes('/assets/admin.js?v=18'), 'admin.js?v=18 (tooltip 갱신)');
 
