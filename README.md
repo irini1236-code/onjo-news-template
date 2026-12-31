@@ -23,6 +23,8 @@
   - **`og:title` 길이 상한** `articleOgTitle(title, subtitle, { max: 110, subMax: 40 })` (`src/util.mjs` · `src/views/pages.mjs`): 공유용 `og:title`(·`twitter:title`)은 `제목 - 부제 첫 줄(최대 40자)` · 전체 최대 110자로 자른다. 상세 화면 부제 원문(`<p class="art-sub">`)은 절대 자르지 않는다.
   - **관리자 편집창 부제 안내·카운터** (`src/views/admin.mjs` · `src/public/admin.js` · `src/public/admin.css`): 부제 `<textarea name="subtitle" rows="2" maxlength="300">`는 그대로 유지. 라벨 옆 `신규 권장: 최대 2줄 · 줄당 40자` + 실시간 카운터 `M줄/2 · 최장 N자/40` — 2줄 초과 또는 줄당 40자 초과 시 **주황 경고색(`#c2410c`)만** 표시하고 저장은 막지 않는다(긴 이관 부제 편집 방해 금지).
   - 단위테스트 `test/subtitle-migration.test.mjs` 추가.
+  - **등록대기 → 즉시출력 시 '최초 입력 시각'으로 출력** (`src/routes/admin.mjs` — 단건 `articleSave` · 일괄 `status:published`): `draft` 기사를 출력하면 `published_at` 을 저장 시각(`now`)이 아니라 `created_at`(최초 입력 시각)으로 기록한다. 이미 출력된 기사의 `published_at` 은 유지, 엠바고 기사는 `embargo_at` 규칙 유지, `created_at` 이 비었을 때만 `now` 폴백.
+  - 단위테스트 `test/published-at-first-input.test.mjs` 추가.
 - **v14.51 (3곳 공통 공개 홈 메모리 캐시 — TTL 60초 · 쓰기 시 즉시 무효화 · `X-Home-Cache` 헤더)**: 신규 `src/home-cache.mjs`
   - **대상**: 공개 홈 `GET/HEAD /` HTML만. 쿼리스트링이 없거나 안전 파라미터(`utm_*`·`fbclid`·`gclid`·`_ga` 등)만 있을 때. 캐시 키는 `tenant.slug|PC·모바일`(수동 AdSense 배너 기기 분기).
   - **제외(바이패스)**: 관리자 세션 쿠키(`ns_sid`)·미리보기/드래프트 쿠키, `?preview=`·`?draft=`·`?page=`·임의 쿼리스트링, GET/HEAD 외 메서드 → 이 경우 `X-Home-Cache: BYPASS`(캐시 읽지도 쓰지도 않음).

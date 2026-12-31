@@ -329,7 +329,13 @@ export async function articleSave(ctx) {
   const now = nowIso();
   let publishedAt = existing ? existing.published_at : null;
   if (status === 'published') {
-    if (!publishedAt || (existing && existing.status !== 'published')) publishedAt = now;
+    // v14.66: 등록대기(draft) → 즉시출력 전환은 '최초 입력 시각'(created_at)을 출력 시각으로 쓴다.
+    //   이미 출력(published)된 기사는 published_at 유지 · 엠바고 기사는 embargo_at 규칙 유지 · created_at 이 비었을 때만 now 폴백.
+    if (existing && existing.status === 'draft') {
+      publishedAt = str(existing.created_at, 40) || now;
+    } else if (!publishedAt) {
+      publishedAt = now;
+    }
   } else if (status === 'embargo') {
     publishedAt = embargoAt;
   } else if (!existing) {
@@ -475,7 +481,8 @@ export async function articlesBulk(ctx) {
     const target = action === 'status:published' ? 'published' : 'draft';
     let changes = 0;
     if (target === 'published') {
-      changes = Number(db.prepare(`UPDATE articles SET status='published', image_empty_confirmed=0, embargo_at=NULL, published_at = CASE WHEN published_at IS NULL OR published_at = '' OR status <> 'published' THEN ? ELSE published_at END, updated_at = ? WHERE id IN (${marks})`).run(now, now, ...ids).changes) || 0;
+      // v14.66: 일괄 즉시출력 — 엠바고 해제는 embargo_at 유지 · 등록대기(draft)는 '최초 입력 시각'(created_at)으로 출력 · 이미 출력된 기사는 published_at 유지
+      changes = Number(db.prepare(`UPDATE articles SET status='published', image_empty_confirmed=0, embargo_at=NULL, published_at = CASE WHEN status = 'embargo' AND embargo_at IS NOT NULL THEN embargo_at WHEN published_at IS NULL OR published_at = '' OR status = 'draft' THEN COALESCE(NULLIF(created_at,''), ?) ELSE published_at END, updated_at = ? WHERE id IN (${marks})`).run(now, now, ...ids).changes) || 0;
       // v14.56: 즉시출력으로 바뀐 기사에 비공개 사진이 남아 있으면 공개 경로로 승격한다.
       try {
         const rows = db.prepare(`SELECT id, image FROM articles WHERE id IN (${marks})`).all(...ids);
