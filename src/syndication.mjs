@@ -111,24 +111,62 @@ export function buildZumXml(db, settings, opts = {}) {
   const code = zumSectionOf(settings);
   const siteUrl = siteUrlOf(settings || {});
 
-  const where = ["(a.status = 'published' OR (a.status = 'embargo' AND a.embargo_at IS NOT NULL AND a.embargo_at <= ?))"];
-  const params = [nowIsoStr];
-  // 옛 zum.php: $s_date = date('Y-m-d', time() - range*60) 후 wr_datetime 또는 wr_last 가 그 날짜 이후인 기사만.
+  // 12-31 장애처럼 28만 건 본문 테이블을 전수 스캔하면 이벤트 루프가 멈춘다.
+  // 상태·날짜 인덱스(idx_articles_status(status, published_at) · created_at · updated_at)를 타는
+  // 가벼운 조회 몇 개로 나눠 가져온 뒤 JS에서 합쳐 정렬한다.
+  //   · 공개 기사(published) : status·published_at 인덱스 스캔으로 최신순 상위만 읽음(본문 포함)
+  //   · 해제된 엠바고        : status='embargo' 부분(소수)만 스캔
+  //   · range(분)           : 옛 zum.php 처럼 created_at(등록) 또는 updated_at(수정) 이 그 날짜(KST) 이후인 기사만
   const rangeRaw = parseInt(String(opts.range == null ? '' : opts.range).trim(), 10);
-  if (Number.isFinite(rangeRaw) && rangeRaw > 0) {
+  const hasRange = Number.isFinite(rangeRaw) && rangeRaw > 0;
+  let cutIso = '';
+  if (hasRange) {
     const cutDate = kstDate(new Date(nowMs - rangeRaw * 60 * 1000).toISOString());
-    const cutIso = new Date(`${cutDate}T00:00:00+09:00`).toISOString();
-    where.push('(a.created_at >= ? OR a.updated_at >= ?)');
-    params.push(cutIso, cutIso);
+    cutIso = new Date(`${cutDate}T00:00:00+09:00`).toISOString();
   }
-  params.push(limit, offset);
 
-  const rows = db.prepare(`SELECT a.id, a.title, a.body, a.image, a.image_alt, a.image_caption,
-      a.published_at, a.created_at, a.updated_at
-    FROM articles a
-    WHERE ${where.join(' AND ')}
-    ORDER BY a.published_at DESC, a.id DESC
-    LIMIT ? OFFSET ?`).all(...params);
+  const COLS = 'a.id, a.title, a.body, a.image, a.image_alt, a.image_caption, a.published_at, a.created_at, a.updated_at';
+  const byId = new Map();
+  const addRows = (rows) => { for (const r of rows) byId.set(Number(r.id), r); };
+  const need = Math.min(offset + limit, 20000); // 지나치게 깊은 페이지 요청은 상한
+
+  if (!hasRange) {
+    addRows(db.prepare(`SELECT ${COLS} FROM articles a
+      WHERE a.status = 'published' AND a.published_at IS NOT NULL
+      ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(need));
+    // published_at 없는 예외 기사(주로 오래된 이관분)도 놓치지 않게 created_at 순으로 보충
+    addRows(db.prepare(`SELECT ${COLS} FROM articles a
+      WHERE a.status = 'published' AND a.published_at IS NULL
+      ORDER BY a.created_at DESC, a.id DESC LIMIT ?`).all(need));
+  } else {
+    // created_at 인덱스 — 그 날짜(KST) 이후 등록된 기사
+    addRows(db.prepare(`SELECT ${COLS} FROM articles a INDEXED BY idx_articles_created_at
+      WHERE a.status = 'published' AND a.created_at >= ?
+      ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(cutIso, need));
+    // updated_at 인덱스 — 그 날짜 이후 수정된 기사(이미 읽은 기사는 합칠 때 중복 제거)
+    addRows(db.prepare(`SELECT ${COLS} FROM articles a INDEXED BY idx_articles_updated_at
+      WHERE a.status = 'published' AND a.updated_at >= ?
+      ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(cutIso, need));
+  }
+  // 해제 시각이 지난 엠바고 — status='embargo' 부분만
+  {
+    let sql = `SELECT ${COLS} FROM articles a
+      WHERE a.status = 'embargo' AND a.embargo_at IS NOT NULL AND a.embargo_at <= ?`;
+    const p = [nowIsoStr];
+    if (hasRange) { sql += ' AND (a.created_at >= ? OR a.updated_at >= ?)'; p.push(cutIso, cutIso); }
+    sql += ' ORDER BY a.published_at DESC, a.id DESC LIMIT ?';
+    p.push(need);
+    addRows(db.prepare(sql).all(...p));
+  }
+
+  const timeOf = (r) => {
+    const t = Date.parse(r.published_at || r.created_at || '');
+    return Number.isFinite(t) ? t : 0;
+  };
+  const rows = [...byId.values()].sort((x, y) => {
+    const d = timeOf(y) - timeOf(x);
+    return d !== 0 ? d : Number(y.id) - Number(x.id);
+  }).slice(offset, offset + limit);
 
   const name = String((settings && settings.site_name) || '').trim();
   const fallbackImage = absUrl(settings || {}, '/pwa-icon/icon-512.png');

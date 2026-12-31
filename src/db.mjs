@@ -441,6 +441,9 @@ export function initSchema(db) {
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_breaking ON articles(is_breaking) WHERE is_breaking = 1'); } catch { /* ignore */ }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_top ON articles(is_top) WHERE is_top = 1'); } catch { /* ignore */ }
   db.exec('CREATE INDEX IF NOT EXISTS idx_articles_secondary_category ON articles(secondary_category_id)');
+  // v14.85: ZUM 제휴 피드(range)·뉴스랭키 조회용 날짜 인덱스 — 28만 건 본문 전수 스캔 방지
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_created_at ON articles(created_at)'); } catch { /* ignore */ }
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_updated_at ON articles(updated_at)'); } catch { /* ignore */ }
   initFts(db);
 }
 
