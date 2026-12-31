@@ -1654,7 +1654,7 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
     </section>
 
     <section class="adm-card" id="syndication">
-      <header class="adm-card-head"><h2>포털 제휴 <span class="adm-muted">ZUM 검색제휴 · 뉴스랭키</span></h2></header>
+      <header class="adm-card-head"><h2>포털 제휴 <span class="adm-muted">ZUM 검색제휴 · 뉴스랭키 · IndexNow</span></h2></header>
       <label class="adm-check"><input type="checkbox" name="zum_feed_enabled" value="1" ${s.zum_feed_enabled === '1' ? 'checked' : ''}><span><strong>ZUM 검색제휴 사용</strong> — 켜면 ZUM 이 기사를 수집하는 XML 피드(<code>/bbs/zum.php</code>)가 열립니다. ZUM 담당자에게 그 주소를 제휴 URL 로 알려 주세요.</span></label>
       <label class="adm-field"><span>ZUM 전송 섹션 <small>옛 넷프로의 ‘줌(ZUM) 전송 섹션’과 같은 코드 — 기본 ‘01 정치’</small></span>
         <select name="zum_feed_section">
@@ -1667,6 +1667,13 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
       </div>
       <label class="adm-check"><input type="checkbox" name="rankey_enabled" value="1" ${s.rankey_enabled !== '0' ? 'checked' : ''}><span><strong>뉴스랭키 전송 사용</strong> — 서버 환경변수 <code>NEWSRANKEY_KEY</code> 가 설정되어 있을 때만 실제로 전송됩니다(현재: ${rankeyOn ? '설정됨' : '미설정'}). 기사를 공개하면 new, 수정하면 update, 내리거나 삭제하면 delete 를 POST(<code>newsrankey.com/api/index.php</code>)로 보냅니다.</span></label>
       <p class="adm-hint">인증키는 환경변수로만 넣으므로 이 화면·DB에 저장하지 않습니다. 기존 기사를 몰아서 보내지 않고, 새로 공개·수정·삭제되는 기사만 한 번씩 보냅니다. 뉴스랭키 채널: ${Object.entries(RANKEY_CHANNELS).map(([k, v]) => `${esc(k)}=${esc(v)}`).join(' · ')}</p>
+      ${(() => {
+        // v14.86: IndexNow 실시간 색인 알림 — ON/OFF 스위치 + 자동 발급 키 확인 주소 한 줄
+        const ik = String(s.indexnow_key || '').trim();
+        const ikOk = /^[A-Za-z0-9-]{32,128}$/.test(ik);
+        return `<label class="adm-check"><input type="checkbox" name="indexnow_enabled" value="1" ${s.indexnow_enabled !== '0' ? 'checked' : ''}><span><strong>IndexNow 실시간 색인 알림</strong> — 켜면 새 기사가 공개·수정되거나 공개 기사가 내려지거나 삭제될 때 참여 검색엔진(Bing · 네이버 서치어드바이저 · Yandex · Seznam 등)에 즉시 알립니다. 초안과 미래 엠바고는 보내지 않습니다.</span></label>
+      <p class="adm-hint" id="indexnow-key-hint">${ikOk ? `IndexNow 키: <code>${esc(ik)}</code> · 확인 주소 <a href="/${esc(ik)}.txt" target="_blank" rel="noopener">/${esc(ik)}.txt</a> (HTTP 200 이고 본문이 키와 같아야 정상)` : 'IndexNow 키는 설정을 저장하거나 첫 공개 기사가 알림을 보낼 때 32자리 16진수로 자동 발급됩니다.'} — 서버 환경변수 <code>INDEXNOW_KEY</code> 가 있으면 그 값이 우선합니다.</p>`;
+      })()}
     </section>
 
     <section class="adm-card" id="video-position">

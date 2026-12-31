@@ -22,6 +22,8 @@ import { handleLegacyRedirect } from './src/legacy.mjs';
 import * as pwa from './src/pwa.mjs';
 // v14.85: 포털 제휴 — ZUM 검색제휴 피드(/bbs/zum.php) · 뉴스랭키 전송
 import * as syndication from './src/syndication.mjs';
+// v14.86: IndexNow 실시간 검색엔진 색인 알림 — 키 검증 파일(/{key}.txt) · 공개/수정/삭제 통보 · 엠바고 해제 스윕
+import * as indexnow from './src/indexnow.mjs';
 import { homeCacheKey, homeCacheGet, clearHomeCache } from './src/home-cache.mjs';
 import { checkHostAllowed } from './src/host-guard.mjs';
 import { sweepDueEmbargoImages } from './src/uploads.mjs';
@@ -98,6 +100,8 @@ function maybeSweepEmbargoMedia(tenant) {
     sweepDueEmbargoImages(tenant, tenant.db).then((n) => { if (n) clearHomeCache(tenant.slug); }).catch(() => { /* ignore */ });
     // v14.85: 해제 시각이 지난 엠바고 기사 중 뉴스랭키로 아직 안 보낸 기사(new)를 보낸다. NEWSRANKEY_KEY 없으면 무동작.
     syndication.rankeySweepDue(tenant).catch(() => { /* ignore */ });
+    // v14.86: 해제 시각이 지난 엠바고 기사 중 IndexNow 로 아직 알리지 않은 기사 — 이 프로세스 부팅 뒤 해제분만(백필 없음)
+    indexnow.indexNowSweepDue(tenant).catch(() => { /* ignore */ });
   } catch { /* ignore */ }
 }
 
@@ -216,6 +220,11 @@ async function handle(req, res) {
   /* ----------------- v14.85: ZUM 검색제휴 XML 피드 — 옛 넷프로 /bbs/zum.php 호환 ----------------- */
   if (decoded === '/bbs/zum.php' && (method === 'GET' || method === 'HEAD')) {
     return syndication.zumFeed(ctx, res, query);
+  }
+
+  /* ----------------- v14.86: IndexNow 키 검증 파일 — GET/HEAD /{INDEXNOW_KEY}.txt (32~128자 영숫자·하이픈만) ----------------- */
+  if ((method === 'GET' || method === 'HEAD') && indexnow.isIndexNowKeyPath(decoded)) {
+    return indexnow.indexNowKeyFile(ctx, res, decoded);
   }
 
   /* ---------------------------------- API ---------------------------------- */

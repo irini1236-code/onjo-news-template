@@ -10,6 +10,8 @@ export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-/workspace/scratch/onjo-web-deps/root
 PORT="${PORT:-3100}"
 # v14.20: 본사 전용 홈 모듈 관리(/admin/layout) 잠금 해제 키 — E2E 에서만 기본값을 둔다
 export ONJO_HQ_KEY="${ONJO_HQ_KEY:-onjo-hq-e2e}"
+# v14.86: E2E 시험 기사 저장 훅이 실제 IndexNow(api.indexnow.org)로 나가지 않게 시험용 종점(즉시 실패)으로 돌린다
+export INDEXNOW_ENDPOINT="${INDEXNOW_ENDPOINT:-http://127.0.0.1:9/__e2e_indexnow_disabled__}"
 
 TENANT=onjodaily PORT="$PORT" node --disable-warning=ExperimentalWarning server.mjs > .server-e2e.log 2>&1 &
 SPID=$!

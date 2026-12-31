@@ -23,6 +23,8 @@ import { send, sendText } from './http.mjs';
 import { firstBodyImage, nowIso } from './util.mjs';
 import { getAllSettings } from './db.mjs';
 import { siteUrlOf, absUrl } from './views/layout.mjs';
+// v14.86: IndexNow 실시간 색인 알림 — v14.85 저장·수정·삭제·일괄작업 훅(notifyArticleChanged)에 함께 연결
+import { notifyIndexNow } from './indexnow.mjs';
 
 /** 옛 넷프로 config.php 의 $zum_code 와 같은 순서·코드. */
 export const ZUM_SECTIONS = {
@@ -393,13 +395,15 @@ export async function rankeySyncArticle(ctx, articleId, opts = {}) {
   return { sent: true, act, ok, httpStatus };
 }
 
-/** 기사 저장·수정·삭제 응답을 막지 않도록 다음 틱에 뉴스랭키로 보낸다. */
+/** 기사 저장·수정·삭제 응답을 막지 않도록 다음 틱에 뉴스랭키·IndexNow 로 보낸다. */
 export function notifyArticleChanged(ctx, articleId) {
   try {
     Promise.resolve().then(() => rankeySyncArticle(ctx, articleId)).catch((e) => {
       console.warn('[rankey] notify failed:', e && e.message ? e.message : e);
     });
   } catch { /* ignore */ }
+  // v14.86: IndexNow 실시간 색인 알림(공개 기사 저장·수정·내림·삭제만 · 응답은 막지 않음)
+  notifyIndexNow(ctx, articleId);
 }
 
 /**

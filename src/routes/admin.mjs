@@ -28,6 +28,8 @@ import { validateRegion } from '../regions.mjs';
 import { clearHomeCache } from '../home-cache.mjs';
 // v14.85: 포털 제휴 — 기사 저장·수정·삭제 뒤 뉴스랭키 전송(환경변수 NEWSRANKEY_KEY 있을 때만) · ZUM 섹션 설정
 import { notifyArticleChanged, ZUM_SECTIONS } from '../syndication.mjs';
+// v14.86: IndexNow — 설정 화면에 키를 보여 주려고 유효 키를 미리 발급·확인한다
+import { ensureIndexNowKey } from '../indexnow.mjs';
 
 function str(v, max = 500) {
   return String(v ?? '').trim().slice(0, max);
@@ -1319,6 +1321,8 @@ export async function userSave(ctx, id) {
 export function settingsGet(ctx) {
   if (!canManageSettings(ctx.user)) return forbidden(ctx.res);
   const settings = getAllSettings(ctx.db);
+  // v14.86: IndexNow 키가 없으면 지금 발급해 DB 에 저장하고 설정 화면에 확인 주소를 보여 준다.
+  try { ensureIndexNowKey(ctx.db, settings); } catch { /* ignore */ }
   const storage = ctx.user.role==='hq'&&ctx.query.get('measureStorage')==='1'?tenantStorage(ctx.tenant):null;
   const html = settingsPage({ settings, user: ctx.user, csrf: ctx.user.token, storage, categories: ctx.categories, query: ctx.query });
   sendHtml(ctx.res, 200, html);
@@ -1463,6 +1467,8 @@ export async function settingsPost(ctx) {
     zum_feed_enabled: f.zum_feed_enabled === '1' ? '1' : '0',
     zum_feed_section: Object.hasOwn(ZUM_SECTIONS, String(f.zum_feed_section || '')) ? String(f.zum_feed_section) : (Object.hasOwn(ZUM_SECTIONS, String(cur.zum_feed_section || '')) ? String(cur.zum_feed_section) : '01'),
     rankey_enabled: f.rankey_enabled === '1' ? '1' : '0',
+    // v14.86: IndexNow 실시간 색인 알림 스위치(기본 켬) — 키(indexnow_key)는 자동 발급 값 보존
+    indexnow_enabled: f.indexnow_enabled === '1' ? '1' : '0',
   };
   // v14.20: 홈 모듈(home_modules)은 일반 고객사 설정 저장으로는 바꿀 수 없다 — 온조 본사 전용 /admin/layout 에서만 수정한다.
   setSettings(db, update);

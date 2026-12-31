@@ -157,6 +157,9 @@ export const DEFAULT_SETTINGS = {
   zum_feed_section: '01',
   // v14.85: 뉴스랭키 전송 스위치(환경변수 NEWSRANKEY_KEY 가 있어야 실제 전송 · 기본 켬)
   rankey_enabled: '1',
+  // v14.86: IndexNow 실시간 색인 알림 — 기본 켬 · 키는 비어 있으면 32자리 16진수 자동 발급(환경변수 INDEXNOW_KEY 우선)
+  indexnow_enabled: '1',
+  indexnow_key: '',
 };
 
 // v14.25: 마우스 커서를 따라다니는 온조 친구(캐릭터) — work/onjo-web(onjo.kr) mascots 와 동일한 4종.
@@ -347,6 +350,16 @@ CREATE TABLE IF NOT EXISTS rankey_log (
   sent_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_rankey_log_article ON rankey_log(article_id, id);
+-- v14.86: IndexNow 통보 기록 — 공개 통보한 기사만 삭제 통보 대상으로 삼고 과거 기사 백필을 막는다
+CREATE TABLE IF NOT EXISTS indexnow_log (
+  article_id INTEGER PRIMARY KEY,
+  visible INTEGER NOT NULL DEFAULT 0,
+  act TEXT NOT NULL DEFAULT '',
+  ok INTEGER NOT NULL DEFAULT 0,
+  http_status INTEGER NOT NULL DEFAULT 0,
+  response TEXT NOT NULL DEFAULT '',
+  sent_at TEXT NOT NULL DEFAULT ''
+);
 `;
 
 // Columns added after the first release — applied to existing tenant DBs on open.
