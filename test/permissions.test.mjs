@@ -342,11 +342,11 @@ try {
   assert.equal(newRow.status, 'draft', '기자 저장은 항상 등록대기');
   assert.equal(Number(newRow.author_user_id), rep1Id, '작성자 계정 기록');
   assert.equal(newRow.published_at, null);
-  // 엠바고 요청도 등록대기
+  // 엠바고 요청도 등록대기 — v14.67: 희망 엠바고 해제 시각(embargo_at)만 초안에 저장되고 상태는 draft 그대로(비공개)
   await postForm('/admin/articles/save', { _csrf: rep1.token, id: '', title: '기자 엠바고 기사', body: '본문입니다.', category_id: String(categoryId), status: 'embargo', embargo_at: '2027-01-01T09:00' }, rep1.cookie);
   const embRow = dbRow("SELECT status, embargo_at FROM articles WHERE title='기자 엠바고 기사'");
   assert.equal(embRow.status, 'draft', '기자 엠바고 발행 불가');
-  assert.equal(embRow.embargo_at, null);
+  assert.equal(embRow.embargo_at, '2027-01-01T00:00:00.000Z', 'v14.67: 기자도 희망 엠바고 해제 시각은 초안에 저장(KST 09:00 → UTC 00:00)');
 
   // 본인 등록대기 수정 가능
   const ownDraftEdit = await getPage(`/admin/articles/${articleRep1Draft}/edit`, rep1.cookie);

@@ -18,6 +18,16 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.67 (3곳 공통 기사 작성·수정 화면 입력·출력 일시 · 엠바고 해제 시각 직접 설정)**: `admin.css?v=22` · `admin.js?v=15`
+  - **발행 설정 카드에 시간 칸 2개** (`src/views/admin.mjs`): **입력·출력 일시** `<input type="datetime-local" name="published_at_input">`(한국시간, 선택 — 비우면 자동) + hidden `published_at_orig`. **엠바고 해제 시각** `<input type="datetime-local" name="embargo_at">` 유지(관리자: ‘엠바고 예약’ 선택 시 표시 · 기자: ‘희망 엠바고 해제 시각’으로 항상 표시). 기존 기사 수정 화면을 열면 DB의 `published_at`·`embargo_at` 이 한국시간 `YYYY-MM-DDTHH:mm` 으로 채워진다. 안내·작은 설명은 칸 안에, 모바일에서도 1열로 깨지지 않는다.
+  - **KST ↔ UTC 헬퍼** (`src/util.mjs`): `kstInputToIso(datetime-local 값)` → UTC ISO(+09:00 고정, 빈 값·형식 오류·2/31·24:00 같은 없는 날짜는 null) · `isoToKstInput(iso)` → KST `YYYY-MM-DDTHH:mm`(초 이하 버림).
+  - **저장 규칙** (`src/routes/admin.mjs` `articleSave` · `articlesBulk`):
+    - `published_at_input` 이 `published_at_orig` 와 **다를 때만** 반영 → 안 건드리면 기존 `published_at` 이 초 단위까지 그대로. 형식 오류는 저장하지 않고 오류 안내. 미래·과거 시각 모두 허용.
+    - 비워 두면 **v14.66 자동 규칙** 그대로: 신규는 `now` · `draft → published` 는 `created_at`(최초 입력 시각) · 이미 출력된 기사는 기존 `published_at` 유지 · 엠바고 예약은 `embargo_at` 이 곧 출력 시각.
+    - 초안(`draft`)에 직접 지정해 둔 ‘희망 입력·출력 일시’(`published_at`)가 있으면 나중에 관리자가 출력할 때(단건·일괄) 그 시각을 존중한다. 없으면 v14.66 대로 `created_at` 폴백. 일괄 ‘등록대기’는 기존 `published_at` 을 비운다.
+    - **기자(`reporter`) 권한 유지(v14.55)**: 즉시출력·엠바고 상태 전환은 여전히 불가(저장은 항상 `draft`). 다만 초안에는 희망 `embargo_at`·`published_at` 을 적어 저장할 수 있고, 초안은 공개되지 않는다.
+    - 엠바고 예약 저장 시 `published_at = embargo_at`. 관리자가 초안을 그대로 다시 저장해도 희망 엠바고 시각은 보존되며, ‘엠바고 예약’ 을 고르면 그 시각이 채워진다(초안에 저장된 희망 엠바고 시각은 관리자 화면에 안내).
+  - 단위테스트 `test/article-datetime-picker.test.mjs` 추가.
 - **v14.66 (3곳 공통 타사 이관 부제 무손실 헬퍼 · `og:title` 상한 · 관리자 편집창 부제 실시간 카운터)**: `admin.css?v=21` · `admin.js?v=15`
   - **타사 이관 부제 무손실 정규화 헬퍼** `normalizeMigratedSubtitle(input)` (`src/util.mjs`): 타사 홈페이지·CMS에서 옮겨 온 부제·제목을 '원 기사 그대로' 보존하기 위한 공통 정규화. `\r\n`·`\r` → `\n` · `<br>`/`<br/>`/`<br />`(속성 포함)·`</p><p>` → `\n` · 허용된 HTML 서식 태그(`p`·`span`·`strong`·`b`·`em`·`i`·`u`·`font`·`a` 등)만 제거하고 **`<스무살 입사했습니다>`·`<고마>`·`<국가정보자원관리원 본원>` 같은 일반 텍스트 꺾쇠(`<>`)는 100% 보존** · `&nbsp;`·`&lt;`·`&gt;`·`&amp;` 등 엔티티만 글자로 복원 · 줄 안 연속 공백만 한 칸으로 줄이고 각 줄 trim — **개행은 절대 평탄화하지 않음**. 이관 스크립트가 부제를 DB에 넣기 직전에 적용: `import { normalizeMigratedSubtitle } from './src/util.mjs'`. 온조 API `onjoSubtitleValid`(온조 external 전용)와는 별개로, 이관 데이터를 강제 변형·차단하지 않는다.
   - **`og:title` 길이 상한** `articleOgTitle(title, subtitle, { max: 110, subMax: 40 })` (`src/util.mjs` · `src/views/pages.mjs`): 공유용 `og:title`(·`twitter:title`)은 `제목 - 부제 첫 줄(최대 40자)` · 전체 최대 110자로 자른다. 상세 화면 부제 원문(`<p class="art-sub">`)은 절대 자르지 않는다.

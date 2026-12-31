@@ -1,6 +1,6 @@
 // Admin CMS (기자·관리자) server-rendered views.
 
-import { esc, fmtDateTime, fmtShort, fmtDate, toKstInput, formatBytes, palette, truncate, composeCaption, parseKstInput } from '../util.mjs';
+import { esc, fmtDateTime, fmtShort, fmtDate, toKstInput, isoToKstInput, formatBytes, palette, truncate, composeCaption, parseKstInput } from '../util.mjs';
 import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
 import { HOME_MODULE_CATALOG, HOME_MODULE_BY_TYPE, resolveHomeModules, moduleLabel } from '../home-modules.mjs';
 import { AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_EDIT_STYLES, AI_SOURCE_MAX_CHARS, kstMonthKey, settingMonthlyLimit } from '../ai.mjs';
@@ -100,7 +100,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=21">
+<link rel="stylesheet" href="/assets/admin.css?v=22">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -147,7 +147,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=21">
+<link rel="stylesheet" href="/assets/admin.css?v=22">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -188,7 +188,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=21">
+<link rel="stylesheet" href="/assets/admin.css?v=22">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -594,7 +594,14 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const canPub = canPublishArticle(user);
   const role = normalizeRole(user && user.role);
   // 저장된 엠바고 시각이 있으면 그대로, 없으면(새 기사 포함) 오늘 날짜·다음 정각 기본값
-  const embargoValue = toKstInput(a.embargo_at) || nextFullHourKstInput();
+  // v14.67: 기자(reporter) 화면의 '희망 엠바고 해제 시각'은 저장된 값만 보여 준다(임의 기본값을 채워 저장되지 않게).
+  const embargoValue = canPub ? (isoToKstInput(a.embargo_at) || nextFullHourKstInput()) : isoToKstInput(a.embargo_at);
+  // v14.67: 입력·출력 일시 — DB published_at 을 한국시간 datetime-local 값(YYYY-MM-DDTHH:mm)으로 채운다.
+  //   저장 시 hidden published_at_orig 와 비교해 사용자가 실제로 바꾼 경우에만 반영한다(안 건드리면 초 단위까지 그대로).
+  const pubAtValue = isoToKstInput(a.published_at);
+  const embargoDesiredNote = (canPub && a.embargo_at && status !== 'embargo')
+    ? `<p class="adm-hint embargo-desired-note" id="embargoDesiredNote">저장된 <strong>희망 엠바고 해제 시각: ${esc(fmtDateTime(a.embargo_at))}</strong> — ‘엠바고 예약’을 고르면 이 시각이 그대로 채워집니다.</p>`
+    : '';
   // v14.52: 카테고리 1차·2차 분리 — 1차(상위: parent_id 없음)와 그 하위 2차를 각각의 드롭다운으로 고른다.
   //   저장은 기존 category_id 컬럼 하나(2차를 골랐으면 2차 id, 없으면 1차 id) 그대로 → 기존 DB·API·홈·온조 송고 100% 호환.
   const roots = topCategories(categories || []);
@@ -724,8 +731,15 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
             <label class="status-radio"><input type="radio" name="status" value="draft" ${status === 'draft' ? 'checked' : ''}><span><strong>등록대기</strong></span></label>
             <label class="status-radio"><input type="radio" name="status" value="embargo" ${status === 'embargo' ? 'checked' : ''}><span><strong>엠바고 예약</strong></span></label>
           </div>
-          <label class="adm-field embargo-field" id="embargoField"><span>엠바고 해제 시각 (한국시간)</span><input type="datetime-local" name="embargo_at" value="${esc(embargoValue)}"></label>` : `
-          <p class="adm-hint adm-reporter-lock"><strong>기자 권한</strong> — 새 기사는 <strong>등록대기</strong>로만 저장됩니다. 즉시출력·엠바고 발행은 관리자만 가능합니다.${a.id ? (a.status === 'published' ? ' 이 기사는 이미 출력되어, 수정 저장해도 출력 상태가 유지됩니다.' : '') : ''}</p>`}
+          <label class="adm-field embargo-field" id="embargoField"><span>엠바고 해제 시각 (한국시간)</span><input type="datetime-local" name="embargo_at" id="embargoAtInput" value="${esc(embargoValue)}"><small class="adm-hint embargo-inline-hint">‘엠바고 예약’일 때만 적용 — 이 시각 전까지 비공개, 시각이 되면 자동 공개·출력됩니다.</small></label>
+          ${embargoDesiredNote}` : `
+          <p class="adm-hint adm-reporter-lock"><strong>기자 권한</strong> — 새 기사는 <strong>등록대기</strong>로만 저장됩니다. 즉시출력·엠바고 발행은 관리자만 가능합니다.${a.id ? (a.status === 'published' ? ' 이 기사는 이미 출력되어, 수정 저장해도 출력 상태가 유지됩니다.' : '') : ''}</p>
+          <label class="adm-field embargo-field embargo-desired-field" id="embargoField"><span>희망 엠바고 해제 시각 (한국시간) <small>선택</small></span><input type="datetime-local" name="embargo_at" id="embargoAtInput" value="${esc(embargoValue)}"><small class="adm-hint embargo-inline-hint">등록대기에 적어 두면 관리자가 엠바고 예약으로 출력할 때 이 시각을 그대로 씁니다.</small></label>`}
+          <label class="adm-field pubat-field" id="publishedAtField"><span>입력·출력 일시 (한국시간) <small>${canPub ? '비우면 자동' : '선택 · 희망 시각'}</small></span>
+            <input type="datetime-local" name="published_at_input" id="publishedAtInput" value="${esc(pubAtValue)}">
+            <input type="hidden" name="published_at_orig" value="${esc(pubAtValue)}">
+            <small class="adm-hint pubat-inline-hint">${canPub ? '비워 두면 자동(새 기사는 저장 시각 · 등록대기→출력은 최초 입력 시각 · 이미 출력된 기사는 그대로). 직접 정하면 그 시각으로 저장됩니다.' : '희망 시각을 적어 두면 관리자가 출력할 때 이 시각을 유지합니다. 비워 두면 저장하지 않습니다.'}</small>
+          </label>
           ${a.id ? `<dl class="kv kv-sm"><dt>현재 상태</dt><dd><span class="badge badge-${sv.cls}">${sv.label}</span></dd><dt>입력</dt><dd>${esc(fmtDateTime(a.created_at))}</dd><dt>수정</dt><dd>${esc(fmtDateTime(a.updated_at))}</dd><dt>조회수</dt><dd>${nfmt(a.views)}</dd></dl>` : ''}
           <div class="article-type-field" id="articleTypeField">
             <span class="adm-label">기사 유형</span>

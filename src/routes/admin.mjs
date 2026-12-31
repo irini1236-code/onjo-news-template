@@ -1,6 +1,6 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
-import { nowIso, normalizeHex, slugify, parseKstInput, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody } from '../util.mjs';
+import { nowIso, normalizeHex, slugify, parseKstInput, kstInputToIso, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody } from '../util.mjs';
 import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories } from '../db.mjs';
 import { stringifyHomeModules } from '../home-modules.mjs';
 import crypto from 'node:crypto';
@@ -221,19 +221,28 @@ export async function articleSave(ctx) {
   let embargoAt = existing ? (existing.embargo_at || null) : null;
   if (canPublishArticle(user)) {
     if (status === 'embargo') {
-      embargoAt = parseKstInput(f.embargo_at);
+      embargoAt = kstInputToIso(f.embargo_at);
       if (!embargoAt) return back(res, backPath, '엠바고 예약 시각을 입력해 주세요.', true);
+    } else if (status === 'draft') {
+      // v14.67: 등록대기 초안 — 기자·관리자가 적어 둔 '희망 엠바고 해제 시각'(embargo_at)은 보존한다(공개되지 않음).
+      //   입력칸을 비워 저장했으면 지우고, 새 초안은 항상 null.
+      embargoAt = existing ? ((Object.hasOwn(f, 'embargo_at') && !str(f.embargo_at, 32)) ? null : (existing.embargo_at || null)) : null;
     } else {
       embargoAt = null;
     }
   } else {
     // v14.55: 기자(reporter)는 즉시출력·엠바고 발행 불가 — 새 기사는 항상 등록대기, 기존 기사는 상태를 바꿀 수 없다.
-    if (existing) {
-      status = existing.status;
-      embargoAt = existing.embargo_at || null;
+    // v14.67: 다만 등록대기(draft) 초안에는 '희망 엠바고 해제 시각'(embargo_at)을 적어 저장할 수 있다(상태는 draft 유지 → 공개되지 않음).
+    status = existing ? existing.status : 'draft';
+    if (status === 'draft' && Object.hasOwn(f, 'embargo_at')) {
+      const rawEmb = str(f.embargo_at, 32);
+      if (!rawEmb) embargoAt = null;
+      else {
+        const parsedEmb = kstInputToIso(rawEmb);
+        if (parsedEmb) embargoAt = parsedEmb; // 형식 오류면 기존 값 보존(신규는 null)
+      }
     } else {
-      status = 'draft';
-      embargoAt = null;
+      embargoAt = existing ? (existing.embargo_at || null) : null;
     }
   }
 
@@ -328,16 +337,43 @@ export async function articleSave(ctx) {
 
   const now = nowIso();
   let publishedAt = existing ? existing.published_at : null;
+  // v14.67: 기사 작성·수정 화면의 '입력·출력 일시'(published_at_input, 한국시간 datetime-local) 직접 설정.
+  //   hidden published_at_orig 와 비교해 사용자가 실제로 바꾼 경우에만 반영한다(건드리지 않으면 초 단위까지 그대로).
+  //   빈 값으로 바꾼 것은 '자동' — 아래 v14.66 자동 규칙에 맡긴다. 미래·과거 시각 모두 허용.
+  let pubDesignated; // undefined = 이번 저장에서 손대지 않음 · null = 자동(비움) · ISO = 직접 지정
+  if (Object.hasOwn(f, 'published_at_input')) {
+    const pubAtRaw = str(f.published_at_input, 32);
+    const pubAtOrig = str(f.published_at_orig, 32);
+    if (pubAtRaw !== pubAtOrig) {
+      if (!pubAtRaw) {
+        pubDesignated = null;
+      } else {
+        const parsedPub = kstInputToIso(pubAtRaw);
+        if (!parsedPub) return back(res, backPath, '입력·출력 일시 형식이 올바르지 않습니다. (예: 2026-12-31 09:00)', true);
+        pubDesignated = parsedPub;
+      }
+    }
+  }
   if (status === 'published') {
-    // v14.66: 등록대기(draft) → 즉시출력 전환은 '최초 입력 시각'(created_at)을 출력 시각으로 쓴다.
-    //   이미 출력(published)된 기사는 published_at 유지 · 엠바고 기사는 embargo_at 규칙 유지 · created_at 이 비었을 때만 now 폴백.
-    if (existing && existing.status === 'draft') {
-      publishedAt = str(existing.created_at, 40) || now;
+    if (pubDesignated) {
+      // 직접 지정한 시각이 있으면 그 시각을 출력·입력 시각으로 저장한다.
+      publishedAt = pubDesignated;
+    } else if (existing && existing.status === 'draft') {
+      // v14.66: 등록대기(draft) → 즉시출력 전환은 '최초 입력 시각'(created_at)을 출력 시각으로 쓴다.
+      //   v14.67 보완: 초안에 '희망 입력·출력 일시'로 직접 지정해 둔 published_at 이 있으면 그 시각을 존중한다.
+      publishedAt = str(existing.published_at, 40) || str(existing.created_at, 40) || now;
     } else if (!publishedAt) {
       publishedAt = now;
     }
+    // 그 밖에는 이미 출력(published)된 기사·엠바고 해제 기사의 기존 published_at 유지
   } else if (status === 'embargo') {
+    // 엠바고 예약: 해제 시각(embargo_at)이 공개·출력 시각이 된다(v14.66 규칙 유지).
     publishedAt = embargoAt;
+  } else if (status === 'draft') {
+    // v14.67: 초안은 직접 지정한 희망 시각만 저장한다. 없으면 null(출력 기사에서 내린 경우 기존 출력 시각 비움).
+    if (pubDesignated !== undefined) publishedAt = pubDesignated;
+    else if (existing && existing.status === 'draft') publishedAt = existing.published_at || null;
+    else publishedAt = null;
   } else if (!existing) {
     publishedAt = null;
   }
@@ -481,15 +517,17 @@ export async function articlesBulk(ctx) {
     const target = action === 'status:published' ? 'published' : 'draft';
     let changes = 0;
     if (target === 'published') {
-      // v14.66: 일괄 즉시출력 — 엠바고 해제는 embargo_at 유지 · 등록대기(draft)는 '최초 입력 시각'(created_at)으로 출력 · 이미 출력된 기사는 published_at 유지
-      changes = Number(db.prepare(`UPDATE articles SET status='published', image_empty_confirmed=0, embargo_at=NULL, published_at = CASE WHEN status = 'embargo' AND embargo_at IS NOT NULL THEN embargo_at WHEN published_at IS NULL OR published_at = '' OR status = 'draft' THEN COALESCE(NULLIF(created_at,''), ?) ELSE published_at END, updated_at = ? WHERE id IN (${marks})`).run(now, now, ...ids).changes) || 0;
+      // v14.66: 일괄 즉시출력 — 엠바고 해제는 embargo_at 유지 · 등록대기는 '최초 입력 시각'(created_at)으로 출력 · 이미 출력된 기사는 published_at 유지
+      // v14.67: 초안에 '희망 입력·출력 일시'로 직접 지정해 둔 published_at 이 있으면 그 시각을 그대로 존중한다.
+      changes = Number(db.prepare(`UPDATE articles SET status='published', image_empty_confirmed=0, embargo_at=NULL, published_at = CASE WHEN status = 'embargo' AND embargo_at IS NOT NULL THEN embargo_at WHEN published_at IS NULL OR published_at = '' THEN COALESCE(NULLIF(created_at,''), ?) ELSE published_at END, updated_at = ? WHERE id IN (${marks})`).run(now, now, ...ids).changes) || 0;
       // v14.56: 즉시출력으로 바뀐 기사에 비공개 사진이 남아 있으면 공개 경로로 승격한다.
       try {
         const rows = db.prepare(`SELECT id, image FROM articles WHERE id IN (${marks})`).all(...ids);
         for (const r of rows) if (isPrivateMediaUrl(r.image)) await promoteArticleImage(tenant, db, r, { baseUrl: siteUrlOf(ctx.settings || {}) });
       } catch { /* ignore */ }
     } else {
-      changes = Number(db.prepare(`UPDATE articles SET status='draft', image_empty_confirmed=0, embargo_at=NULL, updated_at = ? WHERE id IN (${marks})`).run(now, ...ids).changes) || 0;
+      // v14.67: 일괄 등록대기 — 내려도 기존 출력 시각(published_at)은 비운다(다시 출력하면 '최초 입력 시각' 또는 새 지정 시각).
+      changes = Number(db.prepare(`UPDATE articles SET status='draft', image_empty_confirmed=0, embargo_at=NULL, published_at=NULL, updated_at = ? WHERE id IN (${marks})`).run(now, ...ids).changes) || 0;
     }
     clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 상태 전환 → 홈 캐시 즉시 무효화
     return back(res, dest, `선택한 기사 ${changes}건을 ${target === 'published' ? '즉시출력' : '등록대기'}(으)로 전환했습니다.`);

@@ -515,6 +515,11 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .status-radios-compact .status-radio input { margin-top: 0; }
 .status-radios-compact .status-radio strong { font-size: 13px; }
 .status-radios + .embargo-field { margin: -2px 0 10px; padding: 8px 10px; }
+/* v14.67: 발행 설정 — 희망 엠바고 해제 시각·입력·출력 일시(datetime-local) 칸: 같은 톤의 회색 박스로 정리하고 설명은 칸 안 작은 글씨로 */
+.adm-field.pubat-field, .adm-field.embargo-desired-field { margin: -2px 0 10px; padding: 8px 10px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line-2); }
+.adm-field.pubat-field > span, .adm-field.embargo-desired-field > span { font-size: 12.5px; }
+.adm-field.embargo-field .embargo-inline-hint, .adm-field.pubat-field .pubat-inline-hint { display: block; margin: 2px 0 0; font-size: 11px; font-weight: 400; line-height: 1.45; color: var(--ink-4); }
+.embargo-desired-note { margin: -4px 0 10px; padding: 7px 10px; border-radius: 9px; background: var(--brand-tint); color: var(--ink-2); font-size: 11.5px; line-height: 1.5; }
 .article-type-field { margin: 10px 0 0; }
 .article-type-field .adm-label, .ed-compact-block .adm-label { margin-bottom: 6px; font-size: 12.5px; }
 .article-type-radios { flex-direction: row; gap: 6px; margin-bottom: 0; }

@@ -140,6 +140,32 @@ export function parseKstInput(value) {
   return null;
 }
 
+/**
+ * v14.67: 기사 작성·수정 화면 <input type="datetime-local"> 값(한국시간 YYYY-MM-DDTHH:mm[:ss]) → UTC ISO.
+ *  Asia/Seoul(+09:00) 고정 오프셋으로 변환한다(서버 시간대 무관).
+ *  빈 값·형식 오류·존재하지 않는 날짜(2/31·24:00 등)는 null.
+ */
+export function kstInputToIso(value) {
+  const raw = String(value ?? '').trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(raw);
+  if (!m) return null;
+  const [, y, mo, d, h, mi, ss = '00'] = m;
+  const t = Date.parse(`${y}-${mo}-${d}T${h}:${mi}:${ss}+09:00`);
+  if (!Number.isFinite(t)) return null;
+  // Date 가 2/31·24:00 같은 값을 다음 달·다음 날로 넘겨 버리므로 KST 로 되돌려 입력값과 같은지 확인한다.
+  const back = shifted(t);
+  if (back.y !== Number(y) || back.mo !== Number(mo) || back.d !== Number(d) || back.h !== Number(h) || back.mi !== Number(mi) || back.s !== Number(ss)) return null;
+  return new Date(t).toISOString();
+}
+
+/** v14.67: DB UTC ISO → <input type="datetime-local"> 표시값(한국시간 YYYY-MM-DDTHH:mm · 초 이하 버림) */
+export function isoToKstInput(iso) {
+  const t = msOf(iso);
+  if (t == null) return '';
+  const p = shifted(t);
+  return `${p.y}-${pad(p.mo)}-${pad(p.d)}T${pad(p.h)}:${pad(p.mi)}`;
+}
+
 export function relativeTime(iso, nowMs = Date.now()) {
   const t = msOf(iso);
   if (t == null) return '';
