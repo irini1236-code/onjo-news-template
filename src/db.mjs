@@ -152,6 +152,11 @@ export const DEFAULT_SETTINGS = {
   cursor_pet_type: 'reporter',
   // v14.33: AI 기사 작성 월 한도(건) — 비어 있으면 기본 300건. 서버(ai.mjs)에서만 읽는다.
   ai_monthly_limit: '300',
+  // v14.85: 포털 제휴 — ZUM 검색제휴 XML 피드(/bbs/zum.php, 기본 꺼짐) · 전송 섹션 코드(기본 '01' 정치)
+  zum_feed_enabled: '0',
+  zum_feed_section: '01',
+  // v14.85: 뉴스랭키 전송 스위치(환경변수 NEWSRANKEY_KEY 가 있어야 실제 전송 · 기본 켬)
+  rankey_enabled: '1',
 };
 
 // v14.25: 마우스 커서를 따라다니는 온조 친구(캐릭터) — work/onjo-web(onjo.kr) mascots 와 동일한 4종.
@@ -329,6 +334,19 @@ CREATE TABLE IF NOT EXISTS private_media (
   promoted_url TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_private_media_article ON private_media(article_id);
+-- v14.85: 뉴스랭키 전송 기록 — 중복 전송 방지·실패 추적(인증키·본문은 저장하지 않음)
+CREATE TABLE IF NOT EXISTS rankey_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  article_id INTEGER NOT NULL,
+  act TEXT NOT NULL DEFAULT '',
+  channel TEXT NOT NULL DEFAULT '',
+  updated_at_marker TEXT NOT NULL DEFAULT '',
+  ok INTEGER NOT NULL DEFAULT 0,
+  http_status INTEGER NOT NULL DEFAULT 0,
+  response TEXT NOT NULL DEFAULT '',
+  sent_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rankey_log_article ON rankey_log(article_id, id);
 `;
 
 // Columns added after the first release — applied to existing tenant DBs on open.

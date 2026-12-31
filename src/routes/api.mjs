@@ -13,6 +13,8 @@ import { MEDIA_CATEGORIES, MEDIA_AUTO_PRIORITY, normalizeMediaCategory, normaliz
 import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot, getAllSettings } from '../db.mjs';
 import * as store from '../store.mjs';
 import { clearHomeCache } from '../home-cache.mjs';
+// v14.85: 포털 제휴 — 기사 공개·수정·삭제 뒤 뉴스랭키 전송(환경변수 NEWSRANKEY_KEY 있을 때만 · 응답은 막지 않음)
+import { notifyArticleChanged } from '../syndication.mjs';
 import { siteUrlOf } from '../views/layout.mjs';
 import {
   AI_SOURCE_MIN_CHARS, AI_SOURCE_MAX_CHARS, AI_NOT_CONFIGURED_MESSAGE,
@@ -502,6 +504,7 @@ export async function createArticle(ctx, res) {
 
   const created = store.getArticle(ctx.db, id);
   clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 홈 캐시 즉시 무효화
+  notifyArticleChanged(ctx, id); // v14.85: 뉴스랭키 new 전송(공개 기사일 때만)
   return sendJson(res, 201, { ok: true, id, status, url: articleFullUrl(ctx.settings, id), article: { ...articlePublic(ctx.settings, created), ...photoReceipt(created) } });
 }
 
@@ -601,6 +604,7 @@ async function patchPhotoOnly(ctx,res,id,body) {
     ctx.db.exec('COMMIT');
     if (isPrivateMediaUrl(fresh.image)) registerPrivateMedia(ctx.db, privateMediaName(fresh.image), id);
     clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 후착 사진 CAS 교체 → 홈 캐시 즉시 무효화
+    notifyArticleChanged(ctx, id); // v14.85: 사진 교체도 뉴스랭키 update
     return sendJson(res,200,{ok:true,id,updated:['image','image_caption','image_credit','image_alt'],article:{...articlePublic(ctx.settings,fresh),...photoReceipt(fresh)}});
   }catch{try{ctx.db.exec('ROLLBACK')}catch{}return apiError(res,500,'photo_patch_failed','사진 교체 결과를 확인할 수 없습니다.');}
 }
@@ -630,6 +634,7 @@ export async function patchArticle(ctx, res, id) {
     ctx.db.prepare('UPDATE articles SET title=?,subtitle=?,body=?,ai_summary=?,image_empty_confirmed=0,updated_at=? WHERE id=?').run(title,subtitle,text,summary,nowIso(),id);
     const fresh=store.getArticle(ctx.db,id);
     clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 기사 텍스트 수정 → 홈 캐시 즉시 무효화
+    notifyArticleChanged(ctx, id); // v14.85: 텍스트 수정도 뉴스랭키 update
     return sendJson(res,200,{ok:true,id,updated:['title','subtitle','body','ai_summary'],article:{...articlePublic(ctx.settings,fresh),body:fresh.body,revision:withdrawalToken(fresh)}});
   }
   const updated = [];
@@ -890,6 +895,7 @@ export async function patchArticle(ctx, res, id) {
     }
   }
   clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 기사 수정 → 홈 캐시 즉시 무효화
+  notifyArticleChanged(ctx, id); // v14.85: 뉴스랭키 new/update/delete(상태 변화 반영)
   const fresh = store.getArticle(ctx.db, id);
   return sendJson(res, 200, { ok: true, id, updated, url: articleFullUrl(ctx.settings, id), article: articlePublic(ctx.settings, fresh) });
 }
@@ -925,6 +931,7 @@ export async function deleteOnjoArticle(ctx,res,id){
     if(isPrivateMediaUrl(a.image))deletePrivateMediaByUrl(ctx.tenant,ctx.db,a.image);
     ctx.db.exec('COMMIT');
     clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 기사 삭제 → 홈 캐시 즉시 무효화
+    notifyArticleChanged(ctx, id); // v14.85: 뉴스랭키에 보낸 적 있으면 delete
     return sendJson(res,200,{ok:true,deleted:true,id,external_id:a.external_id});
   }catch(e){try{ctx.db.exec('ROLLBACK');}catch{}return apiError(res,409,'withdrawal_not_verified','안전한 삭제를 확인할 수 없습니다.');}
 }

@@ -7,6 +7,8 @@ import { AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_EDIT_STYLES, AI_SOURCE_MAX
 import { MEDIA_CATEGORIES } from '../media.mjs';
 import { normalizeRole, hasPerm, canPublishArticle, canManageBanners, canManageUsers, parsePermissions } from '../auth.mjs';
 import { REGIONS, findRegion } from '../regions.mjs';
+// v14.85: 포털 제휴 — ZUM 검색제휴 피드 설정 · 뉴스랭키 전송 상태(인증키는 환경변수명만 안내)
+import { ZUM_SECTIONS, RANKEY_CHANNELS, rankeyConfigured } from '../syndication.mjs';
 
 export const BRAND_PRESETS = [
   { name: '딥네이비', hex: '#1E3A8A' },
@@ -1493,6 +1495,9 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
   const sideOptions = (sel) => `<option value="">자동 (상위 카테고리 순)</option>` + (categories || []).map((c) => `<option value="${esc(c.slug)}" ${sel === c.slug ? 'selected' : ''}>${c.parent_id != null ? '↳ ' : ''}${esc(c.name)} (${esc(c.slug)})</option>`).join('');
   const heroCatOptions = heroCats.map((c) => `<option value="${esc(c.slug)}" ${heroSel === c.slug ? 'selected' : ''}>${esc(c.name)} (${esc(c.slug)})</option>`).join('') + (heroSel && !heroCats.some((c) => c.slug === heroSel) ? `<option value="${esc(heroSel)}" selected>${esc(heroSel)}</option>` : '');
   const currentType = SITE_TYPES[s.site_type] ? s.site_type : 'classic';
+  // v14.85: 포털 제휴 — ZUM 전송 섹션(코드) · 뉴스랭키 인증키 설정 여부
+  const zumSection = Object.hasOwn(ZUM_SECTIONS, String(s.zum_feed_section || '')) ? String(s.zum_feed_section) : '01';
+  const rankeyOn = rankeyConfigured();
   const typeCards = Object.entries(SITE_TYPES).map(([key, t]) => `
     <button type="submit" name="site_type" value="${key}" class="type-card${currentType === key ? ' is-active' : ''}" aria-pressed="${currentType === key}">
       <span class="type-preview preview-${key}" aria-hidden="true">
@@ -1646,6 +1651,22 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
       <label class="adm-field"><span>애드센스 게시자 ID (client) <small>예: ca-pub-1234567890123456 — 입력하면 모든 독자 페이지 &lt;head&gt;에 adsbygoogle 스크립트가 자동 삽입됩니다 (비우면 미삽입)</small></span><input type="text" name="adsense_client_id" value="${esc(s.adsense_client_id || '')}" maxlength="60" placeholder="ca-pub-1234567890123456"></label>
       <label class="adm-field"><span>ads.txt 내용 <small>비우면 /ads.txt 가 꺼집니다(404). 애드센스에서 받은 줄(한 줄 또는 여러 줄)을 그대로 붙여 넣으세요</small></span><textarea name="adsense_txt" rows="4" maxlength="4000" placeholder="google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0">${esc(s.adsense_txt || '')}</textarea></label>
       <p class="adm-hint">설정을 저장하면 <code>/ads.txt</code> 로 즉시 출력되고(Content-Type: text/plain), 게시자 ID가 있으면 모든 독자 페이지 헤드에 Google AdSense 스크립트가 들어갑니다.</p>
+    </section>
+
+    <section class="adm-card" id="syndication">
+      <header class="adm-card-head"><h2>포털 제휴 <span class="adm-muted">ZUM 검색제휴 · 뉴스랭키</span></h2></header>
+      <label class="adm-check"><input type="checkbox" name="zum_feed_enabled" value="1" ${s.zum_feed_enabled === '1' ? 'checked' : ''}><span><strong>ZUM 검색제휴 사용</strong> — 켜면 ZUM 이 기사를 수집하는 XML 피드(<code>/bbs/zum.php</code>)가 열립니다. ZUM 담당자에게 그 주소를 제휴 URL 로 알려 주세요.</span></label>
+      <label class="adm-field"><span>ZUM 전송 섹션 <small>옛 넷프로의 ‘줌(ZUM) 전송 섹션’과 같은 코드 — 기본 ‘01 정치’</small></span>
+        <select name="zum_feed_section">
+          ${Object.entries(ZUM_SECTIONS).map(([code, name]) => `<option value="${code}" ${zumSection === code ? 'selected' : ''}>${code} — ${esc(name)}</option>`).join('')}
+        </select>
+      </label>
+      <div class="seo-links">
+        <a href="/bbs/zum.php" target="_blank" rel="noopener">/bbs/zum.php</a>
+        <span class="adm-hint">ZUM 제휴 URL — 공개 기사(출력·해제된 엠바고)를 최신순 XML 로 내보냅니다. ZUM 이 주기적으로 호출(pull)합니다.</span>
+      </div>
+      <label class="adm-check"><input type="checkbox" name="rankey_enabled" value="1" ${s.rankey_enabled !== '0' ? 'checked' : ''}><span><strong>뉴스랭키 전송 사용</strong> — 서버 환경변수 <code>NEWSRANKEY_KEY</code> 가 설정되어 있을 때만 실제로 전송됩니다(현재: ${rankeyOn ? '설정됨' : '미설정'}). 기사를 공개하면 new, 수정하면 update, 내리거나 삭제하면 delete 를 POST(<code>newsrankey.com/api/index.php</code>)로 보냅니다.</span></label>
+      <p class="adm-hint">인증키는 환경변수로만 넣으므로 이 화면·DB에 저장하지 않습니다. 기존 기사를 몰아서 보내지 않고, 새로 공개·수정·삭제되는 기사만 한 번씩 보냅니다. 뉴스랭키 채널: ${Object.entries(RANKEY_CHANNELS).map(([k, v]) => `${esc(k)}=${esc(v)}`).join(' · ')}</p>
     </section>
 
     <section class="adm-card" id="video-position">

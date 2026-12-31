@@ -26,6 +26,8 @@ import { extractDocument, extractZipDocuments, AUDIO_EXTS, DOC_EXTS, extOf, base
 import { normalizeAdsenseClientId, siteUrlOf } from '../views/layout.mjs';
 import { validateRegion } from '../regions.mjs';
 import { clearHomeCache } from '../home-cache.mjs';
+// v14.85: 포털 제휴 — 기사 저장·수정·삭제 뒤 뉴스랭키 전송(환경변수 NEWSRANKEY_KEY 있을 때만) · ZUM 섹션 설정
+import { notifyArticleChanged, ZUM_SECTIONS } from '../syndication.mjs';
 
 function str(v, max = 500) {
   return String(v ?? '').trim().slice(0, max);
@@ -521,6 +523,8 @@ export async function articleSave(ctx) {
 
   // v14.51: 기사 저장 → 홈 캐시 즉시 무효화
   clearHomeCache(tenant && tenant.slug);
+  // v14.85: 뉴스랭키 전송 — 공개 기사면 new/update, 비공개로 내려졌으면 delete(응답은 막지 않음)
+  notifyArticleChanged(ctx, articleId);
   const msg = existing ? '기사가 수정 저장되었습니다.' : (status === 'embargo' ? '엠바고 예약 기사가 저장되었습니다. 지정한 시각에 자동 공개됩니다.' : status === 'draft' ? '기사가 출력대기로 저장되었습니다.' : '기사가 출력되었습니다.');
   return back(res, existing ? `/admin/articles/${articleId}/edit` : '/admin/articles', msg);
 }
@@ -538,6 +542,8 @@ export async function articleDelete(ctx, id) {
   if (isPrivateMediaUrl(a.image)) deletePrivateMediaByUrl(ctx.tenant, ctx.db, a.image);
   if (a.video_url && a.video_url.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, a.video_url);
   clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 기사 삭제 → 홈 캐시 즉시 무효화
+  // v14.85: 뉴스랭키에 보낸 적 있는 기사면 delete 전송
+  notifyArticleChanged(ctx, id);
   return back(ctx.res, '/admin/articles', `기사 #${id}을(를) 삭제했습니다.`);
 }
 
@@ -568,6 +574,8 @@ export async function articlesBulk(ctx) {
       if (a.video_url && a.video_url.startsWith('/uploads/')) deleteUploadByUrl(tenant, a.video_url);
     }
     clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 삭제 → 홈 캐시 즉시 무효화
+    // v14.85: 뉴스랭키에 보낸 적 있는 기사들은 delete 전송
+    for (const a of rows) notifyArticleChanged(ctx, a.id);
     return back(res, dest, `선택한 기사 ${rows.length}건을 삭제했습니다.`);
   }
   if (action === 'move') {
@@ -623,12 +631,16 @@ export async function articlesBulk(ctx) {
         for (const r of rows) if (isPrivateMediaUrl(r.image)) await promoteArticleImage(tenant, db, r, { baseUrl: siteUrlOf(ctx.settings || {}) });
       } catch { /* ignore */ }
       clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 상태 전환 → 홈 캐시 즉시 무효화
+      // v14.85: 뉴스랭키 전송 — 공개된 기사 new/update
+      for (const aid of allowed) notifyArticleChanged(ctx, aid);
       if (blocked.size) return back(res, dest, `선택한 기사 ${changes}건을 출력했습니다. 엠바고 해제 시각 전인 ${blocked.size}건은 출력하지 않았습니다.`);
       return back(res, dest, `선택한 기사 ${changes}건을 출력했습니다.`);
     } else {
       // v14.67: 일괄 등록대기 — 내려도 기존 출력 시각(published_at)은 비운다(다시 출력하면 '최초 입력 시각' 또는 새 지정 시각).
       changes = Number(db.prepare(`UPDATE articles SET status='draft', image_empty_confirmed=0, embargo_at=NULL, published_at=NULL, updated_at = ? WHERE id IN (${marks})`).run(now, ...ids).changes) || 0;
       clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 상태 전환 → 홈 캐시 즉시 무효화
+      // v14.85: 뉴스랭키에 보낸 적 있는 기사들은 delete 전송
+      for (const aid of ids) notifyArticleChanged(ctx, aid);
       return back(res, dest, `선택한 기사 ${changes}건을 출력대기로 전환했습니다.`);
     }
   }
@@ -1447,6 +1459,10 @@ export async function settingsPost(ctx) {
     // v14.25: 마우스 커서를 따라다니는 캐릭터(온조 친구) — 기본 OFF · 4종 중 선택
     cursor_pet_enabled: f.cursor_pet_enabled === '1' ? '1' : '0',
     cursor_pet_type: Object.hasOwn(CURSOR_PET_TYPES, String(f.cursor_pet_type || '')) ? String(f.cursor_pet_type) : cursorPetType(cur),
+    // v14.85: 포털 제휴 — ZUM 검색제휴 피드 사용 여부·전송 섹션, 뉴스랭키 전송 스위치
+    zum_feed_enabled: f.zum_feed_enabled === '1' ? '1' : '0',
+    zum_feed_section: Object.hasOwn(ZUM_SECTIONS, String(f.zum_feed_section || '')) ? String(f.zum_feed_section) : (Object.hasOwn(ZUM_SECTIONS, String(cur.zum_feed_section || '')) ? String(cur.zum_feed_section) : '01'),
+    rankey_enabled: f.rankey_enabled === '1' ? '1' : '0',
   };
   // v14.20: 홈 모듈(home_modules)은 일반 고객사 설정 저장으로는 바꿀 수 없다 — 온조 본사 전용 /admin/layout 에서만 수정한다.
   setSettings(db, update);

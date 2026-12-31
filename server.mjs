@@ -20,6 +20,8 @@ import { setThumbBrand, normalizeAdsenseClientId } from './src/views/layout.mjs'
 import { nowIso, isMobileUa } from './src/util.mjs';
 import { handleLegacyRedirect } from './src/legacy.mjs';
 import * as pwa from './src/pwa.mjs';
+// v14.85: 포털 제휴 — ZUM 검색제휴 피드(/bbs/zum.php) · 뉴스랭키 전송
+import * as syndication from './src/syndication.mjs';
 import { homeCacheKey, homeCacheGet, clearHomeCache } from './src/home-cache.mjs';
 import { checkHostAllowed } from './src/host-guard.mjs';
 import { sweepDueEmbargoImages } from './src/uploads.mjs';
@@ -94,6 +96,8 @@ function maybeSweepEmbargoMedia(tenant) {
     if (t - (lastMediaSweep.get(tenant.slug) || 0) < 30000) return;
     lastMediaSweep.set(tenant.slug, t);
     sweepDueEmbargoImages(tenant, tenant.db).then((n) => { if (n) clearHomeCache(tenant.slug); }).catch(() => { /* ignore */ });
+    // v14.85: 해제 시각이 지난 엠바고 기사 중 뉴스랭키로 아직 안 보낸 기사(new)를 보낸다. NEWSRANKEY_KEY 없으면 무동작.
+    syndication.rankeySweepDue(tenant).catch(() => { /* ignore */ });
   } catch { /* ignore */ }
 }
 
@@ -207,6 +211,11 @@ async function handle(req, res) {
   /* ----------------------- v13: GoodNews365 옛 주소 301 리다이렉트 ----------------------- */
   if (method === 'GET' || method === 'HEAD') {
     if (handleLegacyRedirect(ctx)) return;
+  }
+
+  /* ----------------- v14.85: ZUM 검색제휴 XML 피드 — 옛 넷프로 /bbs/zum.php 호환 ----------------- */
+  if (decoded === '/bbs/zum.php' && (method === 'GET' || method === 'HEAD')) {
+    return syndication.zumFeed(ctx, res, query);
   }
 
   /* ---------------------------------- API ---------------------------------- */
