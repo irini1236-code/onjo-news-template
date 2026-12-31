@@ -18,6 +18,11 @@
 - **실전 기능**: 최신 뉴스 티커(제목만), 최종편집 시각, 영상(쇼츠 9:16) 섹션·포토 섹션(각 `/videos`·`/photos` 전체보기, 카드 한 칸씩 ‹ › 화살표), 오피니언·칼럼 박스, 많이 본 뉴스 1~7위,
   SNS 공유(X·페이스북·카카오·네이버 블로그·밴드·스레드·링크 복사) · 기사 본문 위 **인쇄 버튼·글자 크기(가−/가+)** · 인쇄용 스타일시트(@media print), 기자 이메일, 독자 제보 폼(`/report` → 관리자 제보 관리),
   선택형 독자 후원 카드, 광고 배너 6개 슬롯(이미지·GIF·MP4), 법적 푸터, SEO(`/robots.txt`·`/sitemap.xml`·`/rss.xml`, OG/Twitter/Google News 메타, JSON-LD).
+- **v14.75 (홈 레이어 팝업 카드 부드럽게 — 3곳 공통)**: `style.css?v=68` · `app.js?v=22` 유지
+  - **팝업 카드 디자인** (`src/public/style.css`): 각지던 카드 모서리를 **24px 둥근 모서리**(모바일 20px · `overflow: hidden`)로 다듬고, 연하장 이미지는 **10px 여백 안에 16px 라운드**로 부드럽게 감쌌다. 딱딱한 테두리(`border-top`)를 없애고 **부드럽고 깊은 2겹 그림자** + 딤 배경 `backdrop-filter: blur(3px)`(미지원 브라우저는 반투명 배경만) + **은은한 페이드/스케일 인**(`home-popup-card-in` · `prefers-reduced-motion` 이면 끔)을 적용.
+  - **하단 버튼**: `오늘 하루 보지 않기`·`닫기(×)`를 **알약형(`border-radius: 999px`)**으로 — 오늘 하루 보지 않기는 연한 회색 알약, 닫기는 흰 바탕 + 1px 은은한 테두리.
+  - 홈(`/`)에만 뜨는 것 · `오늘 하루 보지 않기`(localStorage) · `닫기(×)` · `2027-01-05 23:59 KST` 종료는 기존 팝업 기능 그대로.
+  - 단위 테스트 `test/v1475-popup-soft.test.mjs` 추가(3곳) · 캐시 버스터 단언 `style.css?v=68` 갱신.
 - **v14.74 (직선따옴표 공통 정규화 — 3곳 공통)**: 굽은따옴표 `‘ ’ “ ”` → 직선따옴표 `' "` (연합뉴스 방식) · `style.css?v=67` · `app.js?v=22` 유지
   - **공용 헬퍼** (`src/util.mjs`): `normalizeQuotes(str)` — `‘`·`’`→`'`, `“`·`”`→`"`. HTML 태그(`<img …>`, `<a …>`) 안쪽 속성·URL 은 건드리지 않고 태그 바깥 글자만 바꾼다(문자열이 아니면 그대로 돌려준다). `isGreetingPreservedArticle(title, bodyLayout)` — 제목에 `신년사`·`송년사`·`인사말`이 있거나 `body_layout='greeting_box'`면 원문 보존 기사로 판별.
   - **AI 기사 작성·다시 다듬기** (`src/ai.mjs`): `buildArticlePrompt` 온조 기본지침에 “따옴표는 직선(곧은) 따옴표만 쓴다 — 작은따옴표 ' ', 큰따옴표 " " (연합뉴스 방식). 굽은따옴표(‘ ’ “ ”)는 쓰지 않는다” 규칙 추가. `normalizeDraft` 가 `title`·`subtitle`·`body`·`image_caption` 의 굽은따옴표를 직선으로 정규화(다시 다듬기 `rewrite` 부제 포함).

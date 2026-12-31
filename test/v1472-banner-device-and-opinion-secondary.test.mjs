@@ -26,8 +26,8 @@ const pages = read('src/views/pages.mjs');
 const home = read('src/views/home.mjs');
 
 /* ---------------------------------- 0) 캐시 버스터 ---------------------------------- */
-assert.ok(layout.includes('/assets/style.css?v=67'), 'style.css?v=67');
-assert.ok(!layout.includes('/assets/style.css?v=66'), 'old style v66 removed');
+assert.ok(layout.includes('/assets/style.css?v=68'), 'style.css?v=68');
+assert.ok(!layout.includes('/assets/style.css?v=67'), 'old style v66 removed');
 assert.ok(adminView.includes('admin.css?v=26'), 'admin.css?v=26');
 assert.ok(!adminView.includes('admin.css?v=25'), 'old admin.css v25 removed');
 
