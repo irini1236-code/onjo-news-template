@@ -117,7 +117,7 @@ assert.ok(rowDraft.includes('class="td-manage"') && rowDraft.includes('<div clas
 assert.ok(rowDraft.includes('href="/admin/articles/348012/edit">수정</a>') && rowDraft.includes('action="/admin/articles/348012/delete"') && rowDraft.includes('>삭제</button>'), '관리 열 수정·삭제 버튼');
 // 행 정보 — 번호 · 섹션 칩 · 출력위치 배지 · 기자명 · 조회
 assert.ok(rowPub.includes('<td class="td-art-no td-num">348011</td>'), '기사번호 칸');
-assert.ok(rowPub.includes('<span class="td-art-cat" title="섹션 지역 보도자료 › 천안시">지역 보도자료 › 천안시</span>'), '1차 › 2차 섹션 칩');
+assert.ok(rowPub.includes('<span class="td-art-cat" title="섹션 지역 보도자료 › 천안시">천안시</span>'), '섹션 칩 = 2차 섹션 이름 · 툴툴팁에 1차 › 2차 전체 경로');
 assert.ok(rowDraft.includes('<span class="td-art-cat" title="섹션 사회">사회</span>'), '1차 섹션 칩');
 assert.ok(rowPub.includes('<span class="apb apb-top" title="헤드라인 노출">헤드라인</span>') && rowPub.includes('<span class="apb apb-breaking" title="속보 노출">속보</span>'), '출력위치 배지(헤드라인·속보)');
 assert.ok(!rowDraft.includes('class="apb '), '출력위치 없는 기사는 배지 없음');

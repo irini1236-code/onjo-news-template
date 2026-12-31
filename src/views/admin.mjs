@@ -536,13 +536,13 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
     if (a.is_main_video) b.push('<span class="apb apb-video" title="메인 영상 노출">영상</span>');
     return b.length ? `<span class="td-art-pos">${b.join('')}</span>` : '';
   };
-  // v14.84: 섹션 표시 — 1차 > 2차가 있으면 ‘1차 › 2차’, 없으면 ‘미분류’
+  // v14.84: 섹션 칩 — 기사가 속한 섹션 이름을 보여 준다(좁은 칸에서 잘리지 않게 2차 섹션 이름 우선 · 전체 경로 1차 › 2차는 툴툴팁)
   const catChipOf = (a) => {
     const parent = String(a.parent_category_name || '').trim();
     const name = String(a.category_name || '').trim();
     if (!name) return '<span class="td-art-cat is-none" title="섹션 미분류">미분류</span>';
-    const label = parent ? `${parent} › ${name}` : name;
-    return `<span class="td-art-cat" title="섹션 ${esc(label)}">${esc(label)}</span>`;
+    const full = parent ? `${parent} › ${name}` : name;
+    return `<span class="td-art-cat" title="섹션 ${esc(full)}">${esc(name)}</span>`;
   };
   // v14.84: 상·하단 쌍(雙) 일괄 작업 바 — 아래쪽 기사 체크 후 위로 스크롤하지 않고 바로 누른다(넷프로 기사관리 장점 흡수).
   //   · 전체선택 · 삭제(빨강) · 출력 · 출력대기 · 헤드라인 출력/제거(is_top) · 출력위치 · 섹션 변경(1차/2차) · + 새 기사 작성
