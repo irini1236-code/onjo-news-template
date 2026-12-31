@@ -84,7 +84,7 @@ export function baseCtx(tenant) {
 
 // v14.12 서브면 우측 사이드바 카테고리 섹션 4개 — 관리자 설정 side_cat_1~4(카테고리 slug),
 // 비어 있으면 고객사 DB의 상위 카테고리를 정렬 순서대로 자동으로 채운다.
-function sideSectionsFor(ctx) {
+export function sideSectionsFor(ctx) { // v14.84: 관리자 미리보기(articlePreview)에서도 같은 사이드바를 쓴다
   const cats = ctx.categories || [];
   const topCats = publicRootCategories(cats)
     .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0) || Number(a.id) - Number(b.id));
@@ -108,7 +108,7 @@ function sideSectionsFor(ctx) {
   });
 }
 
-function docProps(ctx) {
+export function docProps(ctx) { // v14.84: 관리자 미리보기(articlePreview)에서도 같은 독자 레이아웃 속성을 쓴다
   return {
     settings: ctx.settings, categories: ctx.categories, tickerItems: ctx.ticker,
     banners: ctx.banners, lastEdited: ctx.lastEd,

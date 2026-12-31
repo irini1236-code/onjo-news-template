@@ -251,7 +251,7 @@ const root = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
 const serverSrc = read('server.mjs');
 assert.ok(serverSrc.includes("'/admin/articles/bulk'") && serverSrc.includes('admin.articlesBulk'), 'bulk route wired');
-assert.ok(serverSrc.includes('articles(?:\\/(?:new|save|bulk|\\d+\\/(?:edit|delete)))?'), 'admin role guard allows bulk');
+assert.ok(serverSrc.includes('articles(?:\\/(?:new|save|bulk|\\d+\\/(?:edit|delete|preview)))?'), 'admin role guard allows bulk');
 const aj = read('src/public/admin.js');
 assert.ok(aj.includes('bulkForm') && aj.includes('checkAll') && aj.includes("replace('{n}'"), 'bulk script');
 const ac = read('src/public/admin.css');

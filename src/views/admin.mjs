@@ -171,7 +171,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=30">
+<link rel="stylesheet" href="/assets/admin.css?v=31">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -198,7 +198,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=20" defer></script>
+<script src="/assets/admin.js?v=21" defer></script>
 </body>
 </html>`;
 }
@@ -218,7 +218,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=30">
+<link rel="stylesheet" href="/assets/admin.css?v=31">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -238,7 +238,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=20" defer></script>
+<script src="/assets/admin.js?v=21" defer></script>
 </body>
 </html>`;
 }
@@ -259,7 +259,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=30">
+<link rel="stylesheet" href="/assets/admin.css?v=31">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -283,7 +283,7 @@ export function signupPage({ settings, error = '', values = {} }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 일반독자 회원가입</p>
 </div>
-<script src="/assets/admin.js?v=20" defer></script>
+<script src="/assets/admin.js?v=21" defer></script>
 </body>
 </html>`;
 }
@@ -519,11 +519,64 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
     bits.push(a.source === 'onjo-api' ? '온조 API 송고' : '관리자 작성');
     bits.push(a.article_type === 'video' ? '동영상뉴스' : (a.article_type === 'photo' ? '포토뉴스' : '일반뉴스'));
     if (a.is_top) bits.push('헤드라인');
+    if (a.is_top_news) bits.push('탑뉴스');
     if (a.is_breaking) bits.push('속보');
     if (a.is_main_photo) bits.push('메인 포토');
     if (a.is_main_video) bits.push('메인 영상');
     if (a.status === 'draft' && a.embargo_at) bits.push(`희망 엠바고 ${fmtDateTimeDash(a.embargo_at)}`);
     return bits.join(' · ');
+  };
+  // v14.84: 출력위치 배지 — 기존 노출 위치(is_top 헤드라인 · is_top_news 탑뉴스 · is_breaking 속보 · is_main_photo 포토 · is_main_video 영상)
+  const posBadgesOf = (a) => {
+    const b = [];
+    if (a.is_top) b.push('<span class="apb apb-top" title="헤드라인 노출">헤드라인</span>');
+    if (a.is_top_news) b.push('<span class="apb apb-topnews" title="탑뉴스 노출">탑뉴스</span>');
+    if (a.is_breaking) b.push('<span class="apb apb-breaking" title="속보 노출">속보</span>');
+    if (a.is_main_photo) b.push('<span class="apb apb-photo" title="메인 포토 노출">포토</span>');
+    if (a.is_main_video) b.push('<span class="apb apb-video" title="메인 영상 노출">영상</span>');
+    return b.length ? `<span class="td-art-pos">${b.join('')}</span>` : '';
+  };
+  // v14.84: 섹션 표시 — 1차 > 2차가 있으면 ‘1차 › 2차’, 없으면 ‘미분류’
+  const catChipOf = (a) => {
+    const parent = String(a.parent_category_name || '').trim();
+    const name = String(a.category_name || '').trim();
+    if (!name) return '<span class="td-art-cat is-none" title="섹션 미분류">미분류</span>';
+    const label = parent ? `${parent} › ${name}` : name;
+    return `<span class="td-art-cat" title="섹션 ${esc(label)}">${esc(label)}</span>`;
+  };
+  // v14.84: 상·하단 쌍(雙) 일괄 작업 바 — 아래쪽 기사 체크 후 위로 스크롤하지 않고 바로 누른다(넷프로 기사관리 장점 흡수).
+  //   · 전체선택 · 삭제(빨강) · 출력 · 출력대기 · 헤드라인 출력/제거(is_top) · 출력위치 · 섹션 변경(1차/2차) · + 새 기사 작성
+  //   · 선택 전에는 숨김(admin.js 가 행 체크 상태에 따라 양쪽 바를 함께 보이고, 1차 섹션 선택에 따라 2차 섹션 목록을 좁힌다).
+  const parentOpts = topCategories(categories || []).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  const childOpts = catOptRows.filter(({ depth }) => depth === 1).map(({ c }) => `<option value="${c.id}" data-parent="${c.parent_id}">${esc(c.name)}</option>`).join('');
+  const bulkBack = `/admin/articles${filterQs({ page: page > 1 ? page : '' })}`;
+  const bulkBar = (where) => {
+    const top = where === 'top';
+    return `<form method="post" action="/admin/articles/bulk"${top ? ' id="bulkForm" class="bulk-form" hidden' : ' class="bulk-form bulk-form-bottom" hidden'}>
+    <input type="hidden" name="_csrf" value="${esc(csrf)}">
+    <input type="hidden" name="ids"${top ? ' id="bulkIds"' : ''} class="bulk-ids" value="">
+    <input type="hidden" name="back" value="${esc(bulkBack)}">
+    <label class="bulk-all"><input type="checkbox" class="bulk-checkall" data-checkall aria-label="전체 선택"><span>전체선택</span></label>
+    <span class="bulk-count"><strong${top ? ' id="bulkCount"' : ''} class="bulk-count-num">0</strong>건 선택</span>
+    <button type="submit" name="action" value="delete" class="btn-adm btn-adm-xs btn-adm-danger bulk-delete" data-bulk-btn data-confirm="선택한 기사 {n}건을 삭제하시겠습니까? 삭제 후 복구할 수 없습니다." title="선택 기사 일괄 삭제" aria-label="선택 기사 일괄 삭제">삭제</button>
+    <button type="submit" name="action" value="status:published" class="btn-adm btn-adm-xs btn-adm-primary" data-bulk-btn data-confirm="선택한 기사 {n}건을 출력하시겠습니까? 바로 공개됩니다.">출력</button>
+    <button type="submit" name="action" value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn data-confirm="선택한 기사 {n}건을 출력대기로 내리시겠습니까? 공개 화면에서 사라집니다.">출력대기</button>
+    <span class="bulk-sep" aria-hidden="true"></span>
+    <button type="submit" name="action" value="headline:on" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn title="선택 기사를 홈 헤드라인에 출력합니다">헤드라인 출력</button>
+    <button type="submit" name="action" value="headline:off" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn title="선택 기사의 헤드라인 출력을 해제합니다">헤드라인 제거</button>
+    <span class="bulk-sep" aria-hidden="true"></span>
+    <span class="bulk-group">
+      <select name="position" class="bulk-select" aria-label="출력위치"><option value="">출력위치</option><option value="top">탑뉴스</option><option value="breaking">속보</option><option value="photo">메인 포토</option><option value="video">메인 영상</option><option value="none">출력위치 해제</option></select>
+      <button type="submit" name="action" value="position" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn title="선택 기사의 출력위치(노출 위치)를 적용합니다">적용</button>
+    </span>
+    <span class="bulk-group bulk-section">
+      <span class="bulk-label">섹션 변경</span>
+      <select name="category_parent" class="bulk-select bulk-cat-parent" aria-label="1차 섹션"><option value="">1차 섹션</option>${parentOpts}</select>
+      <select name="category_id" class="bulk-select bulk-cat-child" aria-label="2차 섹션"><option value="">1차 섹션 그대로</option>${childOpts}</select>
+      <button type="submit" name="action" value="move" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn aria-label="카테고리 이동" title="카테고리 이동(섹션 변경)">섹션 변경</button>
+    </span>
+    <a class="btn-adm btn-adm-xs btn-adm-primary bulk-new" href="/admin/articles/new">＋ 새 기사 작성</a>
+  </form>`;
   };
   const body = `
   <div class="adm-toolbar">
@@ -540,31 +593,18 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
     ${hasFilter ? '<a class="btn-adm btn-adm-ghost" href="/admin/articles">초기화</a>' : ''}
   </form>
   <nav class="adm-type-filter" aria-label="기사 유형 빠른 필터"><span class="adm-type-label">기사 유형</span>${typeChip('', '전체')}${typeChip('news', '일반')}${typeChip('photo', '포토')}${typeChip('video', '동영상')}</nav>
-  ${canPub ? `<form method="post" action="/admin/articles/bulk" id="bulkForm" class="bulk-form" hidden>
-    <input type="hidden" name="_csrf" value="${esc(csrf)}">
-    <input type="hidden" name="ids" id="bulkIds" value="">
-    <input type="hidden" name="back" value="${esc(`/admin/articles${filterQs({ page: page > 1 ? page : '' })}`)}">
-    <span class="bulk-count"><strong id="bulkCount">0</strong>건 선택</span>
-    <div class="bulk-group">
-      <span class="bulk-label">상태 일괄 전환</span>
-      <button type="submit" name="action" value="status:published" class="btn-adm btn-adm-xs btn-adm-primary" data-bulk-btn>선택 출력</button>
-      <button type="submit" name="action" value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn>선택 출력대기</button>
-    </div>
-    <div class="bulk-group">
-      <span class="bulk-label">섹션(카테고리) 이동</span>
-      <select name="category_id" id="bulkCategory" aria-label="이동할 섹션(카테고리)"><option value="">미분류</option>${catOptHtml(null)}</select>
-      <button type="submit" name="action" value="move" class="btn-adm btn-adm-xs btn-adm-primary" data-bulk-btn>카테고리 이동</button>
-    </div>
-    <button type="submit" name="action" value="delete" class="btn-adm btn-adm-xs btn-adm-danger bulk-delete" data-bulk-btn data-confirm="선택한 기사 {n}건을 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">선택 기사 일괄 삭제</button>
-  </form>` : ''}
+  ${canPub ? bulkBar('top') : ''}
   <section class="adm-card art-list-card">
     ${rows.length ? `<div class="adm-table-wrap articles-table-wrap"><table class="adm-table articles-table">
-      <thead><tr>${canPub ? '<th class="th-check"><label class="art-checkall"><input type="checkbox" id="checkAll" aria-label="전체 선택"><span>전체선택</span></label></th>' : '<th class="th-check"></th>'}<th class="th-article">제목</th><th class="th-status">출력 여부</th><th class="th-created">입력시간</th><th class="th-updated">수정시간</th><th class="th-published">발행시간</th></tr></thead>
+      <thead><tr>${canPub ? '<th class="th-check"><label class="art-checkall"><input type="checkbox" id="checkAll" aria-label="전체 선택"><span>전체선택</span></label></th>' : '<th class="th-check"></th>'}<th class="th-no">번호</th><th class="th-article">제목</th><th class="th-status">출력 여부</th><th class="th-reporter">기자명</th><th class="th-created">입력시간</th><th class="th-updated">수정시간</th><th class="th-published">발행시간</th><th class="th-views">조회</th><th class="th-manage">관리</th></tr></thead>
       <tbody>${rows.map((a) => {
         const sv = articleStatusView(a);
         const canEditRow = canPub || a.status !== 'published' || (normalizeRole(user.role) === 'reporter' && hasPerm(user, 'edit_published'));
-        const href = canEditRow ? `/admin/articles/${a.id}/edit` : `/article/${a.id}`;
+        // v14.84: 출력대기·엠바고 기사는 제목 클릭 → 실제 독자 기사 화면 미리보기(/admin/articles/:id/preview).
+        //         출력된 기사는 기존대로 수정 화면(관리자) · 공개 기사 화면(그 외).
+        const href = !canEditRow ? `/article/${a.id}` : (a.status === 'published' ? `/admin/articles/${a.id}/edit` : `/admin/articles/${a.id}/preview`);
         const meta = artMetaOf(a);
+        const titleTip = a.status === 'published' ? meta : `클릭 → 미리보기 · ${meta}`;
         // 발행시간 — 출력된 기사는 고정 출력 시각, 엠바고는 해제 예약 시각(‘엠바고 ’ 표시), 등록대기는 ‘-’
         let pubCell;
         if (a.status === 'embargo') {
@@ -579,14 +619,25 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
         }
         return `<tr data-id="${a.id}" data-status="${a.status}">
           ${canPub ? `<td class="td-check"><input type="checkbox" class="art-check" value="${a.id}" aria-label="기사 #${a.id} 선택"></td>` : '<td class="td-check"></td>'}
+          <td class="td-art-no td-num">${a.id}</td>
           <td class="td-article">
             <div class="td-article-main">
-              <a class="td-article-title" href="${href}" title="${esc(meta)}">${esc(a.title)}</a>
+              ${catChipOf(a)}
+              <a class="td-article-title" href="${href}" title="${esc(titleTip)}">${esc(a.title)}</a>
+              ${posBadgesOf(a)}
               <span class="td-sub td-art-meta">${esc(meta)}</span>
             </div>
             <span class="art-flex-break" aria-hidden="true"></span>
+          </td>
+          <td class="td-art-status"><span class="badge badge-${sv.cls}">${sv.label}</span></td>
+          <td class="td-art-reporter" title="${esc(a.reporter || '기자 미지정')}">${esc(a.reporter || '-')}</td>
+          ${timeCell('td-art-created', '입력시간', a.created_at || '')}
+          ${timeCell('td-art-updated', '수정시간', a.updated_at || '')}
+          ${pubCell}
+          <td class="td-art-views">${nfmt(a.views || 0)}</td>
+          <td class="td-manage">
             <div class="td-actions">
-              ${a.status !== 'draft' ? `<a class="btn-adm btn-adm-xs art-act-view" href="/article/${a.id}" target="_blank" rel="noopener">보기</a>` : ''}
+              ${a.status === 'published' ? `<a class="btn-adm btn-adm-xs art-act-view" href="/article/${a.id}" target="_blank" rel="noopener">보기</a>` : (canEditRow ? `<a class="btn-adm btn-adm-xs art-act-preview" href="/admin/articles/${a.id}/preview">미리보기</a>` : '')}
               ${canEditRow ? `<a class="btn-adm btn-adm-xs btn-adm-ghost art-act-edit" href="/admin/articles/${a.id}/edit">수정</a>` : ''}
               ${canPub ? rowStatusForm(a) : ''}
               ${canPub ? `<form method="post" action="/admin/articles/${a.id}/delete" class="art-act-delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
@@ -595,13 +646,10 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
               </form>` : ''}
             </div>
           </td>
-          <td class="td-art-status"><span class="badge badge-${sv.cls}">${sv.label}</span></td>
-          ${timeCell('td-art-created', '입력시간', a.created_at || '')}
-          ${timeCell('td-art-updated', '수정시간', a.updated_at || '')}
-          ${pubCell}
         </tr>`;
       }).join('')}</tbody>
     </table></div>` : `<div class="adm-empty">${hasFilter ? '선택한 조건에 맞는 기사가 없습니다.' : '등록된 기사가 없습니다.'} <a href="/admin/articles/new">새 기사 작성 →</a></div>`}
+    ${canPub ? bulkBar('bottom') : ''}
     <div class="adm-pager">
       <span>총 ${nfmt(total)}건 · ${page} / ${Math.max(1, totalPages)} 페이지</span>
       <div class="adm-pager-btns">

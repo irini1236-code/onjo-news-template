@@ -98,8 +98,10 @@ assert.ok(draftRow.includes('data-confirm="이 기사를 출력하시겠습니�
 assert.ok(listAll.includes('value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost">출력대기</button>'), '출력됨·엠바고 행 → 출력대기 버튼');
 assert.ok(listAll.includes('이 기사의 엠바고 예약을 취소하고 출력대기로 내리시겠습니까?'), '엠바고 취소 확인창');
 // 일괄 선택 — 선택 출력 / 선택 출력대기
-assert.ok(listAll.includes('value="status:published" class="btn-adm btn-adm-xs btn-adm-primary" data-bulk-btn>선택 출력</button>'), '일괄 선택 출력 버튼');
-assert.ok(listAll.includes('value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn>선택 출력대기</button>'), '일괄 선택 출력대기 버튼');
+// v14.84: 상·하단 쌍 일괄 작업 바 — 버튼 이름은 넷프로식 짧은 라벨(출력·출력대기), 확인창 유지
+assert.ok(listAll.includes('value="status:published" class="btn-adm btn-adm-xs btn-adm-primary" data-bulk-btn data-confirm="선택한 기사 {n}건을 출력하시겠습니까? 바로 공개됩니다.">출력</button>'), '일괄 출력 버튼');
+assert.ok(listAll.includes('value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn data-confirm="선택한 기사 {n}건을 출력대기로 내리시겠습니까? 공개 화면에서 사라집니다.">출력대기</button>'), '일괄 출력대기 버튼');
+assert.ok(listAll.includes('id="bulkForm"') && listAll.includes('class="bulk-form bulk-form-bottom"'), '상·하단 쌍 일괄 작업 바');
 assert.ok(listAll.includes('id="checkAll"') && listAll.includes('전체선택'), '전체선택 체크박스');
 
 // 출력대기 탭 — draft 만 활성, 그 밖 탭은 비활성
@@ -261,7 +263,7 @@ assert.ok(!adminJs.includes("it.status === 'draft' ? '등록대기'"), 'admin.js
     assert.equal(rowOf(idDraft).status, 'draft', '출력됨 → 출력대기');
     // 전체 탭에서 체크박스 일괄 ‘선택 출력’ 버튼 마크업
     const all2 = await getList('');
-    assert.ok(all2.body.includes('data-bulk-btn>선택 출력</button>') && all2.body.includes('data-bulk-btn>선택 출력대기</button>'), '일괄 선택 출력·선택 출력대기 버튼');
+    assert.ok(all2.body.includes('data-bulk-btn data-confirm="선택한 기사 {n}건을 출력하시겠습니까? 바로 공개됩니다.">출력</button>') && all2.body.includes('data-bulk-btn data-confirm="선택한 기사 {n}건을 출력대기로 내리시겠습니까? 공개 화면에서 사라집니다.">출력대기</button>'), '일괄 출력·출력대기 버튼(상·하단 바)');
     assert.ok(all2.body.includes('class="art-check" value="' + idDraft + '"'), '출력대기 행 체크박스');
     // 엠바고 기사는 미래 해제 시각이라 일괄 출력 차단(기존 안전 가드 유지)
     r = await post({ _csrf: tok, ids: String(idEmb), action: 'status:published', back: '/admin/articles' });

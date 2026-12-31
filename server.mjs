@@ -307,7 +307,7 @@ async function handle(req, res) {
     const role = normalizeRole(user.role);
     if (role === 'reader') return sendHtml(res, 403, 'Forbidden');
     if (role === 'reporter') {
-      const reporterOk = /^\/admin(?:$|\/(?:articles(?:\/(?:new|save|\d+\/edit))?|image-crop|image-proxy|api\/(?:articles\/related-suggest|ai-extract-text)|private-media\/[A-Za-z0-9.-]+))$/.test(decoded);
+      const reporterOk = /^\/admin(?:$|\/(?:articles(?:\/(?:new|save|\d+\/(?:edit|preview)))?|image-crop|image-proxy|api\/(?:articles\/related-suggest|ai-extract-text)|private-media\/[A-Za-z0-9.-]+))$/.test(decoded);
       const bannerOk = canManageBanners(user) && /^\/admin\/banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?$/.test(decoded);
       if (!reporterOk && !bannerOk) return sendHtml(res, 403, 'Forbidden');
     } else if (role === 'admin') {
@@ -315,7 +315,7 @@ async function handle(req, res) {
       // v14.32: role=admin 고객사 관리자도 표준 관리자 메뉴(기사·배너·카테고리·제보·네티즌 의견·설정·비밀번호)와
       //   본사 전용 잠금 화면(/admin/layout)까지 모두 접근한다. 레이아웃 타입 전환(/admin/type)·플랜(/admin/plan)·
       //   API 키 재발급은 온조 본사(hq) 전용으로 계속 잠근다.
-      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|users(?:\/\d+\/save)?|api(?:\/articles\/search|\/articles\/related-suggest|\/ai-extract-text)|settings|password|layout(?:\/(?:unlock|lock))?|private-media\/[A-Za-z0-9.-]+))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
+      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete|preview)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|users(?:\/\d+\/save)?|api(?:\/articles\/search|\/articles\/related-suggest|\/ai-extract-text)|settings|password|layout(?:\/(?:unlock|lock))?|private-media\/[A-Za-z0-9.-]+))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
     }
 
     if (method === 'GET') {
@@ -324,6 +324,9 @@ async function handle(req, res) {
       if (decoded === '/admin/articles/new') return admin.editorNew(ctx);
       m = /^\/admin\/articles\/(\d+)\/edit$/.exec(decoded);
       if (m) return admin.editorEdit(ctx, Number(m[1]));
+      // v14.84: 출력대기·엠바고 기사 미리보기 — 관리자 세션에서 실제 독자 기사 화면 그대로(상단 고정 미리보기 바).
+      m = /^\/admin\/articles\/(\d+)\/preview$/.exec(decoded);
+      if (m) return admin.articlePreview(ctx, Number(m[1]));
       if (decoded === '/admin/banners') return admin.bannersGet(ctx);
       if (decoded === '/admin/banners/new') return admin.bannerNew(ctx);
       m = /^\/admin\/banners\/(\d+)\/edit$/.exec(decoded);

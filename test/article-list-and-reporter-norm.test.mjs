@@ -85,10 +85,11 @@ try {
     const q = new URLSearchParams();
     const html = articlesPage({ settings, user: adminUser, csrf: adminToken, rows, total: 4, page: 1, totalPages: 1, status: '', q: '', categories, query: q, counts: { total: 4, published: 1, draft: 2, embargo: 1 } });
     const thead = html.slice(html.indexOf('<thead>'), html.indexOf('</thead>'));
-    assert.equal((thead.match(/<th\b/g) || []).length, 6, '정확히 6열 헤더');
-    for (const label of ['제목', '출력 여부', '입력시간', '수정시간', '발행시간']) assert.ok(thead.includes(`>${label}</th>`), '헤더 ' + label);
-    assert.ok(thead.indexOf('제목') < thead.indexOf('출력 여부') && thead.indexOf('출력 여부') < thead.indexOf('입력시간') && thead.indexOf('입력시간') < thead.indexOf('수정시간') && thead.indexOf('수정시간') < thead.indexOf('발행시간'), '헤더 순서: 제목→출력 여부→입력→수정→발행');
-    assert.ok(!thead.includes('>번호<') && !thead.includes('>카테고리<') && !thead.includes('>조회<') && !thead.includes('>관리<'), '옛 8열 헤더 없음');
+    // v14.84: 기사관리 표 — [☐] 번호 | 섹션·제목·(출력위치 배지) | 출력 여부 | 기자명 | 입력·수정·발행 | 조회 | 관리 (넷프로 장점 흡수)
+    assert.equal((thead.match(/<th\b/g) || []).length, 10, 'v14.84 정확히 10열 헤더(체크·번호·제목·출력 여부·기자명·입력·수정·발행·조회·관리)');
+    for (const label of ['번호', '제목', '출력 여부', '기자명', '입력시간', '수정시간', '발행시간', '조회', '관리']) assert.ok(thead.includes(`>${label}</th>`), '헤더 ' + label);
+    assert.ok(thead.indexOf('번호') < thead.indexOf('제목') && thead.indexOf('제목') < thead.indexOf('출력 여부') && thead.indexOf('출력 여부') < thead.indexOf('기자명') && thead.indexOf('기자명') < thead.indexOf('입력시간') && thead.indexOf('입력시간') < thead.indexOf('수정시간') && thead.indexOf('수정시간') < thead.indexOf('발행시간') && thead.indexOf('발행시간') < thead.indexOf('조회') && thead.indexOf('조회') < thead.indexOf('관리'), '헤더 순서: 번호→제목→출력 여부→기자명→입력→수정→발행→조회→관리');
+    assert.ok(!thead.includes('>카테고리<'), '섹션은 제목 칸 안의 칩으로 표시(별도 카테고리 헤더 없음)');
     assert.ok(thead.includes('id="checkAll"') && thead.includes('전체선택'), '전체선택 체크박스');
     assert.equal((html.match(/class="art-check"/g) || []).length, 4, '행마다 개별 체크박스');
     assert.equal((html.match(/<tr data-id=/g) || []).length, 4, '1기사 = 1행');
@@ -103,7 +104,7 @@ try {
     // 기자(출력 권한 없음) — 체크박스·전체선택 없음, 헤더는 그대로 6열
     const repHtml = articlesPage({ settings, user: repUser, csrf: repToken, rows: [rows[1]], total: 1, page: 1, totalPages: 1, status: '', q: '', categories, query: q, counts: { total: 1, published: 0, draft: 1, embargo: 0 } });
     assert.ok(!repHtml.includes('id="checkAll"') && !repHtml.includes('class="art-check"') && !repHtml.includes('id="bulkForm"'), '기자에게 체크박스·일괄 작업 없음');
-    assert.equal(((repHtml.slice(repHtml.indexOf('<thead>'), repHtml.indexOf('</thead>'))).match(/<th\b/g) || []).length, 6, '기자도 6열 헤더');
+    assert.equal(((repHtml.slice(repHtml.indexOf('<thead>'), repHtml.indexOf('</thead>'))).match(/<th\b/g) || []).length, 10, '기자도 10열 헤더');
     // 스타일 — 데스크톱 한 줄 표 + 좁은 화면 카드형(입력·수정·발행 3시간 라벨)
     const css = readFileSync(new URL('../src/public/admin.css', import.meta.url), 'utf8');
     assert.ok(css.includes('.articles-table { table-layout: fixed; }'), '한 줄 표 고정 레이아웃');

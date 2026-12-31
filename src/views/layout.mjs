@@ -97,7 +97,7 @@ export function siteDescription(settings) {
 }
 
 /** Build <head> inner HTML for a reader page. */
-export function renderHead({ settings, title, description, canonicalPath = '/', og = {}, jsonLd = [], noindex = false }) {
+export function renderHead({ settings, title, description, canonicalPath = '/', og = {}, jsonLd = [], noindex = false, nofollow = false, noCanonical = false }) {
   const siteName = settings.site_name || '뉴스';
   const siteUrl = siteUrlOf(settings);
   // v14.21: 홈 탭 제목은 파비콘 옆에 매체명만 깔끔하게(슬로건·부제 접미사 없음)
@@ -111,8 +111,9 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`);
   parts.push(`<title>${esc(fullTitle)}</title>`);
   parts.push(`<meta name="description" content="${esc(desc)}">`);
-  parts.push(`<meta name="robots" content="${noindex ? 'noindex,follow' : 'index,follow'}">`);
-  if (canonical) parts.push(`<link rel="canonical" href="${esc(canonical)}">`);
+  // v14.84: 관리자 미리보기 화면은 noindex,nofollow(+ canonical 없음) — 색인·링크 평가에서 제외한다. 기본값은 기존과 byte 단위로 같다.
+  parts.push(`<meta name="robots" content="${noindex ? 'noindex' : 'index'},${nofollow ? 'nofollow' : 'follow'}">`);
+  if (canonical && !noCanonical) parts.push(`<link rel="canonical" href="${esc(canonical)}">`);
   if (settings.site_verification_naver) parts.push(`<meta name="naver-site-verification" content="${esc(settings.site_verification_naver.trim())}">`);
   if (settings.site_verification_google) parts.push(`<meta name="google-site-verification" content="${esc(settings.site_verification_google.trim())}">`);
   // v13: Google AdSense — 게시자 ID(adsense_client_id)가 설정되면 <head>에 adsbygoogle 스크립트를 넣는다.
@@ -129,7 +130,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<meta property="og:type" content="${esc(ogType)}">`);
   parts.push(`<meta property="og:title" content="${esc(og.title || fullTitle)}">`);
   parts.push(`<meta property="og:description" content="${esc(desc)}">`);
-  if (canonical) parts.push(`<meta property="og:url" content="${esc(canonical)}">`);
+  if (canonical && !noCanonical) parts.push(`<meta property="og:url" content="${esc(canonical)}">`);
   if (ogImage) parts.push(`<meta property="og:image" content="${esc(ogImage)}">`);
   if (og.imageAlt) parts.push(`<meta property="og:image:alt" content="${esc(og.imageAlt)}">`);
   // Twitter

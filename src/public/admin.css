@@ -1097,3 +1097,72 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 @media (max-width: 680px) {
   .dev-pick-opt { padding: 8px 10px; font-size: 12.5px; }
 }
+
+/* ---------------------------------- v14.84: 기사관리 — 넷프로 장점 흡수(상·하단 쌍 일괄 작업 바 · 번호/섹션/기자/조회/관리 컬럼 · 출력위치 배지 · 모바일 고밀도) ---------------------------------- */
+/* 상·하단 일괄 작업 바 — 컴팩트 버튼 줄(둘째 바는 표 아래 · 페이지 버튼 위) */
+.bulk-form-bottom { margin: 12px 0 0; }
+.bulk-form .bulk-sep { flex: none; width: 1px; height: 20px; background: var(--brand-mid); opacity: .45; }
+.bulk-all { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--ink-2); white-space: nowrap; cursor: pointer; }
+.bulk-all input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); cursor: pointer; }
+.bulk-form .bulk-select { height: 32px; padding: 0 6px; border: 1.5px solid var(--line); border-radius: 8px; background: #fff; font-size: 12.5px; max-width: 148px; }
+.bulk-form .bulk-new { margin-left: auto; }
+.bulk-form .bulk-delete { margin-left: 0; }
+/* 데스크톱 표 — [☐] | 번호 | 섹션·제목·(출력위치 배지) | 출력 여부 | 기자명 | 입력·수정·발행 | 조회 | 관리(미리보기/보기·수정·출력·삭제) */
+.articles-table th.th-no, .articles-table td.td-art-no { width: 52px; padding-left: 2px; padding-right: 2px; text-align: right; font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.articles-table th.th-reporter, .articles-table td.td-art-reporter { width: 84px; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.articles-table th.th-views, .articles-table td.td-art-views { width: 48px; text-align: right; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.articles-table th.th-manage, .articles-table td.td-manage { width: 166px; padding-left: 4px; padding-right: 4px; }
+.articles-table td.td-manage .td-actions { display: flex; justify-content: flex-end; flex-wrap: nowrap; }
+.articles-table .td-article-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.articles-table .td-art-cat { flex: none; display: inline-block; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 7px; border-radius: 6px; background: var(--brand-tint, #eef2f7); color: var(--brand-dark, var(--brand)); font-size: 11px; font-weight: 700; line-height: 1.45; }
+.articles-table .td-art-cat.is-none { background: #f3f4f6; color: var(--ink-3); }
+.articles-table .td-art-pos { flex: none; display: inline-flex; align-items: center; gap: 3px; }
+.articles-table .apb { display: inline-flex; align-items: center; padding: 1px 5px; border-radius: 999px; font-size: 10px; font-weight: 800; line-height: 1.5; white-space: nowrap; }
+.articles-table .apb-top { background: #fef3c7; color: #92400e; }
+.articles-table .apb-topnews { background: #e0e7ff; color: #3730a3; }
+.articles-table .apb-breaking { background: #fee2e2; color: #b91c1c; }
+.articles-table .apb-photo { background: #dbeafe; color: #1d4ed8; }
+.articles-table .apb-video { background: #e5e7eb; color: #374151; }
+.articles-table .td-article-title { flex: 0 1 auto; min-width: 0; }
+.articles-table .art-act-preview { background: #fff; border-color: var(--brand-mid); color: var(--brand-dark, var(--brand)); }
+/* 좁은 데스크톱(1101~1360px): 시각은 짧은 표기(MM.DD HH:mm) · 관리 버튼 축소 */
+@media (max-width: 1360px) and (min-width: 1101px) {
+  .articles-table th.th-created, .articles-table th.th-updated, .articles-table th.th-published { width: 86px; }
+  .articles-table th.th-reporter, .articles-table td.td-art-reporter { width: 70px; }
+  .articles-table th.th-manage, .articles-table td.td-manage { width: 150px; }
+  .articles-table .tm-full { display: none; }
+  .articles-table .tm-short { display: inline; }
+  .articles-table .td-actions .btn-adm-xs { padding: 4px 5px; font-size: 11px; }
+}
+/* 좁은 화면(≤1100px) 카드형 — 번호·기자·조회는 메타 줄로, 관리 버튼은 행 아래 한 줄(기존 카드 구조 유지) */
+@media (max-width: 1100px) {
+  .articles-table td.td-art-no, .articles-table td.td-art-reporter, .articles-table td.td-art-views { display: none; }
+  .articles-table td.td-manage { display: contents; }
+  .articles-table .td-article-main { display: block; }
+  .articles-table .td-art-cat { display: none; }
+  .articles-table .td-art-pos { display: inline-flex; margin-top: 3px; }
+  .articles-table td.td-manage .td-actions { justify-content: flex-start; }
+}
+/* 모바일(≤680px): 10~15건이 한눈에 들어오는 고밀도 카드 — 제목 2줄 · 메타 1줄 · 입력/수정/발행 한 줄 · 낮은 버튼 */
+@media (max-width: 680px) {
+  .articles-table tr { padding: 6px 2px; gap: 2px 6px; }
+  .articles-table .td-article-main { display: block; }
+  .articles-table .td-article-title { font-size: 13.5px; line-height: 1.3; -webkit-line-clamp: 2; }
+  .articles-table .td-art-meta { margin-top: 1px; font-size: 10px; line-height: 1.32; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .articles-table td.td-art-status .badge { font-size: 10.5px; padding: 2px 6px; }
+  .articles-table td.td-time { order: 5; flex: 0 0 auto; flex-direction: row; align-items: baseline; gap: 2px; padding: 0; border-radius: 0; background: transparent; font-size: 9.5px; color: var(--ink-3); }
+  .articles-table td.td-art-updated { order: 6; }
+  .articles-table td.td-art-published { order: 7; }
+  .articles-table td.td-art-created::before { content: "입력"; }
+  .articles-table td.td-art-updated::before { content: "수정"; }
+  .articles-table td.td-art-published::before { content: "발행"; }
+  .articles-table td.td-time::before { font-size: 10px; }
+  .articles-table .td-actions { order: 8; flex: 1 1 100%; display: flex; flex-wrap: nowrap; gap: 4px; margin-top: 1px; }
+  .articles-table .td-actions > * { flex: 1 1 0; min-width: 0; }
+  .articles-table .td-actions .btn-adm { width: 100%; min-height: 28px; padding: 4px 3px; font-size: 11px; border-radius: 8px; }
+  .bulk-form { padding: 8px 10px; gap: 6px; }
+  .bulk-form .bulk-select { max-width: 118px; height: 30px; font-size: 12px; }
+  .bulk-form .btn-adm-xs { padding: 5px 8px; font-size: 12px; }
+  .bulk-form .bulk-new { margin-left: 0; }
+  .bulk-form .bulk-sep { display: none; }
+}

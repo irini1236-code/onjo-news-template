@@ -1,7 +1,7 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
 import { nowIso, normalizeHex, slugify, parseKstInput, kstInputToIso, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody, normalizeReporterName, normalizeQuotes, isGreetingPreservedArticle } from '../util.mjs';
-import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories } from '../db.mjs';
+import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, articleStatusView } from '../db.mjs';
 import { stringifyHomeModules } from '../home-modules.mjs';
 import crypto from 'node:crypto';
 import * as store from '../store.mjs';
@@ -18,6 +18,9 @@ import {
 import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS, r2Config, r2DeleteObject, registerPrivateMedia, deletePrivateMediaByUrl, promoteArticleImage, isPrivateMediaUrl, privateMediaName, foreignTenantId, tenantOwnsR2Key, isPrivateIp, hostLooksBlocked, hostResolvesPublic, copyImageToPrivateMedia } from '../uploads.mjs';
 import { MEDIA_CATEGORIES, normalizeMediaCategory, normalizeKeywords, listMedia, getMedia, insertMedia, updateMedia, deleteMedia, mediaPublic } from '../media.mjs';
 import { loginPage, signupPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage, mediaPage, usersPage } from '../views/admin.mjs';
+// v14.84: 출력대기·엠바고 기사 미리보기 — 실제 독자 기사 화면(renderArticlePage)을 관리자 세션에서 그대로 렌더한다.
+import { renderArticlePage } from '../views/pages.mjs';
+import { docProps as readerDocProps, sideSectionsFor } from './reader.mjs';
 import { getAiQuota, transcriptionConfigured, transcribeAudio, AUDIO_TRANSCRIBE_MAX_BYTES } from '../ai.mjs';
 import { extractDocument, extractZipDocuments, AUDIO_EXTS, DOC_EXTS, extOf, baseName as docBaseName, readZip } from '../doc-extract.mjs';
 import { normalizeAdsenseClientId, siteUrlOf } from '../views/layout.mjs';
@@ -193,6 +196,44 @@ export function editorEdit(ctx, id) {
   const settings = getAllSettings(ctx.db);
   const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article, categories: ctx.categories, isNew: false, query: ctx.query, reporterOptions: store.reporterNameOptions(ctx.db), reporterDirectory: store.reporterDirectory(ctx.db), relatedItems: relatedItemsFor(ctx.db, article), voiceReady: transcriptionConfigured(process.env) });
   sendHtml(ctx.res, 200, html);
+}
+
+// v14.84: 기사 미리보기 — 출력대기(draft)·엠바고(embargo) 기사를 ‘기사출력했을 때 독자가 보는 화면’ 그대로 보여 준다.
+//   · /admin/articles 목록의 제목(출력대기·엠바고) 클릭 → 이 화면. 상단 고정 바에 [상태 · 미리보기] 배지 · 수정 · 바로 출력 · 목록.
+//   · 관리자 세션 전용: 비로그인은 /admin/login 으로, 일반독자(reader)·타인 기사(기자)는 403.
+//   · 공개 경로 /article/:id 는 그대로다(출력대기·미래 엠바고는 404, noindex). 이 화면은 noindex,nofollow + no-store.
+//   · 조회수는 올리지 않는다(독자 열람이 아님).
+export function articlePreview(ctx, id) {
+  const { res, db, user } = ctx;
+  if (!canAccessAdmin(user)) return forbidden(res);
+  const a = store.getArticle(db, Number(id) || 0);
+  if (!a) return back(res, '/admin/articles', '기사를 찾을 수 없습니다.', true);
+  // 기자(reporter)는 본인 기사만 미리보기할 수 있다(타인 기사는 403).
+  if (normalizeRole(user.role) === 'reporter' && !isArticleOwner(user, a)) return forbidden(res);
+  const nowMs = Date.parse(ctx.now) || Date.now();
+  const sv = articleStatusView(a, nowMs);
+  const embargoBlocked = a.status === 'embargo' && !!a.embargo_at && Date.parse(a.embargo_at) > nowMs;
+  const html = renderArticlePage({
+    ...readerDocProps(ctx),
+    activeSlug: a.category_slug || '',
+    article: a,
+    related: store.relatedArticles(db, a, ctx.now, 20),
+    rankingList: store.ranking(db, ctx.now, 7, ctx.settings.ranking_days),
+    sideSections: sideSectionsFor(ctx),
+    comments: null,
+    captcha: null,
+    viewerIsAdmin: false,
+    viewerCsrf: '',
+    viewer: user,
+    preview: {
+      statusLabel: sv.label, statusKey: sv.key,
+      canPublish: canPublishArticle(user),
+      csrf: user.token,
+      backUrl: '/admin/articles',
+      embargoBlocked,
+    },
+  });
+  sendHtml(res, 200, html, { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' });
 }
 
 export async function articleSave(ctx) {
@@ -530,14 +571,36 @@ export async function articlesBulk(ctx) {
     return back(res, dest, `선택한 기사 ${rows.length}건을 삭제했습니다.`);
   }
   if (action === 'move') {
+    // v14.84: 섹션 변경(1차/2차) — 2차 섹션(category_id)을 골랐으면 그 섹션으로, 비우고 1차 섹션(category_parent)만 골랐으면 1차 섹션으로 이동한다.
     const rawCat = String(f.category_id ?? '').trim();
-    let categoryId = rawCat ? Number(rawCat) : null;
+    const rawParent = String(f.category_parent ?? '').trim();
+    const rawPick = rawCat || rawParent;
+    let categoryId = rawPick ? Number(rawPick) : null;
     if (categoryId && !db.prepare('SELECT id FROM categories WHERE id = ?').get(categoryId)) categoryId = null;
-    if (rawCat && !categoryId) return back(res, dest, '이동할 카테고리를 찾을 수 없습니다.', true);
+    if (rawPick && !categoryId) return back(res, dest, '이동할 카테고리를 찾을 수 없습니다.', true);
     const info = db.prepare(`UPDATE articles SET category_id = ?, image_empty_confirmed=0, updated_at = ? WHERE id IN (${marks})`).run(categoryId, now, ...ids);
     const catName = categoryId ? (db.prepare('SELECT name FROM categories WHERE id = ?').get(categoryId) || {}).name : '미분류';
     clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 카테고리 이동 → 홈 캐시 즉시 무효화
     return back(res, dest, `선택한 기사 ${Number(info.changes) || 0}건을 ‘${catName}’(으)로 이동했습니다.`);
+  }
+  // v14.84: 헤드라인 출력/제거 — 기존 is_top (넷프로 기사관리 장점 흡수)
+  if (action === 'headline:on' || action === 'headline:off') {
+    const on = action === 'headline:on' ? 1 : 0;
+    const info = db.prepare(`UPDATE articles SET is_top = ?, updated_at = ? WHERE id IN (${marks})`).run(on, now, ...ids);
+    clearHomeCache(tenant && tenant.slug);
+    return back(res, dest, on
+      ? `선택한 기사 ${Number(info.changes) || 0}건을 헤드라인으로 출력했습니다.`
+      : `선택한 기사 ${Number(info.changes) || 0}건의 헤드라인 출력을 해제했습니다.`);
+  }
+  // v14.84: 출력위치 — 탑뉴스·속보·메인 포토·메인 영상 중 하나로 지정하거나 ‘출력위치 해제(none)’로 모두 해제한다. 헤드라인(is_top)은 별도 버튼.
+  if (action === 'position') {
+    const pos = str(f.position, 20);
+    const POS_COLS = { top: '탑뉴스', breaking: '속보', photo: '메인 포토', video: '메인 영상', none: '출력위치 해제' };
+    if (!Object.prototype.hasOwnProperty.call(POS_COLS, pos)) return back(res, dest, '출력위치를 선택해 주세요.', true);
+    const setSql = `is_top_news=${pos === 'top' ? 1 : 0}, is_breaking=${pos === 'breaking' ? 1 : 0}, is_main_photo=${pos === 'photo' ? 1 : 0}, is_main_video=${pos === 'video' ? 1 : 0}`;
+    const info = db.prepare(`UPDATE articles SET ${setSql}, updated_at = ? WHERE id IN (${marks})`).run(now, ...ids);
+    clearHomeCache(tenant && tenant.slug);
+    return back(res, dest, `선택한 기사 ${Number(info.changes) || 0}건의 출력위치를 ‘${POS_COLS[pos]}’(으)로 설정했습니다.`);
   }
   if (action === 'status:published' || action === 'status:draft') {
     const target = action === 'status:published' ? 'published' : 'draft';

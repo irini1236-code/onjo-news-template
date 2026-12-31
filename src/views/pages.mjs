@@ -558,7 +558,52 @@ function isColumn200Article(a) {
   return slugs.some((s) => /^(opinion|column|columns|reporter-note|reporter_note|contribution|contribution-|special-contribution|special_contribution)/.test(s));
 }
 
+// v14.84: 관리자 미리보기 바 — 출력대기(draft)·엠바고(embargo) 기사를 ‘독자에게 출력됐을 때 보이는 화면’ 그대로 미리 볼 때
+//         화면 맨 위에 고정으로 얹는 슬림 관리자 바([출력대기 · 미리보기] 배지 · 수정 · 바로 출력 · 목록).
+//         · 바로 출력은 기존 일괄 작업(/admin/articles/bulk · status:published)을 1건에 그대로 쓴다(관리자·본사 전용 가드 그대로).
+//         · 미래 엠바고(해제 시각 전)는 서버 가드와 같은 규칙으로 바로 출력을 잠근다.
+//         · 외부 독자는 이 화면에 닿을 수 없다(관리자 세션 전용 경로 · noindex,nofollow · 공개 /article/:id 는 404 그대로).
+function previewAdminBarHtml({ article: a, preview }) {
+  const pv = preview || {};
+  const canQuick = pv.canPublish && pv.statusKey !== 'published';
+  const quick = canQuick
+    ? (pv.embargoBlocked
+      ? `<span class="pv-btn pv-pub is-disabled" aria-disabled="true" title="엠바고 해제 시각 전에는 출력할 수 없습니다">바로 출력</span>`
+      : `<form method="post" action="/admin/articles/bulk" class="pv-pub-form" onsubmit="return confirm('이 기사를 바로 출력하시겠습니까? 바로 공개됩니다.');"><input type="hidden" name="_csrf" value="${esc(pv.csrf || '')}"><input type="hidden" name="ids" value="${Number(a.id)}"><input type="hidden" name="back" value="${esc(pv.backUrl || '/admin/articles')}"><button type="submit" name="action" value="status:published" class="pv-btn pv-pub">바로 출력</button></form>`)
+    : '';
+  const note = pv.statusKey === 'published'
+    ? '이미 출력된 기사입니다 · 실제 독자 화면과 같습니다'
+    : (pv.statusKey === 'embargo'
+      ? `공개 전(엠바고 예약${a.embargo_at ? ' · 해제 ' + fmtDateTime(a.embargo_at) : ''}) · 독자 화면에는 아직 보이지 않습니다`
+      : '공개 전(출력대기) · 독자 화면에는 아직 보이지 않습니다');
+  return `<div class="pv-bar is-${esc(pv.statusKey || 'draft')}" role="region" aria-label="미리보기 관리자 바">
+  <style>
+    body.is-preview { padding-top: 46px; }
+    .pv-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 9999; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 46px; padding: 6px 14px; background: linear-gradient(180deg, var(--brand-night, #0B142E) 0%, var(--brand-deep, #101E48) 100%); color: #fff; font-family: 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-size: 13px; line-height: 1.2; box-shadow: 0 6px 18px -10px rgba(0, 0, 0, .55); }
+    .pv-badge { flex: none; display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; background: #f59e0b; color: #111827; font-size: 12px; font-weight: 800; white-space: nowrap; }
+    .pv-bar.is-embargo .pv-badge { background: #fb923c; }
+    .pv-bar.is-published .pv-badge { background: #34d399; color: #052e16; }
+    .pv-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255, 255, 255, .8); font-size: 12px; }
+    .pv-spacer { flex: 1 1 auto; }
+    .pv-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 9px; background: rgba(255, 255, 255, .1); color: #fff; font-family: inherit; font-size: 12.5px; font-weight: 700; line-height: 1; text-decoration: none; cursor: pointer; white-space: nowrap; }
+    .pv-btn:hover { background: rgba(255, 255, 255, .2); }
+    .pv-btn.pv-edit { background: #fff; border-color: #fff; color: var(--brand-dark, #101E48); }
+    .pv-btn.pv-pub { background: #f97316; border-color: #f97316; color: #fff; }
+    .pv-btn.pv-pub.is-disabled { opacity: .5; cursor: not-allowed; }
+    .pv-pub-form { margin: 0; display: inline-flex; }
+    @media (max-width: 640px) { body.is-preview { padding-top: 50px; } .pv-bar { gap: 6px; padding: 6px 10px; } .pv-note { display: none; } .pv-btn { height: 30px; padding: 0 10px; font-size: 12px; } }
+  </style>
+  <span class="pv-badge">${esc(pv.statusLabel || '미리보기')} · 미리보기</span>
+  <span class="pv-note">${esc(note)}</span>
+  <span class="pv-spacer"></span>
+  <a class="pv-btn pv-edit" href="/admin/articles/${Number(a.id)}/edit">수정</a>
+  ${quick}
+  <a class="pv-btn pv-list" href="${esc(pv.backUrl || '/admin/articles')}">목록</a>
+</div>`;
+}
+
 export function renderArticlePage(p) {
+  const pv = p && p.preview ? p.preview : null; // v14.84: 관리자 미리보기(출력대기·엠바고) 바
   const { settings, categories, article: a, related, rankingList, sideSections = [], banners, tickerItems, lastEdited, comments = null, captcha = null, viewerIsAdmin = false, viewerCsrf = '' , viewer = null } = p;
   const siteUrl = siteUrlOf(settings);
   const canonicalPath = `/article/${a.id}`;
@@ -647,7 +692,7 @@ export function renderArticlePage(p) {
 
   const head = renderHead({
     settings,
-    title: a.title,
+    title: pv ? `[미리보기] ${a.title}` : a.title,
     description: a.subtitle || truncate(rawBody.replace(/\s+/g, ' '), 160),
     canonicalPath,
     og: {
@@ -661,7 +706,8 @@ export function renderArticlePage(p) {
       section: a.category_name || '',
       author: reporterLabel(a.reporter) || settings.site_name,
     },
-    jsonLd: [jsonLd],
+    jsonLd: pv ? [] : [jsonLd],
+    ...(pv ? { noindex: true, nofollow: true, noCanonical: true } : {}),
   });
   // v5: 기사 하단 순서 — ①본문 아래 구분선 안쪽 오른쪽 기자 전체기사 링크 ②구분선 아래 컬러 원형 SNS 공유·인쇄 줄
   //     ③얇은 구분선 + 기사별 카피라이트 ④관련기사(관리자가 직접 붙인 related_ids 가 있을 때만 · 없으면 숨김) [v14.52] ⑤네티즌 의견 ⑥독자 응원(후원) 카드(v14.32: 의견 아래로 내림)
@@ -686,7 +732,7 @@ export function renderArticlePage(p) {
         <span class="art-sticky-title">${esc(a.title)}</span>
       </div>
     </div>`;
-  const body = `<main id="main" class="article-page">
+  const body = `${pv ? previewAdminBarHtml({ article: a, preview: pv }) : ''}<main id="main" class="article-page">
     ${stickyBar}
     <div class="container">
       ${bannerSlot('top', banners, 'ad-top')}
@@ -745,7 +791,7 @@ export function renderArticlePage(p) {
   </main>`;
 
   return renderDocument({
-    settings, categories, activeSlug: a.category_slug || '', tickerItems, banners, lastEdited, head, body, bodyClass: 'page-article', viewer, articleId: a.id,
+    settings, categories, activeSlug: a.category_slug || '', tickerItems, banners, lastEdited, head, body, bodyClass: pv ? 'page-article is-preview' : 'page-article', viewer, articleId: a.id,
   });
 }
 
