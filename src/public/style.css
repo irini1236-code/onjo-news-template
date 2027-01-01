@@ -2590,7 +2590,7 @@ html.lb-open, html.lb-open body { overflow: hidden; }
    제 크기대로 보이도록 컨테이너를 중앙 정렬(x좌우 여백 자동)로 두고, overflow:hidden 으로 광고를 강제로
    자르던 규칙을 없앴다(광고 잘림 방지는 크기 지정으로만 하고 클리핑은 하지 않는다 — 애드센스 정책 준수). */
 .ad-item.ad-adsense { display: flex; justify-content: center; width: auto; max-width: 100%; box-sizing: border-box; overflow: visible; border-radius: 0; background: transparent; margin: 0 auto; text-align: center; }
-.ad-item.ad-adsense .adsbygoogle { margin: 0 auto; }
+.ad-item.ad-adsense .adsbygoogle { margin: 0 auto; flex: none; }
 .ad-side .ad-item.ad-adsense { display: flex; justify-content: center; width: 100%; }
 .wing-banner .ad-item.ad-adsense { display: flex; justify-content: center; width: 100%; }
 .ad-adsense-auto { width: 100%; }

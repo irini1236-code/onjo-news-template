@@ -73,6 +73,8 @@ assert.ok(adRule.includes('overflow: visible'), 'AdSense container no longer cli
 assert.ok(adRule.includes('max-width: 100%') && adRule.includes('box-sizing: border-box') && adRule.includes('text-align: center') && adRule.includes('margin: 0 auto'), 'centered, box-sizing container prevents left/right cut');
 const slotRule = (css.match(/^\.ad-slot\s*\{[^}]*\}/m) || [''])[0];
 assert.ok(slotRule.includes('max-width: 100%') && slotRule.includes('box-sizing: border-box') && slotRule.includes('text-align: center'), '.ad-slot container max-width/box-sizing/text-align');
+const insRule = (css.match(/\.ad-item\.ad-adsense \.adsbygoogle\s*\{[^}]*\}/) || [''])[0];
+assert.ok(insRule.includes('flex: none'), 'exact-size ins (320px) must not shrink inside flex wrapper (360px phones keep 320×100)');
 assert.ok(css.includes('@media (max-width: 680px) {\n  .ad-slot .ad-item.ad-adsense { margin: 16px auto; }\n}'), 'mobile ad container margin 16px auto');
 assert.ok(!/extra\s*=\s*`[^`]*data-ad-format/.test(layoutSrc) && !/data-ad-format="\$\{esc\(fmt\)\}"/.test(layoutSrc), 'auto/full-width-responsive emission removed from renderer');
 assert.ok(!/data-full-width-responsive="true"/.test(layoutSrc.replace(/\/\*[\s\S]*?\*\//g, '')), 'no data-full-width-responsive="true" left in layout code');
