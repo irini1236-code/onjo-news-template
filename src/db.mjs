@@ -179,10 +179,12 @@ export const DEFAULT_SETTINGS = {
   indexnow_enabled: '1',
   indexnow_key: '',
   // v15.12: 사진 워터마크 — 전체 기본 설정(기본 OFF) · 기사별 체크박스의 기본값
+  // v15.13: 기본 종류는 로고(__site_logo__ = 사이트 로고 자동 참조) · 로고 색상 흰색(white) · 하단 여백 6.5% 상향
   watermark_enabled: '0',
-  watermark_type: 'text',
+  watermark_type: 'logo',
   watermark_text: '',
-  watermark_logo: '',
+  watermark_logo: '__site_logo__',
+  watermark_logo_tone: 'white',
   watermark_opacity: '35',
   watermark_position: 'br',
   watermark_size: 'md',

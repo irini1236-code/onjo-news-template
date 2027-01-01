@@ -74,7 +74,9 @@ else:
 /* ---------------------------------- 1) 기본값 · 정적 확인 ---------------------------------- */
 {
   assert.equal(DEFAULT_SETTINGS.watermark_enabled, '0', '전체 기본값은 OFF');
-  assert.equal(DEFAULT_SETTINGS.watermark_type, 'text');
+  assert.equal(DEFAULT_SETTINGS.watermark_type, 'logo', 'v15.13: 기본 종류는 로고(사이트 로고 자동 참조)');
+  assert.equal(DEFAULT_SETTINGS.watermark_logo, '__site_logo__', 'v15.13: 기본 로고 = 사이트 로고');
+  assert.equal(DEFAULT_SETTINGS.watermark_logo_tone, 'white', 'v15.13: 기본 로고 색상 = 흰색');
   assert.equal(DEFAULT_SETTINGS.watermark_text, '');
   assert.equal(DEFAULT_SETTINGS.watermark_opacity, '35');
   assert.equal(DEFAULT_SETTINGS.watermark_position, 'br');
@@ -228,10 +230,10 @@ let plainUrl = '';
   const lw = dLogo.x1 - dLogo.x0 + 1;
   assert.ok(Math.abs(lw - 800 * 0.26) <= 0.26 * 800 * 0.18, `로고 크게 = 가로 폭 26% 근처 (${lw}px)`);
 
-  // 로고 미등록이면 합성하지 않고 사진만 정상 저장
+  // v15.13: 로고 이미지가 아예 없는 사이트는 텍스트('© 굿뉴스365') 워터마크로 대체된다
   const sNoLogo = await saveMedia(tenant, baseJpg, { articlePhoto: true, watermark: watermarkFromSettings({ ...baseSettings, watermark_type: 'logo', watermark_logo: '' }) });
-  assert.ok(!sNoLogo.watermark, '로고 없으면 워터마크 생략');
-  assert.equal(hasWatermarkMarker(fs.readFileSync(fileOf(sNoLogo.url))), false);
+  assert.equal(sNoLogo.watermark, true, '로고가 없으면 텍스트로 대체 합성');
+  assert.equal(hasWatermarkMarker(fs.readFileSync(fileOf(sNoLogo.url))), true, '텍스트 대체도 마커 기록');
 
   // ⑦ 이중 합성 방지 — 이미 합성된 사진을 다시 저장해도 두 번 그리지 않는다(마커 유지)
   const again = await saveMedia(tenant, textBuf, { articlePhoto: true, watermark: wmText });

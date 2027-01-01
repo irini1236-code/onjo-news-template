@@ -4,7 +4,7 @@
 //   ③ 기존 video_theater(구 video_gallery) 모듈은 하위 호환 100% 유지
 //   ④ 기획·특집(.feed-side-mini) 브랜드 틴트 복구(흰 카드 규칙에서 제외) · 헤더 글씨 18px/700·높이·목록 14px 통일 · overflow:hidden 클립
 //   ⑤ 서브면(기사 상세·목록·전체기사·검색) 흰 바탕 복귀 + 목록 행 호버(#F4F7FB · 제목 브랜드 컬러)
-//   ⑥ style.css?v=83 · admin.css?v=39 · admin.js?v=26
+//   ⑥ style.css?v=83 · admin.css?v=40 · admin.js?v=27
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -99,7 +99,7 @@ assert.ok(css.includes('.home-feed .feed-local-list li a:hover,\n.home-feed .fee
 // 관리자 편집기 — 모듈 빼기/끼우기 (홈 모듈 편집기가 있는 repo 만)
 if (hasModules) {
   assert.ok(adminSrc.includes('data-hm-del') && adminSrc.includes('data-hm-add') && adminSrc.includes('data-hm-template'), 'admin: 모듈 빼기·끼우기 UI');
-  assert.ok(adminSrc.includes('/assets/admin.css?v=39') && adminSrc.includes('/assets/admin.js?v=26'), 'admin: 캐시버스터 38/25');
+  assert.ok(adminSrc.includes('/assets/admin.css?v=40') && adminSrc.includes('/assets/admin.js?v=27'), 'admin: 캐시버스터 38/25');
   assert.ok(adminJs.includes('data-hm-del') && adminJs.includes('hmAddOption') && adminJs.includes('homeModuleAddBtn'), 'admin.js: 모듈 빼기·추가 동작');
 }
 

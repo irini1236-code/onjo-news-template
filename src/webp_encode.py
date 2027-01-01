@@ -3,7 +3,7 @@
 """High-quality WebP encoder used by uploads.mjs (Pillow).
 
 Usage: python3 webp_encode.py <input> <output.webp> [quality=85] [maxWidth=1200] [maxHeight=0]
-                              [wm_type] [wm_text] [wm_logo_path] [wm_opacity] [wm_position] [wm_size]
+                              [wm_type] [wm_text] [wm_logo_path] [wm_opacity] [wm_position] [wm_size] [wm_tone]
 
 - Keeps sharpness: Lanczos downscale only when the image is wider than maxWidth (never upscales).
 - Preserves alpha (RGBA) and respects EXIF orientation.
@@ -12,6 +12,10 @@ Usage: python3 webp_encode.py <input> <output.webp> [quality=85] [maxWidth=1200]
   encoded photo (text: `wm_text`, logo: `wm_logo_path`) with opacity 10~80%, one of 9 grid
   positions (tl/tc/tr/ml/mc/mr/bl/bc/br) and size sm(12%)/md(18%)/lg(26%) of the image width.
   A watermarked WebP carries an XMP marker (`onjo-watermark:v1`) so it is never composited twice.
+- v15.13: logo tone `wm_tone` — 'white'(기본, RGB #FFFFFF) | 'gray'(옅은 회색 RGB #D1D5DB) |
+  'original'(원본 컬러). The logo's alpha channel is kept (opaque logos get a white background turned
+  transparent via luminance). Margins moved up: top/bottom 6.5% of the photo height (min 28px),
+  left/right 4.5% of the width (min 20px) — the old 3.5% bottom edge was too close to the floor.
 - Prints a single JSON line: {"ok": true, "w": .., "h": .., "bytes": .., "quality": 85, "watermark": true|false}
 """
 import io
@@ -24,6 +28,12 @@ WM_MARKER = b'onjo-watermark:v1'
 WM_SIZES = {"sm": 0.12, "md": 0.18, "lg": 0.26}
 WM_POSITIONS = ("tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br")
 WM_OPACITY_MIN, WM_OPACITY_MAX, WM_OPACITY_DEFAULT = 10, 80, 35
+# v15.13: 로고 모노크롬 톤 — 흰색(기본) / 옅은 회색 / 원본 컬러 그대로
+WM_TONES = ("white", "gray", "original")
+WM_TONE_RGB = {"white": (255, 255, 255), "gray": (209, 213, 219)}  # #FFFFFF / #D1D5DB
+# v15.13: 여백 상향 — 위·아래 사진 높이의 6.5%(최소 28px), 좌·우 사진 가로의 4.5%(최소 20px)
+WM_MARGIN_Y_RATIO, WM_MARGIN_Y_MIN = 0.065, 28
+WM_MARGIN_X_RATIO, WM_MARGIN_X_MIN = 0.045, 20
 
 
 def watermark_font():
@@ -64,19 +74,49 @@ def add_marker_chunk(webp_bytes):
         return webp_bytes
 
 
-def _wm_xy(W, H, w, h, pos, margin):
+def _wm_margins(W, H):
+    """v15.13: 워터마크 기본 여백 — 위·아래 6.5%(최소 28px), 좌·우 4.5%(최소 20px)."""
+    mx = max(WM_MARGIN_X_MIN, int(round(W * WM_MARGIN_X_RATIO)))
+    my = max(WM_MARGIN_Y_MIN, int(round(H * WM_MARGIN_Y_RATIO)))
+    return mx, my
+
+
+def _wm_xy(W, H, w, h, pos, margin_x, margin_y):
     p = str(pos or "br").strip().lower()
     if p not in WM_POSITIONS:
         p = "br"
     row, col = p[0], p[1]
-    x = margin if col == "l" else ((W - w) // 2 if col == "c" else W - margin - w)
-    y = margin if row == "t" else ((H - h) // 2 if row == "m" else H - margin - h)
+    x = margin_x if col == "l" else ((W - w) // 2 if col == "c" else W - margin_x - w)
+    y = margin_y if row == "t" else ((H - h) // 2 if row == "m" else H - margin_y - h)
     x = max(0, min(max(0, W - w), x))
     y = max(0, min(max(0, H - h), y))
     return int(x), int(y)
 
 
-def apply_watermark(im, wm_type, wm_text, wm_logo, wm_opacity, wm_position, wm_size):
+def _tone_logo(logo, tone):
+    """v15.13: 로고 RGB를 흰색/옅은 회색 단색으로 바꾼다(알파 유지). 'original' 은 그대로."""
+    from PIL import Image
+
+    tone = str(tone or "white").strip().lower()
+    if tone not in WM_TONES:
+        tone = "white"
+    if tone == "original":
+        return logo
+    _r, _g, _b, a = logo.split()
+    # 투명 배경이 아닌 로고(흰 배경 JPEG 등)는 흰 배경을 투명으로 — 어두운 부분이 진하게 남는다
+    if a.getextrema()[0] >= 250:
+        lum = logo.convert("L")
+        a = Image.eval(lum, lambda v: 255 - v)
+    tr, tg, tb = WM_TONE_RGB[tone]
+    return Image.merge("RGBA", (
+        Image.new("L", logo.size, tr),
+        Image.new("L", logo.size, tg),
+        Image.new("L", logo.size, tb),
+        a,
+    ))
+
+
+def apply_watermark(im, wm_type, wm_text, wm_logo, wm_opacity, wm_position, wm_size, wm_tone="white"):
     """Composite the watermark onto `im` (returns (image, applied_bool))."""
     from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -93,7 +133,7 @@ def apply_watermark(im, wm_type, wm_text, wm_logo, wm_opacity, wm_position, wm_s
     ratio = WM_SIZES.get(str(wm_size or "md").strip().lower(), WM_SIZES["md"])
     W, H = im.size
     target_w = max(1, int(round(W * ratio)))
-    margin = max(6, int(round(min(W, H) * 0.035)))
+    margin_x, margin_y = _wm_margins(W, H)
     orig_mode = im.mode
     base = im.convert("RGBA")
 
@@ -114,7 +154,7 @@ def apply_watermark(im, wm_type, wm_text, wm_logo, wm_opacity, wm_position, wm_s
             tw, th = max(1, int(bbox[2] - bbox[0])), max(1, int(bbox[3] - bbox[1]))
         except Exception:
             return im, False
-        x, y = _wm_xy(W, H, tw, th, wm_position, margin)
+        x, y = _wm_xy(W, H, tw, th, wm_position, margin_x, margin_y)
         layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
         ImageDraw.Draw(layer).text(
             (x - int(bbox[0]), y - int(bbox[1])), text, font=font, fill=(255, 255, 255, alpha_byte)
@@ -136,13 +176,14 @@ def apply_watermark(im, wm_type, wm_text, wm_logo, wm_opacity, wm_position, wm_s
                 new_h = max(1, int(round(lh * new_w / lw)))
                 if (new_w, new_h) != (lw, lh):
                     logo = logo.resize((new_w, new_h), Image.Resampling.LANCZOS)
+                logo = _tone_logo(logo, wm_tone)
                 r, g, b, a = logo.split()
                 a = a.point(lambda v: int(v * alpha_pct))
                 logo.putalpha(a)
         except Exception:
             return im, False
         tw, th = logo.size
-        x, y = _wm_xy(W, H, tw, th, wm_position, margin)
+        x, y = _wm_xy(W, H, tw, th, wm_position, margin_x, margin_y)
         layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
         layer.alpha_composite(logo, (x, y))
 
@@ -167,6 +208,7 @@ def main():
     wm_opacity = sys.argv[9] if len(sys.argv) > 9 else ""
     wm_position = sys.argv[10] if len(sys.argv) > 10 else ""
     wm_size = sys.argv[11] if len(sys.argv) > 11 else ""
+    wm_tone = sys.argv[12] if len(sys.argv) > 12 else ""
     try:
         from PIL import Image, ImageOps, ImageFilter
     except Exception as e:  # Pillow not installed
@@ -213,7 +255,7 @@ def main():
                 if scale < 1:
                     im = im.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.Resampling.LANCZOS)
                 if want_wm:
-                    im, wm_done = apply_watermark(im, wm_type, wm_text, wm_logo, wm_opacity, wm_position, wm_size)
+                    im, wm_done = apply_watermark(im, wm_type, wm_text, wm_logo, wm_opacity, wm_position, wm_size, wm_tone)
 
                 def encoded(image):
                     buf = io.BytesIO()

@@ -1685,11 +1685,14 @@
   })();
 
   // v15.12: 사진 워터마크 설정 카드 — 실시간 미리보기(텍스트/로고 · 투명도 · 크기 · 9칸 위치 · 기본 켬/끔)
+  // v15.13: 기본 로고 · 로고 색상 톤(흰색/옅은 회색/원본) · 여백 상향(위·아래 6.5% · 좌·우 4.5%)
   (function initWatermarkPreview() {
     var preview = document.getElementById('wmPreview');
     if (!preview) return;
     var enabled = document.getElementById('wmEnabled');
     var typeSel = document.getElementById('wmType');
+    var toneSel = document.getElementById('wmLogoTone');
+    var textRow = document.getElementById('wmTextRow');
     var textInput = document.getElementById('wmText');
     var opacity = document.getElementById('wmOpacity');
     var opacityOut = document.getElementById('wmOpacityOut');
@@ -1703,6 +1706,7 @@
     var logoUrl = document.getElementById('wmLogoUrl');
     var badge = document.getElementById('wmStateBadge');
     var RATIO = { sm: 0.12, md: 0.18, lg: 0.26 };
+    var TONE_FILTER = { white: 'brightness(0) invert(1)', gray: 'grayscale(1) brightness(0) invert(0.82)', original: 'none' };
     var siteLogo = preview.getAttribute('data-site-logo') || '';
     var fallbackText = preview.getAttribute('data-fallback-text') || '©';
     var fileLogoUrl = '';
@@ -1712,19 +1716,24 @@
       return 'br';
     }
     function update() {
-      var type = typeSel ? typeSel.value : 'text';
+      var type = typeSel ? typeSel.value : 'logo';
+      var tone = toneSel ? toneSel.value : 'white';
       var pos = currentPos();
       var ratio = RATIO[sizeSel ? sizeSel.value : 'md'] || 0.18;
       var op = opacity ? Number(opacity.value) : 35;
       if (!isFinite(op)) op = 35;
       if (opacityOut) opacityOut.textContent = String(op);
       preview.setAttribute('data-type', type);
+      preview.setAttribute('data-tone', tone);
       preview.setAttribute('data-pos', pos);
       preview.setAttribute('data-size', sizeSel ? sizeSel.value : 'md');
       preview.setAttribute('data-opacity', String(op));
       preview.classList.toggle('is-off', !!(enabled && !enabled.checked));
       if (badge) badge.textContent = enabled && enabled.checked ? '기본 ON' : '기본 OFF';
       if (logoRow) logoRow.hidden = type !== 'logo';
+      if (textRow) textRow.hidden = type !== 'text';
+      var tonePrev = document.querySelector('.wm-logo-preview-tone');
+      if (tonePrev) tonePrev.className = 'wm-logo-preview-tone wm-tone-' + tone;
       mark.className = 'wm-preview-mark is-' + pos;
       mark.style.opacity = String(Math.max(0.1, Math.min(0.8, op / 100)));
       var pw = preview.clientWidth || 360;
@@ -1739,16 +1748,13 @@
         logoEl.hidden = false;
         logoEl.src = src;
         logoEl.style.width = Math.round(pw * ratio) + 'px';
+        logoEl.style.filter = TONE_FILTER[tone] || TONE_FILTER.white;
         textEl.hidden = true;
-      } else if (type === 'logo') {
-        logoEl.hidden = true;
-        textEl.hidden = false;
-        textEl.textContent = '로고 미등록';
-        textEl.style.fontSize = Math.max(10, Math.round(pw * 0.035)) + 'px';
       } else {
+        // 텍스트 워터마크이거나, 로고 이미지가 아예 없어 텍스트로 대체된 경우
         logoEl.hidden = true;
         textEl.hidden = false;
-        var txt = (textInput && textInput.value.trim()) || fallbackText;
+        var txt = type === 'text' ? ((textInput && textInput.value.trim()) || fallbackText) : fallbackText;
         textEl.textContent = txt;
         // 실제 합성과 같은 기준: 글자 전체 폭 = 사진 가로 폭의 ratio(12/18/26%)
         textEl.style.fontSize = '100px';
@@ -1759,6 +1765,7 @@
     }
     if (enabled) enabled.addEventListener('change', update);
     if (typeSel) typeSel.addEventListener('change', update);
+    if (toneSel) toneSel.addEventListener('change', update);
     if (textInput) textInput.addEventListener('input', update);
     if (opacity) opacity.addEventListener('input', update);
     if (sizeSel) sizeSel.addEventListener('change', update);

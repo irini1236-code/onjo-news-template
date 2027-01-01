@@ -12,7 +12,7 @@ const adminViews = read('src/views/admin.mjs');
 const adminJs = read('src/public/admin.js');
 
 /* ---------------------------------- 0) 캐시 버스터 ---------------------------------- */
-assert.ok(adminViews.includes('/assets/admin.css?v=39'), 'admin.css?v=39');
+assert.ok(adminViews.includes('/assets/admin.css?v=40'), 'admin.css?v=40');
 assert.ok(!adminViews.includes('/assets/admin.css?v=27'), 'old admin.css v27 removed');
 
 /* ---------------------------------- 1) 로그인 화면 스크롤 0 ---------------------------------- */

@@ -428,7 +428,7 @@ function mockReq({ headers = {}, body = '' } = {}) {
   const loginHtml = loginPage({ settings: st });
   assert.equal((loginHtml.match(/data-pw-toggle/g) || []).length, 1);
   assert.ok(loginHtml.includes('aria-label="비밀번호 표시"') && loginHtml.includes('aria-pressed="false"'));
-  assert.ok(loginHtml.includes('/assets/admin.js?v=26'));
+  assert.ok(loginHtml.includes('/assets/admin.js?v=27'));
   const settingsHtml = settingsPage({ settings: st, user, csrf: user.token, storage, categories: cats, query: q });
   assert.equal((settingsHtml.match(/data-pw-toggle/g) || []).length, 3);
   for (const n of ['current', 'next', 'confirm']) assert.ok(settingsHtml.includes(`name="${n}"`));
@@ -476,7 +476,7 @@ function mockReq({ headers = {}, body = '' } = {}) {
   const api = read('src/routes/api.mjs');
   assert.ok(api.includes('export async function adminAiDraft') && api.includes('getSessionUser(db, req)') && api.includes('checkCsrf(user,'));
   const views = read('src/views/admin.mjs');
-  assert.ok(views.includes("admin.css?v=39") && views.includes("admin.js?v=26"));
+  assert.ok(views.includes("admin.css?v=40") && views.includes("admin.js?v=27"));
 }
 
 

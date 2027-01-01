@@ -34,7 +34,7 @@ import { notifyArticleChanged, ZUM_SECTIONS } from '../syndication.mjs';
 import { ensureIndexNowKey } from '../indexnow.mjs';
 import { isProtectedAdBanner, adsenseProtectedPayload } from '../ad-guard.mjs'; // v14.87: 애드센스 수익광고 배너 삭제 보호 잠금
 import { liveView, parseLiveUrl, normalizeLiveAutoOffHours, normalizeLiveChannelId, resolveChannelIdFromHandle, resetLiveProbeState } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 원클릭 ON/OFF
-import { WATERMARK_POSITIONS, WATERMARK_SIZES, watermarkFromSettings, getArticleWatermark, saveArticleWatermark, deleteArticleWatermark, clampWatermarkOpacity, normalizeWatermarkPosition, normalizeWatermarkSize } from '../watermark.mjs'; // v15.12: 사진 워터마크
+import { WATERMARK_POSITIONS, WATERMARK_SIZES, watermarkFromSettings, getArticleWatermark, saveArticleWatermark, deleteArticleWatermark, clampWatermarkOpacity, normalizeWatermarkPosition, normalizeWatermarkSize, normalizeWatermarkLogoTone } from '../watermark.mjs'; // v15.12: 사진 워터마크 · v15.13: 로고 색상 톤
 
 function str(v, max = 500) {
   return String(v ?? '').trim().slice(0, max);
@@ -1731,11 +1731,12 @@ export async function settingsPost(ctx) {
     rankey_enabled: f.rankey_enabled === '1' ? '1' : '0',
     // v14.86: IndexNow 실시간 색인 알림 스위치(기본 켬) — 키(indexnow_key)는 자동 발급 값 보존
     indexnow_enabled: f.indexnow_enabled === '1' ? '1' : '0',
-    // v15.12: 사진 워터마크 전체 기본 설정 — 기본 OFF · 텍스트/로고 · 투명도 10~80% · 9칸 위치 · 크기 sm/md/lg
+    // v15.13: 사진 워터마크 전체 기본 설정 — 기본 OFF · 기본 종류는 로고(사이트 로고 자동 참조) · 로고 색상 흰색/옅은 회색/원본
     watermark_enabled: f.watermark_enabled === '1' ? '1' : '0',
-    watermark_type: ['text', 'logo'].includes(String(f.watermark_type || '')) ? String(f.watermark_type) : (['text', 'logo'].includes(String(cur.watermark_type || '')) ? String(cur.watermark_type) : 'text'),
+    watermark_type: ['text', 'logo'].includes(String(f.watermark_type || '')) ? String(f.watermark_type) : (['text', 'logo'].includes(String(cur.watermark_type || '')) ? String(cur.watermark_type) : 'logo'),
     watermark_text: str(f.watermark_text, 60),
     watermark_logo: wmLogo,
+    watermark_logo_tone: ['white', 'gray', 'original'].includes(String(f.watermark_logo_tone || '')) ? String(f.watermark_logo_tone) : normalizeWatermarkLogoTone(cur.watermark_logo_tone),
     watermark_opacity: String(f.watermark_opacity === undefined ? clampWatermarkOpacity(cur.watermark_opacity) : clampWatermarkOpacity(f.watermark_opacity)),
     watermark_position: Object.hasOwn(WATERMARK_POSITIONS, String(f.watermark_position || '')) ? String(f.watermark_position) : normalizeWatermarkPosition(cur.watermark_position),
     watermark_size: Object.hasOwn(WATERMARK_SIZES, String(f.watermark_size || '')) ? String(f.watermark_size) : normalizeWatermarkSize(cur.watermark_size),

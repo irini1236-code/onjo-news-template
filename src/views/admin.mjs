@@ -11,7 +11,7 @@ import { REGIONS, findRegion } from '../regions.mjs';
 import { ZUM_SECTIONS, RANKEY_CHANNELS, rankeyConfigured } from '../syndication.mjs';
 import { isProtectedAdBanner, ADSENSE_LOCK_BADGE, ADSENSE_DELETE_LOCK_TITLE } from '../ad-guard.mjs'; // v14.87: 애드센스 수익광고 배너 삭제 보호 잠금
 import { liveView, parseLiveUrl, normalizeLiveAutoOffHours, normalizeLiveChannelId } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 카드
-import { WATERMARK_POSITIONS, WATERMARK_SIZES, WATERMARK_OPACITY, WATERMARK_SITE_LOGO, watermarkFromSettings, normalizeWatermarkPosition, normalizeWatermarkSize, clampWatermarkOpacity } from '../watermark.mjs'; // v15.12: 사진 워터마크 설정·기사별 체크
+import { WATERMARK_POSITIONS, WATERMARK_SIZES, WATERMARK_OPACITY, WATERMARK_SITE_LOGO, WATERMARK_LOGO_TONES, watermarkFromSettings, normalizeWatermarkPosition, normalizeWatermarkSize, clampWatermarkOpacity } from '../watermark.mjs'; // v15.12: 사진 워터마크 설정·기사별 체크 · v15.13: 로고 색상 톤
 
 export const BRAND_PRESETS = [
   { name: '딥네이비', hex: '#1E3A8A' },
@@ -176,7 +176,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=39">
+<link rel="stylesheet" href="/assets/admin.css?v=40">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -203,7 +203,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=26" defer></script>
+<script src="/assets/admin.js?v=27" defer></script>
 </body>
 </html>`;
 }
@@ -223,7 +223,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=39">
+<link rel="stylesheet" href="/assets/admin.css?v=40">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -243,7 +243,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=26" defer></script>
+<script src="/assets/admin.js?v=27" defer></script>
 </body>
 </html>`;
 }
@@ -264,7 +264,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=39">
+<link rel="stylesheet" href="/assets/admin.css?v=40">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -288,7 +288,7 @@ export function signupPage({ settings, error = '', values = {} }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 일반독자 회원가입</p>
 </div>
-<script src="/assets/admin.js?v=26" defer></script>
+<script src="/assets/admin.js?v=27" defer></script>
 </body>
 </html>`;
 }
@@ -807,8 +807,8 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const wmCfg = watermarkFromSettings(settings);
   const wmChecked = watermarkApply == null ? wmCfg.enabled : !!watermarkApply;
   const wmSummary = wmCfg.type === 'logo'
-    ? (wmCfg.logo ? '로고 이미지' : '로고 미등록 — 설정에서 로고를 올려 주세요')
-    : `‘${wmCfg.text}’`;
+    ? (wmCfg.logo ? `로고 이미지 (${WATERMARK_LOGO_TONES[wmCfg.tone].label}${wmCfg.tone === 'white' ? ' · 기본' : ''})` : '로고 미등록 — 설정에서 로고를 올려 주세요')
+    : `‘${wmCfg.text}’${wmCfg.logoMissing ? ' (로고가 없어 텍스트로 대체)' : ''}`;
   const status = a.status || 'published';
   const sv = articleStatusView(a);
   // v14.55: 기자(reporter)는 즉시출력·엠바고 발행 불가(등록대기 저장만)·기사 삭제 불가. 관리자·본사만 상태 전환/삭제.
@@ -1695,11 +1695,13 @@ export function liveSettingsCard({ settings: s = {}, csrf = '' }) {
 }
 
 // v15.12: 사진 워터마크 설정 카드 — 사이트 전체 기본 설정(켬/끔 · 텍스트/로고 · 투명도 · 9칸 위치 · 크기) + 실시간 미리보기
+// v15.13: 기본 로고(사이트 로고 자동 참조) · 로고 색상 톤(흰색/옅은 회색/원본) · 하단 여백 상향(위·아래 6.5% · 좌·우 4.5%)
 function watermarkSettingsCard(s) {
   const wm = watermarkFromSettings(s);
   const rawLogo = String(s.watermark_logo || '').trim();
-  const logoMode = rawLogo === WATERMARK_SITE_LOGO ? 'site' : (rawLogo ? 'custom' : '');
-  const logoSrc = wm.type === 'logo' ? wm.logo : '';
+  const logoMode = (rawLogo === WATERMARK_SITE_LOGO || !rawLogo) ? 'site' : 'custom';
+  const logoSrc = wm.logo || '';
+  const tone = wm.tone;
   const opacity = clampWatermarkOpacity(s.watermark_opacity);
   const pos = normalizeWatermarkPosition(s.watermark_position);
   const sizeKey = normalizeWatermarkSize(s.watermark_size);
@@ -1710,23 +1712,28 @@ function watermarkSettingsCard(s) {
     <p class="adm-hint">새로 올리는 기사 사진(대표·본문)을 WebP로 저장할 때 <strong>딱 한 번만</strong> 사진 원본에 합성합니다. 이미 올라간 사진과 사진방의 기존 사진은 바뀌지 않습니다. 여기서 ‘기본 켜기’를 켜 두면 기사 작성 화면의 <strong>‘이 기사에 워터마크 적용’</strong>이 기본으로 체크되고, 기사마다 1클릭으로 켜고 끌 수 있습니다.</p>
     <label class="adm-check wm-enable"><input type="checkbox" name="watermark_enabled" value="1" id="wmEnabled" ${wm.enabled ? 'checked' : ''}><span><strong>사진 워터마크 기본 켜기 (전체 설정)</strong> — 끄면 기본은 꺼짐이고 기사별 체크로만 합성합니다 (기본 OFF)</span></label>
     <div class="adm-row-2">
-      <label class="adm-field"><span>워터마크 종류</span>
+      <label class="adm-field"><span>워터마크 종류 <small>기본은 로고 — 사이트 로고를 그대로 씁니다</small></span>
         <select name="watermark_type" id="wmType">
-          <option value="text" ${wm.type === 'text' ? 'selected' : ''}>텍스트 — ‘© 제호’ 등 글자</option>
-          <option value="logo" ${wm.type === 'logo' ? 'selected' : ''}>로고 이미지 — 언론사 로고 그림</option>
+          <option value="logo" ${wm.typeSetting === 'logo' ? 'selected' : ''}>로고 이미지 — 사이트 로고 자동 (기본)</option>
+          <option value="text" ${wm.typeSetting === 'text' ? 'selected' : ''}>텍스트 — ‘© 제호’ 등 글자</option>
         </select>
       </label>
-      <label class="adm-field"><span>텍스트 내용 <small>비우면 ‘© ${esc(s.site_name || '제호')}’ 자동</small></span>
-        <input type="text" name="watermark_text" id="wmText" value="${esc(s.watermark_text || '')}" maxlength="60" placeholder="© ${esc(s.site_name || '제호')}" autocomplete="off">
+      <label class="adm-field"><span>로고 색상 <small>로고 원본 색을 흰색·옅은 회색으로 바꿉니다</small></span>
+        <select name="watermark_logo_tone" id="wmLogoTone">
+          ${Object.entries(WATERMARK_LOGO_TONES).map(([k, v]) => `<option value="${k}" ${tone === k ? 'selected' : ''}>${esc(v.label)}${k === 'white' ? ' (기본)' : ''}${v.color ? ` · ${v.color}` : ''}</option>`).join('')}
+        </select>
       </label>
     </div>
-    <div class="logo-edit wm-logo-edit" id="wmLogoRow"${wm.type === 'logo' ? '' : ' hidden'}>
-      <div class="logo-preview">${logoSrc ? `<img src="${esc(logoSrc)}" alt="워터마크 로고">` : '<em>로고 이미지 미등록</em>'}</div>
+    <label class="adm-field" id="wmTextRow"${wm.typeSetting === 'text' ? '' : ' hidden'}><span>텍스트 내용 <small>비우면 ‘© ${esc(s.site_name || '제호')}’ 자동</small></span>
+      <input type="text" name="watermark_text" id="wmText" value="${esc(s.watermark_text || '')}" maxlength="60" placeholder="© ${esc(s.site_name || '제호')}" autocomplete="off">
+    </label>
+    <div class="logo-edit wm-logo-edit" id="wmLogoRow"${wm.typeSetting === 'logo' ? '' : ' hidden'}>
+      <div class="logo-preview"><span class="wm-logo-preview-tone wm-tone-${tone}">${logoSrc ? `<img src="${esc(logoSrc)}" alt="워터마크 로고">` : '<em>로고 이미지 미등록 — 텍스트로 대체</em>'}</span></div>
       <div class="logo-fields">
         <label class="adm-field"><span>워터마크 로고 업로드 <small>PNG·WebP(투명 배경 권장) — JPEG·GIF도 가능</small></span><input type="file" name="watermark_logo" id="wmLogoFile" accept="image/png,image/jpeg,image/webp,image/gif"></label>
         <label class="adm-field"><span>또는 로고 URL</span><input type="url" name="watermark_logo_url" id="wmLogoUrl" value="${/^https?:\/\//i.test(rawLogo) ? esc(rawLogo) : ''}" placeholder="https://..."></label>
-        <label class="adm-check"><input type="checkbox" name="watermark_logo_site" value="1" id="wmLogoSite" ${logoMode === 'site' ? 'checked' : ''}><span>사이트 로고 재사용 — 언론사 기본 정보의 로고 이미지(${esc(s.logo_url ? '등록됨' : '미등록')})</span></label>
-        ${logoMode === 'custom' ? '<label class="adm-check"><input type="checkbox" name="remove_watermark_logo" value="1"><span>워터마크 로고 삭제</span></label>' : ''}
+        <label class="adm-check"><input type="checkbox" name="watermark_logo_site" value="1" id="wmLogoSite" ${logoMode === 'site' ? 'checked' : ''}><span>사이트 로고 재사용 (기본) — 언론사 기본 정보의 로고 이미지(${esc(s.logo_url ? '등록됨' : '미등록')})</span></label>
+        ${logoMode === 'custom' ? '<label class="adm-check"><input type="checkbox" name="remove_watermark_logo" value="1"><span>워터마크 로고 삭제 (사이트 로고로 되돌림)</span></label>' : ''}
       </div>
     </div>
     <div class="adm-row-2">
@@ -1744,14 +1751,15 @@ function watermarkSettingsCard(s) {
       <div class="wm-pos-grid" role="radiogroup" aria-label="워터마크 위치">${posRadios}</div>
     </div>
     <div class="wm-preview-wrap">
-      <span class="adm-label">미리보기 <small>실제 합성과 같은 비율·투명도 — 아래 ‘설정 저장’을 눌러야 적용됩니다</small></span>
-      <div class="wm-preview" id="wmPreview" data-type="${wm.type}" data-pos="${pos}" data-size="${sizeKey}" data-opacity="${opacity}" data-text="${esc(wm.text)}" data-logo="${esc(logoSrc)}" data-site-logo="${esc(s.logo_url || '')}" data-fallback-text="${esc(`© ${s.site_name || '제호'}`)}" data-logo-ratio="${WATERMARK_SIZES[sizeKey].ratio}">
+      <span class="adm-label">미리보기 <small>실제 합성과 같은 비율·투명도 · 위·아래 여백 6.5% · 좌우 여백 4.5% — 아래 ‘설정 저장’을 눌러야 적용됩니다</small></span>
+      <div class="wm-preview" id="wmPreview" data-type="${wm.typeSetting}" data-tone="${tone}" data-pos="${pos}" data-size="${sizeKey}" data-opacity="${opacity}" data-text="${esc(wm.text)}" data-logo="${esc(logoSrc)}" data-site-logo="${esc(s.logo_url || '')}" data-fallback-text="${esc(`© ${s.site_name || '제호'}`)}" data-logo-ratio="${WATERMARK_SIZES[sizeKey].ratio}">
         <div class="wm-preview-photo" aria-hidden="true"><span class="wm-preview-badge">사진 미리보기</span></div>
         <div class="wm-preview-mark is-${pos}" id="wmPreviewMark" aria-hidden="true">
           <span class="wm-preview-text" id="wmPreviewText">${esc(wm.text)}</span>
           <img class="wm-preview-logo" id="wmPreviewLogo" src="${logoSrc ? esc(logoSrc) : ''}" alt=""${logoSrc ? '' : ' hidden'}>
         </div>
       </div>
+      <p class="adm-hint wm-preview-hint" id="wmPreviewHint">${wm.logoMissing ? '로고 이미지가 없어 텍스트 워터마크로 대체됩니다.' : (logoMode === 'custom' ? '워터마크 로고: 직접 올린 로고' : '워터마크 로고: 사이트 로고 자동 (위치 여백 위·아래 6.5% · 좌우 4.5%)')}</p>
     </div>
   </section>`;
 }

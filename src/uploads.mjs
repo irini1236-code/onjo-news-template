@@ -40,6 +40,7 @@ function webpEncoder() {
 /**
  * Convert a JPG/PNG/WebP buffer into an optimized WebP buffer (quality 85, max width 1200px).
  * v15.12: opts.watermark 를 주면 이번 인코딩에서 딱 한 번 워터마크를 합성한다(Pillow webp_encode.py).
+ * v15.13: watermark.logo_tone — white(흰색 · 기본) / gray(옅은 회색) / original(원본 컬러) 로고 색상 변환.
  * Returns { data, width, height, srcWidth, srcHeight, watermark } or null when conversion is unavailable/failed.
  */
 export function compressToWebp(data, { quality = WEBP_QUALITY, maxWidth = WEBP_MAX_WIDTH, maxHeight = 0, watermark = null } = {}) {
@@ -58,6 +59,7 @@ export function compressToWebp(data, { quality = WEBP_QUALITY, maxWidth = WEBP_M
         String(watermark.opacity ?? 35),
         String(watermark.position || 'br'),
         String(watermark.size || 'md'),
+        String(watermark.tone || 'white'),
       );
     }
     const r = spawnSync('python3', args, { encoding: 'utf8', timeout: 30000 });
