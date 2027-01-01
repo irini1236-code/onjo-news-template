@@ -30,6 +30,9 @@ import { sweepDueEmbargoImages } from './src/uploads.mjs';
 // v15.14: 보안 응답 헤더(HSTS·X-Frame-Options·nosniff·Referrer-Policy·CSP) · 영상·포토 서랍 준비 대기
 import { applySecurityHeaders } from './src/security.mjs';
 import { whenMediaDrawerReady } from './src/media-drawer.mjs';
+// v15.18: 온조 마스터 스위치(구독 모듈 권한) — onjo.kr /api/tenants/:slug/entitlements 실시간 연동(30초 캐시)
+import { getEntitlements, attachEntitlements } from './src/entitlements.mjs';
+import { suspendedPage } from './src/views/admin.mjs';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -331,11 +334,20 @@ async function handle(req, res) {
       return redirect(res, '/admin/login');
     }
     ctx.user = user;
+    // v15.18: 온조 마스터 스위치(구독 모듈 권한) — onjo.kr 고객사·권한을 30초 캐시로 읽어
+    //   구독 모듈(출입처 수신·배너 제작·영상(컷) 제작) 메뉴·접근을 켜고 끈다. 값은 user 객체에 비열거로 붙인다.
+    ctx.entitlements = await getEntitlements(ctx);
+    attachEntitlements(user, ctx.entitlements);
     // v14.55: 역할별 관리자 접근 제어 — 일반독자(reader)는 /admin/* 전체 403.
     //   · reporter(기자): 대시보드·본인 기사 작성/편집(등록대기 저장만)·사진 자르기/대리·AI 원문 추출 + manage_banners ON 일 때만 배너 경로.
     //   · admin(고객사 관리자): 표준 관리자 메뉴(기사·배너·카테고리·제보·의견·설정·회원 권한) + layout 잠금 화면. 타입/플랜/API키 재발급은 hq 전용.
     //   · hq(온조 본사): 전체.
     const role = normalizeRole(user.role);
+    // v15.18: 이용 일시정지(suspended) 고객사 — admin·reporter 관리 화면을 잠근다(로그아웃은 위에서 허용).
+    //   hq(온조 본사)는 일시정지 상태에서도 모든 관리 화면을 정상 이용한다(마스터 권한 보존).
+    if (ctx.entitlements.status === 'suspended' && (role === 'admin' || role === 'reporter')) {
+      return sendHtml(res, 403, suspendedPage({ settings: ctx.settings, user, csrf: user.token }));
+    }
     if (role === 'reader') {
       if (decoded === '/admin/api/body-image') return sendJson(res, 403, { ok: false, error: 'forbidden', message: '권한이 없습니다.' }); // v14.98
       if (decoded === '/admin/api/live') return sendJson(res, 403, { ok: false, error: 'forbidden', message: '권한이 없습니다.' }); // v14.99
@@ -351,11 +363,15 @@ async function handle(req, res) {
       // v14.32: role=admin 고객사 관리자도 표준 관리자 메뉴(기사·배너·카테고리·제보·네티즌 의견·설정·비밀번호)와
       //   본사 전용 잠금 화면(/admin/layout)까지 모두 접근한다. 레이아웃 타입 전환(/admin/type)·플랜(/admin/plan)·
       //   API 키 재발급은 온조 본사(hq) 전용으로 계속 잠근다.
-      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete|preview)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|users(?:\/\d+\/save)?|api(?:\/articles\/search|\/articles\/related-suggest|\/related-recent|\/ai-extract-text|\/body-image|\/live)|settings|password|layout(?:\/(?:unlock|lock))?|private-media\/[A-Za-z0-9.-]+))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
+      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete|preview)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|desk|banner-studio|cut-studio|users(?:\/\d+\/save)?|api(?:\/articles\/search|\/articles\/related-suggest|\/related-recent|\/ai-extract-text|\/body-image|\/live)|settings|password|layout(?:\/(?:unlock|lock))?|private-media\/[A-Za-z0-9.-]+))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
     }
 
     if (method === 'GET') {
       if (decoded === '/admin') return admin.dashboard(ctx);
+      // v15.18: 구독 모듈(출입처 수신·배너 제작·영상(컷) 제작) — admin·hq 전용 · 마스터 스위치 ON 일 때만(핸들러에서 403 게이팅)
+      if (decoded === '/admin/desk') return admin.moduleGet(ctx, 'desk');
+      if (decoded === '/admin/banner-studio') return admin.moduleGet(ctx, 'banner');
+      if (decoded === '/admin/cut-studio') return admin.moduleGet(ctx, 'cut');
       if (decoded === '/admin/articles') return admin.articlesGet(ctx);
       if (decoded === '/admin/articles/new') return admin.editorNew(ctx);
       m = /^\/admin\/articles\/(\d+)\/edit$/.exec(decoded);

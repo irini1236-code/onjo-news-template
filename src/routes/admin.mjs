@@ -19,7 +19,9 @@ import {
 } from '../auth.mjs';
 import { saveMedia, deleteUploadByUrl, tenantStorage, IMAGE_EXTS, MEDIA_EXTS, r2Config, r2DeleteObject, registerPrivateMedia, deletePrivateMediaByUrl, promoteArticleImage, isPrivateMediaUrl, privateMediaName, foreignTenantId, tenantOwnsR2Key, isPrivateIp, hostLooksBlocked, hostResolvesPublic, copyImageToPrivateMedia } from '../uploads.mjs';
 import { MEDIA_CATEGORIES, normalizeMediaCategory, normalizeKeywords, listMedia, getMedia, insertMedia, updateMedia, deleteMedia, mediaPublic } from '../media.mjs';
-import { loginPage, signupPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage, mediaPage, usersPage } from '../views/admin.mjs';
+import { loginPage, signupPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage, mediaPage, usersPage, modulePage } from '../views/admin.mjs';
+// v15.18: 온조 마스터 스위치(구독 모듈 권한) — 출입처 수신·배너 제작·영상(컷) 제작 게이팅
+import { isModuleOn, entitlementsOf } from '../entitlements.mjs';
 // v14.84: 출력대기·엠바고 기사 미리보기 — 실제 독자 기사 화면(renderArticlePage)을 관리자 세션에서 그대로 렌더한다.
 import { renderArticlePage } from '../views/pages.mjs';
 import { docProps as readerDocProps, sideSectionsFor } from './reader.mjs';
@@ -133,6 +135,20 @@ export async function logoutPost(ctx) {
   const fallback = isReader ? '/' : '/admin/login';
   const dest = back.startsWith('/') && !back.startsWith('//') && !back.startsWith('/admin') ? back : fallback;
   return redirect(ctx.res, dest);
+}
+
+/* ------------------- v15.18 구독 모듈(출입처 수신·배너 제작·영상(컷) 제작) ------------------- */
+
+// admin·hq 전용 · 온조 마스터 스위치(entitlements)에서 해당 모듈이 ON 일 때만 페이지를 보여 준다.
+// OFF 거나 권한이 없으면 서버에서 403 Forbidden 으로 차단한다(직접 URL 접근 포함).
+export function moduleGet(ctx, key) {
+  if (!canAccessAdmin(ctx.user)) return forbidden(ctx.res);
+  const role = normalizeRole(ctx.user.role);
+  if (role !== 'admin' && role !== 'hq') return forbidden(ctx.res);
+  const ent = ctx.entitlements || entitlementsOf(ctx.user);
+  if (!isModuleOn(ent, key)) return forbidden(ctx.res);
+  const html = modulePage({ settings: ctx.settings, user: ctx.user, csrf: ctx.user.token, query: ctx.query, entitlements: ent, moduleKey: key });
+  sendHtml(ctx.res, 200, html);
 }
 
 /* ---------------------------------- dashboard ---------------------------------- */

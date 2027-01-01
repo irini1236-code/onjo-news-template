@@ -12,6 +12,8 @@ import { ZUM_SECTIONS, RANKEY_CHANNELS, rankeyConfigured } from '../syndication.
 import { isProtectedAdBanner, ADSENSE_LOCK_BADGE, ADSENSE_DELETE_LOCK_TITLE } from '../ad-guard.mjs'; // v14.87: 애드센스 수익광고 배너 삭제 보호 잠금
 import { liveView, parseLiveUrl, normalizeLiveAutoOffHours, normalizeLiveChannelId, liveWavesSvg } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 카드 · v15.16: ON AIR 전파 물결 아이콘
 import { WATERMARK_POSITIONS, WATERMARK_SIZES, WATERMARK_OPACITY, WATERMARK_SITE_LOGO, WATERMARK_LOGO_TONES, watermarkFromSettings, normalizeWatermarkPosition, normalizeWatermarkSize, clampWatermarkOpacity } from '../watermark.mjs'; // v15.12: 사진 워터마크 설정·기사별 체크 · v15.13: 로고 색상 톤
+// v15.18: 온조 마스터 스위치(구독 모듈 권한) — onjo.kr 권한이 ON 인 모듈만 사이드바·화면에 나타난다(OFF 는 흔적 0).
+import { isModuleOn, entitlementsOf } from '../entitlements.mjs';
 
 export const BRAND_PRESETS = [
   { name: '딥네이비', hex: '#1E3A8A' },
@@ -126,6 +128,10 @@ const NAV = [
   { key: 'dash', href: '/admin', label: '대시보드' },
   { key: 'articles', href: '/admin/articles', label: '기사 관리' },
   { key: 'new', href: '/admin/articles/new', label: '새 기사 작성' },
+  // v15.18: 구독 모듈 3종(관리자 admin·본사 hq 전용) — 온조 마스터 스위치 ON 일 때만 메뉴가 출력된다.
+  { key: 'desk', href: '/admin/desk', label: '출입처 수신', module: 'desk' },
+  { key: 'bannerStudio', href: '/admin/banner-studio', label: '배너 제작', module: 'banner' },
+  { key: 'cutStudio', href: '/admin/cut-studio', label: '영상(컷) 제작', module: 'cut' },
   { key: 'media', href: '/admin/media', label: '📷 사진방' },
   { key: 'banners', href: '/admin/banners', label: '배너 관리' },
   { key: 'categories', href: '/admin/categories', label: '카테고리' },
@@ -154,7 +160,10 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
   // v14.55: 역할별 사이드바 — 기자(reporter)는 대시보드·기사·새 기사 + (manage_banners ON 일 때만) 배너 관리.
   //   회원·권한 관리 및 설정·카테고리·제보·의견은 admin/hq 전용. 온조 본사(hq)는 사이드바에 ‘온조 본사 관리’ 배지를 표시한다.
   const role = normalizeRole(user && user.role);
+  const ent = entitlementsOf(user);
   const navItems = NAV.filter((n) => {
+    // v15.18: 구독 모듈 메뉴 — admin·hq 전용, 마스터 스위치 ON 일 때만. OFF 면 <a> 자체를 출력하지 않는다(흔적 0).
+    if (n.module) return (role === 'admin' || role === 'hq') && isModuleOn(ent, n.module);
     if (role === 'reporter') {
       if (['dash', 'articles', 'new'].includes(n.key)) return true;
       if (n.key === 'banners') return hasPerm(user, 'manage_banners');
@@ -204,6 +213,98 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
   </div>
 </div>
 <script src="/assets/admin.js?v=27" defer></script>
+</body>
+</html>`;
+}
+
+/* ------------------------- v15.18 구독 모듈 페이지(연동 준비 중) ------------------------- */
+
+// 온조 마스터 스위치(구독 모듈) 3종 — ON 일 때만 메뉴·페이지가 열린다.
+//  · 아직 실행 기능은 연결하지 않았다(가짜 실행 버튼 없음). 추후 엔진·3축 분류 연결 예정임을 정직하게 안내한다.
+//  · 권한 ON 확인 배지 · limits(ai_monthly_limit / storage_limit_gb) 실제 값을 그대로 보여 준다.
+export const ENTITLEMENT_MODULE_PAGES = {
+  desk: {
+    key: 'desk', title: '출입처 수신', summary: '출입처(보도자료) 메일을 받아 기사 초안으로 정리하는 온조 데스크의 수신 모듈입니다.',
+    steps: ['출입처 메일 수신함 연결', '엔진·3축 분류 연결', '기사 초안 전달'],
+  },
+  banner: {
+    key: 'banner', title: '배너 제작', summary: '시안·로고·문구에서 배너 이미지를 만들어 주는 온조 배너 제작 모듈입니다.',
+    steps: ['배너 시안·로고 분석 연결', '문구·디자인 자동 생성 연결', '배너 관리로 바로 올리기'],
+  },
+  cut: {
+    key: 'cut', title: '영상(컷) 제작', summary: '기사·영상을 세로 쇼츠로 만들어 주는 온조 컷 제작 모듈입니다.',
+    steps: ['기사·영상 원본 불러오기 연결', '장면·자막·음성 자동 제작 연결', '쇼츠 출력 연결'],
+  },
+};
+
+export function modulePage({ settings, user, csrf, query, entitlements, moduleKey }) {
+  const info = ENTITLEMENT_MODULE_PAGES[moduleKey];
+  if (!info) return '';
+  const ent = entitlements || entitlementsOf(user);
+  const lim = (ent && ent.limits) || {};
+  const fmtLimit = (v, unit) => (v === null || v === undefined ? '확인 중' : `${nfmt(v)}${unit}`);
+  const aiLimit = fmtLimit(lim.ai_monthly_limit, '건');
+  const storageLimit = fmtLimit(lim.storage_limit_gb, 'GB');
+  const entName = ent && ent.name ? String(ent.name) : '';
+  const entSlug = ent && ent.slug ? String(ent.slug) : '';
+  const body = `
+  <section class="adm-card" id="moduleStudio" data-module="${esc(info.key)}" data-module-state="on">
+    <header class="adm-card-head"><h2>${esc(info.title)}</h2><span class="plan-badge">권한 ON</span></header>
+    <p class="adm-hint" style="font-size:13.5px;color:#334155;line-height:1.7;margin:0 0 12px">${esc(info.summary)}</p>
+    <div style="margin:0 0 12px;padding:14px 16px;border:1px dashed #cbd5e1;border-radius:12px;background:#f8fafc">
+      <strong style="display:block;font-size:14px;color:#0f172a">연동 준비 중</strong>
+      <p class="adm-hint" style="margin:6px 0 0">아직 실행 화면은 연결되지 않았습니다. 추후 온조 엔진·3축 분류와 연결되면 이곳에서 바로 사용할 수 있습니다.</p>
+      <ul style="margin:8px 0 0;padding-left:18px;font-size:12.5px;color:#475569;line-height:1.8">${info.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
+    </div>
+    <dl class="kv">
+      <dt>구독 권한</dt><dd>ON — 온조 본사 마스터 스위치 확인됨</dd>
+      <dt>AI 월 한도</dt><dd>${esc(aiLimit)}</dd>
+      <dt>저장 용량</dt><dd>${esc(storageLimit)}</dd>
+      <dt>고객사</dt><dd>${esc(entName || settings.site_name || '')}${entSlug ? ` (${esc(entSlug)})` : ''}</dd>
+    </dl>
+  </section>`;
+  return adminShell({ settings, user, csrf, title: info.title, active: info.key === 'banner' ? 'bannerStudio' : (info.key === 'cut' ? 'cutStudio' : 'desk'), body, query });
+}
+
+// v15.18: 구독 일시정지(suspended) 안내 — admin·reporter 전용 잠금 화면(로그아웃은 허용). hq(본사)는 이 화면을 보지 않는다.
+export function suspendedPage({ settings, user, csrf }) {
+  const siteName = (settings && settings.site_name) || '관리자';
+  const style = adminPaletteStyle(settings || {});
+  const who = user && (user.displayName || user.username) ? String(user.displayName || user.username) : '';
+  return `<!doctype html>
+<html lang="ko" style="${style}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>이용 일시정지 · ${esc(siteName)} 관리자</title>
+<link rel="stylesheet" href="/assets/admin.css?v=42">
+<style>
+  .adm-susp-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 28px 16px; background: #f1f5f9; }
+  .adm-susp-card { width: 100%; max-width: 460px; background: #fff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 34px 28px; text-align: center; box-shadow: 0 18px 40px rgba(15,23,42,.10); }
+  .adm-susp-mark { display: inline-block; padding: 4px 12px; border-radius: 999px; background: #fef2f2; color: #b91c1c; font-size: 12px; font-weight: 700; }
+  .adm-susp-card h1 { margin: 14px 0 8px; font-size: 21px; line-height: 1.4; color: #0f172a; }
+  .adm-susp-card p { margin: 6px 0; font-size: 14px; color: #475569; line-height: 1.7; }
+  .adm-susp-card strong { color: #0f172a; }
+  .adm-susp-foot { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .adm-susp-foot .btn-adm { min-width: 140px; }
+  .adm-susp-who { font-size: 12px; color: #94a3b8; }
+</style>
+</head>
+<body class="adm-body">
+<main class="adm-susp-wrap">
+  <div class="adm-susp-card" id="suspendedNotice">
+    <span class="adm-susp-mark">일시정지</span>
+    <h1>이용 일시정지 — 온조 본사 문의</h1>
+    <p><strong>${esc(siteName)}</strong> 관리자 이용이 현재 일시정지 상태입니다.</p>
+    <p>자세한 내용은 <strong>온조 본사</strong>에 문의해 주세요.</p>
+    <div class="adm-susp-foot">
+      <a class="btn-adm btn-adm-ghost" href="/">사이트 보기</a>
+      <form method="post" action="/admin/logout"><input type="hidden" name="_csrf" value="${esc(csrf || '')}"><button type="submit" class="btn-adm btn-adm-ghost">로그아웃</button></form>
+      ${who ? `<span class="adm-susp-who">${esc(who)}</span>` : ''}
+    </div>
+  </div>
+</main>
 </body>
 </html>`;
 }
