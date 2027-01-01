@@ -15,7 +15,7 @@ const rule = (sel) => {
 const alpha = (s) => parseFloat(s);
 
 /* 0) 캐시 버스터 v71 */
-assert.ok(layout.includes('/assets/style.css?v=75'), 'layout: style.css?v=75');
+assert.ok(layout.includes('/assets/style.css?v=76'), 'layout: style.css?v=76');
 assert.ok(!layout.includes('/assets/style.css?v=70'), 'layout: old v70 removed');
 
 /* 1) 4개 스킨 그라데이션 — 높이 28~30% · 하단 알파 .60~.66 */

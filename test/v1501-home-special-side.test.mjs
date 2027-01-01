@@ -3,7 +3,7 @@
 //      썸네일 없이 제목 위주 2~3건(1~2줄 말줄임) · 큰 카드 판(feed-cat-grid)은 그 자리에서 사라진다
 //   ② 카테고리 피드 compact 는 side 모듈로 묶여 home-band-side 안에 렌더 · 뒤따르는 main 모듈(탑뉴스·현장n이슈)과 2단 밴드
 //   ③ 피드 히어로 오른쪽 롤링 카드의 1,2,3(01/02/03) 번호 제거 · 제목 살짝 위로(패딩 20→32px · 모바일 12→22px) · 그라데이션 30→32%
-//   ④ style.css?v=75 · 관리자 /admin/layout 저장 경로에서도 compact 옵션 보존
+//   ④ style.css?v=76 · 관리자 /admin/layout 저장 경로에서도 compact 옵션 보존
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -47,11 +47,12 @@ assert.equal(HOME_MODULE_BY_TYPE.cat_feed.kind, 'main', '카탈로그 kind 는 m
 const homeSrc = read('src/views/home.mjs');
 assert.ok(homeSrc.includes('export function feedSideCatBox'), 'home: feedSideCatBox');
 assert.ok(homeSrc.includes("data-side-cat=") && homeSrc.includes('side-mini-list') && homeSrc.includes('side-mini-title'), 'home: 컴팩트 상자 마크업');
+assert.ok(homeSrc.includes('fsm-badge') && homeSrc.includes('side-mini-thumb') && homeSrc.includes("i === 0 ? ' is-lead' : ''"), 'v15.02: 시그니처 배지·첫 기사 16:9 썸네일');
 assert.ok(homeSrc.includes("kind === 'side'") || homeSrc.includes("? 'side' :"), 'home: compact → side 모듈 kind');
 assert.ok(homeSrc.includes("m.type === 'cat_feed' && opts.compact"), 'home: compact 판정');
 assert.ok(!homeSrc.includes('fh-item-no') && !homeSrc.includes('fh-item-meta'), 'home: 히어로 오른쪽 번호(01/02/03) 제거');
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=75'), 'layout: style.css?v=75');
+assert.ok(layoutSrc.includes('/assets/style.css?v=76'), 'layout: style.css?v=76');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=74'), 'layout: v74 제거');
 const css = read('src/public/style.css');
 assert.ok(/\.fh-copy \{[^}]*padding: 0 28px 32px;/.test(css), '.fh-copy 데스크톱 — 제목 12px 위로(20→32px)');
@@ -191,7 +192,7 @@ try {
   assert.equal(r.status, 200, 'feed home 200');
   let html = r.html;
   assert.ok(html.includes('class="home home-feed"'), 'D타입 피드 홈');
-  assert.ok(html.includes('/assets/style.css?v=75'), 'style.css?v=75');
+  assert.ok(html.includes('/assets/style.css?v=76'), 'style.css?v=76');
   // 2단 밴드: 사이드 = 기관 배너 → 기획·특집(컴팩트) → 많이 본 뉴스(+제보)
   const sideStart = html.indexOf('<aside class="home-band-side');
   assert.ok(sideStart > 0, 'home-band-side 존재');
@@ -207,12 +208,14 @@ try {
   const miniStart = side.indexOf('<section class="side-box feed-side-mini"');
   assert.ok(miniStart >= 0, 'feed-side-mini 상자');
   const mini = side.slice(miniStart, side.indexOf('</section>', miniStart));
-  const miniItems = [...mini.matchAll(/<li class="side-mini-item"><a href="\/article\/(\d+)"><span class="side-mini-title">([^<]+)<\/span><\/a><\/li>/g)];
+  const miniItems = [...mini.matchAll(/<li class="side-mini-item(?: is-lead)?"><a href="\/article\/(\d+)">(?:<span class="side-mini-thumb">[\s\S]*?<\/span>)?<span class="side-mini-title">([^<]+)<\/span><\/a><\/li>/g)];
   assert.equal(miniItems.length, 3, '컴팩트 상자 제목 3건');
   assert.ok(mini.includes('data-side-cat="special"') && mini.includes('aria-label="기획·특집"'), '상자 data-side-cat · 이름');
   assert.ok(mini.includes('href="/category/special"') && mini.includes('더보기'), '상자 머리 제목·더보기 → /category/special');
-  assert.ok(mini.includes('<h3><a href="/category/special">기획·특집</a></h3>'), '상자 제목이 카테고리 링크');
-  assert.ok(!mini.includes('<img') && !mini.includes('feed-card-thumb'), '큰 썸네일·카드 없음(제목 위주)');
+  assert.ok(mini.includes('<h3><span class="fsm-badge" aria-hidden="true">SPECIAL</span><a href="/category/special">기획·특집</a></h3>'), '상자 제목이 카테고리 링크');
+  assert.ok(mini.includes('<li class="side-mini-item is-lead"><a href="/article/304"><span class="side-mini-thumb"><img'), 'v15.02: 첫 기사만 16:9 썸네일');
+  assert.equal((mini.match(/<span class="side-mini-thumb">/g) || []).length, 1, 'v15.02: 썸네일은 첫 기사 1장만');
+  assert.ok(!mini.includes('feed-card-thumb'), '큰 카드 없음(사이드 컴팩트 상자)');
   assert.ok(miniItems.every((m) => m[2].startsWith('[기획 ')), '기획·특집 기사만');
   // 최신 3건(304, 303, 302) 이 순서대로 — 305(가장 오래)는 빠진다
   assert.deepEqual(miniItems.map((m) => Number(m[1])), [304, 303, 302], '최신 3건만(오래된 305·301 제외)');
@@ -249,7 +252,7 @@ try {
   setDb('home_modules', JSON.stringify(mods5));
   r = await getPage('/');
   assert.equal(r.status, 200);
-  assert.equal([...r.html.slice(r.html.indexOf('<section class="side-box feed-side-mini"')).matchAll(/<li class="side-mini-item">/g)].length, 3, 'count 5여도 컴팩트는 최대 3건');
+  assert.equal([...r.html.slice(r.html.indexOf('<section class="side-box feed-side-mini"')).matchAll(/<li class="side-mini-item[ "]/g)].length, 3, 'count 5여도 컴팩트는 최대 3건');
 
   /* (c) compact=false — 기존 큰 카드 판 그대로(회귀 방지) · 사이드 순서 복원 */
   const modsOff = MODULES.map((m) => (m.id === 'cat:special' ? { ...m, opts: { ...m.opts, compact: false } } : m));
@@ -312,4 +315,4 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-console.log('PASS: v15.01 기획·특집 우측 컴팩트(많이 본 뉴스 위) · 뉴스 판 위로 · 히어로 번호 제거 · 제목 12px 위로 · style.css?v=75');
+console.log('PASS: v15.01 기획·특집 우측 컴팩트(많이 본 뉴스 위) · 뉴스 판 위로 · 히어로 번호 제거 · 제목 12px 위로 · style.css?v=76');

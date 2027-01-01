@@ -15,7 +15,7 @@ const rule = (sel) => {
 };
 
 /* 0) 캐시 버스터 — 스타일시트가 새로 받아지도록 v71 */
-assert.ok(layout.includes('/assets/style.css?v=75'), 'layout: style.css?v=75');
+assert.ok(layout.includes('/assets/style.css?v=76'), 'layout: style.css?v=76');
 assert.ok(!layout.includes('/assets/style.css?v=70'), 'layout: old v70 removed');
 for (const sel of ['roll-shade', 'brief-lead-shade', 'fh-shade', 'hc-bodies']) {
   assert.ok(home.includes(`class="${sel}"`), `home.mjs uses .${sel}`);

@@ -22,7 +22,7 @@ const adminView = read('src/views/admin.mjs');
 const adminRoute = read('src/routes/admin.mjs');
 
 /* ---------------------------------- 0) 캐시 버스터 ---------------------------------- */
-assert.ok(layout.includes('/assets/style.css?v=75'), 'style.css?v=69');
+assert.ok(layout.includes('/assets/style.css?v=76'), 'style.css?v=69');
 assert.ok(!layout.includes('/assets/style.css?v=68'), 'old style v66 removed');
 
 /* ---------------------------------- 1) 지역 키 (topNewsRegionKey) ---------------------------------- */

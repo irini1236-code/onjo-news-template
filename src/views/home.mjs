@@ -958,12 +958,13 @@ export function feedSideCatBox(sec, settings = null, count = 3) {
   const list = sectionBlockPick(articles || [], 0).slice(0, Math.max(2, Math.min(3, Number(count) || 3)));
   if (!list.length) return '';
   const href = categoryHref(settings, cat.slug);
+  // v15.02: 사이드바 시그니처 '기획·특집' 상자 — SPECIAL 배지 + 1번째 기사만 16:9 썸네일, 나머지는 제목만(2~3건)
   return `<section class="side-box feed-side-mini" data-side-cat="${esc(cat.slug)}" aria-label="${esc(cat.name)}">
         <header class="side-box-head">
-          <div class="sb-title"><h3><a href="${href}">${esc(cat.name)}</a></h3></div>
+          <div class="sb-title"><h3><span class="fsm-badge" aria-hidden="true">SPECIAL</span><a href="${href}">${esc(cat.name)}</a></h3></div>
           <a class="side-mini-more" href="${href}">더보기 ${ICON.chevron}</a>
         </header>
-        <ul class="side-mini-list">${list.map((a) => `<li class="side-mini-item"><a href="/article/${a.id}"><span class="side-mini-title">${esc(a.title)}</span></a></li>`).join('')}</ul>
+        <ul class="side-mini-list">${list.map((a, i) => `<li class="side-mini-item${i === 0 ? ' is-lead' : ''}"><a href="/article/${a.id}">${i === 0 ? `<span class="side-mini-thumb">${thumbHtml(a)}</span>` : ''}<span class="side-mini-title">${esc(a.title)}</span></a></li>`).join('')}</ul>
       </section>`;
 }
 

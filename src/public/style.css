@@ -2918,3 +2918,309 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   .side-mini-item a { padding: 8px 0; }
   .side-mini-title { font-size: 14.5px; }
 }
+
+/* ==========================================================================
+   v15.02 — 메인·서브면 옅은 회색 판 분리 + 3px 브랜드 포인트 바 (고급 뉴스룸 통일)
+   · 옅은 회색 판(#F6F8FB) ↔ 흰 판(#FFFFFF) 교차 · 진한 회색/어두운 테두리 없음
+   · v15.01 배치·치수(기획·특집 우측 컴팩트 · 뉴스 판 위로 · 헤드라인 · 시사픽 1440/1,070×490) 100% 보존
+   ========================================================================== */
+:root {
+  --v15-band: #F6F8FB;
+  --v15-band-line: #E9EEF5;
+  --v15-card-line: #E6EAF2;
+  --v15-meta: #64748B;
+  /* v15.02: 홈 섹션 '판' 사이 공통 간격 — 굿뉴스365 · 시사픽 · 템플릿(4스킨) 모두 같은 리듬 */
+  --home-band-gap: 48px;
+}
+@media (max-width: 680px) {
+  :root { --home-band-gap: 30px; }
+}
+
+/* ---------------------------------- ① 섹션 머리글 — 왼쪽 3px 브랜드 포인트 바 ---------------------------------- */
+/* 사선 5px 막대 → 곧은 3px 포인트 바 · 제목은 진한 먹색(#111827) */
+.sec-head h2 { color: var(--ink); }
+.sec-head h2::before { width: 3px; height: 20px; border-radius: 2px; background: var(--brand); transform: none; }
+.sec-head.sm h2::before { width: 3px; height: 16px; }
+.side-box-head h3 { color: var(--ink); }
+.side-box-head h3::before { width: 3px; height: 15px; border-radius: 2px; background: var(--brand); transform: none; }
+.feed-head h2,
+.mag-head h2,
+.brief-sec-head h2 { display: flex; align-items: center; gap: 11px; color: var(--ink); }
+.feed-head h2::before,
+.mag-head h2::before,
+.brief-sec-head h2::before { content: ''; flex: none; width: 3px; height: .8em; min-height: 17px; border-radius: 2px; background: var(--brand); }
+.feed-local-head h3 { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.feed-local-head h3::before { content: ''; flex: none; width: 3px; height: 14px; border-radius: 2px; background: var(--brand); }
+/* 어두운 영상 판 안에서는 밝은 톤의 브랜드 바 */
+.home-feed .video-theater .feed-head h2::before,
+.home-feed .feed-media.video-section .feed-head h2::before,
+.home-magazine .mag-gallery-block.video-section .mag-head h2::before,
+.home-classic .video-section .sec-head h2::before,
+.home-briefing .video-section .sec-head h2::before,
+.home-briefing .video-section .brief-sec-head h2::before { background: var(--brand-mid); }
+
+/* 메타·요약은 차분한 그레이(#64748B)로 — 알록달록한 색 최소화 */
+.page-desc, .page-desc-sub, .lc-meta, .lc-date, .lc-sum, .lc-excerpt,
+.feed-card-sum, .card-sum, .art-meta, .copyright-line, .ps-meta,
+.vt-card-sum, .bf-sum, .tn-card-cat { color: var(--v15-meta); }
+
+/* ---------------------------------- ② D타입(굿뉴스365) 메인 — 옅은 회색 판 ↔ 흰 판 교차 ---------------------------------- */
+.home-feed .home-modules > .home-band,
+.home-feed .home-modules > .home-module[data-module-id="top_news"],
+.home-feed .home-modules > .home-module[data-module-id="region_grid"],
+.home-feed .home-modules > .home-module[data-module-id="opinion_cols"],
+.home-feed .home-modules > .home-module[data-module-id="photo_showcase"],
+.home-feed .home-modules > .home-module[data-module-id="bottom_widgets"] {
+  padding: 34px 28px 36px;
+  border: 1px solid var(--v15-band-line);
+  border-radius: 28px;
+  background: var(--v15-band);
+}
+.home-feed .home-band-main { gap: var(--home-band-gap); }
+/* 왼쪽 메인(탑뉴스·현장n이슈) 여백·사진 비율을 살짝 여유 있게 — 오른쪽 사이드바(기획·특집 강조 카드)와 바닥선을 딱 맞춘다 */
+.home-feed .home-band-main .feed-head.sm { margin-bottom: 18px; }
+.home-feed .home-band-main .tn-grid { gap: 34px 22px; }
+.home-feed .home-band-main .tn-card-thumb { aspect-ratio: 4 / 3; }
+.home-feed .home-band-main .feed-cat-grid { gap: 46px 26px; }
+.home-feed .home-band-main .feed-cat-grid .feed-card.is-lead .feed-card-thumb { aspect-ratio: 4 / 3; }
+.home-feed .home-band-main .feed-cat-grid .feed-card:not(.is-lead) .feed-card-thumb { aspect-ratio: 4 / 3; }
+.home-feed .home-band-main .feed-card-body { padding-top: 16px; }
+/* 홈 모듈 판 사이 간격 — 공통 변수 하나로 통일 (굿뉴스TV ↔ 뉴스 · 굿라이프 ↔ 포토 · 포토 ↔ 광고 포함) */
+.home-feed .home-modules { gap: var(--home-band-gap); }
+.home-feed .home-bottom-ad { padding-top: 0; }
+
+/* 2단 밴드 오른쪽 사이드바 — 회색 판 위의 흰 카드 */
+.home-feed .home-band-side .side-box:not(.report-cta) { padding: 16px 16px 10px; border: 1px solid var(--v15-card-line); border-radius: 20px; background: #fff; }
+.home-feed .home-band-side .side-box:not(.report-cta) > .side-box-head { margin-bottom: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--v15-card-line); }
+
+/* 뉴스 4칸 판 — 회색 판 위의 흰 칸 카드 */
+.home-feed .feed-local-col { padding: 20px 18px 14px; border: 1px solid var(--v15-card-line); border-radius: 20px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .03); }
+.home-feed .feed-local-list { border-top-color: var(--v15-card-line); }
+.home-feed .feed-local-list li a { border-bottom-color: var(--v15-card-line); }
+
+/* 포토 판 — 회색 판 위 사진 + 흰 캡션 카드 */
+.home-feed .feed-photo .ps-copies { margin-top: 14px; padding: 16px 20px 18px; border: 1px solid var(--v15-card-line); border-radius: 20px; background: #fff; }
+.home-feed .feed-photo .ps-meta { color: var(--v15-meta); }
+
+/* ---------------------------------- ③ 사이드바 시그니처 '기획·특집' 컴팩트 상자 ---------------------------------- */
+/* 연한 브랜드 틴트 + 상단 3px 브랜드 선 + SPECIAL 포인트 배지 + 첫 기사 16:9 썸네일 */
+.feed-side-col .feed-side-mini {
+  position: relative; overflow: hidden;
+  padding: 19px 16px 8px;
+  border: 1px solid var(--brand-soft);
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--brand-tint) 0%, #ffffff 62%);
+  box-shadow: 0 12px 28px -24px rgba(15, 23, 42, .5);
+}
+.feed-side-col .feed-side-mini::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--brand); }
+.feed-side-col .feed-side-mini .side-box-head { align-items: center; margin-bottom: 6px; padding-bottom: 9px; border-bottom: 1px solid var(--brand-soft); }
+.feed-side-col .feed-side-mini .side-box-head h3 { gap: 7px; font-size: 15.5px; }
+.feed-side-col .feed-side-mini .side-box-head h3::before { display: none; }
+.fsm-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 6px; background: var(--brand); color: var(--on-brand); font-size: 9.5px; font-weight: 800; letter-spacing: .12em; line-height: 1; white-space: nowrap; }
+.side-mini-item { border-bottom: 1px solid var(--brand-soft); }
+.side-mini-item:last-child { border-bottom: 0; }
+.side-mini-item a { display: block; padding: 7px 0; }
+.side-mini-item.is-lead a { padding: 2px 0 12px; }
+.side-mini-thumb { position: relative; display: block; aspect-ratio: 16 / 9; margin-bottom: 10px; border-radius: 12px; overflow: hidden; background: var(--bg-soft); box-shadow: 0 8px 18px -14px rgba(15, 23, 42, .45); }
+.side-mini-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .6s var(--ease); }
+.side-mini-item.is-lead a:hover .side-mini-thumb img { transform: scale(1.05); }
+.side-mini-thumb .thumb-ph { font-size: 18px; }
+.side-mini-thumb .tb { position: absolute; left: 8px; top: 8px; }
+.side-mini-item.is-lead .side-mini-title { font-size: 15px; font-weight: 700; line-height: 1.36; letter-spacing: -0.03em; }
+.side-mini-item.is-lead a:hover .side-mini-title { color: var(--brand); }
+
+/* ---------------------------------- ④ B타입(시사픽) 메인 — 옅은 회색 판 교차 ---------------------------------- */
+/* 판 사이 간격 — 공통 변수 하나로 통일 */
+.home-magazine .mag-shell { margin-top: var(--home-band-gap); }
+.home-magazine .home-main { display: flex; flex-direction: column; gap: var(--home-band-gap); }
+.home-magazine .home-main > * { margin-top: 0; }
+.home-magazine .home-main > .mag-strip,
+.home-magazine .home-main > .mag-mid-ad { padding-top: 0; }
+.home-magazine .home-main > .mag-mid-ad { padding-bottom: 0; }
+.home-magazine .mag-gallery-block + .mag-gallery-block { margin-top: var(--home-band-gap); padding-top: 0; border-top: 0; }
+.home-magazine .mag-full-sections { display: flex; flex-direction: column; gap: var(--home-band-gap); margin-top: var(--home-band-gap); }
+.home-magazine .mag-full-sections > * { margin-top: 0; }
+.home-magazine .mag-wide-section { margin-top: 0; }
+.home-magazine .mag-bottom-ad { margin-top: var(--home-band-gap); padding-top: 0; }
+.home-magazine .mag-section.latest-section,
+.home-magazine .mag-wide-section:nth-child(even),
+.home-magazine .mag-cats,
+.home-magazine .region-section[data-parent="local"] {
+  padding: 30px 26px 32px;
+  border: 1px solid var(--v15-band-line);
+  border-radius: 28px;
+  background: var(--v15-band);
+}
+.home-magazine .mag-wide-section .mag-head { padding-bottom: 12px; border-bottom: 1px solid var(--v15-card-line); }
+.home-magazine .mag-side .side-box:not(.report-cta) { padding: 16px 16px 10px; border: 1px solid var(--v15-card-line); border-radius: 20px; background: #fff; }
+.home-magazine .mag-side .side-box:not(.report-cta) > .side-box-head { margin-bottom: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--v15-card-line); }
+.home-magazine .mag-cats .mag-cat-block { padding: 20px 18px 12px; border: 1px solid var(--v15-card-line); border-radius: 20px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .03); }
+.home-magazine .mag-cats .mag-cat-block .mag-head { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--v15-card-line); }
+/* 타입 B 뉴스/지역 멀티 칼럼(회색 판) 안의 흰 칸 카드 */
+.home-magazine .region-section[data-parent="local"] .region-col { padding: 20px 18px 14px; border: 1px solid var(--v15-card-line); border-radius: 20px; background: #fff; }
+
+/* ---------------------------------- ⑤ A·C 타입 공통 — 주요 판 옅은 회색 분리 ---------------------------------- */
+/* 홈 섹션 판 사이 간격 — 공통 변수로 통일 */
+.section { margin-top: var(--home-band-gap); }
+.full-sections .cats-section:first-child, .full-sections .region-section:first-child, .full-sections > .section:first-child { margin-top: var(--home-band-gap); }
+.brief-layout + .region-section { margin-top: var(--home-band-gap); }
+.home-classic .home-mid-ad, .home-classic .home-bottom-ad,
+.home-briefing .home-mid-ad, .home-briefing .home-bottom-ad { margin-top: var(--home-band-gap); padding-top: 0; }
+.home-classic .section.latest-section,
+.home-classic .cats-section,
+.home-classic .region-section,
+.home-briefing .section.latest-section,
+.home-briefing .cats-section,
+.home-briefing .region-section {
+  padding: 30px 26px 32px;
+  border: 1px solid var(--v15-band-line);
+  border-radius: 28px;
+  background: var(--v15-band);
+}
+.home-classic .cats-section .cat-block .sec-head { border-bottom-color: var(--v15-card-line); }
+
+/* ---------------------------------- ⑥ 기사 상세 — 옅은 회색 바탕 + 흰 기사 카드 ---------------------------------- */
+.page-article main.article-page { padding: 26px 0 72px; background: var(--v15-band); }
+body.page-article:not(.type-magazine) .article-page .container { max-width: 1280px; }
+.page-article .article-layout { gap: 40px; margin-top: 0; }
+.page-article .article-main {
+  width: 100%; max-width: none;
+  padding: 30px 36px 34px;
+  border: 1px solid var(--v15-card-line);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 16px 36px -28px rgba(15, 23, 42, .22);
+}
+body.page-article.type-magazine .article-main { max-width: 900px; }
+.page-article .article-side > .side-box:not(.report-cta) { border-color: var(--v15-card-line); border-radius: 20px; box-shadow: 0 1px 2px rgba(15, 23, 42, .03); }
+.page-article .article-side > .side-box:not(.report-cta) > .side-box-head { border-bottom-color: var(--v15-card-line); }
+.page-article .breadcrumb { margin-bottom: 16px; color: var(--v15-meta); }
+.page-article .art-meta { border-bottom-color: var(--v15-card-line); }
+.page-article .art-ending { border-bottom-color: var(--v15-card-line); }
+.page-article .related-list, .page-article .related-li { border-color: var(--v15-card-line); }
+.page-article .copyright-line { color: var(--v15-meta); }
+
+/* ---------------------------------- ⑦ 목록·전체기사·검색·영상·포토 서브면 ---------------------------------- */
+body.page-category main.listing-page,
+body.page-articles main.listing-page,
+body.page-media main.listing-page,
+body.page-search main.listing-page { background: var(--v15-band); padding: 24px 0 72px; }
+/* 상단 섹션 헤더 — 흰 카드 + 3px 브랜드 포인트 바 */
+.listing-page .page-head { margin: 0 0 20px; padding: 24px 28px 22px; border: 1px solid var(--v15-card-line); border-radius: 22px; background: #fff; }
+.listing-page .page-head h1 { display: flex; align-items: center; gap: 12px; margin: 0 0 4px; color: var(--ink); }
+.listing-page .page-head h1::before { content: ''; flex: none; width: 3px; height: .82em; min-height: 22px; border-radius: 2px; background: var(--brand); }
+.listing-page .page-head .cat-chips { margin-top: 12px; }
+.listing-page .page-head .cat-chip { border-color: var(--v15-card-line); background: var(--v15-band); }
+.listing-page .page-head .cat-chip:hover { border-color: var(--brand-mid); background: var(--brand-tint); color: var(--brand); }
+.listing-page .page-head .cat-chip.is-active { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+/* 목록 행 — 흰 카드 + 넉넉한 줄간격 + 옅은 헤어라인 + 호버 강조 */
+.listing-page .list-cards { padding: 6px 26px 8px; border: 1px solid var(--v15-card-line); border-radius: 22px; background: #fff; }
+.listing-page .list-card { padding: 26px 12px; border-bottom: 1px solid var(--v15-card-line); border-radius: 14px; transition: background .15s var(--ease); }
+.listing-page .list-card:first-child { padding-top: 22px; }
+.listing-page .list-card:last-child { border-bottom: 0; }
+.listing-page .list-card:hover { background: var(--v15-band); }
+.listing-page .lc-title { color: var(--ink); }
+.listing-page .lc-thumb { border-radius: 14px; }
+.listing-page .empty-box { border: 1px solid var(--v15-card-line); border-radius: 22px; background: #fff; }
+.listing-page .listing-side > .side-box:not(.report-cta) { border-color: var(--v15-card-line); border-radius: 20px; box-shadow: 0 1px 2px rgba(15, 23, 42, .03); }
+.listing-page .listing-side > .side-box:not(.report-cta) > .side-box-head { border-bottom-color: var(--v15-card-line); }
+.listing-page .pagination { margin-top: 26px; }
+.listing-page .pg-num, .listing-page .pg-prev, .listing-page .pg-next { background: #fff; border: 1px solid var(--v15-card-line); }
+.listing-page .pg-num:hover, .listing-page .pg-prev:hover, .listing-page .pg-next:hover { background: var(--brand-tint); }
+.listing-page .pg-num.is-active { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+/* 검색 폼 */
+.listing-page .search-big input { border-color: var(--v15-card-line); background: var(--v15-band); }
+.listing-page .search-big input:focus { background: #fff; }
+
+/* 영상판(/category/video) — v15.00 롱폼/쇼츠 구조 그대로, 옅은 회색 섹션 밴드 + 카드 여백 통일 */
+.listing-page.video-list-page .vt-head-plain .page-head { margin-bottom: 14px; }
+.vt-theater .page-head { padding: 10px 0 8px; border: 0; border-radius: 0; background: transparent; }
+.vt-theater .page-head h1 { margin: 0 0 2px; font-size: clamp(28px, 2.8vw, 34px); color: #fff; }
+.vt-theater .page-head h1::before { background: var(--brand-mid); }
+.vt-theater .page-head .page-desc { color: rgba(255, 255, 255, .72); }
+.vt-theater-page .vt-theater-body { padding-top: 30px; padding-bottom: 6px; }
+.video-list-page .vt-sec-head { padding: 4px 2px 12px; border-bottom-color: var(--v15-card-line); }
+.video-list-page .vt-card .vt-card-body { padding-top: 12px; }
+.video-list-page .vt-card .vt-thumb { border-radius: 16px; box-shadow: 0 12px 26px -22px rgba(15, 23, 42, .45); }
+.video-list-page .vt-grid-theater .vt-card .vt-thumb { border-radius: 20px; }
+.video-list-page .vt-feature { padding: 24px 24px 26px; border: 1px solid var(--v15-card-line); border-radius: 22px; background: #fff; }
+.video-list-page .empty-box { border: 1px solid var(--v15-card-line); border-radius: 22px; background: #fff; }
+
+/* ---------------------------------- ⑧ '뉴스' 4열 판 규격 통일 — 4열 칼각 정렬 ---------------------------------- */
+/* 대표 사진: 공통 16/10 비율 + 은은한 1px #E5E7EB 테두리(흰 배경 오피니언 증명사진도 메워 보임) */
+.home-feed .feed-local-lead .feed-card-thumb,
+.region-thumb { border: 1px solid #E5E7EB; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+/* D타입 뉴스 4열: 오피니언 열도 다른 열과 똑같은 세로 카드(사진 16/10 → 2줄 제목)로 통일 */
+.home-feed .feed-local-col.is-opinion .feed-local-lead,
+.home-feed .feed-local-col[data-region="opinion"] .feed-local-lead { display: block; }
+.home-feed .feed-local-col.is-opinion .feed-local-lead .feed-card-thumb,
+.home-feed .feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-thumb { flex: none; width: 100%; height: auto; aspect-ratio: 16 / 10; border-radius: 14px; }
+.home-feed .feed-local-col.is-opinion .feed-local-lead .feed-card-body,
+.home-feed .feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-body { padding-top: 10px; }
+.home-feed .feed-local-col.is-opinion .feed-local-lead .feed-card-title,
+.home-feed .feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-title { min-height: 2.72em; font-size: 15.5px; line-height: 1.36; }
+/* 대표 기사 제목: 2줄 고정(min-height) — 1줄짜리도 2줄 높이를 확보해 아래 구분선·목록 시작 Y좌표 일치 */
+.home-feed .feed-local-lead .feed-card-title { min-height: 2.72em; }
+.region-title { min-height: 2.8em; }
+/* 제목만 있는 목록 행: 동일 min-height + 2줄 말줄임 + 깔끔한 수평 구분선 */
+.home-feed .feed-local-title { min-height: 2.88em; }
+.region-li a { min-height: 2.84em; }
+.home-feed .feed-local-list li a,
+.region-li { border-bottom-color: #E5E7EB; }
+
+/* v15.02+: 시사픽(B타입) 오른쪽 사이드바 '오피니언 · 칼럼' — 옅은 하늘빛 판 + 상단 3px 브랜드 선 */
+.home-magazine .mag-side .side-box.opinion-box { position: relative; overflow: hidden; padding: 19px 16px 10px; border: 1px solid #DCE4EE; border-radius: 10px; background: #F6F9FC; }
+.home-magazine .mag-side .side-box.opinion-box::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--brand); }
+.home-magazine .mag-side .opinion-box > .side-box-head { border-bottom-color: #DCE4EE; }
+.home-magazine .mag-side .opinion-box .opinion-list li a { border-bottom-color: #DCE4EE; }
+
+/* ---------------------------------- 반응형 — 모바일 390px 가로 넘침 0 ---------------------------------- */
+@media (max-width: 1120px) {
+  .home-feed .home-modules > .home-band,
+  .home-feed .home-modules > .home-module[data-module-id="top_news"],
+  .home-feed .home-modules > .home-module[data-module-id="region_grid"],
+  .home-feed .home-modules > .home-module[data-module-id="opinion_cols"],
+  .home-feed .home-modules > .home-module[data-module-id="photo_showcase"],
+  .home-feed .home-modules > .home-module[data-module-id="bottom_widgets"] { padding: 26px 20px 28px; border-radius: 24px; }
+  .page-article .article-layout { gap: 28px; }
+  .listing-page .list-cards { padding: 4px 16px 6px; }
+}
+@media (max-width: 680px) {
+  .home-feed .home-modules > .home-band,
+  .home-feed .home-modules > .home-module[data-module-id="top_news"],
+  .home-feed .home-modules > .home-module[data-module-id="region_grid"],
+  .home-feed .home-modules > .home-module[data-module-id="opinion_cols"],
+  .home-feed .home-modules > .home-module[data-module-id="photo_showcase"],
+  .home-feed .home-modules > .home-module[data-module-id="bottom_widgets"] { padding: 18px 13px 20px; border-radius: 20px; }
+  .home-feed .home-band-main { gap: var(--home-band-gap); }
+  .home-feed .feed-local-col { padding: 16px 14px 12px; border-radius: 16px; }
+  .home-feed .feed-photo .ps-copies { padding: 13px 14px 15px; border-radius: 16px; }
+  .home-feed .home-band-side .side-box:not(.report-cta) { border-radius: 16px; }
+  .feed-side-col .feed-side-mini { padding: 16px 14px 6px; border-radius: 16px; }
+  .side-mini-item.is-lead .side-mini-title { font-size: 14.5px; }
+  .home-magazine .mag-section.latest-section,
+  .home-magazine .mag-wide-section:nth-child(even),
+  .home-magazine .mag-cats,
+  .home-magazine .region-section[data-parent="local"],
+  .home-classic .section.latest-section,
+  .home-classic .cats-section,
+  .home-classic .region-section,
+  .home-briefing .section.latest-section,
+  .home-briefing .cats-section,
+  .home-briefing .region-section { padding: 20px 14px 22px; border-radius: 20px; }
+  .home-magazine .mag-side .side-box:not(.report-cta) { border-radius: 16px; }
+  .page-article main.article-page { padding: 14px 0 48px; }
+  .page-article .article-main { padding: 20px 16px 24px; border-radius: 16px; }
+  .page-article .article-side > .side-box:not(.report-cta) { border-radius: 16px; }
+  body.page-category main.listing-page,
+  body.page-articles main.listing-page,
+  body.page-media main.listing-page,
+  body.page-search main.listing-page { padding: 14px 0 48px; }
+  .listing-page .page-head { margin-bottom: 14px; padding: 18px 16px 16px; border-radius: 16px; }
+  .listing-page .page-head h1 { gap: 10px; }
+  .listing-page .list-cards { padding: 2px 12px 4px; border-radius: 16px; }
+  .listing-page .list-card { padding: 17px 4px; }
+  .listing-page .list-card:first-child { padding-top: 15px; }
+  .video-list-page .vt-feature { padding: 16px 14px 18px; border-radius: 16px; }
+  .vt-theater-page .vt-theater-body { padding-top: 20px; }
+}
