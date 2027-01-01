@@ -15,7 +15,7 @@ const rule = (sel) => {
 };
 
 /* 0) 캐시 버스터 — 스타일시트가 새로 받아지도록 v71 */
-assert.ok(layout.includes('/assets/style.css?v=74'), 'layout: style.css?v=74');
+assert.ok(layout.includes('/assets/style.css?v=75'), 'layout: style.css?v=75');
 assert.ok(!layout.includes('/assets/style.css?v=70'), 'layout: old v70 removed');
 for (const sel of ['roll-shade', 'brief-lead-shade', 'fh-shade', 'hc-bodies']) {
   assert.ok(home.includes(`class="${sel}"`), `home.mjs uses .${sel}`);
@@ -38,7 +38,7 @@ assert.ok(css.includes('.brief-lead-shade { height: 34%; }'), 'brief-lead-shade 
 
 /* 3) Type D 피드(.fh-shade, 굿뉴스365) — 아래 30%만 · 하단 .64 · 위쪽 완전 투명 */
 const fh = rule('.fh-shade');
-assert.ok(fh.includes('height: 30%'), 'fh-shade height 30%');
+assert.ok(fh.includes('height: 32%'), 'fh-shade height 32% (v15.01: 제목 12px 위로 → 30→32%)');
 assert.ok(fh.includes('linear-gradient(to top, rgba(10, 18, 36, 0.64) 0%, rgba(10, 18, 36, 0.50) 30%, rgba(10, 18, 36, 0.36) 55%, rgba(10, 18, 36, 0.16) 80%, rgba(10, 18, 36, 0) 100%)'), 'fh-shade gradient');
 assert.ok(!fh.includes('0.72)'), 'fh-shade bottom no longer 0.72');
 

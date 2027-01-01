@@ -1537,7 +1537,7 @@ function homeModuleRow(m, categories, pos) {
   return `<li class="hm-item${m.on === false ? ' is-off' : ''}" data-hm-id="${esc(m.id)}" data-hm-type="${esc(m.type)}"${m.type === 'cat_feed' ? ` data-hm-slug="${esc(m.slug || '')}"` : ''}>
         <span class="hm-pos" data-hm-pos>${pos}</span>
         <div class="hm-info">
-          <strong class="hm-name">${esc(label)} <em class="hm-kind">${esc((HOME_MODULE_BY_TYPE[m.type] || {}).kind === 'side' ? '오른쪽 사이드' : ((HOME_MODULE_BY_TYPE[m.type] || {}).kind === 'full' ? '전체 폭' : '본문 칼럼'))}</em></strong>
+          <strong class="hm-name">${esc(label)} <em class="hm-kind">${esc(((m.type === 'cat_feed' && m.opts && m.opts.compact) ? 'side' : (HOME_MODULE_BY_TYPE[m.type] || {}).kind) === 'side' ? '오른쪽 사이드' : ((HOME_MODULE_BY_TYPE[m.type] || {}).kind === 'full' ? '전체 폭' : '본문 칼럼'))}</em></strong>
           <small class="hm-desc">${esc(def.desc || '')}</small>
           ${optsHtml ? `<div class="hm-opts">${optsHtml}</div>` : ''}
         </div>

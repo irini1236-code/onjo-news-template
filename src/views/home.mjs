@@ -640,7 +640,6 @@ function feedHero(leads, opts = {}) {
         <a class="fh-item-link" href="/article/${a.id}"${i === 0 ? ' aria-current="true"' : ''}>
           <span class="fh-item-thumb">${thumbHtml(a)}</span>
           <span class="fh-item-body">
-            <span class="fh-item-meta"><span class="fh-item-no">${String(i + 1).padStart(2, '0')}</span></span>
             <span class="fh-item-title">${esc(a.title)}</span>${sub ? `
             <span class="fh-item-sub">${esc(sub)}</span>` : ''}
           </span>
@@ -951,6 +950,23 @@ function feedCatSection(section, settings = null, count = 5) {
       </section>`;
 }
 
+// v15.01: 오른쪽 사이드바용 컴팩트 카테고리 상자 — 기획·특집처럼 1년에 몇 회만 나오는 코너를
+//   큰 카드 판(3열) 대신 300px 사이드바에 ‘많이 본 뉴스’ 위 등으로 작게 — 썸네일 없이 제목 위주 2~3건(1~2줄 말줄임).
+export function feedSideCatBox(sec, settings = null, count = 3) {
+  const { cat, articles } = sec || {};
+  if (!cat) return '';
+  const list = sectionBlockPick(articles || [], 0).slice(0, Math.max(2, Math.min(3, Number(count) || 3)));
+  if (!list.length) return '';
+  const href = categoryHref(settings, cat.slug);
+  return `<section class="side-box feed-side-mini" data-side-cat="${esc(cat.slug)}" aria-label="${esc(cat.name)}">
+        <header class="side-box-head">
+          <div class="sb-title"><h3><a href="${href}">${esc(cat.name)}</a></h3></div>
+          <a class="side-mini-more" href="${href}">더보기 ${ICON.chevron}</a>
+        </header>
+        <ul class="side-mini-list">${list.map((a) => `<li class="side-mini-item"><a href="/article/${a.id}"><span class="side-mini-title">${esc(a.title)}</span></a></li>`).join('')}</ul>
+      </section>`;
+}
+
 // v14.15 D타입 기자수첩·칼럼 2열 블록 — PC 2열 나란히(모바일 1열). 각 칸: 첫 기사 1건만 사진+제목, 아래 제목만 5건(총 6건).
 function feedOpinionCols(sections, settings = null) {
   const cols = (sections || []).filter((s) => s.articles && s.articles.length).slice(0, 2);
@@ -1014,8 +1030,9 @@ function feedRegionBlock(blocks, settings = null) {
 function renderFeedModule(m, d) {
   const { settings, banners, photos, videos, opinions, rankingList } = d;
   const def = HOME_MODULE_BY_TYPE[m.type];
-  const kind = def ? def.kind : 'main';
   const opts = m.opts || {};
+  // v15.01: 카테고리 피드의 ‘우측 컴팩트’ 옵션 — 큰 카드 판 대신 오른쪽 사이드바의 제목 상자(2~3건)로 그리고, side 모듈로 묶는다.
+  const kind = (m.type === 'cat_feed' && opts.compact) ? 'side' : (def ? def.kind : 'main');
   const editorial = d.editorial || pickFeedEditorial(d, editorialCounts(d.modules || []));
   const strip = bannerSlot('strip', banners);
   const sectionBanner = bannerSlot('section', banners);
@@ -1057,6 +1074,10 @@ function renderFeedModule(m, d) {
       const sec = (d.sections || []).find((s) => s.cat && s.cat.slug === slug && !(s.children && s.children.length));
       if (!sec) return null;
       if (d.videoCat && slug === d.videoCat.slug) return null;
+      if (opts.compact) {
+        const html = feedSideCatBox(sec, settings, Math.max(2, Math.min(3, Number(opts.count) || 3)));
+        return html ? { kind, html } : null;
+      }
       const html = feedCatSection(sec, settings, opts.count);
       return html ? { kind, html } : null;
     }

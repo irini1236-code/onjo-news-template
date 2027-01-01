@@ -60,9 +60,11 @@ export const HOME_MODULE_CATALOG = [
   },
   {
     type: 'cat_feed', label: '카테고리 피드', kind: 'main', perCategory: true,
-    desc: '카테고리별 기사 피드(대표 카드 1 + 일반 카드) — 카테고리 이름·링크 자동',
+    desc: '카테고리별 기사 피드(대표 카드 1 + 일반 카드) — 카테고리 이름·링크 자동 · 컴팩트를 켜면 우측 사이드바 2~3건 제목 상자',
     opts: [
       { key: 'count', label: '기사 수', type: 'number', min: 3, max: 8, step: 1, def: 5 },
+      // v15.01: 우측 컴팩트 — 큰 카드 판 대신 오른쪽 사이드바(많이 본 뉴스 위 등)에 제목 위주 2~3건 상자로 보여 준다(기획·특집 등).
+      { key: 'compact', label: '우측 컴팩트 상자 (사이드바 · 2~3건 제목만)', type: 'bool', def: false },
     ],
   },
   {

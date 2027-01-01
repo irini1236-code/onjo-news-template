@@ -15,7 +15,7 @@ const rule = (sel) => {
 const alpha = (s) => parseFloat(s);
 
 /* 0) 캐시 버스터 v71 */
-assert.ok(layout.includes('/assets/style.css?v=74'), 'layout: style.css?v=74');
+assert.ok(layout.includes('/assets/style.css?v=75'), 'layout: style.css?v=75');
 assert.ok(!layout.includes('/assets/style.css?v=70'), 'layout: old v70 removed');
 
 /* 1) 4개 스킨 그라데이션 — 높이 28~30% · 하단 알파 .60~.66 */
@@ -42,7 +42,7 @@ assert.ok(briefStops[0][0] >= 0.60 && briefStops[0][0] <= 0.66, 'brief bottom al
 assert.ok(mid(briefStops) >= 0.35 && mid(briefStops) <= 0.42, 'brief mid(50%) alpha within .35~.42');
 
 const fh = rule('.fh-shade');
-assert.ok(fh.includes('height: 30%'), 'fh-shade height 30%');
+assert.ok(fh.includes('height: 32%'), 'fh-shade height 32% (v15.01: 제목 12px 위로 → 30→32%)');
 assert.ok(fh.includes('linear-gradient(to top, rgba(10, 18, 36, 0.64) 0%, rgba(10, 18, 36, 0.50) 30%, rgba(10, 18, 36, 0.36) 55%, rgba(10, 18, 36, 0.16) 80%, rgba(10, 18, 36, 0) 100%)'), 'fh-shade gradient');
 const fhStops = [...fh.matchAll(/rgba\([^)]*,\s*([\d.]+)\)\s+(\d+)%/g)].map((m) => [alpha(m[1]), +m[2]]);
 assert.ok(fhStops[0][0] >= 0.60 && fhStops[0][0] <= 0.66, 'fh bottom alpha within .60~.66');

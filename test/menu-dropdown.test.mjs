@@ -16,10 +16,10 @@ assert.match(css, /\.submenu-dropdown \.submenu-link:hover[^{]*\{ background: rg
 // 꽉 찬 흰색 배경은 없어졌다
 assert.doesNotMatch(css, /\.submenu-dropdown \{[^}]*background: #fff;/);
 
-// 2) B타입 컨테이너 1320px 정중앙
-assert.match(css, /\.type-magazine \.container:not\(\.wide\):not\(\.topbar-in\), \.type-magazine \.container\.wide, \.type-magazine \.topbar-in \{ max-width: 1320px;/);
-assert.match(css, /\.type-magazine \.listing-page \.container \{ max-width: 1320px;/);
-assert.match(css, /\.type-magazine \.article-page \.container \{ max-width: 1320px;/);
+// 2) B타입 컨테이너 1440px 정중앙 (v15.01: 1320→1440)
+assert.match(css, /\.type-magazine \.container:not\(\.wide\):not\(\.topbar-in\), \.type-magazine \.container\.wide, \.type-magazine \.topbar-in \{ max-width: 1440px;/);
+assert.match(css, /\.type-magazine \.listing-page \.container \{ max-width: 1440px;/);
+assert.match(css, /\.type-magazine \.article-page \.container \{ max-width: 1440px;/);
 // D타입(굿뉴스365)이 쓰는 .container.wide 기본값은 그대로 1440px
 assert.match(css, /\.container\.wide \{ max-width: 1440px;/);
 
@@ -27,7 +27,7 @@ assert.match(css, /\.container\.wide \{ max-width: 1440px;/);
 assert.equal(youtubeThumbUrl('dyaSHoljQjY'), 'https://i.ytimg.com/vi/dyaSHoljQjY/hqdefault.jpg');
 assert.equal(youtubeThumbUrl(''), '');
 // 스타일시트 캐시 버전 +1
-assert.ok(layoutSrc.includes('/assets/style.css?v=74'));
+assert.ok(layoutSrc.includes('/assets/style.css?v=75'));
 assert.ok(!layoutSrc.includes('/assets/style.css?v=60'));
 
 // 본문 iframe만 있는 옛 영상 기사도 ID를 뽑는다

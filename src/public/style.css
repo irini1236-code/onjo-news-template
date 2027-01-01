@@ -752,13 +752,14 @@ a.chip:hover { background: var(--brand-soft); }
 /* ==========================================================================
    HOME — Type B: magazine (모던 와이드형, 1440px wide)
    ========================================================================== */
-/* v14.28: B타입(모던 와이드) 전체 컨테이너 — 1440→1320px 정중앙 대칭(1440 화면 기준 좌우 여백 60px). topbar·마스트·메뉴·티커·홈·목록·기사·푸터 공통. */
-.type-magazine .container:not(.wide):not(.topbar-in), .type-magazine .container.wide, .type-magazine .topbar-in { max-width: 1320px; padding-left: 20px; padding-right: 20px; margin-left: auto; margin-right: auto; }
+/* v15.01: B타입(모던 와이드) 전체 컨테이너 — 1320→1440px(굿뉴스365와 같은 폭)로 확대. topbar·마스트·메뉴·티커·홈·목록·기사·푸터 공통. */
+.type-magazine .container:not(.wide):not(.topbar-in), .type-magazine .container.wide, .type-magazine .topbar-in { max-width: 1440px; padding-left: 20px; padding-right: 20px; margin-left: auto; margin-right: auto; }
 .type-magazine .home { padding-bottom: 0; }
 .type-magazine .site-footer { margin-top: 68px; }
 /* Type B: OTN뉴스식 와이드 롤링 헤드라인 — 왼쪽 큰 사진(하단 제목 오버레이) + 오른쪽 5개 탭, 6초 간격 자동 롤링 */
 .mag-roll { padding: 10px 0 0; }
-.mag-roll-in { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: stretch; }
+/* v15.01: 와이드 히어로 오른쪽 탭 목록 360→310px — 왼쪽 롤링 포스터를 ~900→~1,070px 로 확대(높이 490px 유지) */
+.mag-roll-in { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 20px; align-items: stretch; }
 .roll-stage { position: relative; height: 490px; border-radius: 6px; overflow: hidden; background: #0b1220; color: #fff; }
 .roll-slide { position: absolute; inset: 0; display: block; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .55s var(--ease); }
 .roll-slide.is-active { opacity: 1; visibility: visible; pointer-events: auto; z-index: 1; }
@@ -1004,7 +1005,7 @@ a.chip:hover { background: var(--brand-soft); }
 .search-big .btn { border-radius: 14px; }
 
 /* type variations on listing pages */
-.type-magazine .listing-page .container { max-width: 1320px; padding: 0 20px; }
+.type-magazine .listing-page .container { max-width: 1440px; padding: 0 20px; }
 .type-magazine .listing-layout { grid-template-columns: minmax(0, 1fr) 360px; gap: 48px; }
 .type-magazine .list-card { grid-template-columns: 330px minmax(0, 1fr); gap: 28px; padding: 26px 0; }
 .type-magazine .lc-title { font-size: 25px; }
@@ -1112,7 +1113,7 @@ a.chip:hover { background: var(--brand-soft); }
    ARTICLE DETAIL
    ========================================================================== */
 .article-page { padding: 10px 0 72px; }
-.type-magazine .article-page .container { max-width: 1320px; padding: 0 20px; }
+.type-magazine .article-page .container { max-width: 1440px; padding: 0 20px; }
 .article-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 48px; margin-top: 18px; }
 .article { min-width: 0; max-width: 840px; --art-fs: 18px; }
 .type-magazine .article { max-width: 900px; }
@@ -1672,9 +1673,9 @@ a.chip:hover { background: var(--brand-soft); }
 /* v14.19: 어두운 면이 사진 높이의 절반 넘게 올라와 답답하다는 지시 — 높이 60→36% · alpha 낮춤(0.88→0.80 · 0.45→0.36).
    하단 흰 제목·요약 가독성은 제목 그림자(text-shadow)와 은은한 바닥 음영이 받쳐 준다. */
 /* v14.97: 헤드라인 검은 그라데이션 더 낮고 더 밝게 — 맨 아래 30% 구간만(위 70% 완전 투명) · 하단 .64 · 중간 .38@50% → 0 */
-.fh-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; z-index: 1; pointer-events: none; background: linear-gradient(to top, rgba(10, 18, 36, 0.64) 0%, rgba(10, 18, 36, 0.50) 30%, rgba(10, 18, 36, 0.36) 55%, rgba(10, 18, 36, 0.16) 80%, rgba(10, 18, 36, 0) 100%); }
+.fh-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 32%; z-index: 1; pointer-events: none; background: linear-gradient(to top, rgba(10, 18, 36, 0.64) 0%, rgba(10, 18, 36, 0.50) 30%, rgba(10, 18, 36, 0.36) 55%, rgba(10, 18, 36, 0.16) 80%, rgba(10, 18, 36, 0) 100%); }
 /* 글씨는 사진 안 하단에만 — 레이어는 클릭을 통과시켜 사진(기사)으로 가게 하고, 링크만 클릭을 받는다 */
-.fh-copy { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 0 28px 20px; pointer-events: none; color: #fff; }
+.fh-copy { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 0 28px 32px; pointer-events: none; color: #fff; }
 .fh-title { font-size: clamp(28px, 4vw, 32px); font-weight: 900; line-height: 1.2; letter-spacing: -0.04em; color: #fff; text-wrap: balance; text-shadow: 0 2px 14px rgba(0, 0, 0, .55), 0 1px 4px rgba(0, 0, 0, .70), 0 0 12px rgba(0, 0, 0, .35); }
 .fh-title a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; pointer-events: auto; }
 .fh-title a:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -1693,9 +1694,7 @@ a.chip:hover { background: var(--brand-soft); }
 .fh-item-thumb { position: relative; flex: none; width: 86px; border-radius: 8px; overflow: hidden; background: var(--bg-soft); }
 .fh-item-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .fh-item-thumb .thumb-ph { position: absolute; inset: 0; font-size: 14px; }
-.fh-item-body { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; padding: 0; }
-.fh-item-meta { display: flex; align-items: center; gap: 6px; height: 14px; }
-.fh-item-no { font-family: var(--font-serif); font-size: 11px; font-weight: 900; line-height: 1; color: var(--ink-4); }
+.fh-item-body { display: flex; flex-direction: column; justify-content: center; flex: 1 1 auto; min-width: 0; padding: 0; }
 .fh-item-title { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 1px; font-size: 12.5px; font-weight: 700; line-height: 1.28; letter-spacing: -0.03em; color: var(--ink); transition: color .15s; }
 .fh-item-sub { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; margin-top: 1px; font-size: 12.5px; font-weight: 500; line-height: 1.28; letter-spacing: -0.01em; color: var(--ink-3); }
 .fh-item-link:hover .fh-item-title { color: var(--brand); }
@@ -1703,7 +1702,6 @@ a.chip:hover { background: var(--brand-soft); }
 /* 지금 큰 화면(왼쪽 3/4)에 뜬 기사 — 브랜드색 테두리·왼쪽 강조선·배경 하이라이트·'▶ 노출중' 배지·진행 바 */
 .fh-item.is-active .fh-item-link { border-color: var(--brand); background: var(--brand-tint); box-shadow: 0 12px 26px -18px var(--brand); }
 .fh-item.is-active .fh-item-link::before { transform: scaleY(1); }
-.fh-item.is-active .fh-item-no { color: var(--brand); }
 .fh-item.is-active .fh-item-title { color: var(--brand-deep); }
 .fh-item.is-active .fh-item-bar { opacity: 1; animation: fh-bar 4.8s linear forwards; }
 .feed-hero.is-paused .fh-item.is-active .fh-item-bar { animation-play-state: paused; }
@@ -2069,7 +2067,7 @@ a.chip:hover { background: var(--brand-soft); }
   .fh-main { height: 300px; border-radius: 20px; }
   .fh-box { border-radius: 20px; }
   .fh-photo .tb { left: 14px; top: 14px; }
-  .fh-copy { padding: 0 16px 12px; }
+  .fh-copy { padding: 0 16px 22px; }
   .fh-title { font-size: 22px; line-height: 1.2; }
   .fh-title a { -webkit-line-clamp: 3; }
   .fh-sum { display: none; }
@@ -2897,4 +2895,26 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   .vt-card-shorts .vt-thumb { border-radius: 10px; }
   .vt-card-shorts .vt-play { width: 34px; height: 34px; }
   .vt-card-shorts .vt-card-title { font-size: 13px; }
+}
+
+/* ---------------------------------- v15.01: 우측 사이드 컴팩트 카테고리 상자 (기획·특집 등 연간 소수 코너) ---------------------------------- */
+/* 큰 카드 판 대신 300px 사이드바에서 ‘많이 본 뉴스’ 위에 제목 위주 2~3건으로 작게 — 카드 톤은 많이 본 뉴스와 동일 */
+.feed-side-col .feed-side-mini { padding: 12px 16px 4px; border: 1px solid var(--line); border-radius: 20px; background: #fff; }
+.feed-side-col .feed-side-mini .side-box-head { align-items: center; margin-bottom: 2px; padding-bottom: 8px; }
+.feed-side-col .feed-side-mini .side-box-head h3 { font-size: 15.5px; }
+.feed-side-col .feed-side-mini .side-box-head h3::before { width: 4px; height: 14px; }
+.feed-side-col .feed-side-mini .side-box-head h3 a:hover { color: var(--brand); }
+.side-mini-more { display: inline-flex; align-items: center; gap: 1px; flex: none; font-size: 11.5px; font-weight: 600; color: var(--ink-3); white-space: nowrap; }
+.side-mini-more:hover { color: var(--brand); }
+.side-mini-more svg { width: 12px; height: 12px; }
+.side-mini-list { display: flex; flex-direction: column; }
+.side-mini-item { border-bottom: 1px solid var(--line); }
+.side-mini-item:last-child { border-bottom: 0; }
+.side-mini-item a { display: block; padding: 6px 0; }
+.side-mini-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13.5px; font-weight: 600; line-height: 1.38; letter-spacing: -0.02em; color: var(--ink); }
+.side-mini-item a:hover .side-mini-title { color: var(--brand); }
+@media (max-width: 1120px) {
+  .feed-side-col .feed-side-mini { padding: 12px 14px 6px; border-radius: 16px; }
+  .side-mini-item a { padding: 8px 0; }
+  .side-mini-title { font-size: 14.5px; }
 }
