@@ -19,6 +19,7 @@ import { sendHtml, sendText, redirect, parseRequest, clientIp, isSameOrigin } fr
 import { signupPage } from '../views/admin.mjs';
 import { setThumbBrand, isVideoCategory, videoCategorySlug, normalizeAdsenseClientId, siteUrlOf } from '../views/layout.mjs';
 import { homeCacheKey, homeCacheGet, homeCacheSet, clearHomeCache, readHomeSnapshot, homeSnapshotUsable } from '../home-cache.mjs';
+import { triggerLiveEndedCheck, liveHomeCacheTtlMs } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 자동 OFF(종료 감지)
 
 // v14.81: 스냅샷 응답 뒤 정상 렌더까지의 유예(15초)
 const HOME_SNAPSHOT_TTL_MS = 15_000;
@@ -367,7 +368,10 @@ export function home(ctx, res) {
       : [],
   };
   const html = renderHomePage({ ...docProps(ctx), activeSlug: '', data });
-  if (cacheKey) homeCacheSet(cacheKey, html, ctx.tenant);
+  // v14.99: 🔴 LIVE 생중계 — 켜져 있을 때만 유튜브 종료 여부를 가법게 확인(60초 캐시·2초 타임아웃·비동기·비차단)
+  //        꺼져 있으면 유튜브 요청 0건. 자동 종료 시각이 가까우면 홈 캐시 TTL 도 그 시각에 맞춘다.
+  try { triggerLiveEndedCheck({ db, settings: ctx.settings, tenantSlug: (ctx.tenant && ctx.tenant.slug) || '' }); } catch { /* ignore */ }
+  if (cacheKey) homeCacheSet(cacheKey, html, ctx.tenant, liveHomeCacheTtlMs(ctx.settings));
   sendHtml(res, 200, html, { 'X-Home-Cache': cacheKey ? 'MISS' : 'BYPASS' });
 }
 

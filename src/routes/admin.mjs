@@ -33,6 +33,7 @@ import { notifyArticleChanged, ZUM_SECTIONS } from '../syndication.mjs';
 // v14.86: IndexNow — 설정 화면에 키를 보여 주려고 유효 키를 미리 발급·확인한다
 import { ensureIndexNowKey } from '../indexnow.mjs';
 import { isProtectedAdBanner, adsenseProtectedPayload } from '../ad-guard.mjs'; // v14.87: 애드센스 수익광고 배너 삭제 보호 잠금
+import { liveView, parseLiveUrl, normalizeLiveAutoOffHours, normalizeLiveChannelId, resolveChannelIdFromHandle, resetLiveProbeState } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 원클릭 ON/OFF
 
 function str(v, max = 500) {
   return String(v ?? '').trim().slice(0, max);
@@ -1662,6 +1663,103 @@ export async function apiKeyRegenerate(ctx) {
   if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/settings', '보안 토큰이 확인되지 않았습니다.', true);
   setSetting(ctx.db, 'api_key', generateApiKey());
   return back(ctx.res, '/admin/settings', 'API 키가 재발급되었습니다. 온조 데스크·온조 배너 설정에 새 키를 반영해 주세요.');
+}
+
+/* ---------------------------------- v14.99: 🔴 LIVE 생중계 — 원클릭 ON/OFF · 설정 저장 API ---------------------------------- */
+
+function liveApiReply(ctx, { status = 200, payload, message = '', isErr = false }) {
+  const accept = String((ctx.req && ctx.req.headers && ctx.req.headers.accept) || '');
+  // 브라우저 폼 전송(HTML 허용)은 설정 화면으로 되돌아가고, fetch 등은 JSON 으로 답한다.
+  if (/text\/html/i.test(accept) && !/application\/json/i.test(accept)) return back(ctx.res, '/admin/settings', message, isErr);
+  return sendJson(ctx.res, status, payload);
+}
+
+/** POST /admin/api/live — 🔴 LIVE ON / ■ LIVE OFF / 설정 저장(action=save). 관리자·본사 전용 · CSRF · 홈 캐시 즉시 무효화 */
+export async function liveApi(ctx) {
+  const { req, res, db, user } = ctx;
+  if (!user) return sendJson(res, 401, { ok: false, error: 'unauthorized', message: '로그인이 필요합니다.' });
+  if (!canManageSettings(user)) return sendJson(res, 403, { ok: false, error: 'forbidden', message: '권한이 없습니다.' });
+  if (!isSameOrigin(req)) return sendJson(res, 403, { ok: false, error: 'forbidden', message: 'Forbidden' });
+  const body = await readForm(ctx, 64 * 1024);
+  if (body.error) return sendJson(res, 400, { ok: false, message: '요청을 처리할 수 없습니다.' });
+  const f = body.fields || {};
+  const csrfGiven = String(f._csrf || (req.headers && (req.headers['x-csrf-token'] || req.headers['x-csrf_token'])) || '');
+  if (!checkCsrf(user, { _csrf: csrfGiven })) return sendJson(res, 403, { ok: false, error: 'csrf', message: '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.' });
+  const action = String(f.action || 'save').trim().toLowerCase();
+  if (!['on', 'off', 'save'].includes(action)) return sendJson(res, 400, { ok: false, error: 'bad_action', message: '알 수 없는 요청입니다.' });
+
+  const cur = getAllSettings(db);
+  const now = nowIso();
+  const slug = (ctx.tenant && ctx.tenant.slug) || '';
+  const update = {};
+
+  // 주소 · 채널 ID · 제목 · 타이머 — 보낸 항목만 검증해 저장한다.
+  if (f.live_url !== undefined) {
+    const raw = str(f.live_url, 300);
+    const parsed = parseLiveUrl(raw);
+    if (raw && !parsed.ok) {
+      return liveApiReply(ctx, { status: 400, payload: { ok: false, error: 'invalid_url', message: '유튜브 라이브 주소가 올바르지 않습니다. 예: https://www.youtube.com/@채널/live' }, message: '유튜브 라이브 주소가 올바르지 않습니다. 예: https://www.youtube.com/@채널/live', isErr: true });
+    }
+    update.live_url = parsed.ok ? parsed.watchUrl : '';
+    const curParsed = parseLiveUrl(cur.live_url);
+    const formCid = f.live_channel_id !== undefined ? normalizeLiveChannelId(f.live_channel_id) : '';
+    if (parsed.ok && parsed.kind === 'channel') update.live_channel_id = parsed.channelId;
+    else if (formCid) update.live_channel_id = formCid;
+    else if (f.live_channel_id !== undefined) update.live_channel_id = '';
+    if (parsed.ok && parsed.kind === 'handle' && !formCid) {
+      const sameHandle = curParsed.ok && curParsed.kind === 'handle' && curParsed.handle === parsed.handle;
+      const haveCid = normalizeLiveChannelId(update.live_channel_id !== undefined ? update.live_channel_id : cur.live_channel_id);
+      if (!sameHandle || !haveCid) {
+        // @handle/live 인데 채널 ID 가 없거나 핸들이 바뀜 — 지금 한 번 확인(2.5초 타임아웃 · 실패해도 저장은 계속)
+        try {
+          const resolved = await resolveChannelIdFromHandle(parsed.handle);
+          if (resolved) update.live_channel_id = resolved;
+        } catch { /* ignore */ }
+      }
+    }
+  } else if (f.live_channel_id !== undefined) {
+    update.live_channel_id = normalizeLiveChannelId(f.live_channel_id);
+  }
+  if (f.live_title !== undefined) {
+    update.live_title = String(f.live_title ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 60);
+  }
+  if (f.live_auto_off_hours !== undefined) update.live_auto_off_hours = normalizeLiveAutoOffHours(f.live_auto_off_hours);
+
+  const nextUrl = update.live_url !== undefined ? update.live_url : String(cur.live_url || '');
+  const parsedNext = parseLiveUrl(nextUrl);
+
+  if (action === 'on') {
+    if (!parsedNext.ok) {
+      return liveApiReply(ctx, { status: 400, payload: { ok: false, error: 'invalid_url', message: '유튜브 라이브 주소를 먼저 넣어 주세요. 예: https://www.youtube.com/@채널/live' }, message: '유튜브 라이브 주소를 먼저 넣어 주세요. 예: https://www.youtube.com/@채널/live', isErr: true });
+    }
+    update.live_enabled = '1';
+    update.live_started_at = now; // ON 누른 순간 — 서버가 기록(자동 OFF 타이머 기준)
+  } else if (action === 'off') {
+    update.live_enabled = '0';
+  } else if (action === 'save' && String(cur.live_enabled || '') === '1' && !parsedNext.ok) {
+    return liveApiReply(ctx, { status: 400, payload: { ok: false, error: 'invalid_url', message: '방송 중에는 라이브 주소를 비울 수 없습니다.' }, message: '방송 중에는 라이브 주소를 비울 수 없습니다.', isErr: true });
+  }
+
+  setSettings(db, update);
+  resetLiveProbeState(slug); // 방송 시작·종료 — 생중계 종료 감지 캐시를 비운다(켜자마자 이전 캐시로 OFF 되지 않게)
+  clearHomeCache(slug);       // 홈 캐시 즉시 무효화 — 누르는 즉시 홈에 반영
+
+  const next = getAllSettings(db);
+  const lv = liveView(next);
+  const payload = {
+    ok: true, action,
+    live: !!lv,
+    live_enabled: String(next.live_enabled || '0'),
+    ...(lv ? { title: lv.title, startedAt: lv.startedAt, autoOffAt: lv.autoOffAt, autoOffLabel: lv.autoOffLabel, watchUrl: lv.watchUrl, embedUrl: lv.embedUrl } : {}),
+    live_url: String(next.live_url || ''),
+    live_title: String(next.live_title || ''),
+    live_auto_off_hours: normalizeLiveAutoOffHours(next.live_auto_off_hours),
+    live_channel_id: String(next.live_channel_id || ''),
+  };
+  const message = action === 'on'
+    ? `🔴 LIVE 생중계를 켰습니다.${lv && lv.autoOffLabel ? ` (자동 종료 ${lv.autoOffLabel})` : ''}`
+    : (action === 'off' ? '■ LIVE 생중계를 껐습니다.' : 'LIVE 생중계 설정이 저장되었습니다.');
+  return liveApiReply(ctx, { status: 200, payload, message });
 }
 
 export async function passwordPost(ctx) {

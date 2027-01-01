@@ -164,6 +164,13 @@ export const DEFAULT_SETTINGS = {
   // v14.86: IndexNow 실시간 색인 알림 — 기본 켬 · 키는 비어 있으면 32자리 16진수 자동 발급(환경변수 INDEXNOW_KEY 우선)
   indexnow_enabled: '1',
   indexnow_key: '',
+  // v14.99: 🔴 LIVE 생중계 — 홈 맨 위 16:9 생중계 창 + 자동 OFF 안전장치(기본 OFF · 타이머 기본 2시간)
+  live_enabled: '0',
+  live_url: '',
+  live_title: '',
+  live_started_at: '',
+  live_auto_off_hours: '2',
+  live_channel_id: '',
 };
 
 // v14.25: 마우스 커서를 따라다니는 온조 친구(캐릭터) — work/onjo-web(onjo.kr) mascots 와 동일한 4종.

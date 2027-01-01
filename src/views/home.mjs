@@ -8,6 +8,39 @@ import {
   ICON, bannerSlot, typeBadge, thumbHtml, summaryOf, deviceAllows, bannerDeviceOf,
   cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml, categoryHref, tickerSnsHtml, siteDescription,
 } from './layout.mjs';
+import { liveView } from '../live.mjs';
+
+/* ---------------------------------- v14.99: 🔴 LIVE 생중계 배너 ---------------------------------- */
+
+/**
+ * 헤더·티커 바로 아래, 히어로 위 — 16:9 유튜브 생중계 카드.
+ *  · isLiveActive(settings) 가 true 일 때만 그린다 · 꺼져 있으면 '' (HTML 0바이트 — 기존 홈 레이아웃 그대로).
+ *  · PC: 최대 760px 컴팩트 카드(왼쪽 제목 + 오른쪽 16:9 플레이어) · 접기 버튼
+ *  · 모바일: [접기 ✕] → ‘🔴 LIVE 생중계 중 · 보기 ▸’ 슬림 1줄 띠(sessionStorage 기억) — 기사 보기를 방해하지 않는다
+ */
+export function liveBannerHtml(settings, { wide = false } = {}) {
+  const lv = liveView(settings);
+  if (!lv) return '';
+  const title = esc(lv.title);
+  const frame = lv.embedUrl
+    ? `<div class="live-frame"><iframe src="${esc(lv.embedUrl)}" title="${title} 생중계 영상" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen loading="lazy"></iframe></div>`
+    : `<div class="live-frame live-frame-link"><a href="${esc(lv.watchUrl)}" target="_blank" rel="noopener noreferrer">유튜브에서 생중계 보기 ↗</a></div>`;
+  const note = lv.autoOffLabel ? `자동 종료 ${esc(lv.autoOffLabel)} · 방송이 끝나면 자동으로 사라집니다` : '방송이 끝나면 자동으로 사라집니다';
+  const script = `<script>(function(){var b=document.querySelector('[data-live-banner]');if(!b)return;var K='onjo_live_collapsed';function set(c){b.classList.toggle('is-collapsed',c);try{if(c)sessionStorage.setItem(K,'1');else sessionStorage.removeItem(K);}catch(e){}}try{if(sessionStorage.getItem(K)==='1')set(true);}catch(e){}b.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest?ev.target.closest('[data-live-collapse],[data-live-expand]'):null;if(!t)return;ev.preventDefault();set(t.hasAttribute('data-live-collapse'));});if(!window.fetch)return;var n=0,t=setInterval(function(){if(++n>40){clearInterval(t);return;}fetch('/api/live/status',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok&&j.live===false){clearInterval(t);try{sessionStorage.removeItem(K);}catch(e){}location.reload();}}).catch(function(){});},30000);})();</script>`;
+  return `<div class="container${wide ? ' wide' : ''} live-wrap"><section class="live-banner" data-live-banner aria-label="🔴 LIVE 생중계">
+        <div class="live-bar"><span class="live-badge"><span class="live-dot" aria-hidden="true"></span>🔴 LIVE 생중계 중</span><span class="live-bar-title">${title}</span><button type="button" class="live-expand-btn" data-live-expand aria-label="생중계 창 펼치기">보기 ▸</button></div>
+        <div class="live-card" data-live-card>
+          <div class="live-info">
+            <div class="live-head"><span class="live-badge"><span class="live-dot" aria-hidden="true"></span>🔴 LIVE 생중계 중</span><button type="button" class="live-collapse-btn" data-live-collapse aria-label="생중계 창 접기">접기 ✕</button></div>
+            <h2 class="live-title">${title}</h2>
+            <p class="live-note">${note}</p>
+            <a class="live-yt-link" href="${esc(lv.watchUrl)}" target="_blank" rel="noopener noreferrer">유튜브에서 보기 ↗</a>
+          </div>
+          ${frame}
+        </div>
+        ${script}
+      </section></div>\n    `;
+}
 
 // v14.22: 헤드라인 오른쪽 1/4 롤링 목록 카드 — 제목 아래에 부제(없으면 본문 1줄 요약)를 작고 연한 회색으로 함께 보여 준다.
 //        (큰 3/4 헤드라인 사진 오버레이는 제목만 유지)
@@ -301,7 +334,7 @@ export function classicHome(d) {
         </aside>`;
 
   const body = `<main id="main" class="home home-classic">
-    <div class="container">
+    ${liveBannerHtml(settings)}<div class="container">
       <section class="hero3" aria-label="헤드라인">
         ${heroCarousel}
         ${heroSubsBlock}
@@ -440,7 +473,7 @@ export function magazineHome(d) {
   // 타입 B 와이드형: 맨 아래 다크 밴드 없이 본문 2단(왼쪽 메인 + 오른쪽 사이드바)로 구성하고,
   // 사이드 광고·많이 본 뉴스(7)·오피니언·제보를 오른쪽 사이드바 맨 위로 올린다. 하단은 신문사 소개(푸터)만.
   const body = `<main id="main" class="home home-magazine">
-    ${magazineRoll(roll)}
+    ${liveBannerHtml(settings, { wide: true })}${magazineRoll(roll)}
     ${topBanner ? `<div class="container wide mag-top-ad">${topBanner}</div>` : ''}
     ${videoFull && pos === 'after_hero' ? fullVideoBlock : ''}
     <div class="container wide home-shell mag-shell">
@@ -500,7 +533,7 @@ export function briefingHome(d) {
   const fullVideoBlock = videoFull && videoBlock ? `<div class="brief-full-video full-video-wrap">${videoBlock}</div>` : '';
 
   const body = `<main id="main" class="home home-briefing">
-    <div class="container">
+    ${liveBannerHtml(settings)}<div class="container">
       <div class="brief-layout">
         <div class="brief-main">
           ${(d.hero||[]).length ? `<section class="brief-top">
@@ -1148,7 +1181,7 @@ export function feedHome(d) {
   const bottomHtml = bottomAd ? `<div class="home-module is-full" data-home-module="home_bottom"><div class="strip-wrap feed-strip home-bottom-ad">${bottomAd}</div></div>` : '';
   return `<main id="main" class="home home-feed">
     ${feedTicker(d.tickerItems, settings)}
-    <div class="container">
+    ${liveBannerHtml(settings)}<div class="container">
       <div class="home-modules" data-home-modules>
       ${outHtml.join('\n      ')}
       ${bottomHtml}

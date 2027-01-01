@@ -14,6 +14,7 @@ import { MEDIA_CATEGORIES, MEDIA_AUTO_PRIORITY, normalizeMediaCategory, normaliz
 import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot, getAllSettings, initialViews } from '../db.mjs'; // v14.89: initialViews(신규 기사 초기 조회수)
 import * as store from '../store.mjs';
 import { clearHomeCache } from '../home-cache.mjs';
+import { liveView, triggerLiveEndedCheck } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 상태 API
 // v14.85: 포털 제휴 — 기사 공개·수정·삭제 뒤 뉴스랭키 전송(환경변수 NEWSRANKEY_KEY 있을 때만 · 응답은 막지 않음)
 import { notifyArticleChanged } from '../syndication.mjs';
 import { siteUrlOf } from '../views/layout.mjs';
@@ -1461,6 +1462,25 @@ export async function privateMedia(ctx, res, name) {
 }
 
 /* ---------------------------------- simple HTML fallback ---------------------------------- */
+
+/* ---------------------------------- v14.99: 🔴 LIVE 생중계 상태 API (공개) ---------------------------------- */
+
+/**
+ * GET /api/live/status — 홈에 뜬 생중계 창이 스스로 사라질 수 있게 상태를 알려 준다(가법게 · 즉시).
+ *  · live_enabled==='1' 일 때만 유튜브 종료 감지를 비동기로 건다(꺼져 있으면 유튜브 요청 0건).
+ *  · 응답: { ok:true, live:boolean, title?, autoOffAt?, autoOffLabel?, watchUrl?, embedUrl? }
+ */
+export function liveStatus(ctx, res) {
+  let s = ctx.settings || {};
+  try { s = getAllSettings(ctx.db); } catch { /* ignore */ }
+  try { triggerLiveEndedCheck({ db: ctx.db, settings: s, tenantSlug: (ctx.tenant && ctx.tenant.slug) || '' }); } catch { /* ignore */ }
+  const lv = liveView(s);
+  if (!lv) return sendJson(res, 200, { ok: true, live: false });
+  return sendJson(res, 200, {
+    ok: true, live: true, title: lv.title, kind: lv.kind, startedAt: lv.startedAt, autoOffAt: lv.autoOffAt, autoOffLabel: lv.autoOffLabel,
+    watchUrl: lv.watchUrl, embedUrl: lv.embedUrl,
+  });
+}
 
 export function apiNotFound(ctx, res) {
   sendJson(res, 404, { ok: false, error: 'not_found', message: '존재하지 않는 API 경로입니다.' });
