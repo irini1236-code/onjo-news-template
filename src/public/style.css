@@ -2911,12 +2911,11 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .side-mini-item { border-bottom: 1px solid var(--line); }
 .side-mini-item:last-child { border-bottom: 0; }
 .side-mini-item a { display: block; padding: 6px 0; }
-.side-mini-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13.5px; font-weight: 600; line-height: 1.38; letter-spacing: -0.02em; color: var(--ink); }
+.side-mini-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; font-weight: 500; line-height: 1.42; letter-spacing: -0.01em; color: var(--ink); } /* v15.04: 많이 본 뉴스 목록(.rank-body a 14px/500/1.42)과 같은 글씨 크기 */
 .side-mini-item a:hover .side-mini-title { color: var(--brand); }
 @media (max-width: 1120px) {
   .feed-side-col .feed-side-mini { padding: 12px 14px 6px; border-radius: 16px; }
   .side-mini-item a { padding: 8px 0; }
-  .side-mini-title { font-size: 14.5px; }
 }
 
 /* ==========================================================================
@@ -2990,8 +2989,9 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .home-feed .home-bottom-ad { padding-top: 0; }
 
 /* 2단 밴드 오른쪽 사이드바 — 회색 판 위의 흰 카드 */
-.home-feed .home-band-side .side-box:not(.report-cta) { padding: 16px 16px 10px; border: 1px solid var(--v15-card-line); border-radius: 20px; background: #fff; }
-.home-feed .home-band-side .side-box:not(.report-cta) > .side-box-head { margin-bottom: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--v15-card-line); }
+/* v15.04: 기획·특집(.feed-side-mini)은 브랜드 틴트 카드라 이 흰 카드 규칙에서 제외 — 우선순위에 밀려 흰 바탕으로 죽던 틴트 그라데이션 복구 */
+.home-feed .home-band-side .side-box:not(.report-cta):not(.feed-side-mini) { padding: 16px 16px 10px; border: 1px solid var(--v15-card-line); border-radius: 20px; background: #fff; }
+.home-feed .home-band-side .side-box:not(.report-cta):not(.feed-side-mini) > .side-box-head { margin-bottom: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--v15-card-line); }
 
 /* 뉴스 4칸 판 — 회색 판 위의 흰 칸 카드 */
 .home-feed .feed-local-col { padding: 20px 18px 14px; border: 1px solid var(--v15-card-line); border-radius: 20px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .03); }
@@ -3013,8 +3013,9 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   box-shadow: 0 12px 28px -24px rgba(15, 23, 42, .5);
 }
 .feed-side-col .feed-side-mini::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--brand); }
-.feed-side-col .feed-side-mini .side-box-head { align-items: center; margin-bottom: 6px; padding-bottom: 9px; border-bottom: 1px solid var(--brand-soft); }
-.feed-side-col .feed-side-mini .side-box-head h3 { gap: 7px; font-size: 15.5px; }
+.feed-side-col .feed-side-mini .side-box-head { align-items: center; margin-bottom: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--brand-soft); }
+/* v15.04: 헤더 글씨 크기·굵기·높이를 바로 아래 ‘많이 본 뉴스’(.feed-side-rank .side-box-head h3 18px/700)와 100% 동일하게 */
+.feed-side-col .feed-side-mini .side-box-head h3 { gap: 8px; font-size: 18px; font-weight: 700; line-height: 1.6; letter-spacing: -0.02em; }
 .feed-side-col .feed-side-mini .side-box-head h3::before { display: none; }
 .fsm-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 6px; background: var(--brand); color: var(--on-brand); font-size: 9.5px; font-weight: 800; letter-spacing: .12em; line-height: 1; white-space: nowrap; }
 .side-mini-item { border-bottom: 1px solid var(--brand-soft); }
@@ -3080,16 +3081,17 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .home-classic .cats-section .cat-block .sec-head { border-bottom-color: var(--v15-card-line); }
 
 /* ---------------------------------- ⑥ 기사 상세 — 옅은 회색 바탕 + 흰 기사 카드 ---------------------------------- */
-.page-article main.article-page { padding: 26px 0 72px; background: var(--v15-band); }
+.page-article main.article-page { padding: 26px 0 72px; background: #fff; } /* v15.04: 서브면 회색 판 제거 — 깨끗한 흰 바탕 */
 body.page-article:not(.type-magazine) .article-page .container { max-width: 1280px; }
 .page-article .article-layout { gap: 40px; margin-top: 0; }
+/* v15.04: 감싸는 흰 카드(테두리·둥근 모서리·안쪽 패딩·그림자) 제거 — 활짝 트인 흰 바탕에 본문이 바로 놓인다 */
 .page-article .article-main {
   width: 100%; max-width: none;
-  padding: 30px 36px 34px;
-  border: 1px solid var(--v15-card-line);
-  border-radius: 22px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 16px 36px -28px rgba(15, 23, 42, .22);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 body.page-article.type-magazine .article-main { max-width: 900px; }
 .page-article .article-side > .side-box:not(.report-cta) { border-color: var(--v15-card-line); border-radius: 20px; box-shadow: 0 1px 2px rgba(15, 23, 42, .03); }
@@ -3104,9 +3106,9 @@ body.page-article.type-magazine .article-main { max-width: 900px; }
 body.page-category main.listing-page,
 body.page-articles main.listing-page,
 body.page-media main.listing-page,
-body.page-search main.listing-page { background: var(--v15-band); padding: 24px 0 72px; }
+body.page-search main.listing-page { background: #fff; padding: 24px 0 72px; } /* v15.04: 서브면 회색 판 제거 — 흰 바탕 */
 /* 상단 섹션 헤더 — 흰 카드 + 3px 브랜드 포인트 바 */
-.listing-page .page-head { margin: 0 0 20px; padding: 24px 28px 22px; border: 1px solid var(--v15-card-line); border-radius: 22px; background: #fff; }
+.listing-page .page-head { margin: 0 0 18px; padding: 10px 0 18px; border: 0; border-bottom: 1px solid var(--v15-card-line); border-radius: 0; background: transparent; } /* v15.04: 흰 카드 제거 · 헤어라인만 */
 .listing-page .page-head h1 { display: flex; align-items: center; gap: 12px; margin: 0 0 4px; color: var(--ink); }
 .listing-page .page-head h1::before { content: ''; flex: none; width: 3px; height: .82em; min-height: 22px; border-radius: 2px; background: var(--brand); }
 .listing-page .page-head .cat-chips { margin-top: 12px; }
@@ -3114,12 +3116,14 @@ body.page-search main.listing-page { background: var(--v15-band); padding: 24px 
 .listing-page .page-head .cat-chip:hover { border-color: var(--brand-mid); background: var(--brand-tint); color: var(--brand); }
 .listing-page .page-head .cat-chip.is-active { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
 /* 목록 행 — 흰 카드 + 넉넉한 줄간격 + 옅은 헤어라인 + 호버 강조 */
-.listing-page .list-cards { padding: 6px 26px 8px; border: 1px solid var(--v15-card-line); border-radius: 22px; background: #fff; }
-.listing-page .list-card { padding: 26px 12px; border-bottom: 1px solid var(--v15-card-line); border-radius: 14px; transition: background .15s var(--ease); }
+.listing-page .list-cards { padding: 0; border: 0; border-radius: 0; background: transparent; } /* v15.04: 목록 감싸던 흰 카드 제거 */
+.listing-page .list-card { padding: 26px 14px; border-bottom: 1px solid var(--v15-card-line); border-radius: 14px; transition: background .18s var(--ease), color .18s var(--ease); }
 .listing-page .list-card:first-child { padding-top: 22px; }
 .listing-page .list-card:last-child { border-bottom: 0; }
-.listing-page .list-card:hover { background: var(--v15-band); }
-.listing-page .lc-title { color: var(--ink); }
+/* v15.04: 마우스 호버 — 은은한 옅은 회색 배경(#F4F7FB) + 제목 브랜드 컬러 */
+.listing-page .list-card:hover { background: #F4F7FB; }
+.listing-page .list-card:hover .lc-title, .listing-page .list-card:hover .lc-title a { color: var(--brand); }
+.listing-page .lc-title { color: var(--ink); transition: color .18s var(--ease); }
 .listing-page .lc-thumb { border-radius: 14px; }
 .listing-page .empty-box { border: 1px solid var(--v15-card-line); border-radius: 22px; background: #fff; }
 .listing-page .listing-side > .side-box:not(.report-cta) { border-color: var(--v15-card-line); border-radius: 20px; box-shadow: 0 1px 2px rgba(15, 23, 42, .03); }
@@ -3214,11 +3218,76 @@ body.page-search main.listing-page { background: var(--v15-band); padding: 24px 
   body.page-articles main.listing-page,
   body.page-media main.listing-page,
   body.page-search main.listing-page { padding: 14px 0 48px; }
-  .listing-page .page-head { margin-bottom: 14px; padding: 18px 16px 16px; border-radius: 16px; }
+  .listing-page .page-head { margin-bottom: 12px; padding: 6px 0 14px; border-radius: 0; }
   .listing-page .page-head h1 { gap: 10px; }
-  .listing-page .list-cards { padding: 2px 12px 4px; border-radius: 16px; }
+  .listing-page .list-cards { padding: 0; border-radius: 0; }
   .listing-page .list-card { padding: 17px 4px; }
   .listing-page .list-card:first-child { padding-top: 15px; }
   .video-list-page .vt-feature { padding: 16px 14px 18px; border-radius: 16px; }
   .vt-theater-page .vt-theater-body { padding-top: 20px; }
+}
+
+/* ==========================================================================
+   v15.04 — 홈 영상 독립 모듈(롱폼 16:9 · 쇼츠 9:16 슬림) + 메인 목록 행 호버
+   · v15.03 흰 바탕 2단 밴드 · v15.02 회색 판(뉴스 4열·포토 등)·48px 간격·v15.01 배치 100% 보존
+   ========================================================================== */
+
+/* ---------------------------------- ① 롱폼 영상 모듈 (video_wide) ---------------------------------- */
+/* 어두운 영상 판 스타일(.video-theater) 계승 · 깔끔하고 콤팩트한 16:9 가로 카드 그리드(기본 3장) */
+.home-feed .video-wide { padding: 24px 26px 22px; }
+.home-feed .video-wide .feed-head { margin-bottom: 16px; padding-bottom: 11px; }
+.video-wide .feed-video-grid3 { display: grid; grid-template-columns: repeat(var(--vt-cols, 3), minmax(0, 1fr)); gap: 18px 16px; }
+.video-wide .fv3-card { min-width: 0; }
+.video-wide .fv3-thumb { height: auto; aspect-ratio: 16 / 9; border-radius: 16px; }
+.video-wide .fv3-title { margin-top: 11px; font-size: 16px; line-height: 1.38; }
+
+/* ---------------------------------- ② 쇼츠 모듈 (video_shorts) — 9:16 원길이보다 짧은 슬림 줄 ---------------------------------- */
+/* 3:4 캡 + object-fit: cover — 세로 느낌은 살리고 과하게 길지 않은 카드 · 기본 5장 가로 배열 */
+.feed-shorts {
+  padding: 24px 26px 24px;
+  border: 1px solid var(--v15-card-line);
+  border-radius: 28px;
+  background: #fff;
+}
+.feed-shorts .feed-head { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--v15-card-line); }
+.feed-shorts .feed-head h2 { font-size: 22px; line-height: 1.25; }
+.feed-shorts .feed-more { background: var(--v15-band); }
+.feed-shorts .shorts-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+.feed-shorts .shorts-card { width: auto; min-width: 0; gap: 8px; scroll-snap-align: start; }
+.feed-shorts .shorts-thumb { height: auto; aspect-ratio: 3 / 4; border-radius: 16px; box-shadow: 0 10px 24px -20px rgba(15, 23, 42, .5); }
+.feed-shorts .shorts-title { color: var(--ink); font-size: 14.5px; line-height: 1.4; letter-spacing: -0.02em; }
+.feed-shorts .shorts-meta { font-size: 12px; color: var(--v15-meta); }
+.feed-shorts .shorts-card:hover .shorts-title { color: var(--brand); }
+
+/* ---------------------------------- ③ 메인 목록 행 호버 — 옅은 회색 배경(#F4F7FB) + 제목 브랜드 컬러 ---------------------------------- */
+.home-feed .feed-local-list li a,
+.home-feed .feed-op-list li a {
+  margin: 0 -8px;
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: 10px;
+  transition: background .18s var(--ease), color .18s var(--ease);
+}
+.home-feed .feed-local-list li a:hover,
+.home-feed .feed-op-list li a:hover { background: #F4F7FB; color: var(--brand); }
+.home-feed .feed-local-list li a:hover .feed-local-title,
+.home-feed .feed-op-list li a:hover .feed-op-list-title { color: var(--brand); }
+
+/* ---------------------------------- ④ 반응형 ---------------------------------- */
+@media (max-width: 1120px) {
+  .home-feed .video-wide { padding: 22px 20px 20px; }
+  .feed-shorts { padding: 22px 20px 20px; border-radius: 24px; }
+  .feed-shorts .shorts-row { gap: 14px; }
+}
+@media (max-width: 680px) {
+  .home-feed .video-wide { padding: 18px 14px 14px; border-radius: 24px; }
+  .video-wide .feed-video-grid3 { display: flex; flex-wrap: nowrap; grid-template-columns: none; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; -ms-overflow-style: none; padding: 2px 2px 6px; }
+  .video-wide .feed-video-grid3::-webkit-scrollbar { display: none; }
+  .video-wide .feed-video-grid3 > .fv3-card { flex: 0 0 85%; width: 85%; max-width: 85%; min-width: 0; scroll-snap-align: start; }
+  .video-wide .fv3-title { font-size: 15px; }
+  .feed-shorts { padding: 18px 14px 16px; border-radius: 20px; }
+  .feed-shorts .feed-head h2 { font-size: 20px; }
+  .feed-shorts .shorts-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .feed-shorts .shorts-thumb { border-radius: 14px; }
+  .feed-shorts .shorts-title { font-size: 14px; }
 }

@@ -5,7 +5,7 @@
 //   ④ 홈 섹션 판 사이 공통 간격 변수(--home-band-gap 48px / 모바일 30px) — 4스킨·굿뉴스365·시사픽 동일 리듬
 //   ⑤ 서브면 통일 — 기사 상세 흰 카드 · 목록·검색·영상 옅은 회색 바탕 + 흰 카드 + 포인트 바
 //   ⑥ '뉴스' 4열 판 칼각 정렬 — 대표 사진 16/10 + 1px #E5E7EB 테두리 · 제목 2줄 고정 · 목록 행 min-height
-//   ⑦ style.css?v=77
+//   ⑦ style.css?v=78
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
@@ -13,7 +13,7 @@ const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'ut
 
 /* 1) 캐시 버스터 */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=77'), 'layout: style.css?v=77');
+assert.ok(layoutSrc.includes('/assets/style.css?v=78'), 'layout: style.css?v=78');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=75'), 'layout: v75 제거');
 
 /* 2) CSS — 토큰 · 판 분리 · 포인트 바 */
@@ -39,7 +39,7 @@ assert.ok(css.includes('.section { margin-top: var(--home-band-gap); }'), 'A·C�
 assert.ok(css.includes('.home-magazine .mag-side .side-box:not(.report-cta) { padding: 16px 16px 10px; border: 1px solid var(--v15-card-line); border-radius: 20px; background: #fff; }'), 'B타입 사이드바 흰 카드');
 assert.ok(css.includes('.home-magazine .mag-side .side-box.opinion-box { position: relative; overflow: hidden; padding: 19px 16px 10px; border: 1px solid #DCE4EE; border-radius: 10px; background: #F6F9FC; }'), '시사픽 오피니언 판 카드(#F6F9FC · 1px #DCE4EE · radius 10px)');
 assert.ok(css.includes('.home-magazine .mag-side .side-box.opinion-box::before { content: \'\'; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--brand); }'), '오피니언 판 상단 3px 브랜드 포인트 바');
-assert.ok(css.includes('.home-feed .home-band-side .side-box:not(.report-cta) { padding: 16px 16px 10px; border: 1px solid var(--v15-card-line); border-radius: 20px; background: #fff; }'), '사이드바 흰 카드');
+assert.ok(css.includes('.home-feed .home-band-side .side-box:not(.report-cta):not(.feed-side-mini) { padding: 16px 16px 10px; border: 1px solid var(--v15-card-line); border-radius: 20px; background: #fff; }'), '사이드바 흰 카드');
 
 /* 4) 시그니처 기획·특집 컴팩트 상자 */
 assert.ok(css.includes('.feed-side-col .feed-side-mini::before { content: \'\'; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--brand); }'), '컴팩트 상자 상단 3px 브랜드 선');
@@ -49,12 +49,12 @@ assert.ok(css.includes('.side-mini-thumb { position: relative; display: block; a
 assert.ok(css.includes('.side-mini-item.is-lead .side-mini-title { font-size: 15px; font-weight: 700;'), '첫 기사 제목 강조');
 
 /* 5) 서브면 */
-assert.ok(css.includes('.page-article main.article-page { padding: 26px 0 72px; background: var(--v15-band); }'), '기사 상세 옅은 회색 바탕');
-assert.ok(/\.page-article \.article-main \{\n  width: 100%; max-width: none;\n  padding: 30px 36px 34px;\n  border: 1px solid var\(--v15-card-line\);\n  border-radius: 22px;\n  background: #fff;/.test(css), '기사 상세 흰 기사 카드');
-assert.ok(css.includes('body.page-category main.listing-page,') && css.includes('background: var(--v15-band); padding: 24px 0 72px; }'), '목록·검색·미디어 옅은 회색 바탕');
-assert.ok(css.includes('.listing-page .page-head { margin: 0 0 20px; padding: 24px 28px 22px; border: 1px solid var(--v15-card-line); border-radius: 22px; background: #fff; }'), '목록 헤더 흰 카드');
+assert.ok(css.includes('.page-article main.article-page { padding: 26px 0 72px; background: #fff; }'), '기사 상세 옅은 회색 바탕');
+assert.ok(/\.page-article \.article-main \{\n  width: 100%; max-width: none;\n  padding: 0;\n  border: 0;\n  border-radius: 0;\n  background: transparent;\n  box-shadow: none;/.test(css), '기사 상세 흰 기사 카드');
+assert.ok(css.includes('body.page-category main.listing-page,') && css.includes('background: #fff; padding: 24px 0 72px; }'), '목록·검색·미디어 옅은 회색 바탕');
+assert.ok(css.includes('.listing-page .page-head { margin: 0 0 18px; padding: 10px 0 18px; border: 0; border-bottom: 1px solid var(--v15-card-line); border-radius: 0; background: transparent; }'), '목록 헤더 흰 카드');
 assert.ok(css.includes('.listing-page .page-head h1::before { content: \'\'; flex: none; width: 3px;'), '목록 헤더 3px 포인트 바');
-assert.ok(css.includes('.listing-page .list-cards { padding: 6px 26px 8px; border: 1px solid var(--v15-card-line); border-radius: 22px; background: #fff; }'), '목록 흰 카드');
+assert.ok(css.includes('.listing-page .list-cards { padding: 0; border: 0; border-radius: 0; background: transparent; }'), '목록 흰 카드');
 assert.ok(css.includes('.vt-theater .page-head { padding: 10px 0 8px; border: 0; border-radius: 0; background: transparent; }'), '영상 시어터 헤더는 어두운 판 그대로');
 assert.ok(css.includes('.video-list-page .vt-card .vt-thumb { border-radius: 16px; box-shadow:'), '영상판 카드 그림자·여백');
 
@@ -87,4 +87,4 @@ if (homeSrc.includes('export function feedSideCatBox')) {
   assert.ok(!html.includes('feed-card-thumb'), '큰 카드 판 아님');
 }
 
-console.log('PASS: v15.02 옅은 회색 판 분리 · 3px 포인트 바 · 시그니처 기획·특집(SPECIAL+16:9) · 판 간격 통일 · 서브면 통일 · 뉴스 4열 칼각 · style.css?v=77');
+console.log('PASS: v15.02 옅은 회색 판 분리 · 3px 포인트 바 · 시그니처 기획·특집(SPECIAL+16:9) · 판 간격 통일 · 서브면 통일 · 뉴스 4열 칼각 · style.css?v=78');

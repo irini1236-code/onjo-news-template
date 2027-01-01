@@ -175,7 +175,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=37">
+<link rel="stylesheet" href="/assets/admin.css?v=38">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -202,7 +202,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=24" defer></script>
+<script src="/assets/admin.js?v=25" defer></script>
 </body>
 </html>`;
 }
@@ -222,7 +222,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=37">
+<link rel="stylesheet" href="/assets/admin.css?v=38">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -242,7 +242,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=24" defer></script>
+<script src="/assets/admin.js?v=25" defer></script>
 </body>
 </html>`;
 }
@@ -263,7 +263,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=37">
+<link rel="stylesheet" href="/assets/admin.css?v=38">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -287,7 +287,7 @@ export function signupPage({ settings, error = '', values = {} }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 일반독자 회원가입</p>
 </div>
-<script src="/assets/admin.js?v=24" defer></script>
+<script src="/assets/admin.js?v=25" defer></script>
 </body>
 </html>`;
 }
@@ -1532,6 +1532,10 @@ function homeModuleRow(m, categories, pos) {
     if (o.type === 'bool') {
       return `<label class="hm-opt hm-opt-check"><input type="checkbox" data-hm-opt="${esc(o.key)}" ${v ? 'checked' : ''}><span>${esc(o.label)}</span></label>`;
     }
+    // v15.04: 모듈 제목 같은 글자 옵션(text) — 예) 롱폼 영상 제목 ‘굿뉴스TV’, 쇼츠 제목 ‘쇼츠’
+    if (o.type === 'text') {
+      return `<label class="hm-opt hm-opt-text"><span>${esc(o.label)}</span><input type="text" data-hm-opt="${esc(o.key)}" maxlength="${Number(o.max) || 24}" value="${esc(String(v == null ? '' : v))}" placeholder="${esc(o.placeholder || '')}"></label>`;
+    }
     return `<label class="hm-opt"><span>${esc(o.label)}</span><input type="number" data-hm-opt="${esc(o.key)}" min="${o.min}" max="${o.max}" step="${o.step || 1}" value="${esc(String(v))}"></label>`;
   }).join('');
   return `<li class="hm-item${m.on === false ? ' is-off' : ''}" data-hm-id="${esc(m.id)}" data-hm-type="${esc(m.type)}"${m.type === 'cat_feed' ? ` data-hm-slug="${esc(m.slug || '')}"` : ''}>
@@ -1545,6 +1549,7 @@ function homeModuleRow(m, categories, pos) {
         <span class="hm-move">
           <button type="button" class="hm-btn" data-hm-up aria-label="위로 이동" title="위로 이동">▲</button>
           <button type="button" class="hm-btn" data-hm-down aria-label="아래로 이동" title="아래로 이동">▼</button>
+          <button type="button" class="hm-btn hm-del" data-hm-del aria-label="모듈 빼기" title="모듈 빼기">✕</button>
         </span>
       </li>`;
 }
@@ -2021,16 +2026,32 @@ export function hqLayoutPage({ settings, user, csrf, categories = [], query, unl
     return adminShell({ settings, user, csrf, title: '홈 모듈 관리 (본사 전용)', active: 'settings', body, query });
   }
   const homeModules = resolveHomeModules(settings, categories);
+  // v15.04: 모듈 빼기/끼우기 — 아직 배치에 없는 모듈을 골라 맨 아래에 추가하고, ▲▼로 원하는 자리에 올린다.
+  const presentTypes = new Set(homeModules.map((m) => m.type));
+  const addable = HOME_MODULE_CATALOG.filter((def) => !def.perCategory);
+  const addOptions = addable.filter((def) => !presentTypes.has(def.type));
+  const addSelectHtml = addOptions.length
+    ? addOptions.map((def) => `<option value="${esc(def.type)}">${esc(def.label)}</option>`).join('')
+    : '<option value="">추가할 수 있는 모듈이 없습니다</option>';
+  const tplHtml = addable.map((def) => `<template data-hm-template="${esc(def.type)}">${homeModuleRow({ id: def.type, type: def.type, on: true, opts: {} }, categories, 0)}</template>`).join('\n        ');
   const body = `<div class="adm-page-head"><h1>홈 모듈 관리 <span class="adm-muted">온조 본사 전용 · D타입(트렌디 피드) 홈</span></h1></div>
     ${flash}
     <form method="post" action="/admin/layout" class="adm-form">
       <input type="hidden" name="_csrf" value="${esc(csrf)}">
       <section class="adm-card" id="home-modules">
-        <header class="adm-card-head"><h2>홈 모듈 관리 <span class="adm-muted">순서 이동 · 노출 ON/OFF · 개수/높이</span></h2></header>
-        <p class="adm-hint">홈 화면을 이루는 <strong>독립 모듈</strong>입니다. <strong>▲ ▼</strong>로 순서를 바꾸고, <strong>[노출]</strong> 체크로 보이기/숨기기를 정한 뒤 <strong>저장</strong>을 누르면 홈에 바로 반영됩니다. 모듈 사이 간격은 어디에 두어도 균일하게 유지됩니다. <strong>오른쪽 사이드</strong> 모듈(오른쪽 기관 배너 · 많이 본 뉴스 + 제보하기)은 바로 뒤의 <strong>본문 칼럼</strong> 모듈들과 좌우 2단으로 나란히 놓이고, 다음 <strong>전체 폭</strong> 모듈(영상 템플릿 · 포토뉴스 슬라이더 등)을 만나면 그 위에서 끝납니다. 사이드 칼럼이 길어지면 아래 전체 폭 모듈이 자동으로 아래로 밀려 겹치거나 잘리지 않습니다.</p>
+        <header class="adm-card-head"><h2>홈 모듈 관리 <span class="adm-muted">순서 이동 · 노출 ON/OFF · 개수/높이 · 빼기/끼우기</span></h2></header>
+        <p class="adm-hint">홈 화면을 이루는 <strong>독립 모듈</strong>입니다. <strong>▲ ▼</strong>로 순서를 바꾸고, <strong>[노출]</strong> 체크로 보이기/숨기기를 정한 뒤 <strong>저장</strong>을 누르면 홈에 바로 반영됩니다. <strong>✕</strong>로 모듈을 빼고, 아래 <strong>모듈 추가</strong>에서 다시 끼워 넣을 수 있습니다. <strong>롱폼 영상(16:9)</strong>·<strong>쇼츠(9:16 슬림)</strong>는 따로 빼고 끼우고 순서를 바꿀 수 있으며, 해당 영상이 없으면 자동으로 숨겨집니다. <strong>오른쪽 사이드</strong> 모듈(오른쪽 기관 배너 · 많이 본 뉴스 + 제보하기)은 바로 뒤의 <strong>본문 칼럼</strong> 모듈들과 좌우 2단으로 나란히 놓이고, 다음 <strong>전체 폭</strong> 모듈(영상 · 포토뉴스 슬라이더 등)을 만나면 그 위에서 끝납니다.</p>
         <ol class="hm-list" id="homeModulesList" data-home-modules-editor>
           ${homeModules.map((m, i) => homeModuleRow(m, categories, i + 1)).join('\n          ')}
         </ol>
+        <div class="hm-add" data-hm-add>
+          <label class="hm-add-label" for="homeModuleAddSelect"><strong>모듈 추가</strong><span>빠진 모듈을 골라 맨 아래에 끼우고 ▲로 올리세요</span></label>
+          <select id="homeModuleAddSelect" aria-label="추가할 모듈 선택">${addSelectHtml}</select>
+          <button type="button" class="btn-adm btn-adm-ghost" id="homeModuleAddBtn">+ 모듈 끼우기</button>
+        </div>
+        <div id="homeModuleTemplates" hidden>
+        ${tplHtml}
+        </div>
         <input type="hidden" name="home_modules" id="homeModulesInput" value="">
         <p class="adm-hint">‘커버 스토리’는 신문사가 기사 편집에서 <strong>헤드라인</strong>으로 체크한 기사(is_top)만 보여 줍니다. 바꾼 순서·옵션은 <strong>저장</strong> 시 <code>home_modules</code> 설정으로 저장됩니다. (모듈을 모두 숨기면 홈이 비어 보입니다.)</p>
       </section>

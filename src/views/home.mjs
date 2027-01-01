@@ -6,7 +6,7 @@ import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
 import { HOME_MODULE_BY_TYPE, defaultHomeModules, editorialCounts, moduleOpts } from '../home-modules.mjs';
 import {
   ICON, bannerSlot, typeBadge, thumbHtml, summaryOf, deviceAllows, bannerDeviceOf,
-  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, tickerHtml, categoryHref, tickerSnsHtml, siteDescription,
+  cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, videoShapeOf, tickerHtml, categoryHref, tickerSnsHtml, siteDescription,
 } from './layout.mjs';
 import { liveView } from '../live.mjs';
 
@@ -68,6 +68,13 @@ function videoSectionTitle(d, fallback = '영상') {
 function videoSectionHref(settings, d) {
   if (d && d.videoCat && d.videoCat.slug) return categoryHref(settings, d.videoCat.slug);
   return '/videos';
+}
+
+// v15.04: 독립 영상 모듈(롱폼·쇼츠)의 ‘더보기’ — 영상판의 비율 탭(?type=wide|shorts)으로 바로 간다.
+function videoModuleHref(settings, d, type) {
+  const base = videoSectionHref(settings, d);
+  if (!(d && d.videoCat && d.videoCat.slug)) return base;
+  return `${base}?type=${type}`;
 }
 
 // Where the photo·video section sits on the home page (admin setting, shared by types A·B·C).
@@ -1114,6 +1121,38 @@ function renderFeedModule(m, d) {
       const html = `<section class="feed-section feed-media video-section video-theater${grid ? '' : ' is-strip'}" data-media-section="video" data-video-category="${esc((d.videoCat && d.videoCat.slug) || '')}" style="--vt-h:${h}px;--vt-cols:${Math.min(3, count)}">
       <header class="feed-head"><div><h2>${esc(videoSectionTitle(d, '영상 · 쇼츠'))}</h2></div><div class="feed-tools">${boardNav}<a class="feed-more" href="${videoSectionHref(settings, d)}">더보기 ${ICON.chevron}</a></div></header>
       ${inner}
+    </section>`;
+      return { kind, html };
+    }
+    // v15.04: 독립 모듈 — 롱폼 영상(16:9) · 어두운 영상 판 스타일 계승, 콤팩트 16:9 그리드(기본 3장). 쇼츠는 제외.
+    case 'video_wide': {
+      if (!showHomeVideoSection(settings)) return null;
+      const count = Math.max(3, Math.min(6, Number(opts.count) || 3));
+      const pool = Array.isArray(d.videosWide) ? d.videosWide : (d.videos || []);
+      const list = (pool || []).filter((a) => a && videoShapeOf(a) === 'wide').slice(0, count);
+      if (!list.length) return null;
+      const title = String(opts.title || '').trim() || videoSectionTitle(d, '영상');
+      const cards = list.map((a) => `<article class="fv3-card" data-article-id="${a.id}">
+        <a class="fv3-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}" draggable="false">${videoThumbHtml(a)}<span class="shorts-play">${ICON.play}</span></a>
+        <h3 class="fv3-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
+      </article>`).join('');
+      const html = `<section class="feed-section feed-media video-section video-theater video-wide" data-media-section="video" data-video-module="video_wide" data-video-category="${esc((d.videoCat && d.videoCat.slug) || '')}" style="--vt-cols:${Math.min(3, list.length)}">
+      <header class="feed-head"><div><h2>${esc(title)}</h2></div><div class="feed-tools"><a class="feed-more" href="${esc(videoModuleHref(settings, d, 'wide'))}">더보기 ${ICON.chevron}</a></div></header>
+      <div class="feed-video-grid3 is-fixed video-wide-grid">${cards}</div>
+    </section>`;
+      return { kind, html };
+    }
+    // v15.04: 독립 모듈 — 쇼츠(9:16) 슬림 줄. 원래 9:16 보다 짧은 3:4 카드(기본 5장 가로 배열 · 모바일 2열) · 쇼츠가 없으면 자동 숨김.
+    case 'video_shorts': {
+      if (!showHomeVideoSection(settings)) return null;
+      const count = Math.max(2, Math.min(8, Number(opts.count) || 5));
+      const pool = Array.isArray(d.videosShorts) ? d.videosShorts : (d.videos || []);
+      const list = (pool || []).filter((a) => a && videoShapeOf(a) === 'shorts').slice(0, count);
+      if (!list.length) return null;
+      const title = String(opts.title || '').trim() || '쇼츠';
+      const html = `<section class="feed-section feed-shorts" data-media-section="shorts" data-video-module="video_shorts">
+      <header class="feed-head"><div><h2>${esc(title)}</h2></div><div class="feed-tools"><a class="feed-more" href="${esc(videoModuleHref(settings, d, 'shorts'))}">더보기 ${ICON.chevron}</a></div></header>
+      <div class="shorts-row">${list.map((a) => shortsCard(a)).join('')}</div>
     </section>`;
       return { kind, html };
     }

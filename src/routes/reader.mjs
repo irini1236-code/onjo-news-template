@@ -337,6 +337,16 @@ export function home(ctx, res) {
   // v14.30: D타입 메인 영상판 3개씩 넘기기(최대 15개 = 5쪽)를 위해 최신 영상을 15건까지 불러온다.
   const videoLimit = siteType === 'feed' ? 15 : Math.max(10, Math.min(6, Number(feedOpt('video_theater').count) || 3) + 6);
   const photoLimit = siteType === 'feed' ? Math.max(3, Math.min(10, Number(feedOpt('photo_showcase').count) || 10)) : 10;
+  // v15.04: 홈 독립 영상 모듈(video_wide · video_shorts) — 비율별로 따로 불러온다(쇼츠가 오래돼도 최신 15건 밖으로 밀려나지 않게).
+  //   해당 모듈이 켜져 있는 D타입(피드) 사이트에서만 추가 조회한다.
+  const videoCatScope = videoCat ? categoryScopeIds(ctx.categories, videoCat) : null;
+  const feedModOn = (type) => siteType === 'feed' && feedModules.some((m) => m && m.type === type && m.on !== false);
+  const videosWide = feedModOn('video_wide')
+    ? store.mediaArticles(db, now, { flag: 'is_main_video', categoryIds: videoCatScope, limit: 12, shape: 'wide' })
+    : null;
+  const videosShorts = feedModOn('video_shorts')
+    ? store.mediaArticles(db, now, { flag: 'is_main_video', categoryIds: videoCatScope, limit: 12, shape: 'shorts' })
+    : null;
   const rankLimit = siteType === 'feed'
     ? Math.max(3, Math.min(10, Math.max(Number(feedOpt('side_rank').count) || 7, Number(feedOpt('bottom_widgets').count) || 7)))
     : 7;
@@ -361,6 +371,9 @@ export function home(ctx, res) {
     // v14.19: 모든 영상 기사(영상 카테고리 ∪ 동영상뉴스 article_type='video' ∪ video_url 보유 ∪ [✓] 영상)를
     //        최신 발행순으로 보여 준다 — 굿뉴스365처럼 새 영상이 주제 카테고리에 올라와도 굿뉴스TV 맨 앞에 온다.
     videos: store.mediaArticles(db, now, { flag: 'is_main_video', categoryIds: videoCat ? categoryScopeIds(ctx.categories, videoCat) : null, limit: videoLimit, shape: homeVideoShape }),
+    // v15.04: 독립 영상 모듈용 비율별 목록(모듈이 꺼져 있으면 null → home.mjs 가 d.videos 로 대체/숨김)
+    videosWide,
+    videosShorts,
     // v15.00: 영상판 표시 방식 — 홈 영상 섹션 렌더(videoGallery·feed 그리드)가 쇼츠만 모드에서 9:16 세로 카드로 그리게 넘긴다.
     videoMode,
     // v14.71: D타입 홈 ‘오피니언’ 박스 — opinion_cols(기자수첩·칼럼 2열) 모듈이 실제로 켜져 렌더될 때만 중복 방지를 위해

@@ -162,7 +162,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=77">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=78">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -725,6 +725,21 @@ export function videoIsWide(article) {
   if (/wide|landscape|16x9/i.test(url)) return true;
   return false;
 }
+
+// v15.04: 홈 독립 영상 모듈(video_wide · video_shorts)용 비율 분류 — store.mjs 의 SQL 분류(VIDEO_SHORTS_SQL)와 같은 규칙.
+//   쇼츠 = ① video_orientation 이 shorts 계열  또는 ② video_orientation 이 wide 계열이 아니면서 video_url 이 /shorts/ · youtube.com/shorts · #shorts
+//   나머지(롱폼·mp4·영상 주소 없는 옛 영상 기사)는 모두 롱폼(wide)으로 본다.
+export function videoShapeOf(article) {
+  if (!article) return 'wide';
+  const o = String(article.video_orientation || '').trim().toLowerCase();
+  if (['shorts', '9:16', '9/16', 'vertical'].includes(o)) return 'shorts';
+  const wideO = ['wide', '16:9', '16/9', 'horizontal'].includes(o);
+  const url = String(article.video_url || '').toLowerCase();
+  const shortsUrl = url.includes('/shorts/') || url.includes('youtube.com/shorts') || url.includes('#shorts');
+  if (!wideO && shortsUrl) return 'shorts';
+  return 'wide';
+}
+export function videoIsShorts(article) { return videoShapeOf(article) === 'shorts'; }
 
 // v14.14: 온조 영상 템플릿 카드 — 유튜브 썸네일(없으면 기사 사진·언론사 로고) + 재생 버튼 + 제목.
 //   홈의 영상 카테고리(굿뉴스TV) 섹션과 /videos 영상 템플릿 페이지에서 같이 쓴다.

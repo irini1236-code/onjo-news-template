@@ -87,6 +87,23 @@ export const HOME_MODULE_CATALOG = [
       { key: 'grid', label: '3열 그리드 (끄면 가로 스크롤 스트립)', type: 'bool', def: false },
     ],
   },
+  // v15.04: 홈 영상판을 독립 모듈 2종으로 분리 — 롱폼(16:9)과 쇼츠(9:16 슬림). 순서 자유 교체 · 뺐다 끼웠다 자유.
+  {
+    type: 'video_wide', label: '롱폼 영상 (16:9)', kind: 'full',
+    desc: '어두운 영상 판 — 16:9 롱폼 가로 카드 그리드(기본 3장 · 콤팩트 16:9) · 제목 수정 가능 · 쇼츠는 제외 · 영상이 없으면 자동 숨김',
+    opts: [
+      { key: 'title', label: '모듈 제목 (비우면 영상 카테고리 이름)', type: 'text', def: '', max: 24 },
+      { key: 'count', label: '카드 수', type: 'number', min: 3, max: 6, step: 1, def: 3 },
+    ],
+  },
+  {
+    type: 'video_shorts', label: '쇼츠 (9:16 슬림)', kind: 'full',
+    desc: '쇼츠 전용 슬림 줄 — 9:16 원길이보다 짧은 3:4 카드(기본 5장 가로 배열 · 모바일 2열) · 쇼츠 기사가 없으면 자동 숨김',
+    opts: [
+      { key: 'title', label: '모듈 제목', type: 'text', def: '쇼츠', max: 24 },
+      { key: 'count', label: '쇼츠 수', type: 'number', min: 2, max: 8, step: 1, def: 5 },
+    ],
+  },
   {
     type: 'photo_showcase', label: '포토뉴스 슬라이더', kind: 'full',
     desc: '큰 사진 1장씩 넘기는 포토 쇼케이스 — 노출 위치 [✓] 포토 기사',
@@ -118,7 +135,10 @@ export function normalizeModuleOpts(type, rawOpts = {}) {
   if (!def) return out;
   for (const o of def.opts) {
     if (o.type === 'bool') out[o.key] = rawOpts && rawOpts[o.key] !== undefined ? !!rawOpts[o.key] : !!o.def;
-    else out[o.key] = clampInt(rawOpts && rawOpts[o.key] !== undefined ? rawOpts[o.key] : o.def, o.min, o.max, o.def);
+    else if (o.type === 'text') {
+      const v = rawOpts && rawOpts[o.key] !== undefined && rawOpts[o.key] !== null ? rawOpts[o.key] : o.def;
+      out[o.key] = String(v).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, o.max || 30);
+    } else out[o.key] = clampInt(rawOpts && rawOpts[o.key] !== undefined ? rawOpts[o.key] : o.def, o.min, o.max, o.def);
   }
   return out;
 }

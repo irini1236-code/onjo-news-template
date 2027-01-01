@@ -496,14 +496,16 @@
   // v14.20: D타입 홈 모듈 관리 — 순서 이동(▲/▼)·노출 ON/OFF·개수/높이 옵션을 hidden input(home_modules JSON)으로 직렬화
   var hmList = document.getElementById('homeModulesList');
   var hmInput = document.getElementById('homeModulesInput');
+  var hmRenumber = null;
+  var hmSerialize = null;
   if (hmList && hmInput) {
-    var hmRenumber = function () {
+    hmRenumber = function () {
       Array.prototype.forEach.call(hmList.children, function (li, i) {
         var p = li.querySelector('[data-hm-pos]');
         if (p) p.textContent = String(i + 1);
       });
     };
-    var hmSerialize = function () {
+    hmSerialize = function () {
       var out = [];
       Array.prototype.forEach.call(hmList.children, function (li) {
         var item = {
@@ -525,10 +527,20 @@
       hmInput.value = JSON.stringify(out);
     };
     hmList.addEventListener('click', function (ev) {
-      var btn = ev.target.closest('[data-hm-up], [data-hm-down]');
+      var btn = ev.target.closest('[data-hm-up], [data-hm-down], [data-hm-del]');
       if (!btn) return;
       var li = btn.closest('.hm-item');
       if (!li) return;
+      if (btn.hasAttribute('data-hm-del')) {
+        // v15.04: 모듈 빼기 — 목록에서 빼고, 다시 ‘모듈 추가’ 목록에 넣는다.
+        var delType = li.getAttribute('data-hm-type') || '';
+        li.remove();
+        if (delType && delType !== 'cat_feed') hmAddOption(delType);
+        if (hmAddSel && hmAddBtn) hmAddBtn.disabled = !hmAddSel.value;
+        hmRenumber();
+        hmSerialize();
+        return;
+      }
       if (btn.hasAttribute('data-hm-up')) {
         var prev = li.previousElementSibling;
         if (prev) hmList.insertBefore(li, prev);
@@ -549,6 +561,39 @@
     if (hmForm) hmForm.addEventListener('submit', hmSerialize, true);
     hmRenumber();
     hmSerialize();
+  }
+
+  // v15.04: 홈 모듈 ‘끼우기’ — 비어 있는 모듈을 골라 목록 맨 아래에 추가(그 뒤 ▲로 원하는 자리로 이동) · 빼기는 [data-hm-del]
+  var hmList2 = document.getElementById('homeModulesList');
+  var hmAddSel = document.getElementById('homeModuleAddSelect');
+  var hmAddBtn = document.getElementById('homeModuleAddBtn');
+  var hmTpls = document.getElementById('homeModuleTemplates');
+  var hmAddOption = function (type) {
+    if (!hmAddSel || !hmTpls || !type) return;
+    for (var i = 0; i < hmAddSel.options.length; i += 1) if (hmAddSel.options[i].value === type || hmAddSel.options[i].value === '') return;
+    var tpl = hmTpls.querySelector('[data-hm-template="' + type + '"]');
+    if (!tpl || !tpl.content) return;
+    var nm = tpl.content.querySelector('.hm-name');
+    var label = nm ? String(nm.childNodes[0].textContent || type).trim() : type;
+    var opt = document.createElement('option');
+    opt.value = type; opt.textContent = label;
+    hmAddSel.appendChild(opt);
+  };
+  if (hmList2 && hmAddSel && hmAddBtn && hmTpls) {
+    hmAddBtn.disabled = !hmAddSel.value;
+    hmAddBtn.addEventListener('click', function () {
+      var type = hmAddSel.value;
+      if (!type) return;
+      var tpl = hmTpls.querySelector('[data-hm-template="' + type + '"]');
+      if (!tpl || !tpl.content) return;
+      var li = tpl.content.firstElementChild.cloneNode(true);
+      hmList2.appendChild(li);
+      var cur = hmAddSel.options[hmAddSel.selectedIndex];
+      if (cur) cur.remove();
+      hmAddBtn.disabled = !hmAddSel.value;
+      if (hmRenumber) hmRenumber();
+      if (hmSerialize) hmSerialize();
+    });
   }
 
   // Manual edit assistant. Never save or publish automatically; preserve all other editor fields.

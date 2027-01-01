@@ -180,7 +180,7 @@ assert.ok(adminViewSrc.includes('🔴 LIVE 생중계') && adminViewSrc.includes(
 assert.ok(adminViewSrc.includes('data-live-card') && adminViewSrc.includes('/admin/api/live') && adminViewSrc.includes('name="live_url"') && adminViewSrc.includes('name="live_title"') && adminViewSrc.includes('name="live_auto_off_hours"'), '카드 입력·폼');
 assert.ok(adminViewSrc.includes('[🔴 LIVE ON]') || adminViewSrc.includes('🔴 LIVE ON') && adminViewSrc.includes('LIVE OFF'), 'ON/OFF 버튼 라벨');
 assert.ok(adminViewSrc.includes('유튜브에서 바로 열기'), '확인 링크');
-assert.ok(adminViewSrc.includes('admin.css?v=37'), 'admin.css 캐시 버스터 37');
+assert.ok(adminViewSrc.includes('admin.css?v=38'), 'admin.css 캐시 버스터 37');
 
 const homeSrc = read('src/views/home.mjs');
 assert.ok(homeSrc.includes('export function liveBannerHtml') && homeSrc.includes('data-live-banner'), '홈 생중계 카드');
@@ -199,7 +199,7 @@ const adminCss = read('src/public/admin.css');
 assert.ok(adminCss.includes('.live-btn') && adminCss.includes('.live-btn-on') && adminCss.includes('.live-btn-off') && adminCss.includes('.live-state.is-on'), '관리자 카드 스타일');
 assert.ok(adminCss.includes('min-height: 76px') && adminCss.includes('font-size: 25px'), '모바일 큰 버튼');
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=77'), 'style.css?v=77');
+assert.ok(layoutSrc.includes('/assets/style.css?v=78'), 'style.css?v=78');
 const dbSrc = read('src/db.mjs');
 for (const k of ['live_enabled', 'live_url', 'live_title', 'live_started_at', 'live_auto_off_hours', 'live_channel_id']) assert.ok(dbSrc.includes(k + ':'), 'DEFAULT_SETTINGS ' + k);
 const serverSrc = read('server.mjs');
@@ -324,7 +324,7 @@ try {
   assert.equal(r.status, 200);
   assert.ok(!home.includes('live-banner') && !home.includes('live-wrap') && !home.includes('data-live') && !home.includes('/api/live/status'), 'OFF 홈 — LIVE 흔적 0바이트');
   assert.ok(home.includes('<main id="main" class="home home-classic">\n    <div class="container">\n      <section class="hero3"'), 'OFF 홈 — 기존 레이아웃 그대로(여백·줄바꿈 1px도 안 바뀜)');
-  assert.ok(home.includes('/assets/style.css?v=77'), 'style.css?v=77');
+  assert.ok(home.includes('/assets/style.css?v=78'), 'style.css?v=78');
   r = await fetch(`${base}/api/live/status`);
   let j = await r.json();
   assert.deepEqual(j, { ok: true, live: false }, 'OFF 상태 API');
@@ -373,7 +373,7 @@ try {
   assert.ok(home.includes("sessionStorage"), '접힘 상태 세션 기억');
   assert.ok(home.includes('자동 종료') && home.includes('자동으로 사라집니다'), '자동 종료 안내');
   assert.ok(home.indexOf('data-live-banner') < home.indexOf('hero3'), '헤더 아래 · 히어로 위');
-  assert.ok(home.includes('/assets/style.css?v=77'));
+  assert.ok(home.includes('/assets/style.css?v=78'));
   // 상태 API
   r = await fetch(`${base}/api/live/status`); j = await r.json();
   assert.equal(j.ok, true); assert.equal(j.live, true); assert.equal(j.title, '세종시의회 현장 생중계');
@@ -478,7 +478,7 @@ try {
   assert.ok(admHtml.includes('live-btn-off') && admHtml.includes('LIVE OFF') && admHtml.includes('🔴 방송 중 · 자동 종료'), '관리자 카드 — 방송 중 배지 + OFF 버튼');
   assert.ok(admHtml.includes('유튜브에서 바로 열기'), '유튜브에서 바로 열기 링크');
   assert.ok(admHtml.includes('name="live_auto_off_hours"') && admHtml.includes('1시간 후 자동 닫힘') && admHtml.includes('2시간 후 자동 닫힘 (기본)') && admHtml.includes('3시간 후 자동 닫힘'), '타이머 1/2/3시간');
-  assert.ok(admHtml.includes('/assets/admin.css?v=37'), 'admin.css?v=37');
+  assert.ok(admHtml.includes('/assets/admin.css?v=38'), 'admin.css?v=38');
   r = await postLive({ action: 'off', _csrf: admin.token }, { cookie: admin.cookie, accept: 'text/html' });
   assert.equal(r.status, 302); assert.equal(getDb('live_enabled', '0'), '0');
   r = await fetch(`${base}/?off=1`); home = await r.text();
@@ -494,9 +494,9 @@ try {
   assert.equal(getDb('live_url'), 'https://www.youtube.com/@sisapick/live'); assert.equal(getDb('live_title'), '시사픽 현장'); assert.equal(getDb('live_auto_off_hours'), '3');
   assert.equal(j.live_channel_id, CH, '@handle 이 바뀌어도(같은 핸들 아님) 채널 ID 재확인 실패 시 기존 값 유지');
   // (m) CSS 제공
-  r = await fetch(`${base}/assets/style.css?v=77`); const liveCss = await r.text();
+  r = await fetch(`${base}/assets/style.css?v=78`); const liveCss = await r.text();
   assert.equal(r.status, 200); assert.ok(liveCss.includes('.live-banner') && liveCss.includes('aspect-ratio: 16 / 9') && liveCss.includes('.live-banner.is-collapsed .live-bar'));
-  r = await fetch(`${base}/assets/admin.css?v=37`); const acss = await r.text();
+  r = await fetch(`${base}/assets/admin.css?v=38`); const acss = await r.text();
   assert.equal(r.status, 200); assert.ok(acss.includes('.live-btn') && acss.includes('.live-btn-on'));
 } finally {
   try { child.kill('SIGTERM'); } catch { /* ignore */ }
