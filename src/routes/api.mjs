@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody, normalizeQuotes, isGreetingPreservedArticle } from '../util.mjs';
+import { nowIso, fmtDateTime, parseKstInput, parseBool, slugify, truncate, splitCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody, normalizeQuotes, isGreetingPreservedArticle, formatReporterName } from '../util.mjs';
 import { sanitizeArticleBody, sanitizePlainText, sanitizePlainFields } from '../text-norm.mjs';
 import { parseRequest, sendJson, redirect, clientIp, isSameOrigin } from '../http.mjs';
 import { checkApiKey, checkCsrf, getSessionUser, normalizeRole, canAccessAdmin, isAdminRole, canEditArticle, canDeleteComment } from '../auth.mjs';
@@ -464,17 +464,19 @@ export async function createArticle(ctx, res) {
   else publishedAt = null;
 
   const reporterInput = pick(f, ['reporter', 'author', 'byline'], 40);
-  let reporter = reporterInput;
+  // v14.94: 기자명 통일 — 이름만 있으면 'OOO 기자'(이미 기자·특파원·편집국 등 직함·부서로 끝나면 그대로). 빈 값은 빈 값.
+  let reporter = formatReporterName(reporterInput);
   let reporterEmail = pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80);
   // v14.58: author_user_id 가 있으면 그 계정을 기록하고, reporter/reporter_email 이 비어 있을 때만 계정 값으로 보조로 채운다
   //   (이미 보낸 값은 그대로 보존 — 데스크가 공용 이메일을 보내도 고유 ID 로 정확히 구분).
   if (authorAccount) {
-    if (!reporter && authorAccount.name) reporter = String(authorAccount.name).slice(0, 40);
+    if (!reporter && authorAccount.name) reporter = formatReporterName(String(authorAccount.name));
     if (!reporterEmail && authorAccount.email) reporterEmail = String(authorAccount.email).slice(0, 80);
   } else {
     // v14.57: 작성자 계정(author_user_id) — 이름과 이메일이 둘 다 정확히 같은 활성 reporter/admin 계정이 단 1명일 때만 기록한다.
     //   공용 이메일을 함께 쓰는 계정끼리 섞이지 않도록, 모호하거나 맞는 계정이 없으면 NULL(→ 관리자 편집 전용)로 둔다.
-    authorUserId = store.resolveUniqueAuthorUserId(ctx.db, reporter, reporterEmail);
+    // v14.94: 계정 이름이 '박무숙 기자'로 저장돼 있어도 원래 이름('박무숙') 그대로 보내온 경우까지 찾는다(두 표기 모두 유일 매칭).
+    authorUserId = store.resolveUniqueAuthorUserId(ctx.db, reporterInput, reporterEmail) || store.resolveUniqueAuthorUserId(ctx.db, reporter, reporterEmail);
   }
 
   const aiSummary = normalizeAiSummary(pickLines(f, ['ai_summary', 'aiSummary', 'ai_summary_lines', 'summary3'], 4000));
@@ -491,12 +493,13 @@ export async function createArticle(ctx, res) {
       cleanupNewPrivateMedia(ctx.tenant, ctx.db, newPrivateNames);
       return apiError(res, 400, 'invalid_author_user_id', 'author_user_id(또는 reporter_id) 계정이 더 이상 이 고객사의 활성 기자·관리자가 아닙니다.');
     }
-    if (reporterInput && String(reporterInput).trim() !== String(freshAuthor.name || '').trim()) {
+    // v14.94: 이름 대조 — '기자'가 붙고 안 붙고만 다른 경우는 같은 사람으로 본다( formatReporterName 기준 · 다른 이름은 그대로 거부).
+    if (reporterInput && formatReporterName(reporterInput) !== formatReporterName(freshAuthor.name)) {
       cleanupNewPrivateMedia(ctx.tenant, ctx.db, newPrivateNames);
       return apiError(res, 400, 'author_name_mismatch', '전달한 reporter 이름이 author_user_id 계정 이름과 일치하지 않습니다.');
     }
     authorUserId = Number(freshAuthor.id);
-    if (!reporter) reporter = String(freshAuthor.name || '').slice(0, 40);
+    if (!reporter) reporter = formatReporterName(String(freshAuthor.name || ''));
     if (!reporterEmail && freshAuthor.email) reporterEmail = String(freshAuthor.email).slice(0, 80);
   }
 
@@ -700,7 +703,8 @@ export async function patchArticle(ctx, res, id) {
     if (!b) return apiError(res, 400, 'invalid_body', '본문은 비울 수 없습니다.');
     setVal('body', greetingBody ? b : normalizeQuotes(b));
   }
-  if (hasField(f, ['reporter', 'author', 'byline'])) setVal('reporter', pick(f, ['reporter', 'author', 'byline'], 40));
+  // v14.94: 기자명 저장 통일 — 이름만 있으면 'OOO 기자'(직함·부서로 끝나면 그대로)
+  if (hasField(f, ['reporter', 'author', 'byline'])) setVal('reporter', formatReporterName(pick(f, ['reporter', 'author', 'byline'], 40)));
   if (hasField(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'])) setVal('reporter_email', pick(f, ['reporter_email', 'reporterEmail', 'author_email', 'authorEmail'], 80));
   // v14.58: author_user_id/reporter_id 직접 지정(PATCH) — 활성 reporter/admin 계정인지 검증. reporter/reporter_email 이 비어 있을 때만 보조로 채운다.
   {
@@ -712,8 +716,8 @@ export async function patchArticle(ctx, res, id) {
       authorPatchInput = authorInput;
       setVal('author_user_id', Number(acct.id));
       const repIdx = updated.indexOf('reporter');
-      if (repIdx >= 0) { if (!String(params[repIdx] || '').trim() && acct.name) { params[repIdx] = String(acct.name).slice(0, 40); reporterAutoFilled = true; } }
-      else if (!String(existing.reporter || '').trim() && acct.name) { setVal('reporter', String(acct.name).slice(0, 40)); reporterAutoFilled = true; }
+      if (repIdx >= 0) { if (!String(params[repIdx] || '').trim() && acct.name) { params[repIdx] = formatReporterName(String(acct.name)); reporterAutoFilled = true; } }
+      else if (!String(existing.reporter || '').trim() && acct.name) { setVal('reporter', formatReporterName(String(acct.name))); reporterAutoFilled = true; }
       const emIdx = updated.indexOf('reporter_email');
       if (emIdx >= 0) { if (!String(params[emIdx] || '').trim() && acct.email) { params[emIdx] = String(acct.email).slice(0, 80); emailAutoFilled = true; } }
       else if (!String(existing.reporter_email || '').trim() && acct.email) { setVal('reporter_email', String(acct.email).slice(0, 80)); emailAutoFilled = true; }
@@ -882,12 +886,13 @@ export async function patchArticle(ctx, res, id) {
       return apiError(res, 400, 'invalid_author_user_id', 'author_user_id(또는 reporter_id) 계정이 더 이상 이 고객사의 활성 기자·관리자가 아닙니다.');
     }
     const providedName = hasField(f, ['reporter', 'author', 'byline']) ? pick(f, ['reporter', 'author', 'byline'], 40) : '';
-    if (providedName && providedName.trim() !== String(freshAuthor.name || '').trim()) {
+    // v14.94: '기자' 부착 여부만 다른 이름은 같은 사람으로 본다(formatReporterName 기준 · 다른 이름은 그대로 거부).
+    if (providedName && formatReporterName(providedName) !== formatReporterName(freshAuthor.name)) {
       cleanupNewPrivateMedia(ctx.tenant, ctx.db, newPrivateNames);
       return apiError(res, 400, 'author_name_mismatch', '전달한 reporter 이름이 author_user_id 계정 이름과 일치하지 않습니다.');
     }
     const repIdx = updated.indexOf('reporter');
-    if (repIdx >= 0 && reporterAutoFilled) params[repIdx] = String(freshAuthor.name || '').slice(0, 40);
+    if (repIdx >= 0 && reporterAutoFilled) params[repIdx] = formatReporterName(String(freshAuthor.name || ''));
     const emIdx = updated.indexOf('reporter_email');
     if (emIdx >= 0 && emailAutoFilled) params[emIdx] = String(freshAuthor.email || '').slice(0, 80);
   }

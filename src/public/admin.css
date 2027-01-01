@@ -1257,3 +1257,37 @@ a.stat-card.is-draft:hover { border-color: #f97316; background: #ffedd5; }
 /* v14.91: 카테고리 관리 ‘상위 메뉴’ select 글씨 잘림 수정 — .cat-in(36px·padding 0)과 .adm-field select(padding 10px)가
    겹쳐 글자 위아래가 잘리던 문제. 폼(.adm-field) 안의 카테고리 select 는 내용 높이에 맞춰 넉넉히(42px 이상) 둔다. */
 .adm-field select.cat-in { height: auto; min-height: 42px; padding: 9px 12px; line-height: 1.4; font-size: 14px; }
+
+/* ---------------------------------- v14.94: 기사관리 표 균형 조정 + 기자명 '기자' 통일 ---------------------------------- */
+/* 몽실님 지시: “출력여부부터 왼쪽으로 더 당겨도 되겠어. 오른쪽이 빽빽해서 복잡해.” · “오른쪽 가장자리는 많이 여유가 있네. 끝까지 밀지는 말고.”
+   · 제목 열을 한 단계만 줄이고(clamp(340px, 26vw, 400px)) ‘출력 여부 → 기자명 → 입력·수정·발행 → 조회 → 관리’ 열 사이 여백을 조금씩 더 준다.
+   · 기자명 칸은 ‘OOO 기자’(6~7자)가 잘리지 않게 살짝 넓히고, 시간 3열 헤더(입력시간·수정시간·발행시간)가 붙지 않게 숨통을 틔운다.
+   · 표 끝은 카드 오른쪽 끝까지 밀지 않고 여유를 남긴다(1366px 기준 약 100px). 1100px 이하 카드형은 그대로 둔다. */
+@media (min-width: 1361px) {
+  .articles-table { width: calc(clamp(340px, 26vw, 400px) + 664px); max-width: 100%; }
+  .articles-table th.th-article { width: clamp(340px, 26vw, 400px); }
+  .articles-table th.th-status, .articles-table td.td-art-status { width: 88px; padding-left: 10px; padding-right: 10px; }
+  .articles-table th.th-reporter, .articles-table td.td-art-reporter { width: 94px; padding-left: 10px; padding-right: 10px; }
+  .articles-table th.th-created, .articles-table th.th-updated, .articles-table th.th-published { width: 54px; padding-left: 5px; padding-right: 5px; }
+  .articles-table td.td-time { padding-left: 5px; padding-right: 5px; }
+  .articles-table th.th-views, .articles-table td.td-art-views { width: 58px; padding-left: 8px; padding-right: 14px; }
+  .articles-table th.th-views { padding-right: 14px; }
+  .articles-table th.th-manage, .articles-table td.td-manage { width: 172px; padding-left: 12px; padding-right: 4px; }
+  .articles-table td.td-manage .td-actions { gap: 6px; }
+}
+@media (min-width: 1240px) and (max-width: 1360px) {
+  .articles-table { width: calc(clamp(340px, 26vw, 400px) + 634px); max-width: 100%; }
+  .articles-table th.th-article { width: clamp(340px, 26vw, 400px); }
+  .articles-table th.th-status, .articles-table td.td-art-status { width: 84px; padding-left: 8px; padding-right: 8px; }
+  .articles-table th.th-reporter, .articles-table td.td-art-reporter { width: 88px; padding-left: 8px; padding-right: 8px; }
+  .articles-table th.th-created, .articles-table th.th-updated, .articles-table th.th-published { width: 52px; padding-left: 5px; padding-right: 5px; }
+  .articles-table td.td-time { padding-left: 5px; padding-right: 5px; }
+  .articles-table th.th-views, .articles-table td.td-art-views { width: 56px; padding-left: 6px; padding-right: 12px; }
+  .articles-table th.th-views { padding-right: 12px; }
+  .articles-table th.th-manage, .articles-table td.td-manage { width: 160px; padding-left: 8px; padding-right: 4px; }
+  .articles-table td.td-manage .td-actions { gap: 4px; }
+}
+/* 아주 좁은 데스크톱(1101~1239px): 기자명 칸만 ‘OOO 기자’가 들어가게 84px 로 (나머지는 기존 축소 규칙 그대로) */
+@media (min-width: 1101px) and (max-width: 1239px) {
+  .articles-table th.th-reporter, .articles-table td.td-art-reporter { width: 84px; padding-left: 8px; padding-right: 8px; }
+}

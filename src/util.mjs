@@ -573,23 +573,27 @@ const REPORTER_TEAM_ENDINGS = [
 export function cleanReporterName(raw) {
   return String(raw ?? '').replace(/^[\s\/／|｜·•]+/, '').replace(/\s+/g, ' ').trim();
 }
-export function reporterLabel(raw) {
-  const name = cleanReporterName(raw);
-  if (!name) return '';
-  if (REPORTER_TEAM_ENDINGS.some((e) => name === e || name.endsWith(e))) return name;
-  return `${name} 기자`;
-}
-
-// v14.69: 기자명 저장 정규화 — 이름만 입력하면(예: '송경화') 저장 시 ' 기자'를 자동으로 붙인다.
-//   이미 직함·부서로 끝나면(기자·특파원·칼럼니스트·객원기자·통신원·편집국·취재팀·편집부·사진부·논설위원·데스크·본부·팀·부·실·국 등) 그대로 두고, 빈 값은 빈 값 그대로.
+// v14.94: 기자명 공통 통일 헬퍼 formatReporterName — 기사 관리 목록·대시보드 최근 기사·독자 기사(상세/목록/SEO)
+//   · 저장(관리자/온조 API) · 회원(기자) 관리까지 모두 이 함수 하나로 기자명을 맞춘다.
+//   · 빈 값 → 빈 값 그대로 · 이미 직함/부서로 끝나면(기자·특파원·논설위원·칼럼니스트·편집국·편집장·대표·발행인·
+//     취재팀·뉴스팀·팀장·부장·국장 등) 중복 부착 금지(그대로) · 이름만 있으면 'OOO 기자'.
+//   · DB의 기존 기사(28만 건)는 덮어쓰지 않는다 — 보이는 곳과 새로 저장되는 값만 통일한다.
 const REPORTER_TITLE_ENDINGS = [
   ...REPORTER_TEAM_ENDINGS, '칼럼니스트', '객원기자', '논설위원', '데스크', '본부', '부장', '국장', '실장', '팀장', '팀', '부', '실', '국',
+  '편집장', '편집인', '대표', '대표이사', '발행인', '사장', '부사장', '본부장', '차장', '주필', '고문', '필진', '기고자', '논객', '위원',
 ];
-export function normalizeReporterName(raw) {
+export function formatReporterName(raw) {
   const name = cleanReporterName(raw);
   if (!name) return '';
   if (REPORTER_TITLE_ENDINGS.some((e) => name === e || name.endsWith(e))) return name;
   return `${name} 기자`;
+}
+// v14.33 독자 화면 기자 표시 이름 · v14.69 저장 정규화 — 둘 다 formatReporterName 으로 통일(v14.94)
+export function reporterLabel(raw) {
+  return formatReporterName(raw);
+}
+export function normalizeReporterName(raw) {
+  return formatReporterName(raw);
 }
 
 // v14.44: 수동 AdSense 배너의 노출 기기(pc/mobile) 판별 — 휴대폰 UA만 모바일로 본다(태블릿·PC는 PC).

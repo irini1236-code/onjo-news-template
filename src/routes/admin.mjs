@@ -1,6 +1,6 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
-import { nowIso, normalizeHex, slugify, parseKstInput, kstInputToIso, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody, normalizeReporterName, normalizeQuotes, isGreetingPreservedArticle } from '../util.mjs';
+import { nowIso, normalizeHex, slugify, parseKstInput, kstInputToIso, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody, normalizeReporterName, formatReporterName, normalizeQuotes, isGreetingPreservedArticle } from '../util.mjs';
 import { sanitizeArticleBody, sanitizePlainText, sanitizePlainFields } from '../text-norm.mjs';
 import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, articleStatusView, initialViews } from '../db.mjs'; // v14.89: initialViews(신규 기사 초기 조회수)
 import { stringifyHomeModules } from '../home-modules.mjs';
@@ -493,7 +493,8 @@ export async function articleSave(ctx) {
   }
 
   // v14.69: 이름만 입력해도 저장 시 '기자'를 자동으로 붙인다(이미 직함·부서로 끝나면 그대로).
-  const reporter = normalizeReporterName(str(f.reporter, 40));
+  // v14.94: 기자명 저장 통일 — 이름만 입력하면 ' 기자' 자동, 이미 직함/부서로 끝나면 그대로(formatReporterName).
+  const reporter = formatReporterName(str(f.reporter, 40));
   const reporterEmail = str(f.reporter_email, 80);
   const aiSummary = normalizeAiSummary(f.ai_summary, 1000);
   const tags = str(f.tags, 300);
@@ -1390,8 +1391,12 @@ export async function userSave(ctx, id) {
   const perms = parsePermissions({ edit_published: f.perm_edit_published, manage_banners: f.perm_manage_banners });
   // 기자에게만 추가 권한을 저장한다. 다른 역할은 기존 permissions 값을 그대로 보존(비파괴).
   const nextPerm = nextRole === 'reporter' ? serializePermissions(perms) : String(target.permissions || '{}');
-  db.prepare('UPDATE users SET role = ?, permissions = ? WHERE id = ?').run(nextRole, nextPerm, target.id);
-  const nm = String(target.display_name || target.username || '').trim();
+  // v14.94: 기자 역할로 저장(등록)할 때 이름만 있으면 'OOO 기자'로 통일한다 — 이미 기자·특파원·편집국 같은 직함/부서로 끝나면 그대로.
+  const curName = String(target.display_name || '');
+  const nextName = nextRole === 'reporter' ? formatReporterName(curName) : curName;
+  if (nextName && nextName !== curName) db.prepare('UPDATE users SET role = ?, permissions = ?, display_name = ? WHERE id = ?').run(nextRole, nextPerm, nextName, target.id);
+  else db.prepare('UPDATE users SET role = ?, permissions = ? WHERE id = ?').run(nextRole, nextPerm, target.id);
+  const nm = String(nextName || target.username || '').trim();
   return back(res, '/admin/users', `${nm} 회원을 ‘${roleLabel(nextRole)}’(으)로 저장했습니다.`);
 }
 

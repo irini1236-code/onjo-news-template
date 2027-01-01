@@ -458,7 +458,7 @@ try {
     assert.equal(direct.j.article.author_user_id, rep3Id, '응답 article.author_user_id');
     let row = dbRow('SELECT author_user_id, reporter, reporter_email FROM articles WHERE id=?', direct.j.id);
     assert.equal(Number(row.author_user_id), rep3Id);
-    assert.equal(row.reporter, '박무숙', '빈 reporter 는 계정 이름으로 보조');
+    assert.equal(row.reporter, '박무숙 기자', '빈 reporter 는 계정 이름으로 보조 · v14.94 이름만 → 기자 자동');
     assert.equal(row.reporter_email, 'goodnews@goodnews365.net', '빈 reporter_email 은 계정 이메일로 보조');
     // ② 이미 전달한 reporter/reporter_email 은 그대로 보존(데스크 공용 이메일 포함)
     const keep = await apiCreateArticle({ title: 'API author_user_id 값 보존', body: '본문', status: 'draft', author_user_id: String(rep4Id), reporter: '김두한', reporter_email: 'desk@goodnews365.net' });
@@ -466,7 +466,7 @@ try {
     assert.equal(keep.j.article.author_user_id, rep4Id, '문자열 정수도 허용');
     row = dbRow('SELECT author_user_id, reporter, reporter_email FROM articles WHERE id=?', keep.j.id);
     assert.equal(Number(row.author_user_id), rep4Id);
-    assert.equal(row.reporter, '김두한', '전달한 reporter 보존');
+    assert.equal(row.reporter, '김두한 기자', '전달한 reporter 보존 · v14.94 이름만 → 기자 자동');
     assert.equal(row.reporter_email, 'desk@goodnews365.net', '전달한 reporter_email 보존');
     // ③ admin 계정도 허용
     const adm = await apiCreateArticle({ title: 'API author_user_id 관리자', body: '본문', status: 'draft', author_user_id: adminId, reporter: '굿뉴스365 편집국' });
@@ -475,8 +475,9 @@ try {
     row = dbRow('SELECT reporter, reporter_email FROM articles WHERE id=?', adm.j.id);
     assert.equal(row.reporter, '굿뉴스365 편집국', '전달한 reporter 보존');
     assert.equal(row.reporter_email, 'admin@goodnews365.net', '빈 reporter_email 만 보조');
-    // ③-b 이름 불일치 — 전달한 reporter 가 계정 이름과 다르면 400 author_name_mismatch(공백 정리 후 정확 일치만)
-    const nameMismatch = await apiCreateArticle({ title: 'API author_user_id 이름 불일치', body: '본문', status: 'draft', author_user_id: rep4Id, reporter: '김두한 기자' });
+    // ③-b 이름 불일치 — 전달한 reporter 가 계정 이름과 다른 사람이면 400 author_name_mismatch
+    //   (v14.94: '기자'가 붙고 안 붙고만 다른 경우는 같은 사람으로 본다 — formatReporterName 기준)
+    const nameMismatch = await apiCreateArticle({ title: 'API author_user_id 이름 불일치', body: '본문', status: 'draft', author_user_id: rep4Id, reporter: '이서연 기자' });
     assert.equal(nameMismatch.status, 400, JSON.stringify(nameMismatch.j));
     assert.equal(nameMismatch.j.error, 'author_name_mismatch');
     assert.equal(dbRow("SELECT id FROM articles WHERE title='API author_user_id 이름 불일치'"), undefined, '이름 불일치 — 기사 생성 없음');
@@ -497,19 +498,19 @@ try {
     assert.equal(pj.article.author_user_id, rep5Id, 'PATCH 응답 author_user_id');
     row = dbRow('SELECT author_user_id, reporter, reporter_email FROM articles WHERE id=?', blank.j.id);
     assert.equal(Number(row.author_user_id), rep5Id);
-    assert.equal(row.reporter, '박희숙', '비어 있던 reporter 보조');
+    assert.equal(row.reporter, '박희숙 기자', '비어 있던 reporter 보조 · v14.94 이름만 → 기자 자동');
     assert.equal(row.reporter_email, 'goodnews@goodnews365.net', '비어 있던 reporter_email 보조');
     // 이미 적힌 reporter/reporter_email 은 PATCH 로 작성자만 바꿔도 보존
     const pr2 = await fetch(base + `/api/onjo/articles/${blank.j.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-api-key': API_KEY }, body: JSON.stringify({ author_user_id: rep3Id, reporter: '박무숙', reporter_email: 'goodnews@goodnews365.net' }) });
     assert.equal(pr2.status, 200);
     row = dbRow('SELECT author_user_id, reporter, reporter_email FROM articles WHERE id=?', blank.j.id);
     assert.equal(Number(row.author_user_id), rep3Id);
-    assert.equal(row.reporter, '박무숙');
+    assert.equal(row.reporter, '박무숙 기자');
     const pr3 = await fetch(base + `/api/onjo/articles/${blank.j.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-api-key': API_KEY }, body: JSON.stringify({ author_user_id: rep4Id }) });
     assert.equal(pr3.status, 200);
     row = dbRow('SELECT author_user_id, reporter, reporter_email FROM articles WHERE id=?', blank.j.id);
     assert.equal(Number(row.author_user_id), rep4Id);
-    assert.equal(row.reporter, '박무숙', '이미 전달된 reporter 보존');
+    assert.equal(row.reporter, '박무숙 기자', '이미 전달된 reporter 보존');
     assert.equal(row.reporter_email, 'goodnews@goodnews365.net', '이미 전달된 reporter_email 보존');
     // PATCH 거부: reader·hq·비활성·비정수 → 400, DB 변경 없음
     for (const [label, val] of [['reader', readerId], ['hq', hqId], ['비활성', rep6InactiveId], ['문자', 'xyz']]) {
@@ -530,7 +531,7 @@ try {
     assert.equal(byAlias.j.article.author_user_id, rep4Id, 'reporter_id → author_user_id 기록·반환');
     row = dbRow('SELECT author_user_id, reporter, reporter_email FROM articles WHERE id=?', byAlias.j.id);
     assert.equal(Number(row.author_user_id), rep4Id);
-    assert.equal(row.reporter, '김두한', 'reporter_id 별칭도 빈 reporter 보조');
+    assert.equal(row.reporter, '김두한 기자', 'reporter_id 별칭도 빈 reporter 보조 · v14.94 이름만 → 기자 자동');
     assert.equal(row.reporter_email, 'goodnews@goodnews365.net', 'reporter_id 별칭도 빈 reporter_email 보조');
     const sameBoth = await apiCreateArticle({ title: 'API author_user_id·reporter_id 동일', body: '본문', status: 'draft', author_user_id: rep3Id, reporter_id: String(rep3Id) });
     assert.equal(sameBoth.status, 201, JSON.stringify(sameBoth.j));
@@ -683,7 +684,8 @@ try {
     db.close();
     assert.ok(dir.every((d) => d.role === 'reporter' || d.role === 'admin'), '기자 선택 목록은 reporter·admin 만');
     assert.ok(!dir.some((d) => d.role === 'hq' || d.role === 'reader'), 'hq·reader 절대 미포함');
-    assert.deepEqual(dir.map((d) => d.name), ['송경화', '김춘수', '박무숙', '김두한', '박희숙', '굿뉴스365 편집국', '부관리자'], 'reporter(id 오름차순) → admin(id 오름차순)');
+    // v14.94: 회원관리에서 기자 역할로 저장할 때 이름만 있으면 'OOO 기자'로 통일되어 계정 이름이 바뀜(송경화 → 송경화 기자)
+    assert.deepEqual(dir.map((d) => d.name), ['송경화 기자', '김춘수', '박무숙', '김두한', '박희숙', '굿뉴스365 편집국', '부관리자'], 'reporter(id 오름차순) → admin(id 오름차순)');
   }
 
   console.log('PASS permissions — reader/reporter/admin/hq 분리 · 회원가입 · 댓글 · 추가권한 ON/OFF · hq 화면 분리');

@@ -1,6 +1,6 @@
 // Admin CMS (기자·관리자) server-rendered views.
 
-import { esc, fmtDateTime, fmtDateTimeDash, fmtShort, fmtDate, toKstInput, isoToKstInput, formatBytes, palette, mixHex, truncate, composeCaption, parseKstInput, normalizeReporterName } from '../util.mjs';
+import { esc, fmtDateTime, fmtDateTimeDash, fmtShort, fmtDate, toKstInput, isoToKstInput, formatBytes, palette, mixHex, truncate, composeCaption, parseKstInput, normalizeReporterName, formatReporterName } from '../util.mjs';
 import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
 import { HOME_MODULE_CATALOG, HOME_MODULE_BY_TYPE, resolveHomeModules, moduleLabel } from '../home-modules.mjs';
 import { AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_EDIT_STYLES, AI_SOURCE_MAX_CHARS, kstMonthKey, settingMonthlyLimit } from '../ai.mjs';
@@ -453,7 +453,7 @@ export function dashboardPage({ settings, user, csrf, stats, storage, storageUsa
           const sv = articleStatusView(a);
           return `<tr>
             <td class="td-num td-recent-id">${a.id}</td>
-            <td class="td-title td-recent-title"><a href="/admin/articles/${a.id}/edit">${esc(truncate(a.title, 46))}</a><span class="td-sub">${esc(a.category_name || '미분류')} · ${esc(a.reporter || '기자 미지정')}</span></td>
+            <td class="td-title td-recent-title"><a href="/admin/articles/${a.id}/edit">${esc(truncate(a.title, 46))}</a><span class="td-sub">${esc(a.category_name || '미분류')} · ${esc(formatReporterName(a.reporter) || '기자 미지정')}</span></td>
             <td class="td-recent-status"><span class="badge badge-${sv.cls}">${sv.label}</span></td>
             <td class="td-time td-recent-time">${esc(fmtShort(a.status === 'embargo' ? a.embargo_at : a.published_at || a.created_at))}</td>
             <td class="td-num td-recent-views">${nfmt(a.views)}</td>
@@ -548,7 +548,7 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
   const artMetaOf = (a) => {
     const bits = [`#${a.id}`];
     if (a.category_name) bits.push(a.category_name);
-    bits.push(a.reporter || '기자 미지정');
+    bits.push(formatReporterName(a.reporter) || '기자 미지정');
     bits.push(`조회 ${nfmt(a.views)}`);
     bits.push(a.source === 'onjo-api' ? '온조 API 송고' : '관리자 작성');
     bits.push(a.article_type === 'video' ? '동영상뉴스' : (a.article_type === 'photo' ? '포토뉴스' : '일반뉴스'));
@@ -678,7 +678,7 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
             <span class="art-flex-break" aria-hidden="true"></span>
           </td>
           <td class="td-art-status"><span class="badge badge-${sv.cls}">${sv.label}</span></td>
-          <td class="td-art-reporter" title="${esc(a.reporter || '기자 미지정')}">${esc(a.reporter || '-')}</td>
+          <td class="td-art-reporter" title="${esc(formatReporterName(a.reporter) || '기자 미지정')}">${esc(formatReporterName(a.reporter) || '-')}</td>
           ${timeCell('td-art-created', '입력시간', a.created_at || '')}
           ${timeCell('td-art-updated', '수정시간', a.updated_at || '')}
           ${pubCell}
@@ -844,7 +844,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   // v14.53: 기자명 선택 드롭다운 — users에 등록된 현직 활성 계정만. 옛 기사에 저장돼 있던 외부 기고자·퇴사자
   //   바이라인은 아래 직접 입력 칸(a.reporter / a.reporter_email)에 그대로 보존하고 드롭다운에는 넣지 않는다.
   const repDir = Array.isArray(reporterDirectory) ? reporterDirectory.filter((d) => d && d.name).map((d) => ({ name: String(d.name), email: String(d.email || ''), role: String(d.role || ''), source: d.source || 'user' })) : [];
-  const repOptions = repDir.map((d) => `<option value="${esc(d.name)}" data-email="${esc(d.email)}" ${normalizeReporterName(d.name) === normalizeReporterName(a.reporter) ? 'selected' : ''}>${esc(d.name)}${d.email ? ` · ${esc(d.email)}` : ''}</option>`).join('');
+  const repOptions = repDir.map((d) => `<option value="${esc(d.name)}" data-email="${esc(d.email)}" ${normalizeReporterName(d.name) === normalizeReporterName(a.reporter) ? 'selected' : ''}>${esc(formatReporterName(d.name))}${d.email ? ` · ${esc(d.email)}` : ''}</option>`).join('');
   const repDirJson = JSON.stringify(repDir).replace(/</g, '\\u003c');
   // v14.32: 새 기사 작성·기사 수정 화면 콤팩트 동선 —
   //   왼쪽: 제목 → 부제 → AI 요약 → 본문 → 태그 → (가로 한 줄) 카테고리·기자명·기자 이메일
@@ -1573,7 +1573,7 @@ export function usersPage({ settings, user, csrf, users = [], query }) {
     const note = isSelf ? '<span class="adm-user-note">본인 계정</span>' : (locked ? `<span class="adm-user-note">보호 계정</span>` : '');
     return `<tr data-user-id="${Number(u.id) || 0}" data-username="${esc(u.username || '')}" data-role="${esc(role)}">
       <td class="td-users-id"><strong>${esc(u.username || '')}</strong>${note}</td>
-      <td>${esc(u.displayName || '')}</td>
+      <td>${esc(role === 'reporter' ? formatReporterName(u.displayName) : (u.displayName || ''))}</td>
       <td class="td-users-email">${esc(u.email || '—')}</td>
       <td class="td-users-role">
         <form method="post" action="/admin/users/${Number(u.id) || 0}/save" class="user-perm-form" id="userForm${Number(u.id) || 0}">
@@ -1598,6 +1598,7 @@ export function usersPage({ settings, user, csrf, users = [], query }) {
       <tbody>${list.map(rowHtml).join('')}</tbody>
     </table></div>` : '<div class="adm-empty">등록된 회원이 없습니다.</div>'}
     <p class="adm-hint">· 비밀번호는 이 화면에서 바뀌지 않습니다. · ${actorIsHq ? '관리자·온조 본사 계정과 본인 계정은' : '관리자·본인 계정은'} 보호되어 역할을 바꿀 수 없습니다.</p>
+    <p class="adm-hint" data-reporter-name-hint>· 기자명 통일 — 이름만 등록해도(“박우숙”) 화면에는 <strong>‘박우숙 기자’</strong>로 자동으로 보입니다. 이미 ‘기자’·‘특파원’·‘편집국’·‘편집장’·‘대표’·‘발행인’ 같은 직함·부서로 끝나는 이름에는 ‘기자’를 또 붙이지 않습니다.</p>
   </section>`;
   return adminShell({ settings, user, csrf, title: '회원 · 권한 관리', active: 'users', body, query });
 }

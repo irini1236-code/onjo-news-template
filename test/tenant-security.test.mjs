@@ -588,10 +588,11 @@ try {
     assert.equal(privCount(), files2, '역할 변경 — 임시 비공개 사진 정리');
     assert.equal(pmCount(), rows2, '역할 변경 — 임시 private_media 행 정리');
 
-    // ③ 생성: reporter 이름이 계정 이름과 다르면 사진 복사 뒤라도 400 author_name_mismatch · 정리
+    // ③ 생성: reporter 가 계정 이름과 다른 사람이면 사진 복사 뒤라도 400 author_name_mismatch · 정리
+    //   (v14.94: ‘기자’가 붙고 안 붙고만 다른 경우는 같은 사람으로 본다 — formatReporterName 기준)
     const u3 = mkUser('racename', '박유진', 'yujin@goodnews365.net');
     const files3 = privCount(); const rows3 = pmCount();
-    const race3 = await api('POST', '/api/onjo/articles', { json: { external_id: 'onjo-' + '3'.repeat(63) + 'a', title: '레이스 이름 불일치', body: '본문입니다.', status: 'draft', author_user_id: u3, reporter: '박유진 기자', image_url: 'https://93.184.216.34/race/name.png' } });
+    const race3 = await api('POST', '/api/onjo/articles', { json: { external_id: 'onjo-' + '3'.repeat(63) + 'a', title: '레이스 이름 불일치', body: '본문입니다.', status: 'draft', author_user_id: u3, reporter: '이서연 기자', image_url: 'https://93.184.216.34/race/name.png' } });
     assert.equal(race3.status, 400, race3.text);
     assert.equal(race3.j.error, 'author_name_mismatch');
     assert.equal(dbRow("SELECT id FROM articles WHERE title='레이스 이름 불일치'"), undefined);
