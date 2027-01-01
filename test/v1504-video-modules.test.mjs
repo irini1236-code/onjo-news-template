@@ -4,7 +4,7 @@
 //   ③ 기존 video_theater(구 video_gallery) 모듈은 하위 호환 100% 유지
 //   ④ 기획·특집(.feed-side-mini) 브랜드 틴트 복구(흰 카드 규칙에서 제외) · 헤더 글씨 18px/700·높이·목록 14px 통일 · overflow:hidden 클립
 //   ⑤ 서브면(기사 상세·목록·전체기사·검색) 흰 바탕 복귀 + 목록 행 호버(#F4F7FB · 제목 브랜드 컬러)
-//   ⑥ style.css?v=78 · admin.css?v=38 · admin.js?v=25
+//   ⑥ style.css?v=79 · admin.css?v=38 · admin.js?v=25
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -61,7 +61,7 @@ assert.ok(defaults.some((m) => m.type === 'video_theater'), '기본 배치(defau
  * 2) 소스 · CSS 가드
  * ============================================================ */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=78'), 'layout: style.css?v=78');
+assert.ok(layoutSrc.includes('/assets/style.css?v=79'), 'layout: style.css?v=79');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=77'), 'layout: v77 제거');
 assert.ok(layoutSrc.includes('export function videoShapeOf'), 'layout: videoShapeOf (SQL 규칙과 같은 비율 판별)');
 const css = read('src/public/style.css');
@@ -216,7 +216,7 @@ try {
   assert.equal(r.status, 200, 'feed home 200');
   let html = r.html;
   assert.ok(html.includes('class="home home-feed"'), 'D타입 피드 홈');
-  assert.ok(html.includes('/assets/style.css?v=78'), 'style.css?v=78');
+  assert.ok(html.includes('/assets/style.css?v=79'), 'style.css?v=79');
   const atWide = html.indexOf('data-home-module="video_wide"');
   const atShorts = html.indexOf('data-home-module="video_shorts"');
   assert.ok(atWide > 0 && atShorts > atWide, `모듈 순서: 롱폼(${atWide}) → 쇼츠(${atShorts})`);
@@ -374,4 +374,4 @@ try {
 
 function v1504WideTitle() { return 'v1504 롱폼 기자회견 하나'; }
 
-console.log('PASS: v15.04 홈 롱폼·쇼츠 독립 모듈(빼기/끼우기·순서·ON/OFF·자동 숨김·기존 video_theater 호환) · 기획·특집 틴트 복구/헤더 통일 · 서브면 흰 바탕 · style.css?v=78');
+console.log('PASS: v15.04 홈 롱폼·쇼츠 독립 모듈(빼기/끼우기·순서·ON/OFF·자동 숨김·기존 video_theater 호환) · 기획·특집 틴트 복구/헤더 통일 · 서브면 흰 바탕 · style.css?v=79');

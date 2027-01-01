@@ -3291,3 +3291,153 @@ body.page-search main.listing-page { background: #fff; padding: 24px 0 72px; } /
   .feed-shorts .shorts-thumb { border-radius: 14px; }
   .feed-shorts .shorts-title { font-size: 14px; }
 }
+
+/* ==========================================================================
+   v15.05 — 양사(굿뉴스365 · 시사픽) 가독성 폰트 전면 확대 + 시사픽 포토·영상 풀 와이드
+   · 상단 GNB · 최신뉴스 티커 · 헤드라인 · 카드 · 목록 · 사이드바 글씨 확대 (데스크톱)
+   · 헤드라인 큰 제목 양사 통일(굿뉴스365 → 시사픽 40px) · 시사픽 히어로 오른쪽 5→4칸
+   · 시사픽 포토 슬라이드 풀 와이드 · 영상 서브면 양사 1440px 풀 와이드
+   · video_wide + video_shorts 인접 시 하나의 다크 극장판으로 연결
+   ========================================================================== */
+
+/* ---------------------------------- ① 상단 GNB 메뉴 — +1.5~2px · 700 · 1줄 유지 ---------------------------------- */
+@media (min-width: 1121px) {
+  .nav-list-feed .nav-item { padding: 0 20px; font-size: 16.5px; font-weight: 700; letter-spacing: -0.02em; }
+  .nav-list-feed .nav-item.is-active::after { left: 12px; right: 12px; }
+  .nav-list-mag .nav-item { font-size: 16.5px; font-weight: 700; letter-spacing: -0.02em; }
+}
+
+/* ---------------------------------- ② 최신뉴스 티커 — 배지·제목 +1.5~2px · 색 대비 강화 ---------------------------------- */
+@media (min-width: 1121px) {
+  /* 굿뉴스365 — 세로 롤링 티커 */
+  .ticker-feed .ticker-in { height: 44px; }
+  .ticker-feed .ticker-label { height: 29px; padding: 0 12px; font-size: 15px; }
+  .ticker-feed .ticker-viewport { height: 29px; }
+  .ticker-feed .ticker-v-item .ticker-title { font-size: 17px; line-height: 29px; font-weight: 700; color: #0b1220; }
+  /* 시사픽 — 밝은 가로 마퀴 티커 */
+  .ticker-thin .ticker-in { height: 44px; gap: 14px; }
+  .ticker-thin .ticker-label { font-size: 15px; font-weight: 800; }
+  .ticker-thin .ticker-label .live-dot { width: 8px; height: 8px; }
+  .ticker-thin .ticker-item { height: 28px; font-size: 16.5px; font-weight: 600; color: #0b1220; }
+  .ticker-thin .ticker-title { font-size: 16.5px; }
+  .ticker-thin .ticker-item::after { opacity: .42; }
+}
+
+/* ---------------------------------- ③ 헤드라인 큰 제목 — 굿뉴스365를 시사픽(40px) 크기로 통일 ---------------------------------- */
+@media (min-width: 921px) {
+  .home-feed .fh-title { font-size: clamp(30px, 2.8vw, 40px); font-weight: 800; line-height: 1.22; letter-spacing: -0.035em; }
+  .home-feed .fh-copy { padding: 0 28px 30px; }
+}
+
+/* ---------------------------------- ④ 헤드라인 오른쪽 옆 기사 목록 확대 (양사) ---------------------------------- */
+@media (min-width: 1121px) {
+  /* 굿뉴스365 헤드라인 오른쪽 4건 */
+  .home-feed .fh-item-title { font-size: 15px; font-weight: 700; line-height: 1.3; letter-spacing: -0.03em; }
+  .home-feed .fh-item-sub { font-size: 13.5px; font-weight: 500; line-height: 1.32; letter-spacing: -0.01em; color: #475569; }
+  .home-feed .fh-item-link { gap: 9px; padding: 4px 9px 4px 10px; }
+  /* 시사픽 히어로 오른쪽 롤링 탭 4칸 — 제목 +2px · 요약 +1px · 진한 대비 */
+  .roll-tab { padding: 10px 16px; }
+  .roll-tab-title { font-size: 17.5px; line-height: 1.36; color: #0b1220; }
+  .roll-tab-sub { font-size: 13.5px; line-height: 1.4; color: #475569; }
+}
+
+/* ---------------------------------- ⑤ 메인 본문 카드·목록·오피니언·기획·특집 글씨 확대 (양사) ---------------------------------- */
+@media (min-width: 1121px) {
+  /* 시사픽 최신 뉴스 4×2 카드 — 제목 +2px · 요약 +1px (#475569 진회색) */
+  .home-magazine .latest-section .card-title { font-size: 19.5px; line-height: 1.4; }
+  .home-magazine .latest-section .card-sum { font-size: 14.5px; line-height: 1.55; color: #475569; }
+  /* 시사픽 이슈픽·기획·특집·픽기행 — 4카드 + 아래 목록 */
+  .home-magazine .mag-wide-section .card-title { font-size: 20px; line-height: 1.38; }
+  .home-magazine .mag-wide-section .card-sum { font-size: 14.5px; line-height: 1.55; color: #475569; }
+  .home-magazine .mag-wide-list a { font-size: 17px; line-height: 1.45; }
+  /* 시사픽 기자수첩·칼럼 블록 */
+  .home-magazine .mag-cat-block .cat-lead h3 { font-size: 18px; line-height: 1.4; }
+  .home-magazine .mag-cat-block .cat-lead p { font-size: 14px; line-height: 1.55; color: #475569; }
+  .home-magazine .mag-cat-block .cat-ul li a { font-size: 15.5px; }
+  /* 시사픽 뉴스 4열 판 */
+  .home-magazine .region-section .region-head h3 { font-size: 18.5px; }
+  .home-magazine .region-title { font-size: 17px; line-height: 1.4; }
+  .home-magazine .region-li { font-size: 15.5px; line-height: 1.45; }
+  .home-magazine .region-list { border-top-color: var(--v15-card-line); }
+
+  /* 굿뉴스365 뉴스 4열 판(정치·행정 | 교육 | 지역뉴스 | 오피니언) — 칼각 줄맞춤·바닥선 유지 */
+  .home-feed .feed-local-head h3 { font-size: 19px; }
+  .home-feed .feed-local-lead .feed-card-title,
+  .home-feed .feed-local-col.is-opinion .feed-local-lead .feed-card-title,
+  .home-feed .feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-title { font-size: 17.5px; line-height: 1.36; }
+  .home-feed .feed-local-list li a { font-size: 15.5px; line-height: 1.45; }
+  .home-feed .feed-dot { margin-top: 8px; }
+  /* 굿뉴스365 탑뉴스·현장n이슈 */
+  .home-feed .tn-card-title { font-size: 18.5px; }
+  .home-feed .feed-cat .feed-card-title { font-size: 20.5px; }
+  .home-feed .feed-cat .feed-card.is-lead .feed-card-title { font-size: 30px; line-height: 1.24; }
+  .home-feed .feed-card-sum { font-size: 15.5px; color: #475569; }
+  /* 굿뉴스365 영상·쇼츠·포토 */
+  .video-wide .fv3-title { font-size: 17px; }
+  .feed-shorts .shorts-title { font-size: 15.5px; }
+  .home-feed .feed-photo .ps-title { font-size: 23px; }
+}
+
+/* ---------------------------------- ⑥ 오른쪽 사이드바 목록 제목 14 → 15.5px (양사 공통) ---------------------------------- */
+@media (min-width: 1121px) {
+  /* 굿뉴스365 — 많이 본 뉴스 · 기획·특집 : 헤더 18px·일반 목록 15.5px 서로 100% 같게 */
+  .feed-side-col .feed-side-rank .rank-body a { font-size: 15.5px; line-height: 1.42; }
+  .side-mini-title { font-size: 15.5px; line-height: 1.42; }
+  .side-mini-item.is-lead .side-mini-title { font-size: 16.5px; line-height: 1.36; }
+  /* 시사픽 — 많이 본 뉴스 · 오피니언·칼럼 : 헤더 18px·일반 목록 15.5px */
+  .home-magazine .mag-side .side-box-head h3 { font-size: 18px; }
+  .home-magazine .mag-side .rank-body a { font-size: 15.5px; line-height: 1.42; }
+  .home-magazine .mag-side .opinion-list .op-title { font-size: 15.5px; line-height: 1.42; }
+  .home-magazine .mag-side .opinion-list li.op-lead .op-title { font-size: 16.5px; }
+}
+
+/* ---------------------------------- ⑦ 시사픽 포토 슬라이드 풀 와이드 — 위 픽TV와 가로 폭 100% 동일 ---------------------------------- */
+.home-magazine .photo-section .photo-showcase { max-width: none; margin-left: 0; margin-right: 0; }
+.home-magazine .photo-section .ps-stage { width: 100%; }
+
+/* ---------------------------------- ⑧ 영상 서브면(/category/video) 양사 풀 와이드 1,440px 통일 ---------------------------------- */
+/* 시어터 머리·제목 바·스크린·본문 그리드가 모두 같은 1,440px 판(안쪽 1,400px)을 쓴다 — 양사 동일 수치 */
+@media (min-width: 681px) {
+  .vt-theater-head .container.wide,
+  .vt-theater-bar .container.wide { max-width: 1440px; padding-left: 20px; padding-right: 20px; }
+  .vt-theater-stage { width: calc(100% - 40px); max-width: 1400px; }
+  .vt-head-plain { max-width: 1440px; }
+}
+
+/* ---------------------------------- ⑨ video_wide + video_shorts 인접 시 하나의 프리미엄 다크 극장판 ---------------------------------- */
+/* 두 모듈이 바로 이어 붙으면(margin-top 0) 위아래 둥근 모서리만 남기고 1px 구분선으로 잇는다.
+   독립 카드로 따로 배치하면 기존 흰 카드 스타일 그대로(.feed-shorts 기본 규칙 유지). */
+.home-feed .home-modules > .home-module[data-home-module="video_wide"]:has(+ .home-module[data-home-module="video_shorts"]) > .video-wide {
+  padding-bottom: 16px;
+  border-radius: 20px 20px 0 0;
+}
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts {
+  margin-top: calc(var(--home-band-gap) * -1);
+  padding: 20px 26px 24px;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, .10);
+  border-radius: 0 0 20px 20px;
+  background: radial-gradient(120% 85% at 50% 0%, rgba(255, 255, 255, .10) 0%, rgba(255, 255, 255, 0) 60%), linear-gradient(135deg, rgba(10, 18, 34, .95) 0%, rgba(36, 48, 70, .90) 48%, rgba(16, 22, 34, .96) 100%);
+  color: #fff;
+}
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .feed-head { border-bottom-color: rgba(255, 255, 255, .20); }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .feed-head h2 { color: #fff; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .feed-head h2::before { background: var(--brand-mid); }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .feed-more { background: rgba(255, 255, 255, .12); color: #fff; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .feed-more:hover { background: rgba(255, 255, 255, .22); }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-title { color: #fff; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-card:hover .shorts-title { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-meta { color: rgba(255, 255, 255, .66); }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-thumb { box-shadow: 0 12px 28px -18px rgba(0, 0, 0, .8); }
+
+/* ---------------------------------- ⑩ 반응형 — 모바일에서는 좁은 화면 규칙 유지 + 인접 영상판 둥근 모서리만 ---------------------------------- */
+@media (max-width: 680px) {
+  .home-feed .home-modules > .home-module[data-home-module="video_wide"]:has(+ .home-module[data-home-module="video_shorts"]) > .video-wide {
+    padding-bottom: 12px;
+    border-radius: 20px 20px 0 0;
+  }
+  .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts {
+    padding: 16px 14px 18px;
+    border-radius: 0 0 20px 20px;
+  }
+}

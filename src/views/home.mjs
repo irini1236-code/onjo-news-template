@@ -385,7 +385,8 @@ export function classicHome(d) {
 // OTN뉴스식 와이드 롤링 헤드라인 — 왼쪽 큰 사진 1장(하단 제목 오버레이) + 오른쪽 5개 탭 목록.
 // app.js가 6초 간격으로 자동 롤링하고, 탭 클릭·호버 시 즉시 해당 기사로 전환한다.
 function magazineRoll(roll) {
-  const items = (roll || []).slice(0, 5);
+  // v15.05: 히어로 오른쪽 롤링 탭 5칸 → 4칸 (한 칸이 넓어져 제목·요약을 크게)
+  const items = (roll || []).slice(0, 4);
   if (!items.length) return '';
   const slides = items.map((a, i) => `<a class="roll-slide${i === 0 ? ' is-active' : ''}" href="/article/${a.id}" data-roll-slide data-index="${i}" aria-hidden="${i === 0 ? 'false' : 'true'}"${i === 0 ? '' : ' tabindex="-1"'}>
         ${thumbHtml(a, { eager: i === 0 })}
@@ -407,7 +408,7 @@ function magazineRoll(roll) {
 
 export function magazineHome(d) {
   const { settings, top, rest, hero, rankingList, banners, sections, photos, videos, opinions } = d;
-  const roll = (hero || []).slice(0, 5);
+  const roll = (hero || []).slice(0, 4); // v15.05: 히어로 롤링 탭 4칸
   const rollIds = new Set(roll.map((a) => a.id));
   // v6: 최신 뉴스는 롤링 헤드라인에 이미 나온 기사를 빼고 채운다(부족분만 fallback).
   // v14.73: ‘최신 뉴스’도 지역 분산 — 같은 지역(세종·충남 등)이 8칸을 도배하지 않게 골라 담는다(부족분은 2건 → 최신순 폴백).
