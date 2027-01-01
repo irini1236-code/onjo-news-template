@@ -4,7 +4,7 @@
 //   ③ bodyPlainText — 목록 발췌·meta description·RSS 에 태그 조각이 새지 않음
 //   ④ POST /admin/api/body-image — 비로그인 401 · 일반독자 403 · 기자/관리자 200 · CSRF · 여러 장 업로드 · 자동 WebP(가로 800·세로 1000 이내, EXIF 정방향) · [{url,width,height,sha256}]
 //   ⑤ 편집기 UI — 📸 커서 위치에 사진 넣기 버튼 · multiple 파일 입력 · 끌어다 놓기 · 커서 위치 삽입 · 캡션 수정/삭제 목록
-//   ⑥ 독자 기사 화면 — 커서 자리 그대로 figure 렌더 · 캡션 없는 사진에는 회색 캡션 칸 없음 · 목록/RSS/meta 태그 비노출 · style.css?v=84
+//   ⑥ 독자 기사 화면 — 커서 자리 그대로 figure 렌더 · 캡션 없는 사진에는 회색 캡션 칸 없음 · 목록/RSS/meta 태그 비노출 · style.css?v=85
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -97,7 +97,7 @@ assert.ok(adminViewSrc.includes('📸 커서 위치에 사진 넣기'), '본문 
 assert.ok(adminViewSrc.includes('id="bodyPhotoBtn"') && adminViewSrc.includes('id="bodyPhotoInput"'), '버튼·파일 입력');
 assert.ok(/id="bodyPhotoInput"[^>]*accept="image\/jpeg,image\/png,image\/gif,image\/webp"[^>]*multiple/.test(adminViewSrc), '이미지 5종 · multiple 다중 선택');
 assert.ok(adminViewSrc.includes('id="bodyPhotoPanel"') && adminViewSrc.includes('id="bodyPhotoList"') && adminViewSrc.includes('id="bodyPhotoCount"'), '본문 사진(캡션) 목록 패널');
-assert.ok(adminViewSrc.includes('/assets/admin.js?v=27') && adminViewSrc.includes('/assets/admin.css?v=40'), 'admin.js/admin.css 캐시 버스터 증가');
+assert.ok(adminViewSrc.includes('/assets/admin.js?v=27') && adminViewSrc.includes('/assets/admin.css?v=41'), 'admin.js/admin.css 캐시 버스터 증가');
 
 const adminJs = read('src/public/admin.js');
 assert.ok(adminJs.includes('initBodyInlinePhoto') && adminJs.includes("'/admin/api/body-image'"), '본문 사진 업로드 호출');
@@ -118,7 +118,7 @@ assert.ok(styleCss.includes('max-width: 100%') && styleCss.includes('margin: 26p
 assert.ok(styleCss.includes('background: #f3f4f6') && styleCss.includes('font-size: 12.5px'), '회색 소형 캡션');
 
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=84'), 'style.css 캐시 버스터 v=72');
+assert.ok(layoutSrc.includes('/assets/style.css?v=85'), 'style.css 캐시 버스터 v=72');
 
 const serverSrc = read('server.mjs');
 assert.ok(serverSrc.includes("decoded === '/admin/api/body-image'") && serverSrc.includes('admin.bodyImageUpload(ctx)'), 'POST 라우트 등록');
@@ -286,7 +286,7 @@ try {
     assert.ok(editorHtml.includes('📸 커서 위치에 사진 넣기') && editorHtml.includes('id="bodyPhotoBtn"'), '편집기 버튼 노출');
     assert.ok(editorHtml.includes('id="bodyPhotoInput"') && editorHtml.includes('multiple'), '다중 파일 선택');
     assert.ok(editorHtml.includes('id="bodyPhotoPanel"') && editorHtml.includes('id="bodyPhotoList"'), '본문 사진 캡션 패널');
-    assert.ok(editorHtml.includes('/assets/admin.js?v=27') && editorHtml.includes('/assets/admin.css?v=40'), '에셋 캐시 버스터');
+    assert.ok(editorHtml.includes('/assets/admin.js?v=27') && editorHtml.includes('/assets/admin.css?v=41'), '에셋 캐시 버스터');
     assert.ok(editorHtml.includes('📷 사진방에서 고르기'), '기존 사진방 버튼 100% 보존');
   }
 
@@ -315,7 +315,7 @@ try {
   r = await fetch(`${base}/article/${savedId}`);
   const artHtml = await r.text();
   assert.equal(r.status, 200, '독자 기사 200');
-  assert.ok(artHtml.includes('/assets/style.css?v=84'), 'style.css?v=84');
+  assert.ok(artHtml.includes('/assets/style.css?v=85'), 'style.css?v=85');
   const artBody = artHtml.slice(artHtml.indexOf('class="art-body'));
   assert.ok(artBody.length > 0, '본문 영역 존재');
   assert.ok(artBody.includes(`<figure class="art-inline-photo"><img src="${photoA.url}" alt="${caption}" loading="lazy"><figcaption>${caption}</figcaption></figure>`), '캡션 있는 인라인 사진 렌더');
@@ -347,7 +347,7 @@ try {
   assert.ok(rss.includes('첫 문단입니다'), 'RSS 본문 글자 포함');
 
   // (k) CSS 제공 — 인라인 사진 규칙 · 캡션 없는 사진의 회색 칸 없음
-  r = await fetch(`${base}/assets/style.css?v=84`);
+  r = await fetch(`${base}/assets/style.css?v=85`);
   const css = await r.text();
   assert.equal(r.status, 200, 'style.css 200');
   assert.ok(css.includes('.art-body figure.art-inline-photo') && css.includes('figure.art-inline-photo:not(:has(> figcaption)) figcaption { display: none; }') && css.includes('border-radius: 6px'), 'style.css 새 규칙 반영');
@@ -355,7 +355,7 @@ try {
   const ajs = await r.text();
   assert.equal(r.status, 200, 'admin.js 200');
   assert.ok(ajs.includes('initBodyInlinePhoto') && ajs.includes('/admin/api/body-image'));
-  r = await fetch(`${base}/assets/admin.css?v=40`);
+  r = await fetch(`${base}/assets/admin.css?v=41`);
   const acss = await r.text();
   assert.equal(r.status, 200, 'admin.css 200');
   assert.ok(acss.includes('.body-photo-panel'));

@@ -2,8 +2,8 @@
 //   ① 데스크톱: repeat(5, minmax(0, 1fr)) · gap 14px · 4:5 썸네일(radius 14) · 재생 44px(아이콘 24) · 제목 13.5px/1.35 · 메타 11.5px/1.3 · 카드 gap 5
 //   ② 태블릿(≤1120px): 3칸 · 모바일(≤680px): 3칸 gap 10px 유지
 //   ③ 헤더줄 숨김 · 쇼츠 배지 숨김 · 다크 극장판 배경 연결 100% 유지 · 독립 video_shorts 기본 규칙(5열 gap 16 · 3:4) 무변경
-//   ④ style.css?v=84
-//   ⑤ 실서버 E2E — video_wide 바로 아래 video_shorts 인접 배치 · 쇼츠 카드 렌더 · 홈이 style.css?v=84 사용
+//   ④ style.css?v=85
+//   ⑤ 실서버 E2E — video_wide 바로 아래 video_shorts 인접 배치 · 쇼츠 카드 렌더 · 홈이 style.css?v=85 사용
 //   ⑥ v15.08 함께 — video_wide 에 video_theater 의 ‹ › 3장씩 넘기기(data-vb-nav · data-video-board · data-vb-per) 복원 · 최대 12개(4쪽)
 //   ⑦ v15.08 확정 — /category/video 전체 탭 1쪽: 대표 롱폼 1 + 롱폼 4열×2줄(8개) + 쇼츠 큰 1줄 5칸(최대 5개) + 1,2,3… 페이지 넘김(2쪽부터 ?type=wide&page=N · 12개씩)
 import assert from 'node:assert/strict';
@@ -24,7 +24,7 @@ const hasModules = fs.existsSync(new URL('../src/home-modules.mjs', import.meta.
  * 1) 소스 · CSS 가드
  * ============================================================ */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=84'), 'layout: style.css?v=84');
+assert.ok(layoutSrc.includes('/assets/style.css?v=85'), 'layout: style.css?v=85');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=80'), 'layout: v80 제거');
 const css = read('src/public/style.css');
 assert.ok(css.includes('통합 다크 영상판 — 롱폼 바로 아래 쇼츠 5열 확장 (v15.08'), 'CSS: v15.08 블록 표시');
@@ -149,9 +149,9 @@ const getPage = async (urlPath) => {
 try {
   let r = await getPage('/');
   assert.equal(r.status, 200, 'home 200');
-  assert.ok(r.html.includes('/assets/style.css?v=84'), 'home: style.css?v=84');
+  assert.ok(r.html.includes('/assets/style.css?v=85'), 'home: style.css?v=85');
   // 서버가 내보내는 style.css 에도 5칸 확장 규칙이 그대로 실린다
-  r = await fetch(`${base}/assets/style.css?v=84`);
+  r = await fetch(`${base}/assets/style.css?v=85`);
   assert.equal(r.status, 200, 'style.css 200');
   const served = await r.text();
   assert.ok(served.includes('> .feed-shorts .shorts-row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }'), '서빙 CSS: 5칸 확장 규칙');
@@ -213,4 +213,4 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-console.log('PASS: v15.08 통합 다크 영상판 쇼츠 7칸→5칸 확장 · video_wide ‹ › 3장씩 넘기기 복원(최대 12개=4쪽) · /category/video 전체 탭 1쪽(롱폼 4×2=8 · 쇼츠 1줄 5칸 · 1,2,3… 넘김) · style.css?v=84');
+console.log('PASS: v15.08 통합 다크 영상판 쇼츠 7칸→5칸 확장 · video_wide ‹ › 3장씩 넘기기 복원(최대 12개=4쪽) · /category/video 전체 탭 1쪽(롱폼 4×2=8 · 쇼츠 1줄 5칸 · 1,2,3… 넘김) · style.css?v=85');

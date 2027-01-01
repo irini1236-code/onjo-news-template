@@ -10,7 +10,7 @@ import { REGIONS, findRegion } from '../regions.mjs';
 // v14.85: 포털 제휴 — ZUM 검색제휴 피드 설정 · 뉴스랭키 전송 상태(인증키는 환경변수명만 안내)
 import { ZUM_SECTIONS, RANKEY_CHANNELS, rankeyConfigured } from '../syndication.mjs';
 import { isProtectedAdBanner, ADSENSE_LOCK_BADGE, ADSENSE_DELETE_LOCK_TITLE } from '../ad-guard.mjs'; // v14.87: 애드센스 수익광고 배너 삭제 보호 잠금
-import { liveView, parseLiveUrl, normalizeLiveAutoOffHours, normalizeLiveChannelId } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 카드
+import { liveView, parseLiveUrl, normalizeLiveAutoOffHours, normalizeLiveChannelId, liveWavesSvg } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 카드 · v15.16: ON AIR 전파 물결 아이콘
 import { WATERMARK_POSITIONS, WATERMARK_SIZES, WATERMARK_OPACITY, WATERMARK_SITE_LOGO, WATERMARK_LOGO_TONES, watermarkFromSettings, normalizeWatermarkPosition, normalizeWatermarkSize, clampWatermarkOpacity } from '../watermark.mjs'; // v15.12: 사진 워터마크 설정·기사별 체크 · v15.13: 로고 색상 톤
 
 export const BRAND_PRESETS = [
@@ -176,7 +176,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=40">
+<link rel="stylesheet" href="/assets/admin.css?v=41">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -223,7 +223,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=40">
+<link rel="stylesheet" href="/assets/admin.css?v=41">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -264,7 +264,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=40">
+<link rel="stylesheet" href="/assets/admin.css?v=41">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -1665,9 +1665,14 @@ export function liveSettingsCard({ settings: s = {}, csrf = '' }) {
   const urlVal = p.ok ? p.watchUrl : String(s.live_url || '');
   const hours = normalizeLiveAutoOffHours(s.live_auto_off_hours);
   const channelVal = p.ok && p.kind === 'channel' ? p.channelId : normalizeLiveChannelId(s.live_channel_id);
+  // v15.16: ON(방송 중)일 때만 파동 링 + 전파 물결 아이콘이 살아 움직인다. OFF 는 정적 회색 점(애니메이션 0).
   const badge = lv
-    ? `<span class="live-state is-on" data-live-state><span class="live-dot" aria-hidden="true"></span>🔴 방송 중 · 자동 종료 ${esc(lv.autoOffLabel || '')}</span>`
-    : (enabled ? '<span class="live-state is-off" data-live-state>꺼짐 · 자동 종료 시간이 지나 홈에서 숨김</span>' : '<span class="live-state is-off" data-live-state>꺼짐</span>');
+    ? `<span class="live-state is-on" data-live-state><span class="live-dot" aria-hidden="true"></span>${liveWavesSvg()}🔴 방송 중 · 자동 종료 ${esc(lv.autoOffLabel || '')}</span>`
+    : (enabled
+      ? '<span class="live-state is-off" data-live-state><span class="live-dot" aria-hidden="true"></span>꺼짐 · 자동 종료 시간이 지나 홈에서 숨김</span>'
+      : '<span class="live-state is-off" data-live-state><span class="live-dot" aria-hidden="true"></span>꺼짐</span>');
+  // v15.16: 방송 중이면 큰 버튼 옆에 살아 움직이는 [ON AIR] 배지(파동 링 + 전파 물결) — OFF 면 렌더하지 않는다.
+  const onAir = lv ? `<span class="live-onair" data-live-onair aria-label="방송 중 ON AIR"><span class="live-dot" aria-hidden="true"></span>${liveWavesSvg()}ON AIR</span>` : '';
   const timerOpts = [['1', '1시간 후 자동 닫힘'], ['2', '2시간 후 자동 닫힘 (기본)'], ['3', '3시간 후 자동 닫힘']];
   if (hours === '0') timerOpts.unshift(['0', '사용 안 함 (수동 OFF만)']);
   const optionHtml = timerOpts.map(([v, label]) => `<option value="${v}" ${hours === v ? 'selected' : ''}>${label}</option>`).join('');
@@ -1680,7 +1685,7 @@ export function liveSettingsCard({ settings: s = {}, csrf = '' }) {
       <header class="adm-card-head live-card-head"><h2>🔴 LIVE 생중계 <span class="adm-muted">홈 맨 위 16:9 생중계 창</span></h2>${badge}</header>
       <form method="post" action="/admin/api/live" class="live-form" id="liveForm">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
-        <div class="live-big-row">${toggleBtn}${openLink}</div>
+        <div class="live-big-row">${toggleBtn}${onAir}${openLink}</div>
         <p class="adm-hint">유튜브 라이브를 먼저 켠 뒤(폰·DJI Mimo 등) 주소를 넣고 <strong>[🔴 LIVE ON]</strong> 한 번만 누르면 홈에 바로 뜰니다. 방송이 끝나면 안전 타이머(자동 OFF)와 유튜브 종료 감지로 <strong>스스로 꺼집니다</strong>.</p>
         <div class="live-fields">
           <label class="adm-field"><span>유튜브 라이브 주소</span><input type="text" name="live_url" value="${esc(urlVal)}" maxlength="300" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/@채널/live"></label>

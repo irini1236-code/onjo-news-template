@@ -8,7 +8,7 @@ import {
   ICON, bannerSlot, typeBadge, thumbHtml, summaryOf, deviceAllows, bannerDeviceOf,
   cardGrid, rankList, opinionBox, reportCtaBox, renderDocument, renderHead, absUrl, videoIsWide, videoShapeOf, tickerHtml, categoryHref, tickerSnsHtml, siteDescription,
 } from './layout.mjs';
-import { liveView } from '../live.mjs';
+import { liveView, liveWavesSvg } from '../live.mjs'; // v15.16: 🔴 LIVE ON AIR 파동 링 + 전파 물결 아이콘
 
 /* ---------------------------------- v14.99: 🔴 LIVE 생중계 배너 ---------------------------------- */
 
@@ -28,10 +28,10 @@ export function liveBannerHtml(settings, { wide = false } = {}) {
   const note = lv.autoOffLabel ? `자동 종료 ${esc(lv.autoOffLabel)} · 방송이 끝나면 자동으로 사라집니다` : '방송이 끝나면 자동으로 사라집니다';
   const script = `<script>(function(){var b=document.querySelector('[data-live-banner]');if(!b)return;var K='onjo_live_collapsed';function set(c){b.classList.toggle('is-collapsed',c);try{if(c)sessionStorage.setItem(K,'1');else sessionStorage.removeItem(K);}catch(e){}}try{if(sessionStorage.getItem(K)==='1')set(true);}catch(e){}b.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest?ev.target.closest('[data-live-collapse],[data-live-expand]'):null;if(!t)return;ev.preventDefault();set(t.hasAttribute('data-live-collapse'));});if(!window.fetch)return;var n=0,t=setInterval(function(){if(++n>40){clearInterval(t);return;}fetch('/api/live/status',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok&&j.live===false){clearInterval(t);try{sessionStorage.removeItem(K);}catch(e){}location.reload();}}).catch(function(){});},30000);})();</script>`;
   return `<div class="container${wide ? ' wide' : ''} live-wrap"><section class="live-banner" data-live-banner aria-label="🔴 LIVE 생중계">
-        <div class="live-bar"><span class="live-badge"><span class="live-dot" aria-hidden="true"></span>🔴 LIVE 생중계 중</span><span class="live-bar-title">${title}</span><button type="button" class="live-expand-btn" data-live-expand aria-label="생중계 창 펼치기">보기 ▸</button></div>
+        <div class="live-bar"><span class="live-badge"><span class="live-dot" aria-hidden="true"></span>${liveWavesSvg()}🔴 LIVE 생중계 중</span><span class="live-bar-title">${title}</span><button type="button" class="live-expand-btn" data-live-expand aria-label="생중계 창 펼치기">보기 ▸</button></div>
         <div class="live-card" data-live-card>
           <div class="live-info">
-            <div class="live-head"><span class="live-badge"><span class="live-dot" aria-hidden="true"></span>🔴 LIVE 생중계 중</span><button type="button" class="live-collapse-btn" data-live-collapse aria-label="생중계 창 접기">접기 ✕</button></div>
+            <div class="live-head"><span class="live-badge"><span class="live-dot" aria-hidden="true"></span>${liveWavesSvg()}🔴 LIVE 생중계 중</span><button type="button" class="live-collapse-btn" data-live-collapse aria-label="생중계 창 접기">접기 ✕</button></div>
             <h2 class="live-title">${title}</h2>
             <p class="live-note">${note}</p>
             <a class="live-yt-link" href="${esc(lv.watchUrl)}" target="_blank" rel="noopener noreferrer">유튜브에서 보기 ↗</a>
