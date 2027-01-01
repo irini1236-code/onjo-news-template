@@ -751,6 +751,21 @@ export function diversifyTopNews(candidates, limit, { maxPerRegion = 1, excludeR
 // v14.73: 탑뉴스 자동 채움의 지역별 1차 상한(1건 → 자리가 남으면 2건 → 최신순 폴백).
 export const TOP_NEWS_MAX_PER_REGION = 1;
 
+// v14.90: 홈 섹션 블록(현장n이슈·기획·특집·포토뉴스·지역 보도자료 등) 전용 목록 추리기 —
+//   섹션 블록은 1면(헤드라인·탑뉴스)에 노출된 기사라도 자기 카테고리 최신 기사 그대로 보여 준다(리드 제외 없음).
+//   블록 안에서 같은 기사가 두 번 나오는 것만 막는다.
+export function sectionBlockPick(list, min = 0) {
+  const seen = new Set();
+  const out = [];
+  for (const a of (Array.isArray(list) ? list : [])) {
+    if (!a || a.id == null || seen.has(a.id)) continue;
+    seen.add(a.id);
+    out.push(a);
+    if (min && out.length >= min) break;
+  }
+  return out;
+}
+
 // v14.6 D타입 첫 화면 에디토리얼 선정 — 3/4 메인 포스터 + 1/4 롤링 목록(헤드라인 후보 4건)을 맨 앞에,
 // v14.10: 그 아래 'THE BRIEF 주요 뉴스 01·02·03' 3단 브리핑을 없애고 탑뉴스 카드 그리드 4건으로 바꾼다.
 // 탑뉴스 카드 = 커버에 안 나온 기사 중 사진 있는 최신 일반기사 → 사진 있는 기사 → 최신 기사 순으로 채운다(v14.19: 톱기사 체크 우선 없이 최신 발행순).

@@ -8,7 +8,7 @@ import { getAllSettings, listCategories, topCategories, publicRootCategories, is
 import * as store from '../store.mjs';
 import { issueCaptcha, svgFromToken } from '../captcha.mjs';
 import { getSessionUser, hashPassword, createSession, setSessionCookie, checkCsrf, normalizeRole, isAdminRole, canDeleteComment } from '../auth.mjs';
-import { renderHomePage, pickFeedEditorial, diversifyTopNews, TOP_NEWS_MAX_PER_REGION } from '../views/home.mjs';
+import { renderHomePage, pickFeedEditorial, diversifyTopNews, TOP_NEWS_MAX_PER_REGION, sectionBlockPick } from '../views/home.mjs';
 import { resolveHomeModules, editorialCounts, moduleOpts } from '../home-modules.mjs';
 import {
   renderCategoryPage, renderAllArticlesPage, renderSearchPage, renderMediaListPage, renderVideoListPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
@@ -242,6 +242,9 @@ export function home(ctx, res) {
     // 부족분을 되채울 때는 덜 눈에 띄는 지정 섹션(오른쪽 목록) → 가운데 카드 → 큰 사진 순으로 채운다.
     backOrder = [...heroSectionArticles, ...hero.slice().reverse()];
   }
+  // v14.90: 홈 섹션 블록(현장n이슈·기획·특집·포토뉴스·지역 보도자료 등)은 1면(헤드라인·탑뉴스)에 노출된 기사라도
+  //        자기 카테고리 최신 기사 그대로 보여 준다 — 리드(leadIds) 제외 없이 블록 안의 같은 기사만 한 번만(sectionBlockPick).
+  //        dedupe(리드 제외)는 아래 ‘최신 뉴스’ 목록(latestPool)에만 남긴다.
   const dedupe = (list, min = 0) => {
     const fresh = list.filter((a) => !leadIds.has(a.id));
     if (fresh.length >= min) return fresh;
@@ -273,7 +276,7 @@ export function home(ctx, res) {
       // v14.20: D타입 카테고리 피드 모듈의 '기사 수' 옵션만큼 뽑는다.
       let need = (siteType === 'feed' && opinionCat && Number(c.parent_id) === Number(opinionCat.id)) ? 6 : sectionMin;
       if (siteType === 'feed' && !(opinionCat && Number(c.parent_id) === Number(opinionCat.id))) need = Math.max(3, feedCatCount(c.slug));
-      return { cat: c, children, articles: leadWithPhoto(dedupe(pool, need), 1) };
+      return { cat: c, children, articles: leadWithPhoto(sectionBlockPick(pool, need), 1) };
     })
     .filter((s) => s.articles.length || (s.children && s.children.length));
   // 하위 카테고리가 있는 상위 카테고리(예: 지역 ▸ 세종·천안·아산·충남) — 메인의 4칸 멀티 칼럼용.
@@ -284,7 +287,7 @@ export function home(ctx, res) {
       cat: s.cat,
       children: s.children.map((ch) => ({
         cat: ch,
-        articles: leadWithPhoto(dedupe(store.visibleArticles(db, now, { categoryId: ch.id, limit: 60 }), 5), 2),
+        articles: leadWithPhoto(sectionBlockPick(store.visibleArticles(db, now, { categoryId: ch.id, limit: 60 }), 5), 2),
       })),
     }))
     .filter((r) => r.children.some((ch) => ch.articles.length));
@@ -308,7 +311,7 @@ export function home(ctx, res) {
         const pool = m
           ? store.visibleArticles(db, now, { categoryIds: categoryScopeIds(ctx.categories, c), limit: 60 })
           : store.visibleArticles(db, now, { categoryId: c.id, limit: 60 });
-        return { cat: label ? { ...c, name: label } : c, articles: leadWithPhoto(dedupe(pool, feedRegionCount), 1) };
+        return { cat: label ? { ...c, name: label } : c, articles: leadWithPhoto(sectionBlockPick(pool, feedRegionCount), 1) };
       }).filter(Boolean);
       if (cols.length) {
         const newsCat = ctx.categories.find((x) => x.slug === 'news') || { slug: 'news', name: '뉴스' };
@@ -322,6 +325,7 @@ export function home(ctx, res) {
     }
   }
   // 최신 뉴스 목록 — 헤드라인에 이미 나온 기사를 빼고 채운다(부족분만 fallback). 오피니언·칼럼은 오른쪽 칼럼 상자에 따로 보여 준다.
+  // (v14.90부터 이 리드 제외는 섹션 블록에는 적용하지 않고 이 최신 뉴스 목록에만 적용한다.)
   const latestSource = (siteType === 'classic' && opinionCat) ? all.filter((a) => Number(a.category_id) !== Number(opinionCat.id) && Number(a.secondary_category_id) !== Number(opinionCat.id)) : all;
   const latestPool = dedupe(latestSource, (siteType === 'magazine' || siteType === 'feed') ? 8 : 9);
   const videoCat = videoCategoryOf(ctx.settings, ctx.categories);
