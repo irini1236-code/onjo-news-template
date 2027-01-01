@@ -178,7 +178,7 @@ function geminiRes(text = sampleAiJson) {
   let r = await generateArticleDraft({ source, type: 'straight', env: { OPENAI_API_KEY: 'sk-test-1', GEMINI_API_KEY: 'AIza-test-1' }, fetchImpl: okFetch });
   assert.equal(r.ok, true);
   assert.equal(r.provider, 'openai');
-  assert.equal(r.model, 'gpt-4o-mini');
+  assert.equal(r.model, 'gpt-6-luna');
   assert.equal(seen.length, 1);
   assert.ok(seen[0].url.endsWith('/chat/completions') && seen[0].url.includes('api.openai.com'));
   assert.equal(seen[0].opts.headers.Authorization, 'Bearer sk-test-1');

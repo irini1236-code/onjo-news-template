@@ -359,7 +359,7 @@ export function aiConfigured(env = process.env) {
 
 async function callOpenAI(key, { system, user }, env, fetchImpl, timeoutMs) {
   const base = String((env && env.OPENAI_BASE_URL) || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-  const model = String((env && env.OPENAI_MODEL) || 'gpt-4o-mini').trim();
+  const model = String((env && env.OPENAI_MODEL) || 'gpt-6-luna').trim();
   const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined;
   const res = await fetchImpl(`${base}/chat/completions`, {
     method: 'POST',
@@ -644,7 +644,7 @@ export async function transcribeAudio({ data, filename = '', ext = 'mp3', env = 
       provider: 'openai',
       run: async () => {
         const base = String((env && env.OPENAI_BASE_URL) || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-        const model = String((env && env.OPENAI_TRANSCRIBE_MODEL) || 'whisper-1').trim();
+        const model = String((env && env.OPENAI_TRANSCRIBE_MODEL) || 'gpt-transcribe').trim();
         const fd = new FormData();
         fd.append('file', new Blob([buf], { type: mime }), name);
         fd.append('model', model);
