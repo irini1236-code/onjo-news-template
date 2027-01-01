@@ -427,6 +427,8 @@ function mockReq({ headers = {}, body = '', method = 'POST' } = {}) {
   assert.ok(recentFn.includes('substr(a.body, 1, 1200)'), '발췌는 매칭된 기사 id 로만 따로 조회(본문 스캔 아님)');
   assert.ok(recentFn.includes("a.status = 'published'"), "status='published' 고정");
   assert.ok(recentFn.includes('RECENT_RELATED_CHUNK') && recentFn.includes('LIMIT ?'), '청크 스캔 LIMIT');
+  assert.ok(recentFn.includes('(a.published_at, a.id) < (?, ?)'), '행 값 커서 — 인덱스 범위 탐색(OR 커서 금지)');
+  assert.ok(recentFn.includes('firstStmt') && recentFn.includes('cursorStmt') && recentFn.indexOf('db.prepare') < recentFn.indexOf('while ('), '문장은 루프 밖에서 한 번만 준비');
   assert.ok(recentFn.includes('deadline') && recentFn.includes('truncated'), '시간 예산(1.5초) 장치');
   assert.ok(recentFn.includes('a.published_at >= ?'), '기간(90/180/365일) 인덱스 범위');
   assert.ok(recentFn.includes("r.title || ''") && recentFn.includes("r.subtitle || ''"), '제목·부제만 매칭');

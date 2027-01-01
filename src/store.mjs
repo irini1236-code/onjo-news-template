@@ -867,22 +867,23 @@ export function recentRelatedArticles(db, { q = '', text = '', excludeId = null,
   let truncated = false;
   let cursorPub = null; let cursorId = null;
   try {
+    //  · 문장은 루프 밖에서 한 번만 준비(매 청크 prepare 하면 청크당 수십 ms 가 든다).
+    //  · 커서는 행 값 비교 (published_at, id) < (?, ?) — 인덱스 (status, published_at) 범위 탐색을 그대로 타서
+    //    OR 조건보다 수십 배 빠르다(청크마다 처음부터 다시 훑지 않음).
+    const sel = 'SELECT a.id, a.title, a.subtitle, a.published_at, a.created_at FROM articles a';
+    const baseWhere = `WHERE a.status = 'published' AND a.published_at IS NOT NULL${since ? ' AND a.published_at >= ?' : ''}`;
+    const tailOrder = 'ORDER BY a.published_at DESC, a.id DESC LIMIT ?';
+    const firstStmt = db.prepare(`${sel} ${baseWhere} ${tailOrder}`);
+    const cursorStmt = db.prepare(`${sel} ${baseWhere} AND (a.published_at, a.id) < (?, ?) ${tailOrder}`);
     while (matched.length < lim) {
       if (Date.now() > deadline) { truncated = true; break; }
       let rows;
       if (cursorPub == null) {
-        const sql = `SELECT a.id, a.title, a.subtitle, a.published_at, a.created_at FROM articles a
-          WHERE a.status = 'published' AND a.published_at IS NOT NULL${since ? ' AND a.published_at >= ?' : ''}
-          ORDER BY a.published_at DESC, a.id DESC LIMIT ?`;
-        rows = since ? db.prepare(sql).all(since, RECENT_RELATED_CHUNK) : db.prepare(sql).all(RECENT_RELATED_CHUNK);
+        rows = since ? firstStmt.all(since, RECENT_RELATED_CHUNK) : firstStmt.all(RECENT_RELATED_CHUNK);
       } else {
-        const sql = `SELECT a.id, a.title, a.subtitle, a.published_at, a.created_at FROM articles a
-          WHERE a.status = 'published' AND a.published_at IS NOT NULL${since ? ' AND a.published_at >= ?' : ''}
-            AND (a.published_at < ? OR (a.published_at = ? AND a.id < ?))
-          ORDER BY a.published_at DESC, a.id DESC LIMIT ?`;
         rows = since
-          ? db.prepare(sql).all(since, cursorPub, cursorPub, cursorId, RECENT_RELATED_CHUNK)
-          : db.prepare(sql).all(cursorPub, cursorPub, cursorId, RECENT_RELATED_CHUNK);
+          ? cursorStmt.all(since, cursorPub, cursorId, RECENT_RELATED_CHUNK)
+          : cursorStmt.all(cursorPub, cursorId, RECENT_RELATED_CHUNK);
       }
       if (!rows || !rows.length) break;
       for (const r of rows) {
