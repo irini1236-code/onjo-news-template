@@ -18,7 +18,7 @@ import { liveView, triggerLiveEndedCheck } from '../live.mjs'; // v14.99: 🔴 L
 // v14.85: 포털 제휴 — 기사 공개·수정·삭제 뒤 뉴스랭키 전송(환경변수 NEWSRANKEY_KEY 있을 때만 · 응답은 막지 않음)
 import { notifyArticleChanged } from '../syndication.mjs';
 import { siteUrlOf } from '../views/layout.mjs';
-import { watermarkFromSettings, saveArticleWatermark } from '../watermark.mjs'; // v15.12: 사진 워터마크(API watermark 플래그)
+import { watermarkFromSettings, saveArticleWatermark, getArticleWatermark } from '../watermark.mjs'; // v15.12: 사진 워터마크(API watermark 플래그)
 import {
   AI_SOURCE_MIN_CHARS, AI_SOURCE_MAX_CHARS, AI_NOT_CONFIGURED_MESSAGE,
   normalizeDraftType, getAiQuota, publicUsage, recordAiUsage, generateArticleDraft, generateArticleSummary, validateRewrite, AI_EDIT_ALLOWED,
@@ -820,13 +820,22 @@ export async function patchArticle(ctx, res, id) {
     setVal('image', '');
   }
   const media = extractMediaData(f, files);
+  // v15.12: PATCH 사진 교체에도 watermark 선택 플래그 — 생략 시 사이트 전체 기본값
+  const patchArtWmSettings = watermarkFromSettings(ctx.settings);
+  const patchArtWmProvided = hasField(f, ['watermark', 'apply_watermark']);
+  const patchArtWmApply = patchArtWmProvided ? parseBool(pick(f, ['watermark', 'apply_watermark'], 20), false) : patchArtWmSettings.enabled;
+  const patchArtWmConfig = patchArtWmApply ? patchArtWmSettings : null;
+  let patchArtWatermarked = false;
+  let patchArtWmUsed = null;
   if (media) {
     try {
-      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true, visibility: patchMediaVisibility, baseUrl: siteUrlOf(ctx.settings) });
+      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true, visibility: patchMediaVisibility, baseUrl: siteUrlOf(ctx.settings), watermark: patchArtWmConfig });
       if (saved.privateName) newPrivateNames.push(saved.privateName);
       if (existing.image && existing.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, existing.image);
       if (isPrivateMediaUrl(existing.image) && existing.image !== saved.url) prevPrivateToDelete = existing.image;
       setVal('image', saved.url);
+      patchArtWatermarked = saved.watermark === true;
+      patchArtWmUsed = patchArtWmApply;
     } catch (e) {
       return apiError(res, e.status || 400, 'invalid_image', e.message);
     }
@@ -916,6 +925,13 @@ export async function patchArticle(ctx, res, id) {
   setVal('updated_at', now, 'updated_at');
   params.push(id);
   ctx.db.prepare(`UPDATE articles SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+  // v15.12: PATCH 사진 교체 시 기사별 워터마크 기록 갱신(새 사진 업로드·URL 교체 포함)
+  if (updated.includes('image')) {
+    const curWm = getArticleWatermark(ctx.db, id);
+    const applyNow = patchArtWmUsed != null ? patchArtWmUsed : (curWm ? !!curWm.apply : watermarkFromSettings(ctx.settings).enabled);
+    const newImg = String((store.getArticle(ctx.db, id) || {}).image || '');
+    saveArticleWatermark(ctx.db, id, { apply: applyNow, applied: patchArtWatermarked ? 1 : 0, appliedImage: patchArtWatermarked ? newImg : '', at: now });
+  }
   // v14.58: UPDATE 성공 뒤 이전 비공개 사진 정리(실패·중단 시 기존 사진이 깨지지 않도록 UPDATE 전에는 지우지 않는다)
   if (prevPrivateToDelete) {
     const curImg = String((store.getArticle(ctx.db, id) || {}).image || '');

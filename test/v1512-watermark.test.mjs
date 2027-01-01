@@ -385,47 +385,52 @@ try {
   apiDb.prepare("INSERT INTO settings(key,value) VALUES ('site_name','굿뉴스365') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
   apiDb.close();
   fs.writeFileSync(path.join(apiTmp, 'tenants.json'), JSON.stringify({ default: slug, tenants: [{ slug, domain: 'fixture.test' }] }));
-  process.env.DATA_DIR = apiTmp; process.env.TENANT = slug;
-  const { createNewsServer } = await import('../server.mjs');
-  const { closeAllTenants } = await import('../src/tenant.mjs');
-  const srv = createNewsServer();
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const apiBase = 'http://127.0.0.1:' + srv.address().port;
-  const nativeFetch = globalThis.fetch;
-  const post = async (payload) => {
-    const r = await nativeFetch(apiBase + '/api/onjo/articles', { method: 'POST', headers: { 'x-api-key': 'fixture-wm-key', 'content-type': 'application/json' }, body: JSON.stringify(payload) });
-    return { status: r.status, j: await r.json() };
-  };
-  const apiFile = (url) => path.join(tdir, 'uploads', String(url).replace(/^\/uploads\//, ''));
-  const img64 = baseJpg.toString('base64');
-  const baseArticle = { external_id: 'onjo-' + 'c'.repeat(64), title: 'API 워터마크 시험 기사', body: '본문입니다.', reporter: '테스트 기자', status: 'published', image_base64: img64, image_alt: '시험 사진' };
-  try {
-    // 전체 OFF · watermark 생략 → 미합성
-    let r = await post(baseArticle);
-    assert.equal(r.status, 201, JSON.stringify(r.j));
-    assert.equal(hasWatermarkMarker(fs.readFileSync(apiFile(r.j.article.image))), false, 'API 기본 OFF → 미합성');
-    // watermark: true → 합성 + 기사 기록
-    r = await post({ ...baseArticle, external_id: 'onjo-' + 'd'.repeat(64), watermark: true });
-    assert.equal(r.status, 201, JSON.stringify(r.j));
-    assert.equal(hasWatermarkMarker(fs.readFileSync(apiFile(r.j.article.image))), true, 'API watermark:true → 합성');
-    const apiDbCheck = new DatabaseSync(path.join(tdir, 'site.db'));
-    const apiRow = apiDbCheck.prepare('SELECT * FROM article_watermarks WHERE article_id = ?').get(r.j.id);
-    apiDbCheck.close();
-    assert.ok(apiRow && apiRow.apply === 1 && apiRow.applied === 1, 'API 송고분도 기사별 워터마크 기록');
-    // 전체 ON — watermark: false → 기사별 해제 · 생략 → 사이트 기본값 따라 합성
-    const db2 = new DatabaseSync(path.join(tdir, 'site.db'));
-    db2.prepare("INSERT INTO settings(key,value) VALUES ('watermark_enabled','1') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
-    db2.close();
-    r = await post({ ...baseArticle, external_id: 'onjo-' + 'e'.repeat(64), watermark: false });
-    assert.equal(r.status, 201, JSON.stringify(r.j));
-    assert.equal(hasWatermarkMarker(fs.readFileSync(apiFile(r.j.article.image))), false, '전체 ON 이어도 watermark:false → 미합성');
-    r = await post({ ...baseArticle, external_id: 'onjo-' + 'f'.repeat(64) });
-    assert.equal(r.status, 201, JSON.stringify(r.j));
-    assert.equal(hasWatermarkMarker(fs.readFileSync(apiFile(r.j.article.image))), true, '생략 시 사이트 기본값 ON → 합성');
-  } finally {
-    await new Promise((r3) => srv.close(r3));
-    try { await closeAllTenants(); } catch { /* ignore */ }
-  }
+  const serverUrl = new URL('../server.mjs', import.meta.url).href;
+  const tenantUrl = new URL('../src/tenant.mjs', import.meta.url).href;
+  const script = `
+import fs from 'node:fs'; import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+const { createNewsServer } = await import(${JSON.stringify(serverUrl)});
+const { closeAllTenants } = await import(${JSON.stringify(tenantUrl)});
+const img64 = fs.readFileSync(process.env.WM_TEST_IMG).toString('base64');
+const tdir = path.join(process.env.DATA_DIR, 'tenants', 'goodnews365');
+const srv = createNewsServer();
+await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+const base = 'http://127.0.0.1:' + srv.address().port;
+const post = async (payload) => { const r = await fetch(base + '/api/onjo/articles', { method: 'POST', headers: { 'x-api-key': 'fixture-wm-key', 'content-type': 'application/json' }, body: JSON.stringify(payload) }); return { status: r.status, j: await r.json() }; };
+const hasMarker = (url) => fs.readFileSync(path.join(tdir, 'uploads', String(url).replace(/^\\/uploads\\//, ''))).includes('onjo-watermark:v1');
+const baseArticle = { external_id: 'onjo-' + 'c'.repeat(64), title: 'API 워터마크 시험 기사', body: '본문입니다.', reporter: '테스트 기자', status: 'published', image_base64: img64, image_alt: '시험 사진' };
+const out = {};
+try {
+  let r = await post(baseArticle); out.offDefault = { status: r.status, marker: r.status === 201 ? hasMarker(r.j.article.image) : null };
+  r = await post({ ...baseArticle, external_id: 'onjo-' + 'd'.repeat(64), watermark: true }); out.onTrue = { status: r.status, marker: r.status === 201 ? hasMarker(r.j.article.image) : null, id: r.j.id || null };
+  const db = new DatabaseSync(path.join(tdir, 'site.db'));
+  const row = out.onTrue.id ? db.prepare('SELECT * FROM article_watermarks WHERE article_id = ?').get(out.onTrue.id) : null;
+  out.row = row ? { apply: row.apply, applied: row.applied } : null;
+  db.prepare("INSERT INTO settings(key,value) VALUES ('watermark_enabled','1') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+  db.close();
+  r = await post({ ...baseArticle, external_id: 'onjo-' + 'e'.repeat(64), watermark: false }); out.globalOnFalse = { status: r.status, marker: r.status === 201 ? hasMarker(r.j.article.image) : null };
+  r = await post({ ...baseArticle, external_id: 'onjo-' + 'f'.repeat(64) }); out.globalOnDefault = { status: r.status, marker: r.status === 201 ? hasMarker(r.j.article.image) : null };
+  console.log('WM_API_RESULT ' + JSON.stringify(out));
+} finally { await new Promise((r) => srv.close(r)); try { await closeAllTenants(); } catch {} }
+`;
+  const scriptPath = path.join(tmpRoot, 'api-check.mjs');
+  fs.writeFileSync(scriptPath, script);
+  const res = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', scriptPath], { encoding: 'utf8', env: { ...process.env, DATA_DIR: apiTmp, TENANT: slug, WM_TEST_IMG: baseJpgPath }, timeout: 60000 });
+  if (res.status !== 0) throw new Error('API child failed: ' + res.stderr + res.stdout);
+  const line = String(res.stdout).split('\n').find((l) => l.startsWith('WM_API_RESULT '));
+  assert.ok(line, 'API child result line');
+  const out = JSON.parse(line.slice('WM_API_RESULT '.length));
+  assert.equal(out.offDefault.status, 201, 'API 기본 OFF status');
+  assert.equal(out.offDefault.marker, false, 'API 기본 OFF → 미합성');
+  assert.equal(out.onTrue.status, 201, 'API watermark:true status');
+  assert.equal(out.onTrue.marker, true, 'API watermark:true → 합성');
+  assert.deepEqual(out.row, { apply: 1, applied: 1 }, 'API 송고분도 기사별 워터마크 기록');
+  assert.equal(out.globalOnFalse.status, 201, 'API watermark:false status');
+  assert.equal(out.globalOnFalse.marker, false, '전체 ON 이어도 watermark:false → 미합성');
+  assert.equal(out.globalOnDefault.status, 201, 'API 생략 status');
+  assert.equal(out.globalOnDefault.marker, true, '생략 시 사이트 기본값 ON → 합성');
+  fs.rmSync(apiTmp, { recursive: true, force: true });
 }
 
 /* ---------------------------------- 마무리 ---------------------------------- */
