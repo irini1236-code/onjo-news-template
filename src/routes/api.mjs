@@ -18,6 +18,7 @@ import { liveView, triggerLiveEndedCheck } from '../live.mjs'; // v14.99: 🔴 L
 // v14.85: 포털 제휴 — 기사 공개·수정·삭제 뒤 뉴스랭키 전송(환경변수 NEWSRANKEY_KEY 있을 때만 · 응답은 막지 않음)
 import { notifyArticleChanged } from '../syndication.mjs';
 import { siteUrlOf } from '../views/layout.mjs';
+import { watermarkFromSettings, saveArticleWatermark } from '../watermark.mjs'; // v15.12: 사진 워터마크(API watermark 플래그)
 import {
   AI_SOURCE_MIN_CHARS, AI_SOURCE_MAX_CHARS, AI_NOT_CONFIGURED_MESSAGE,
   normalizeDraftType, getAiQuota, publicUsage, recordAiUsage, generateArticleDraft, generateArticleSummary, validateRewrite, AI_EDIT_ALLOWED,
@@ -400,12 +401,18 @@ export async function createArticle(ctx, res) {
   const media = extractMediaData(f, files);
   const mediaVisibility = status === 'published' ? 'public' : 'private';
   const mediaBaseUrl = siteUrlOf(ctx.settings);
+  // v15.12: 워터마크 — watermark(boolean) 선택 플래그 · 생략 시 사이트 전체 기본값(watermark_enabled)
+  const apiWmSettings = watermarkFromSettings(ctx.settings);
+  const apiWmApply = hasField(f, ['watermark', 'apply_watermark']) ? parseBool(pick(f, ['watermark', 'apply_watermark'], 20), false) : apiWmSettings.enabled;
+  const apiWmConfig = apiWmApply ? apiWmSettings : null;
+  let mediaWatermarked = false;
   if (media) {
     try {
-      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true, visibility: mediaVisibility, baseUrl: mediaBaseUrl });
+      const saved = await saveMedia(ctx.tenant, media.data, { allowed: IMAGE_EXTS, maxBytes: 20 * 1024 * 1024, articlePhoto: true, visibility: mediaVisibility, baseUrl: mediaBaseUrl, watermark: apiWmConfig });
       if (saved.privateName) newPrivateNames.push(saved.privateName);
       image = saved.url;
       imageSha = saved.sha256 || ''; imageInputSha = saved.inputSha256 || '';
+      mediaWatermarked = saved.watermark === true;
     } catch (e) {
       return apiError(res, e.status || 400, 'invalid_image', e.message);
     }
@@ -513,6 +520,8 @@ export async function createArticle(ctx, res) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'onjo-api')`)
     .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, secId, reporter, reporterEmail, authorUserId, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageAlt, imageSha, imageInputSha, emptyConfirmed, imageLayout, imageAlign, imageWidth, bodyLayout, bodyAlign, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno, viewsStart);
   const id = Number(info.lastInsertRowid);
+  // v15.12: 기사별 워터마크 플래그·합성 기록 저장(API 송고분도 편집 화면에서 체크 상태를 볼 수 있도록)
+  saveArticleWatermark(ctx.db, id, { apply: apiWmApply, applied: mediaWatermarked ? 1 : 0, appliedImage: mediaWatermarked ? image : '', at: now });
   // v14.56: 비공개 사진이면 private_media 에 기사 번호를 등록한다(공개 승격·공개 기사 익명 접근 판정에 사용).
   if (isPrivateMediaUrl(image)) registerPrivateMedia(ctx.db, privateMediaName(image), id);
   // 헤드라인 톱기사는 여러 기사를 동시에 지정할 수 있다(최신순 1→2→3→4위 자동 배치).
@@ -587,7 +596,7 @@ function jpegSize(b) {
 // Photo-only CAS: do NOT use generic PATCH; upload before the short transaction, then compare again under the write lock.
 async function patchPhotoOnly(ctx,res,id,body) {
   const j=body.json;
-  const allowed=['photo_only','expected_photo_revision','expected_external_id','expected_image_url','expected_image_sha256','expected_image_state','image_base64','image_caption','image_credit','image_alt'];
+  const allowed=['photo_only','expected_photo_revision','expected_external_id','expected_image_url','expected_image_sha256','expected_image_state','image_base64','image_caption','image_credit','image_alt','watermark'];
   const text=(k,max)=>typeof j?.[k]==='string'&&j[k].length<=max&&!/[\u0000-\u001f\u007f]/.test(j[k]);
   if(!j||j.photo_only!==true||Object.keys(j).some(k=>!allowed.includes(k))||Object.keys(body.files||{}).length||
     !/^onjo-[a-f0-9]{64}$/.test(j.expected_external_id||'')||!/^[a-f0-9]{64}$/.test(j.expected_photo_revision||'')||
@@ -608,7 +617,11 @@ async function patchPhotoOnly(ctx,res,id,body) {
   // v14.56: 공개(published) 기사 사진만 공개 경로에, 등록대기·엠바고 기사 사진은 비공개 보관
   const photoVis = (store.getArticle(ctx.db,id)?.status === 'published') ? 'public' : 'private';
   // v14.80: 후착 사진(photo_only) 교체도 일반 업로드와 같은 WebP(quality 85, 800×1000 이내)로 압축 저장한다 — preserveJpeg 우회 제거.
-  try{saved=await saveMedia(ctx.tenant,bytes,{allowed:['jpg'],maxBytes:20*1024*1024,articlePhoto:true,visibility:photoVis,baseUrl:siteUrlOf(ctx.settings)});}
+  // v15.12: watermark(boolean) 선택 플래그 — 생략 시 사이트 전체 기본값 · 이미 워터마크가 있는 사진은 마커로 이중 합성 방지
+  const patchWmSettings = watermarkFromSettings(ctx.settings);
+  const patchWmApply = Object.hasOwn(j, 'watermark') ? parseBool(j.watermark, false) : patchWmSettings.enabled;
+  const patchWmConfig = patchWmApply ? patchWmSettings : null;
+  try{saved=await saveMedia(ctx.tenant,bytes,{allowed:['jpg'],maxBytes:20*1024*1024,articlePhoto:true,visibility:photoVis,baseUrl:siteUrlOf(ctx.settings),watermark:patchWmConfig});}
   catch{return apiError(res,400,'invalid_image','사진을 저장하지 못했습니다.');}
   if(!saved?.url||!(/^[a-f0-9]{64}$/.test(saved.sha256||''))||!(/^[a-f0-9]{64}$/.test(saved.inputSha256||'')))
     return apiError(res,500,'photo_receipt_unavailable','저장된 사진을 검증하지 못했습니다.');

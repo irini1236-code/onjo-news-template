@@ -97,7 +97,7 @@ assert.ok(adminViewSrc.includes('📸 커서 위치에 사진 넣기'), '본문 
 assert.ok(adminViewSrc.includes('id="bodyPhotoBtn"') && adminViewSrc.includes('id="bodyPhotoInput"'), '버튼·파일 입력');
 assert.ok(/id="bodyPhotoInput"[^>]*accept="image\/jpeg,image\/png,image\/gif,image\/webp"[^>]*multiple/.test(adminViewSrc), '이미지 5종 · multiple 다중 선택');
 assert.ok(adminViewSrc.includes('id="bodyPhotoPanel"') && adminViewSrc.includes('id="bodyPhotoList"') && adminViewSrc.includes('id="bodyPhotoCount"'), '본문 사진(캡션) 목록 패널');
-assert.ok(adminViewSrc.includes('/assets/admin.js?v=25') && adminViewSrc.includes('/assets/admin.css?v=38'), 'admin.js/admin.css 캐시 버스터 증가');
+assert.ok(adminViewSrc.includes('/assets/admin.js?v=26') && adminViewSrc.includes('/assets/admin.css?v=39'), 'admin.js/admin.css 캐시 버스터 증가');
 
 const adminJs = read('src/public/admin.js');
 assert.ok(adminJs.includes('initBodyInlinePhoto') && adminJs.includes("'/admin/api/body-image'"), '본문 사진 업로드 호출');
@@ -128,7 +128,7 @@ assert.ok(serverSrc.includes('ai-extract-text|body-image') && serverSrc.includes
 
 const adminRouteSrc = read('src/routes/admin.mjs');
 assert.ok(adminRouteSrc.includes('export async function bodyImageUpload'), 'bodyImageUpload 핸들러');
-assert.ok(adminRouteSrc.includes('articlePhoto: true') && adminRouteSrc.includes("items.push({ url: saved.url, width: Number(saved.width) || 0, height: Number(saved.height) || 0, sha256: saved.sha256 || '' })"), 'WebP 기사사진 기준 + 응답 형상');
+assert.ok(adminRouteSrc.includes('articlePhoto: true') && adminRouteSrc.includes("items.push({ url: saved.url, width: Number(saved.width) || 0, height: Number(saved.height) || 0, sha256: saved.sha256 || '', watermark: saved.watermark === true })"), 'WebP 기사사진 기준 + 응답 형상');
 
 /* ============================================================
  * 5) 실제 서버 — 권한 · 다중 업로드 · 자동 WebP(EXIF 정방향) · 편집기 · 저장 · 독자 화면 · 목록/RSS
@@ -248,7 +248,8 @@ try {
   assert.equal(j.ok, true);
   assert.equal(j.items.length, 3, '3장 모두 반환');
   for (const it of j.items) {
-    assert.deepEqual(Object.keys(it).sort(), ['height', 'sha256', 'url', 'width'], '응답 항목은 url·width·height·sha256');
+    assert.deepEqual(Object.keys(it).sort(), ['height', 'sha256', 'url', 'watermark', 'width'], '응답 항목은 url·width·height·sha256·watermark(v15.12)');
+    assert.equal(it.watermark, false, '기본은 워터마크 미합성');
     assert.match(it.url, /^\/uploads\/\d{6}\/[a-z0-9-]+\.webp$/, 'WebP 로 저장: ' + it.url);
     assert.match(it.sha256, /^[a-f0-9]{64}$/);
     assert.ok(it.width > 0 && it.height > 0 && it.width <= 800 && it.height <= 1000, `가로 800·세로 1000 이내: ${it.width}x${it.height}`);
@@ -285,7 +286,7 @@ try {
     assert.ok(editorHtml.includes('📸 커서 위치에 사진 넣기') && editorHtml.includes('id="bodyPhotoBtn"'), '편집기 버튼 노출');
     assert.ok(editorHtml.includes('id="bodyPhotoInput"') && editorHtml.includes('multiple'), '다중 파일 선택');
     assert.ok(editorHtml.includes('id="bodyPhotoPanel"') && editorHtml.includes('id="bodyPhotoList"'), '본문 사진 캡션 패널');
-    assert.ok(editorHtml.includes('/assets/admin.js?v=25') && editorHtml.includes('/assets/admin.css?v=38'), '에셋 캐시 버스터');
+    assert.ok(editorHtml.includes('/assets/admin.js?v=26') && editorHtml.includes('/assets/admin.css?v=39'), '에셋 캐시 버스터');
     assert.ok(editorHtml.includes('📷 사진방에서 고르기'), '기존 사진방 버튼 100% 보존');
   }
 
@@ -350,11 +351,11 @@ try {
   const css = await r.text();
   assert.equal(r.status, 200, 'style.css 200');
   assert.ok(css.includes('.art-body figure.art-inline-photo') && css.includes('figure.art-inline-photo:not(:has(> figcaption)) figcaption { display: none; }') && css.includes('border-radius: 6px'), 'style.css 새 규칙 반영');
-  r = await fetch(`${base}/assets/admin.js?v=25`);
+  r = await fetch(`${base}/assets/admin.js?v=26`);
   const ajs = await r.text();
   assert.equal(r.status, 200, 'admin.js 200');
   assert.ok(ajs.includes('initBodyInlinePhoto') && ajs.includes('/admin/api/body-image'));
-  r = await fetch(`${base}/assets/admin.css?v=38`);
+  r = await fetch(`${base}/assets/admin.css?v=39`);
   const acss = await r.text();
   assert.equal(r.status, 200, 'admin.css 200');
   assert.ok(acss.includes('.body-photo-panel'));

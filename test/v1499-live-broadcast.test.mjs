@@ -180,7 +180,7 @@ assert.ok(adminViewSrc.includes('🔴 LIVE 생중계') && adminViewSrc.includes(
 assert.ok(adminViewSrc.includes('data-live-card') && adminViewSrc.includes('/admin/api/live') && adminViewSrc.includes('name="live_url"') && adminViewSrc.includes('name="live_title"') && adminViewSrc.includes('name="live_auto_off_hours"'), '카드 입력·폼');
 assert.ok(adminViewSrc.includes('[🔴 LIVE ON]') || adminViewSrc.includes('🔴 LIVE ON') && adminViewSrc.includes('LIVE OFF'), 'ON/OFF 버튼 라벨');
 assert.ok(adminViewSrc.includes('유튜브에서 바로 열기'), '확인 링크');
-assert.ok(adminViewSrc.includes('admin.css?v=38'), 'admin.css 캐시 버스터 37');
+assert.ok(adminViewSrc.includes('admin.css?v=39'), 'admin.css 캐시 버스터 37');
 
 const homeSrc = read('src/views/home.mjs');
 assert.ok(homeSrc.includes('export function liveBannerHtml') && homeSrc.includes('data-live-banner'), '홈 생중계 카드');
@@ -478,7 +478,7 @@ try {
   assert.ok(admHtml.includes('live-btn-off') && admHtml.includes('LIVE OFF') && admHtml.includes('🔴 방송 중 · 자동 종료'), '관리자 카드 — 방송 중 배지 + OFF 버튼');
   assert.ok(admHtml.includes('유튜브에서 바로 열기'), '유튜브에서 바로 열기 링크');
   assert.ok(admHtml.includes('name="live_auto_off_hours"') && admHtml.includes('1시간 후 자동 닫힘') && admHtml.includes('2시간 후 자동 닫힘 (기본)') && admHtml.includes('3시간 후 자동 닫힘'), '타이머 1/2/3시간');
-  assert.ok(admHtml.includes('/assets/admin.css?v=38'), 'admin.css?v=38');
+  assert.ok(admHtml.includes('/assets/admin.css?v=39'), 'admin.css?v=39');
   r = await postLive({ action: 'off', _csrf: admin.token }, { cookie: admin.cookie, accept: 'text/html' });
   assert.equal(r.status, 302); assert.equal(getDb('live_enabled', '0'), '0');
   r = await fetch(`${base}/?off=1`); home = await r.text();
@@ -496,7 +496,7 @@ try {
   // (m) CSS 제공
   r = await fetch(`${base}/assets/style.css?v=83`); const liveCss = await r.text();
   assert.equal(r.status, 200); assert.ok(liveCss.includes('.live-banner') && liveCss.includes('aspect-ratio: 16 / 9') && liveCss.includes('.live-banner.is-collapsed .live-bar'));
-  r = await fetch(`${base}/assets/admin.css?v=38`); const acss = await r.text();
+  r = await fetch(`${base}/assets/admin.css?v=39`); const acss = await r.text();
   assert.equal(r.status, 200); assert.ok(acss.includes('.live-btn') && acss.includes('.live-btn-on'));
 } finally {
   try { child.kill('SIGTERM'); } catch { /* ignore */ }

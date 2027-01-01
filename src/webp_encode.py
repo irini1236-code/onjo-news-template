@@ -2,16 +2,154 @@
 # -*- coding: utf-8 -*-
 """High-quality WebP encoder used by uploads.mjs (Pillow).
 
-Usage: python3 webp_encode.py <input> <output.webp> [quality=85] [maxWidth=1200]
+Usage: python3 webp_encode.py <input> <output.webp> [quality=85] [maxWidth=1200] [maxHeight=0]
+                              [wm_type] [wm_text] [wm_logo_path] [wm_opacity] [wm_position] [wm_size]
 
 - Keeps sharpness: Lanczos downscale only when the image is wider than maxWidth (never upscales).
 - Preserves alpha (RGBA) and respects EXIF orientation.
 - Animated WebP / GIF inputs are reported as skipped so the original is kept.
-- Prints a single JSON line: {"ok": true, "w": .., "h": .., "bytes": .., "quality": 85}
+- v15.12 photo watermark: wm_type 'text' | 'logo' composites a watermark ONCE onto the freshly
+  encoded photo (text: `wm_text`, logo: `wm_logo_path`) with opacity 10~80%, one of 9 grid
+  positions (tl/tc/tr/ml/mc/mr/bl/bc/br) and size sm(12%)/md(18%)/lg(26%) of the image width.
+  A watermarked WebP carries an XMP marker (`onjo-watermark:v1`) so it is never composited twice.
+- Prints a single JSON line: {"ok": true, "w": .., "h": .., "bytes": .., "quality": 85, "watermark": true|false}
 """
+import io
 import json
 import os
+import struct
 import sys
+
+WM_MARKER = b'onjo-watermark:v1'
+WM_SIZES = {"sm": 0.12, "md": 0.18, "lg": 0.26}
+WM_POSITIONS = ("tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br")
+WM_OPACITY_MIN, WM_OPACITY_MAX, WM_OPACITY_DEFAULT = 10, 80, 35
+
+
+def watermark_font():
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.environ.get("ONJO_WATERMARK_FONT", ""),
+        os.path.join(here, "fonts", "Pretendard-Bold.ttf"),
+        "/usr/share/fonts/pickle-hwp/NotoSansCJKkr-Regular.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
+    ]
+    for p in candidates:
+        if p and os.path.isfile(p):
+            return p
+    return ""
+
+
+def add_marker_chunk(webp_bytes):
+    """Attach a small XMP chunk carrying the watermark marker (RIFF-safe, no re-encode)."""
+    if WM_MARKER in webp_bytes:
+        return webp_bytes
+    xmp = (
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        '<rdf:Description xmlns:onjo="https://onjo.kr/ns/watermark/1.0/" onjo:watermark="onjo-watermark:v1"/>'
+        '</rdf:RDF></x:xmpmeta>'
+    ).encode("utf-8")
+    chunk = b"XMP " + struct.pack("<I", len(xmp)) + xmp
+    if len(xmp) % 2:
+        chunk += b"\x00"
+    out = bytearray(webp_bytes)
+    try:
+        size = struct.unpack("<I", out[4:8])[0]
+        out[4:8] = struct.pack("<I", size + len(chunk))
+        out += chunk
+        return bytes(out)
+    except Exception:
+        return webp_bytes
+
+
+def _wm_xy(W, H, w, h, pos, margin):
+    p = str(pos or "br").strip().lower()
+    if p not in WM_POSITIONS:
+        p = "br"
+    row, col = p[0], p[1]
+    x = margin if col == "l" else ((W - w) // 2 if col == "c" else W - margin - w)
+    y = margin if row == "t" else ((H - h) // 2 if row == "m" else H - margin - h)
+    x = max(0, min(max(0, W - w), x))
+    y = max(0, min(max(0, H - h), y))
+    return int(x), int(y)
+
+
+def apply_watermark(im, wm_type, wm_text, wm_logo, wm_opacity, wm_position, wm_size):
+    """Composite the watermark onto `im` (returns (image, applied_bool))."""
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+    wm_type = str(wm_type or "").strip().lower()
+    if wm_type not in ("text", "logo"):
+        return im, False
+    try:
+        opacity = int(str(wm_opacity or WM_OPACITY_DEFAULT).strip())
+    except Exception:
+        opacity = WM_OPACITY_DEFAULT
+    opacity = max(WM_OPACITY_MIN, min(WM_OPACITY_MAX, opacity))
+    alpha_pct = opacity / 100.0
+    alpha_byte = max(0, min(255, int(round(255 * alpha_pct))))
+    ratio = WM_SIZES.get(str(wm_size or "md").strip().lower(), WM_SIZES["md"])
+    W, H = im.size
+    target_w = max(1, int(round(W * ratio)))
+    margin = max(6, int(round(min(W, H) * 0.035)))
+    orig_mode = im.mode
+    base = im.convert("RGBA")
+
+    if wm_type == "text":
+        text = str(wm_text or "").strip()
+        if not text:
+            return im, False
+        font_path = watermark_font()
+        if not font_path:
+            return im, False
+        try:
+            ref = ImageFont.truetype(font_path, 100)
+            rb = ref.getbbox(text)
+            ref_w = max(1, int(rb[2] - rb[0]))
+            size = max(8, int(round(100.0 * target_w / ref_w)))
+            font = ImageFont.truetype(font_path, size)
+            bbox = font.getbbox(text)
+            tw, th = max(1, int(bbox[2] - bbox[0])), max(1, int(bbox[3] - bbox[1]))
+        except Exception:
+            return im, False
+        x, y = _wm_xy(W, H, tw, th, wm_position, margin)
+        layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+        ImageDraw.Draw(layer).text(
+            (x - int(bbox[0]), y - int(bbox[1])), text, font=font, fill=(255, 255, 255, alpha_byte)
+        )
+    else:  # logo
+        logo_path = str(wm_logo or "").strip()
+        if not logo_path or logo_path == "-" or not os.path.isfile(logo_path):
+            return im, False
+        try:
+            with Image.open(logo_path) as lm0:
+                logo = ImageOps.exif_transpose(lm0).convert("RGBA")
+                lw, lh = logo.size
+                if lw <= 0 or lh <= 0:
+                    return im, False
+                # Watermark logo width is the chosen % of the photo width (never scale beyond 3x).
+                new_w = max(1, int(round(target_w)))
+                if new_w > lw * 3:
+                    new_w = lw * 3
+                new_h = max(1, int(round(lh * new_w / lw)))
+                if (new_w, new_h) != (lw, lh):
+                    logo = logo.resize((new_w, new_h), Image.Resampling.LANCZOS)
+                r, g, b, a = logo.split()
+                a = a.point(lambda v: int(v * alpha_pct))
+                logo.putalpha(a)
+        except Exception:
+            return im, False
+        tw, th = logo.size
+        x, y = _wm_xy(W, H, tw, th, wm_position, margin)
+        layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+        layer.alpha_composite(logo, (x, y))
+
+    out = Image.alpha_composite(base, layer)
+    if orig_mode not in ("RGBA", "LA", "PA"):
+        out = out.convert("RGB")
+    return out, True
 
 
 def main():
@@ -23,12 +161,23 @@ def main():
     max_w = int(sys.argv[4]) if len(sys.argv) > 4 else 1200
     max_h = int(sys.argv[5]) if len(sys.argv) > 5 else 0
     article = max_h > 0
+    wm_type = sys.argv[6].strip().lower() if len(sys.argv) > 6 else ""
+    wm_text = sys.argv[7] if len(sys.argv) > 7 else ""
+    wm_logo = sys.argv[8] if len(sys.argv) > 8 else ""
+    wm_opacity = sys.argv[9] if len(sys.argv) > 9 else ""
+    wm_position = sys.argv[10] if len(sys.argv) > 10 else ""
+    wm_size = sys.argv[11] if len(sys.argv) > 11 else ""
     try:
         from PIL import Image, ImageOps, ImageFilter
     except Exception as e:  # Pillow not installed
         print(json.dumps({"ok": False, "error": "no_pil", "detail": str(e)[:120]}))
         return 3
     try:
+        with open(src, "rb") as fh:
+            input_bytes = fh.read()
+        already_marked = WM_MARKER in input_bytes
+        want_wm = wm_type in ("text", "logo") and not already_marked
+        wm_done = False
         with Image.open(src) as im0:
             if getattr(im0, "is_animated", False) or getattr(im0, "n_frames", 1) > 1:
                 print(json.dumps({"ok": False, "error": "animated_skip"}))
@@ -48,23 +197,29 @@ def main():
             elif im.mode not in ("RGB", "RGBA"):
                 im = im.convert("RGB")
             # Article photographs: 800x1000, no upscale, no repeated sharpening.
-            import io
             scale = min(1.0, max_w / w, max_h / h if max_h else 1.0)
-            if article and im0.format == "WEBP" and scale == 1.0 and im.size == im0.size and im0.getexif().get(274, 1) == 1:
+            if not want_wm and article and im0.format == "WEBP" and scale == 1.0 and im.size == im0.size and im0.getexif().get(274, 1) == 1:
                 with open(src, "rb") as original:
                     original_bytes = original.read()
                 baseline_buf = io.BytesIO()
                 im.save(baseline_buf, "WEBP", quality=quality, method=6)
                 baseline_bytes = baseline_buf.getvalue()
                 with open(dst, "wb") as target:
-                    target.write(original_bytes if len(original_bytes) <= len(baseline_bytes) else baseline_bytes)
+                    chosen = original_bytes if len(original_bytes) <= len(baseline_bytes) else baseline_bytes
+                    if already_marked:
+                        chosen = add_marker_chunk(chosen)
+                    target.write(chosen)
             else:
                 if scale < 1:
                     im = im.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.Resampling.LANCZOS)
+                if want_wm:
+                    im, wm_done = apply_watermark(im, wm_type, wm_text, wm_logo, wm_opacity, wm_position, wm_size)
+
                 def encoded(image):
                     buf = io.BytesIO()
                     image.save(buf, "WEBP", quality=quality, method=6)
                     return buf.getvalue()
+
                 baseline = encoded(im)
                 result = baseline
                 # Small natural edge correction only; never increase stored bytes.
@@ -75,15 +230,17 @@ def main():
                         if len(candidate) <= len(baseline) or quality - delta < 30:
                             break
                         buf = io.BytesIO()
-                        enhanced.save(buf, "WEBP", quality=quality-delta, method=6)
+                        enhanced.save(buf, "WEBP", quality=quality - delta, method=6)
                         candidate = buf.getvalue()
                     if len(candidate) <= len(baseline):
                         result = candidate
+                if wm_done or already_marked:
+                    result = add_marker_chunk(result)
                 with open(dst, "wb") as target:
                     target.write(result)
             out_w, out_h = im.size
         size = os.path.getsize(dst)
-        print(json.dumps({"ok": True, "w": out_w, "h": out_h, "srcW": w, "srcH": h, "bytes": size, "quality": quality}))
+        print(json.dumps({"ok": True, "w": out_w, "h": out_h, "srcW": w, "srcH": h, "bytes": size, "quality": quality, "watermark": wm_done, "watermark_skipped": already_marked}))
         return 0
     except Exception as e:
         print(json.dumps({"ok": False, "error": "encode_failed", "detail": str(e)[:160]}))

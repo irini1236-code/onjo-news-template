@@ -28,7 +28,7 @@ const home = read('src/views/home.mjs');
 /* ---------------------------------- 0) 캐시 버스터 ---------------------------------- */
 assert.ok(layout.includes('/assets/style.css?v=83'), 'style.css?v=69');
 assert.ok(!layout.includes('/assets/style.css?v=68'), 'old style v66 removed');
-assert.ok(adminView.includes('admin.css?v=38'), 'admin.css?v=38');
+assert.ok(adminView.includes('admin.css?v=39'), 'admin.css?v=39');
 assert.ok(!adminView.includes('admin.css?v=25'), 'old admin.css v25 removed');
 
 /* ---------------------------------- 1) 배너 노출 기기 선택 단추 ---------------------------------- */

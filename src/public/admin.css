@@ -1388,3 +1388,47 @@ textarea[name="body"].is-photo-dragover { outline: 2px dashed var(--brand, #2f6f
   .live-card { padding: 14px 13px; }
   .live-state { font-size: 13px; }
 }
+
+/* ==========================================================================
+   v15.12 — 사진 워터마크 설정 카드(/admin/settings) · 기사 편집 체크박스
+   · 9칸 위치 그리드 · 투명도 슬라이더 · 텍스트/로고 실시간 미리보기(16:10)
+   ========================================================================== */
+#watermark .wm-enable { margin: 4px 0 12px; }
+#wmLogoRow[hidden] { display: none; }
+.wm-position-field { margin: 12px 0 4px; }
+.wm-position-field .adm-label small { margin-left: 6px; font-weight: 400; color: #64748B; }
+.wm-pos-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 440px; margin-top: 6px; }
+.wm-pos { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 8px 4px; border: 1px solid #D9E0EA; border-radius: 10px; background: #fff; cursor: pointer; font-size: 11.5px; color: #475569; transition: border-color .12s, background .12s, box-shadow .12s; }
+.wm-pos input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.wm-pos-ico { font-size: 16px; line-height: 1; color: #64748B; }
+.wm-pos:has(input:checked) { border-color: var(--adm-brand, #1E3A8A); background: #EEF4FF; color: #1E3A8A; font-weight: 700; box-shadow: 0 0 0 2px rgba(30, 58, 138, .12); }
+.wm-pos:has(input:checked) .wm-pos-ico { color: var(--adm-brand, #1E3A8A); }
+.wm-pos:has(input:focus-visible) { outline: 2px solid var(--adm-brand, #1E3A8A); outline-offset: 2px; }
+.wm-preview-wrap { margin-top: 16px; }
+.wm-preview-wrap .adm-label small { margin-left: 6px; font-weight: 400; color: #64748B; }
+.wm-preview { position: relative; width: 100%; max-width: 440px; aspect-ratio: 16 / 10; margin-top: 6px; border-radius: 12px; overflow: hidden; border: 1px solid #D9E0EA; background: #0F172A; }
+.wm-preview-photo { position: absolute; inset: 0; background:
+  radial-gradient(120% 90% at 18% 15%, #7DB7E8 0%, rgba(125, 183, 232, 0) 55%),
+  linear-gradient(160deg, #3E6E9E 0%, #274B6D 38%, #16324B 70%, #0C2033 100%); }
+.wm-preview-photo::after { content: ''; position: absolute; left: -10%; right: -10%; bottom: -22%; height: 52%; background: #1E3B2E; clip-path: polygon(0 60%, 14% 34%, 28% 54%, 44% 20%, 60% 50%, 76% 28%, 100% 58%, 100% 100%, 0 100%); opacity: .9; }
+.wm-preview.is-off .wm-preview-photo { filter: saturate(.7) brightness(.9); }
+.wm-preview-badge { position: absolute; left: 10px; top: 8px; font-size: 10.5px; color: rgba(255, 255, 255, .7); letter-spacing: .02em; }
+.wm-preview-mark { position: absolute; display: flex; align-items: center; line-height: 1; white-space: nowrap; pointer-events: none; }
+.wm-preview-text { font-family: 'Pretendard', 'Noto Sans KR', system-ui, sans-serif; font-weight: 800; color: #fff; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+.wm-preview-logo { display: block; height: auto; max-width: none; }
+.wm-preview-logo[hidden], .wm-preview-text[hidden] { display: none; }
+.wm-preview-mark.is-tl { top: 4%; left: 4%; }
+.wm-preview-mark.is-tc { top: 4%; left: 50%; transform: translateX(-50%); }
+.wm-preview-mark.is-tr { top: 4%; right: 4%; }
+.wm-preview-mark.is-ml { top: 50%; left: 4%; transform: translateY(-50%); }
+.wm-preview-mark.is-mc { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.wm-preview-mark.is-mr { top: 50%; right: 4%; transform: translateY(-50%); }
+.wm-preview-mark.is-bl { bottom: 4%; left: 4%; }
+.wm-preview-mark.is-bc { bottom: 4%; left: 50%; transform: translateX(-50%); }
+.wm-preview-mark.is-br { bottom: 4%; right: 4%; }
+.ed-watermark-check { margin-top: 10px; padding: 9px 11px; border: 1px dashed #D9E0EA; border-radius: 10px; background: #F8FAFC; }
+.ed-watermark-check small { display: block; margin-top: 2px; color: #64748B; font-weight: 400; line-height: 1.45; }
+@media (max-width: 680px) {
+  .wm-pos-grid { max-width: none; }
+  .wm-preview { max-width: none; }
+}

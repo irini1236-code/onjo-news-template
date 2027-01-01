@@ -56,7 +56,7 @@ assert.ok(!/id="bulkForm" class="bulk-form" hidden/.test(adminViews), '옛 hidde
 assert.ok(adminJs.includes("f.classList.toggle('is-idle', sel.length === 0);") && !adminJs.includes("if (sel.length > 0) f.removeAttribute('hidden'); else f.setAttribute('hidden', '');"), 'admin.js: 숨김 대신 is-idle 전환');
 assert.ok(adminJs.includes('showBulkNeed') && adminJs.includes("need.hidden = false;") && adminJs.includes("bulkNeedTimers[idx] = setTimeout(function () { need.hidden = true; }, 4000);"), 'admin.js: 0건 제출 시 안내 표시');
 assert.ok(css.includes('.bulk-form.is-idle { border-color: var(--line); background: #f8fafc; }') && css.includes('.bulk-form.is-idle .btn-adm[data-bulk-btn] { opacity: .5; box-shadow: none; }') && css.includes('.bulk-need[hidden] { display: none; }'), 'is-idle·bulk-need CSS');
-assert.ok(adminViews.includes('/assets/admin.css?v=38') && adminViews.includes('/assets/admin.js?v=25'), '캐시 버스터 admin.css v33 · admin.js v22');
+assert.ok(adminViews.includes('/assets/admin.css?v=39') && adminViews.includes('/assets/admin.js?v=26'), '캐시 버스터 admin.css v33 · admin.js v22');
 
 /* ============================================================
  * 1) articlesPage 마크업

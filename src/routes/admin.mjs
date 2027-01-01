@@ -34,6 +34,7 @@ import { notifyArticleChanged, ZUM_SECTIONS } from '../syndication.mjs';
 import { ensureIndexNowKey } from '../indexnow.mjs';
 import { isProtectedAdBanner, adsenseProtectedPayload } from '../ad-guard.mjs'; // v14.87: 애드센스 수익광고 배너 삭제 보호 잠금
 import { liveView, parseLiveUrl, normalizeLiveAutoOffHours, normalizeLiveChannelId, resolveChannelIdFromHandle, resetLiveProbeState } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 원클릭 ON/OFF
+import { WATERMARK_POSITIONS, WATERMARK_SIZES, watermarkFromSettings, getArticleWatermark, saveArticleWatermark, deleteArticleWatermark, clampWatermarkOpacity, normalizeWatermarkPosition, normalizeWatermarkSize } from '../watermark.mjs'; // v15.12: 사진 워터마크
 
 function str(v, max = 500) {
   return String(v ?? '').trim().slice(0, max);
@@ -230,7 +231,10 @@ export function editorEdit(ctx, id) {
     return sendHtml(ctx.res, 403, '<!doctype html><html lang="ko"><meta charset="utf-8"><title>403 Forbidden</title><body style="font-family:sans-serif;padding:40px"><h1>403 · 편집 권한이 없습니다</h1><p>본인 기사가 아니거나, 출력된 기사 편집 권한(관리자 부여)이 없는 기사입니다.</p><p><a href="/admin/articles">기사 관리로 돌아가기</a></p></body></html>');
   }
   const settings = getAllSettings(ctx.db);
-  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article, categories: ctx.categories, isNew: false, query: ctx.query, reporterOptions: store.reporterNameOptions(ctx.db), reporterDirectory: store.reporterDirectory(ctx.db), relatedItems: relatedItemsFor(ctx.db, article), voiceReady: transcriptionConfigured(process.env) });
+  // v15.12: 기사별 워터마크 체크 상태 · 현재 대표 사진이 이미 워터마크 합성된 사진인지(자르기 이중 합성 방지용)
+  const wmRow = getArticleWatermark(ctx.db, article.id);
+  const imageWatermarked = !!(wmRow && Number(wmRow.applied) === 1 && wmRow.applied_image && wmRow.applied_image === article.image);
+  const html = editorPage({ settings, user: ctx.user, csrf: ctx.user.token, article, categories: ctx.categories, isNew: false, query: ctx.query, reporterOptions: store.reporterNameOptions(ctx.db), reporterDirectory: store.reporterDirectory(ctx.db), relatedItems: relatedItemsFor(ctx.db, article), voiceReady: transcriptionConfigured(process.env), watermarkApply: wmRow ? !!wmRow.apply : null, imageWatermarked });
   sendHtml(ctx.res, 200, html);
 }
 
@@ -456,13 +460,21 @@ export async function articleSave(ctx) {
     urlImageChanged = true;
   }
   let uploadedNewImage = false;
+  let uploadedWatermark = false;
+  // v15.12: 기사별 사진 워터마크 — 폼의 apply_watermark(체크 1 / 해제 0) · 값이 없으면 저장된 기사 값 → 사이트 전체 기본값
+  const siteWm = watermarkFromSettings(ctx.settings || getAllSettings(db));
+  const prevWmRow = existing ? getArticleWatermark(db, existing.id) : null;
+  const wmApply = Object.hasOwn(f, 'apply_watermark') ? String(f.apply_watermark) === '1' : (prevWmRow ? !!prevWmRow.apply : siteWm.enabled);
+  const wmConfig = wmApply ? siteWm : null;
   const file = body.files && body.files.image;
   if (file && file.data && file.data.length) {
     try {
       // v14.56: 출력(published) 기사 사진만 공개 경로에 올리고, 등록대기·엠바고 기사 사진은 비공개 보관
-      const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true, visibility: status === 'published' ? 'public' : 'private', baseUrl: siteUrlOf(ctx.settings || {}) });
+      // v15.12: 원본 사진을 저장할 때 체크 상태에 따라 워터마크를 딱 1회 합성한다.
+      const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true, visibility: status === 'published' ? 'public' : 'private', baseUrl: siteUrlOf(ctx.settings || {}), watermark: wmConfig });
       image = saved.url;
       uploadedNewImage = true;
+      uploadedWatermark = saved.watermark === true;
     } catch (e) {
       return back(res, backPath, `이미지 업로드 실패: ${e.message}`, true);
     }
@@ -579,6 +591,24 @@ export async function articleSave(ctx) {
       .run(title, subtitle, bodyText, aiSummary, tags, categoryId, secondaryCategoryId, regionPrimary, regionSecondary, reporter, reporterEmail, Number(user.id) || null, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, initialViews(ctx.settings || getAllSettings(db))); // v14.89: 신규 기사 조회수 시작값(설정 initial_views · 기본 0)
     articleId = Number(info.lastInsertRowid);
   }
+  // v15.12: 기사별 워터마크 체크 상태·마지막 합성 기록 저장(article_watermarks)
+  {
+    let wmApplied = 0;
+    let wmAppliedImage = '';
+    if (uploadedNewImage) {
+      wmApplied = uploadedWatermark ? 1 : 0;
+      wmAppliedImage = uploadedWatermark ? image : '';
+    } else if (image && existing && image !== existing.image) {
+      // 자르기(crop) 결과 등 URL 이 바뀐 경우 — 화면이 알려 준 합성 여부(있으면)를 따르고 없으면 미합성
+      wmApplied = String(f.image_watermark_applied ?? '').trim() === '1' ? 1 : 0;
+      wmAppliedImage = wmApplied ? image : '';
+    } else if (image && existing && image === existing.image) {
+      // 대표 사진 그대로 — 이전 기록 유지(같은 사진이 합성본일 때만)
+      wmApplied = prevWmRow && Number(prevWmRow.applied) === 1 && prevWmRow.applied_image === image ? 1 : 0;
+      wmAppliedImage = wmApplied ? image : '';
+    }
+    saveArticleWatermark(db, articleId, { apply: wmApply, applied: wmApplied, appliedImage: wmAppliedImage, at: now });
+  }
   // v14.57: 기존 기사(author_user_id 없음)는 기자가 편집할 수 없다(관리자 전용) — 작성자 계정 기록 코드 없음.
   // v14.56: 비공개 사진 등록 · 출력(published)이면 공개 경로로 승격한다.
   if (isPrivateMediaUrl(image)) {
@@ -629,6 +659,7 @@ export async function articleDelete(ctx, id) {
   ctx.db.prepare('DELETE FROM articles WHERE id = ?').run(id);
   if (a.image && a.image.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, a.image);
   if (isPrivateMediaUrl(a.image)) deletePrivateMediaByUrl(ctx.tenant, ctx.db, a.image);
+  deleteArticleWatermark(ctx.db, id); // v15.12: 기사 삭제 → 워터마크 기록도 정리
   if (a.video_url && a.video_url.startsWith('/uploads/')) deleteUploadByUrl(ctx.tenant, a.video_url);
   clearHomeCache(ctx.tenant && ctx.tenant.slug); // v14.51: 기사 삭제 → 홈 캐시 즉시 무효화
   // v14.85: 뉴스랭키에 보낸 적 있는 기사면 delete 전송
@@ -660,6 +691,7 @@ export async function articlesBulk(ctx) {
     for (const a of rows) {
       if (a.image && a.image.startsWith('/uploads/')) deleteUploadByUrl(tenant, a.image);
       if (isPrivateMediaUrl(a.image)) deletePrivateMediaByUrl(tenant, db, a.image);
+      deleteArticleWatermark(db, a.id); // v15.12
       if (a.video_url && a.video_url.startsWith('/uploads/')) deleteUploadByUrl(tenant, a.video_url);
     }
     clearHomeCache(tenant && tenant.slug); // v14.51: 일괄 삭제 → 홈 캐시 즉시 무효화
@@ -1007,14 +1039,24 @@ export async function imageCropUpload(ctx) {
   if (!checkCsrf(user, f)) return sendJson(res, 403, { ok: false, message: '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.' });
   const file = (body.files && (body.files.image || body.files.file)) || (body.fileList || []).find((x) => x.name === 'image' || x.name === 'file');
   if (!file || !file.data || !file.data.length) return sendJson(res, 400, { ok: false, message: '자른 이미지가 없습니다.' });
+  // v15.12: 자른 사진에도 기사별 체크(apply_watermark)에 따라 워터마크 합성 — 이미 워터마크가 있는 원본을 다시 자른 경우는 제외(이중 합성 방지)
+  const cropSiteWm = watermarkFromSettings(ctx.settings || getAllSettings(ctx.db));
+  const cropWmApply = Object.hasOwn(f, 'apply_watermark') ? String(f.apply_watermark) === '1' : cropSiteWm.enabled;
+  let cropSkipWm = String(f.skip_watermark || '') === '1';
+  if (!cropSkipWm && cropWmApply && f.article_id) {
+    const wmRow = getArticleWatermark(ctx.db, f.article_id);
+    const srcUrl = String(f.source_url || '').trim();
+    if (wmRow && Number(wmRow.applied) === 1 && wmRow.applied_image && srcUrl && wmRow.applied_image === srcUrl) cropSkipWm = true;
+  }
+  const cropWmConfig = cropWmApply && !cropSkipWm ? cropSiteWm : null;
   try {
     // v14.56: 자르기 결과는 편집 중인 기사의 사진 — 상태 값이 등록대기·엠바고면 비공개로 보관하고(저장 시 출력이면 공개로 승격),
     //         상태 값이 없거나 출력이면 기존처럼 공개 경로에 올린다.
     const cropStatus = String(f.status || '').trim().toLowerCase();
     const cropVisibility = ['draft', 'embargo'].includes(cropStatus) ? 'private' : 'public';
-    const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true, visibility: cropVisibility, baseUrl: siteUrlOf(ctx.settings || {}) });
+    const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true, visibility: cropVisibility, baseUrl: siteUrlOf(ctx.settings || {}), watermark: cropWmConfig });
     if (saved.visibility === 'private' && saved.privateName) registerPrivateMedia(ctx.db, saved.privateName, null);
-    return sendJson(res, 200, { ok: true, url: saved.url, width: saved.width || 0, height: saved.height || 0, storage: saved.storage || '', visibility: saved.visibility || 'public' });
+    return sendJson(res, 200, { ok: true, url: saved.url, width: saved.width || 0, height: saved.height || 0, storage: saved.storage || '', visibility: saved.visibility || 'public', watermark: saved.watermark === true });
   } catch (e) {
     return sendJson(res, e.status || 400, { ok: false, message: e && e.message ? e.message : '이미지를 저장하지 못했습니다.' });
   }
@@ -1042,12 +1084,16 @@ export async function bodyImageUpload(ctx) {
   }
   list = list.slice(0, 20);
   if (!list.length) return sendJson(res, 400, { ok: false, message: '올릴 사진 파일을 선택해 주세요.' });
+  // v15.12: 본문 사진도 기사별 체크(apply_watermark)에 따라 워터마크 합성 — 값이 없으면 사이트 전체 기본 설정
+  const bodyWm = watermarkFromSettings(ctx.settings || getAllSettings(ctx.db));
+  const bodyWmApply = Object.hasOwn(f, 'apply_watermark') ? String(f.apply_watermark) === '1' : bodyWm.enabled;
+  const bodyWmConfig = bodyWmApply ? bodyWm : null;
   const items = [];
   const failed = [];
   for (const file of list) {
     try {
-      const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true });
-      items.push({ url: saved.url, width: Number(saved.width) || 0, height: Number(saved.height) || 0, sha256: saved.sha256 || '' });
+      const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true, watermark: bodyWmConfig });
+      items.push({ url: saved.url, width: Number(saved.width) || 0, height: Number(saved.height) || 0, sha256: saved.sha256 || '', watermark: saved.watermark === true });
     } catch (e) {
       failed.push({ name: String(file.filename || '').slice(0, 120), message: e && e.message ? e.message : '업로드 실패' });
     }
@@ -1543,6 +1589,28 @@ export async function settingsPost(ctx) {
   }
 
   const ogInput = validMediaUrl(f.og_image);
+  // v15.12: 사진 워터마크 로고 이미지 — 업로드·URL·사이트 로고 재사용·삭제
+  let wmLogo = String(cur.watermark_logo || '');
+  if (f.remove_watermark_logo === '1') {
+    if (wmLogo && wmLogo !== '__site_logo__' && wmLogo.startsWith('/uploads/')) deleteUploadByUrl(tenant, wmLogo);
+    wmLogo = '';
+  }
+  if (f.watermark_logo_site === '1') wmLogo = '__site_logo__';
+  const wmLogoInput = validMediaUrl(f.watermark_logo_url);
+  if (wmLogoInput && wmLogoInput !== wmLogo) {
+    if (wmLogo && wmLogo !== '__site_logo__' && wmLogo.startsWith('/uploads/')) deleteUploadByUrl(tenant, wmLogo);
+    wmLogo = wmLogoInput;
+  }
+  const wmLogoFile = body.files && body.files.watermark_logo;
+  if (wmLogoFile && wmLogoFile.data && wmLogoFile.data.length) {
+    try {
+      const saved = await saveMedia(tenant, wmLogoFile.data, { allowed: IMAGE_EXTS });
+      if (wmLogo && wmLogo !== '__site_logo__' && wmLogo.startsWith('/uploads/')) deleteUploadByUrl(tenant, wmLogo);
+      wmLogo = saved.url;
+    } catch (e) {
+      return back(res, '/admin/settings', `워터마크 로고 업로드 실패: ${e.message}`, true);
+    }
+  }
   const update = {
     site_name: siteName,
     site_name_en: str(f.site_name_en, 60),
@@ -1663,6 +1731,14 @@ export async function settingsPost(ctx) {
     rankey_enabled: f.rankey_enabled === '1' ? '1' : '0',
     // v14.86: IndexNow 실시간 색인 알림 스위치(기본 켬) — 키(indexnow_key)는 자동 발급 값 보존
     indexnow_enabled: f.indexnow_enabled === '1' ? '1' : '0',
+    // v15.12: 사진 워터마크 전체 기본 설정 — 기본 OFF · 텍스트/로고 · 투명도 10~80% · 9칸 위치 · 크기 sm/md/lg
+    watermark_enabled: f.watermark_enabled === '1' ? '1' : '0',
+    watermark_type: ['text', 'logo'].includes(String(f.watermark_type || '')) ? String(f.watermark_type) : (['text', 'logo'].includes(String(cur.watermark_type || '')) ? String(cur.watermark_type) : 'text'),
+    watermark_text: str(f.watermark_text, 60),
+    watermark_logo: wmLogo,
+    watermark_opacity: String(f.watermark_opacity === undefined ? clampWatermarkOpacity(cur.watermark_opacity) : clampWatermarkOpacity(f.watermark_opacity)),
+    watermark_position: Object.hasOwn(WATERMARK_POSITIONS, String(f.watermark_position || '')) ? String(f.watermark_position) : normalizeWatermarkPosition(cur.watermark_position),
+    watermark_size: Object.hasOwn(WATERMARK_SIZES, String(f.watermark_size || '')) ? String(f.watermark_size) : normalizeWatermarkSize(cur.watermark_size),
   };
   // v14.20: 홈 모듈(home_modules)은 일반 고객사 설정 저장으로는 바꿀 수 없다 — 온조 본사 전용 /admin/layout 에서만 수정한다.
   setSettings(db, update);

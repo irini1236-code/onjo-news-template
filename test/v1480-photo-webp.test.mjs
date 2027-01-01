@@ -20,7 +20,7 @@ const uploadsSrc=read('src/uploads.mjs');
 assert.ok(!apiSrc.includes('preserveJpeg:true')&&!apiSrc.includes('preserveJpeg: true'),'api.mjs must not pass preserveJpeg');
 assert.ok(!uploadsSrc.includes('preserveJpeg = false')&&!uploadsSrc.includes('preserveJpeg && ext'),'uploads.mjs must not keep the preserveJpeg bypass');
 assert.ok(uploadsSrc.includes('if (WEBP_EXTS.includes(ext)) {'),'JPG/PNG/WebP always compressed to WebP');
-assert.ok(uploadsSrc.includes('compressToWebp(data, articlePhoto ? { maxWidth: 800, maxHeight: 1000 } : {})'),'article photo WebP bounds 800x1000');
+assert.ok(uploadsSrc.includes('compressToWebp(data, articlePhoto ? { maxWidth: 800, maxHeight: 1000, watermark: wmCfg } : { watermark: wmCfg })'),'article photo WebP bounds 800x1000');
 const photoBlock=apiSrc.slice(apiSrc.indexOf('async function patchPhotoOnly'),apiSrc.indexOf('export async function patchArticle'));
 assert.ok(/saveMedia\(ctx\.tenant,bytes,\{[^}]*articlePhoto:true[^}]*\}\)/.test(photoBlock),'photo_only uses shared articlePhoto saveMedia path');
 assert.ok(photoBlock.includes("allowed:['jpg']"),'photo_only still accepts only validated JPEG input');

@@ -15,6 +15,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { KST_OFFSET_MS, nowIso } from './util.mjs';
+import { prepareWatermarkLogo } from './watermark.mjs';
 
 // v5: 업로드 이미지(JPG·PNG·WebP)는 선명도를 유지하는 고화질 WebP(quality 85, 최대 가로 1200px, 확대 금지)로
 // 자동 변환·압축해 저장한다. GIF(애니메이션 유지)·MP4는 원본 그대로 저장.
@@ -38,16 +39,28 @@ function webpEncoder() {
 
 /**
  * Convert a JPG/PNG/WebP buffer into an optimized WebP buffer (quality 85, max width 1200px).
- * Returns { data, width, height, srcWidth, srcHeight } or null when conversion is unavailable/failed.
+ * v15.12: opts.watermark 를 주면 이번 인코딩에서 딱 한 번 워터마크를 합성한다(Pillow webp_encode.py).
+ * Returns { data, width, height, srcWidth, srcHeight, watermark } or null when conversion is unavailable/failed.
  */
-export function compressToWebp(data, { quality = WEBP_QUALITY, maxWidth = WEBP_MAX_WIDTH, maxHeight = 0 } = {}) {
+export function compressToWebp(data, { quality = WEBP_QUALITY, maxWidth = WEBP_MAX_WIDTH, maxHeight = 0, watermark = null } = {}) {
   if (webpEncoder() !== 'python3-pil') return null;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'onjo-webp-'));
   const inPath = path.join(tmpDir, 'in.bin');
   const outPath = path.join(tmpDir, 'out.webp');
   try {
     fs.writeFileSync(inPath, data);
-    const r = spawnSync('python3', [WEBP_SCRIPT, inPath, outPath, String(quality), String(maxWidth), String(maxHeight)], { encoding: 'utf8', timeout: 30000 });
+    const args = [WEBP_SCRIPT, inPath, outPath, String(quality), String(maxWidth), String(maxHeight)];
+    if (watermark && (watermark.type === 'text' || watermark.type === 'logo')) {
+      args.push(
+        watermark.type,
+        String(watermark.text || ''),
+        String(watermark.logoPath || '-'),
+        String(watermark.opacity ?? 35),
+        String(watermark.position || 'br'),
+        String(watermark.size || 'md'),
+      );
+    }
+    const r = spawnSync('python3', args, { encoding: 'utf8', timeout: 30000 });
     if (r.status !== 0) return null;
     let meta = null;
     try { meta = JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { meta = null; }
@@ -55,7 +68,7 @@ export function compressToWebp(data, { quality = WEBP_QUALITY, maxWidth = WEBP_M
     const out = fs.readFileSync(outPath);
     if (!out || out.length < 12) return null;
     if (out.subarray(0, 4).toString('latin1') !== 'RIFF' || out.subarray(8, 12).toString('latin1') !== 'WEBP') return null;
-    return { data: out, width: meta.w, height: meta.h, srcWidth: meta.srcW, srcHeight: meta.srcH };
+    return { data: out, width: meta.w, height: meta.h, srcWidth: meta.srcW, srcHeight: meta.srcH, watermark: meta.watermark === true };
   } catch {
     return null;
   } finally {
@@ -544,7 +557,7 @@ export function validatePhotoJpeg(data) {
   const check=spawnSync('python3',['-c',script],{input:data,timeout:10000,maxBuffer:4096,windowsHide:true});
   return check.status===0;
 }
-export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 1024 * 1024, articlePhoto = false, visibility = 'public', baseUrl = '' } = {}) {
+export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes = 20 * 1024 * 1024, articlePhoto = false, visibility = 'public', baseUrl = '', watermark = null } = {}) {
   if (!data || !data.length) { const e = new Error('empty file'); e.status = 400; throw e; }
   if (data.length > maxBytes) { const e = new Error('file too large'); e.status = 413; throw e; }
   const ext = sniffExt(data);
@@ -559,13 +572,25 @@ export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes =
   let compressed = false;
   let originalSize = data.length;
   let dims = null;
+  let watermarkApplied = false;
   if (WEBP_EXTS.includes(ext)) {
-    const conv = compressToWebp(data, articlePhoto ? { maxWidth: 800, maxHeight: 1000 } : {});
-    if (conv) {
-      outData = conv.data;
-      outExt = 'webp';
-      compressed = outExt !== ext || conv.data.length !== data.length;
-      dims = { width: conv.width, height: conv.height, srcWidth: conv.srcWidth, srcHeight: conv.srcHeight };
+    // v15.12: 워터마크 — 새로 올린 사진을 WebP로 저장할 때 딱 한 번만 합성한다(기존 사진·렌더 시 합성 없음).
+    let wmPrepared = null;
+    if (watermark && (watermark.type === 'text' || watermark.type === 'logo')) {
+      try { wmPrepared = await prepareWatermarkLogo(tenant, watermark); } catch { wmPrepared = null; }
+    }
+    try {
+      const wmCfg = wmPrepared && wmPrepared.config ? wmPrepared.config : null;
+      const conv = compressToWebp(data, articlePhoto ? { maxWidth: 800, maxHeight: 1000, watermark: wmCfg } : { watermark: wmCfg });
+      if (conv) {
+        outData = conv.data;
+        outExt = 'webp';
+        compressed = outExt !== ext || conv.data.length !== data.length;
+        dims = { width: conv.width, height: conv.height, srcWidth: conv.srcWidth, srcHeight: conv.srcHeight };
+        watermarkApplied = conv.watermark === true;
+      }
+    } finally {
+      if (wmPrepared && typeof wmPrepared.cleanup === 'function') wmPrepared.cleanup();
     }
   }
   const name = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}.${outExt}`;
@@ -573,6 +598,7 @@ export async function saveMedia(tenant, data, { allowed = IMAGE_EXTS, maxBytes =
   const base = {
     ext: outExt, mime: extMime(outExt), size: outData.length, mediaType,
     compressed, originalSize, sha256: sha256Hex(outData), inputSha256: sha256Hex(data), ...(dims ? { width: dims.width, height: dims.height } : {}),
+    ...(watermarkApplied ? { watermark: true } : {}),
   };
 
   // v14.56: 비공개(등록대기·엠바고) 기사 사진 — 공개 버킷·공개 /uploads/ 어디에도 올리지 않고 테넌트 전용 폴더에만 둔다.

@@ -1395,6 +1395,9 @@
       var csrf = csrfEl ? csrfEl.value : '';
       var fd = new FormData();
       fd.append('_csrf', csrf);
+      // v15.12: 이 기사에 워터마크 적용 체크 상태를 본문 사진 업로드에도 함께 보낸다.
+      var wmChk = form.querySelector('#applyWatermark');
+      fd.append('apply_watermark', wmChk && wmChk.checked ? '1' : '0');
       files.forEach(function (f) { fd.append('files', f, f.name || ('photo-' + Date.now() + '.jpg')); });
       busy = true;
       btn.disabled = true;
@@ -1486,6 +1489,8 @@
     var srcUrl = '';
     var busy = false;
     var CORS_MSG = '외부 주소의 이미지는 브라우저 보안(CORS) 때문에 바로 자를 수 없습니다. 이미지를 내려받아 아래 ‘파일 업로드’로 올린 뒤 자르거나, 사진방에 등록해 고르세요.';
+    // v15.12: 이미지 URL 을 직접 바꾸면 자르기 합성 기록은 더 이상 그 사진의 것이 아니다.
+    if (urlField) urlField.addEventListener('input', function () { var h = document.getElementById('imageWatermarkApplied'); if (h) h.value = ''; });
 
     var showMsg = function (m) { if (!msgEl) return; msgEl.textContent = m || ''; msgEl.hidden = !m; };
     var clampPct = function (v) { var n = parseInt(String(v == null ? '0' : v).replace(/[^0-9-]/g, ''), 10); if (!isFinite(n)) n = 0; return Math.min(45, Math.max(0, n)); };
@@ -1601,6 +1606,18 @@
         var fd = new FormData();
         fd.append('_csrf', csrf);
         fd.append('image', blob, 'crop-' + Date.now() + '.jpg');
+        // v15.12: 자른 사진에도 이 기사의 워터마크 체크 상태를 그대로 보낸다(이미 워터마크가 있는 원본을 다시 자른 경우는 제외).
+        var wmChk = form.querySelector('#applyWatermark');
+        var wmOn = !!(wmChk && wmChk.checked);
+        fd.append('apply_watermark', wmOn ? '1' : '0');
+        var idEl = form.querySelector('input[name="id"]');
+        if (idEl && idEl.value) fd.append('article_id', idEl.value);
+        if (srcUrl) fd.append('source_url', srcUrl);
+        if (wmOn) {
+          var origWm = form.getAttribute('data-image-watermarked') === '1';
+          var origUrl = form.getAttribute('data-image-url') || '';
+          if (origWm && srcUrl && origUrl && srcUrl === origUrl) fd.append('skip_watermark', '1');
+        }
         // v14.56: 편집 중인 기사의 상태를 함께 보낸다 — 등록대기·엠바고면 잘라 낸 사진을 비공개로 보관한다(저장 시 출력이면 공개로 승격).
         var statusEl = form.querySelector('input[name="status"]:checked');
         fd.append('status', statusEl ? statusEl.value : 'draft');
@@ -1612,6 +1629,9 @@
             var d = res.d || {};
             if (!res.ok || !d.ok || !d.url) { showMsg(d.message || '잘라 낸 이미지를 올리지 못했습니다.'); return; }
             if (urlField) { urlField.value = d.url; urlField.dispatchEvent(new Event('input', { bubbles: true })); urlField.dispatchEvent(new Event('change', { bubbles: true })); }
+            // v15.12: 자른 결과에 워터마크가 합성됐는지 — 기사 저장 때 기사별 합성 기록으로 남긴다.
+            var wmAppliedEl = document.getElementById('imageWatermarkApplied');
+            if (wmAppliedEl) wmAppliedEl.value = d.watermark ? '1' : '0';
             if (fileInput) { try { fileInput.value = ''; } catch (e) { /* ignore */ } }
             var rm = form.querySelector('input[name="remove_image"]'); if (rm) rm.checked = false;
             if (prev) { prev.innerHTML = ''; var ni = document.createElement('img'); ni.src = d.url; ni.alt = '대표 이미지'; prev.appendChild(ni); }
@@ -1661,6 +1681,95 @@
       out.title = over ? '신규 기사 권장 기준(최대 ' + maxLines + '줄 · 줄당 ' + maxChars + '자)을 넘었습니다. 저장은 그대로 됩니다.' : '';
     }
     ta.addEventListener('input', update);
+    update();
+  })();
+
+  // v15.12: 사진 워터마크 설정 카드 — 실시간 미리보기(텍스트/로고 · 투명도 · 크기 · 9칸 위치 · 기본 켬/끔)
+  (function initWatermarkPreview() {
+    var preview = document.getElementById('wmPreview');
+    if (!preview) return;
+    var enabled = document.getElementById('wmEnabled');
+    var typeSel = document.getElementById('wmType');
+    var textInput = document.getElementById('wmText');
+    var opacity = document.getElementById('wmOpacity');
+    var opacityOut = document.getElementById('wmOpacityOut');
+    var sizeSel = document.getElementById('wmSize');
+    var mark = document.getElementById('wmPreviewMark');
+    var textEl = document.getElementById('wmPreviewText');
+    var logoEl = document.getElementById('wmPreviewLogo');
+    var logoRow = document.getElementById('wmLogoRow');
+    var logoSite = document.getElementById('wmLogoSite');
+    var logoFile = document.getElementById('wmLogoFile');
+    var logoUrl = document.getElementById('wmLogoUrl');
+    var badge = document.getElementById('wmStateBadge');
+    var RATIO = { sm: 0.12, md: 0.18, lg: 0.26 };
+    var siteLogo = preview.getAttribute('data-site-logo') || '';
+    var fallbackText = preview.getAttribute('data-fallback-text') || '©';
+    var fileLogoUrl = '';
+    var posRadios = document.querySelectorAll('#watermark input[name="watermark_position"]');
+    function currentPos() {
+      for (var i = 0; i < posRadios.length; i += 1) if (posRadios[i].checked) return posRadios[i].value;
+      return 'br';
+    }
+    function update() {
+      var type = typeSel ? typeSel.value : 'text';
+      var pos = currentPos();
+      var ratio = RATIO[sizeSel ? sizeSel.value : 'md'] || 0.18;
+      var op = opacity ? Number(opacity.value) : 35;
+      if (!isFinite(op)) op = 35;
+      if (opacityOut) opacityOut.textContent = String(op);
+      preview.setAttribute('data-type', type);
+      preview.setAttribute('data-pos', pos);
+      preview.setAttribute('data-size', sizeSel ? sizeSel.value : 'md');
+      preview.setAttribute('data-opacity', String(op));
+      preview.classList.toggle('is-off', !!(enabled && !enabled.checked));
+      if (badge) badge.textContent = enabled && enabled.checked ? '기본 ON' : '기본 OFF';
+      if (logoRow) logoRow.hidden = type !== 'logo';
+      mark.className = 'wm-preview-mark is-' + pos;
+      mark.style.opacity = String(Math.max(0.1, Math.min(0.8, op / 100)));
+      var pw = preview.clientWidth || 360;
+      var src = '';
+      if (type === 'logo') {
+        if (logoSite && logoSite.checked) src = siteLogo;
+        else if (fileLogoUrl) src = fileLogoUrl;
+        else if (logoUrl && logoUrl.value.trim()) src = logoUrl.value.trim();
+        else src = preview.getAttribute('data-logo') || '';
+      }
+      if (type === 'logo' && src) {
+        logoEl.hidden = false;
+        logoEl.src = src;
+        logoEl.style.width = Math.round(pw * ratio) + 'px';
+        textEl.hidden = true;
+      } else if (type === 'logo') {
+        logoEl.hidden = true;
+        textEl.hidden = false;
+        textEl.textContent = '로고 미등록';
+        textEl.style.fontSize = Math.max(10, Math.round(pw * 0.035)) + 'px';
+      } else {
+        logoEl.hidden = true;
+        textEl.hidden = false;
+        var txt = (textInput && textInput.value.trim()) || fallbackText;
+        textEl.textContent = txt;
+        // 실제 합성과 같은 기준: 글자 전체 폭 = 사진 가로 폭의 ratio(12/18/26%)
+        textEl.style.fontSize = '100px';
+        var w100 = textEl.getBoundingClientRect().width || 1;
+        var fs = Math.max(8, 100 * (pw * ratio) / w100);
+        textEl.style.fontSize = fs.toFixed(2) + 'px';
+      }
+    }
+    if (enabled) enabled.addEventListener('change', update);
+    if (typeSel) typeSel.addEventListener('change', update);
+    if (textInput) textInput.addEventListener('input', update);
+    if (opacity) opacity.addEventListener('input', update);
+    if (sizeSel) sizeSel.addEventListener('change', update);
+    if (logoSite) logoSite.addEventListener('change', update);
+    if (logoUrl) logoUrl.addEventListener('input', update);
+    if (logoFile) logoFile.addEventListener('change', function () {
+      var f = logoFile.files && logoFile.files[0];
+      if (f) { fileLogoUrl = URL.createObjectURL(f); update(); }
+    });
+    for (var i = 0; i < posRadios.length; i += 1) posRadios[i].addEventListener('change', update);
+    window.addEventListener('resize', update);
     update();
   })();
 

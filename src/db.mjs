@@ -178,6 +178,14 @@ export const DEFAULT_SETTINGS = {
   // v14.86: IndexNow 실시간 색인 알림 — 기본 켬 · 키는 비어 있으면 32자리 16진수 자동 발급(환경변수 INDEXNOW_KEY 우선)
   indexnow_enabled: '1',
   indexnow_key: '',
+  // v15.12: 사진 워터마크 — 전체 기본 설정(기본 OFF) · 기사별 체크박스의 기본값
+  watermark_enabled: '0',
+  watermark_type: 'text',
+  watermark_text: '',
+  watermark_logo: '',
+  watermark_opacity: '35',
+  watermark_position: 'br',
+  watermark_size: 'md',
   // v14.99: 🔴 LIVE 생중계 — 홈 맨 위 16:9 생중계 창 + 자동 OFF 안전장치(기본 OFF · 타이머 기본 2시간)
   live_enabled: '0',
   live_url: '',
@@ -209,6 +217,14 @@ export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL DEFAULT ''
+);
+-- v15.12: 기사별 사진 워터마크 체크 상태(apply)와 마지막 합성 기록(applied · applied_image)
+CREATE TABLE IF NOT EXISTS article_watermarks (
+  article_id INTEGER PRIMARY KEY,
+  apply INTEGER NOT NULL DEFAULT 0,
+  applied INTEGER NOT NULL DEFAULT 0,
+  applied_image TEXT NOT NULL DEFAULT '',
+  applied_at TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS categories (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
