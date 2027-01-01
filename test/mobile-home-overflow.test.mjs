@@ -5,7 +5,7 @@ const css = readFileSync(new URL('../src/public/style.css', import.meta.url), 'u
 const layout = readFileSync(new URL('../src/views/layout.mjs', import.meta.url), 'utf8');
 
 // 캐시 버전 1 올림
-assert.ok(layout.includes('/assets/style.css?v=81'));
+assert.ok(layout.includes('/assets/style.css?v=82'));
 assert.ok(!layout.includes('/assets/style.css?v=60'));
 
 // 1) 상단 유틸 바(타입 A·B·C 공통 .topbar) — 모바일에서 높이 고정 해제 + 오른쪽 묶음이 줄바꿈하며 전체 폭 차지

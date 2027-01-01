@@ -3558,3 +3558,67 @@ body.page-search main.listing-page { background: #fff; padding: 24px 0 72px; } /
 @media (max-width: 680px) {
   .video-tab-all .vt-grid.vt-grid-shorts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
 }
+
+
+/* ==========================================================================
+   v15.10 — ① 홈 히어로 세로·정사각형 사진 자동 감지 — 은은한 블러 배경 + 원본 비율(contain)
+                    ② 통합 다크 영상판 롱폼 제목 1줄 말줄임(…) + 롱폼↔쇼츠 사이 숨통
+                    ③ 최신 뉴스 티커 기사 제목 글씨 굵기 낮춤
+   · ① app.js 가 히어로 사진의 naturalHeight > naturalWidth * 0.9 를 감지해 슬라이드에 .is-portrait 를 단다.
+        세로·정사각형: 같은 사진을 흐리게 깐 배경(--hero-bg · blur(24px) brightness(.55) scale(1.1)) 위에
+        object-fit: contain 으로 머리부터 턱까지 온전히 / 가로 사진: 기존 object-fit: cover 그대로.
+        대상: 가로 롤링(.roll-slide) · 피드 커버(.fh-box) · 캐러셀(.hc-slide) · 브리핑 리드(.brief-lead-thumb)
+   · ② 사용자 지시 "제목은 한줄만 넘치는 것은 …로 하면 쇼츠를 아래로 조금 내릴 수 있지. 바짝 붙었어. 조금만 내려줘"
+        롱폼 제목(.video-wide .fv3-title) = 1줄 고정 + text-overflow: ellipsis (3장 높이 일렬 정렬)
+        video_wide padding-bottom 18px · video_shorts padding-top 16px (1px 구분선 위아래 숨통)
+   · ③ 사용자 지시 "최신뉴스 글씨를 굵게 하지 마. 눈이 그곳으로만 가"
+        흐르는 기사 제목: font-weight 700/600 → 400 · 색 #334155 ('최신 뉴스' 브랜드 배지는 그대로)
+   ========================================================================== */
+
+/* ---------------------------------- ① 히어로 세로·정사각형 사진 — 블러 배경 + contain ---------------------------------- */
+.roll-slide.is-portrait::before,
+.fh-box.is-portrait .fh-photo::before,
+.hc-slide.is-portrait::before,
+.brief-lead-thumb.is-portrait::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: var(--hero-bg, none);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  filter: blur(24px) brightness(.55);
+  transform: scale(1.1);
+  pointer-events: none;
+}
+.roll-slide.is-portrait > img,
+.fh-box.is-portrait .fh-photo > img,
+.hc-slide.is-portrait > img,
+.brief-lead-thumb.is-portrait > img {
+  position: relative;
+  object-fit: contain;
+  object-position: center;
+  background: transparent;
+}
+
+/* ---------------------------------- ② 통합 다크 영상판 — 롱폼 제목 1줄 말줄임 + 쇼츠 간격 ---------------------------------- */
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] .video-wide .fv3-title {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-feed .home-modules > .home-module[data-home-module="video_wide"]:has(+ .home-module[data-home-module="video_shorts"]) > .video-wide {
+  padding-bottom: 18px;
+}
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts {
+  padding-top: 16px;
+}
+
+/* ---------------------------------- ③ 최신 뉴스 티커 — 기사 제목 글씨 굵기 400 ---------------------------------- */
+.ticker-thin .ticker-item { font-weight: 400; color: #334155; }
+.ticker-thin .ticker-item .ticker-title { font-weight: 400; }
+.ticker-thin .ticker-item:hover .ticker-title { color: var(--brand); }
+.ticker-feed .ticker-v-item .ticker-title { font-weight: 400; color: #334155; }
+.ticker-feed .ticker-v-item a:hover .ticker-title,
+.ticker-feed .ticker-v-item a:focus-visible .ticker-title { color: var(--brand); }

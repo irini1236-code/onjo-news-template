@@ -1148,3 +1148,32 @@ document.querySelectorAll('form[data-confirm]').forEach(function (form) {
     form.setAttribute('data-confirmed', '1');
   });
 });
+
+
+/* ---------------------------------- v15.10: 홈 히어로 세로·정사각형 사진 자동 감지 → 블러 배경 + contain ---------------------------------- */
+/* 큰 히어로 칸(가로 롤링 .roll-slide · 피드 커버 .fh-box · 캐러셀 .hc-slide · 브리핑 리드 .brief-lead-thumb)의
+   사진이 세로·정사각형(naturalHeight > naturalWidth * 0.9)이면, 얼굴이 잘리지 않도록 같은 사진을 흐리게 깐
+   배경(--hero-bg) 위에 원본 비율(object-fit: contain)로 온전히 보여 준다. 가로 사진은 기존 cover 그대로. */
+(function initHeroPortrait() {
+  var HERO_IMG = '.mag-roll .roll-slide > img, .feed-hero .fh-box .fh-photo > img, .hero-carousel .hc-slide > img, .brief-lead-thumb > img';
+  var apply = function (img) {
+    if (!img || !img.naturalWidth || !img.naturalHeight) return;
+    var slide = img.closest('.roll-slide, .fh-box, .hc-slide, .brief-lead-thumb');
+    if (!slide) return;
+    var portrait = img.naturalHeight > img.naturalWidth * 0.9;
+    slide.classList.toggle('is-portrait', portrait);
+    if (portrait) {
+      var url = String(img.currentSrc || img.src || '').replace(/"/g, '%22');
+      if (url) slide.style.setProperty('--hero-bg', 'url("' + url + '")');
+    } else {
+      slide.style.removeProperty('--hero-bg');
+    }
+  };
+  var imgs = document.querySelectorAll(HERO_IMG);
+  for (var i = 0; i < imgs.length; i += 1) {
+    (function (img) {
+      if (img.complete && img.naturalWidth) apply(img);
+      else img.addEventListener('load', function () { apply(img); });
+    })(imgs[i]);
+  }
+})();
