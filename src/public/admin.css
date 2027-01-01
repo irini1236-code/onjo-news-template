@@ -141,6 +141,10 @@ ul { list-style: none; margin: 0; padding: 0; }
 .editor-form > .adm-adlock-note { margin: 0 0 14px; }
 .btn-adm-danger[disabled], .btn-adm-danger:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.35); }
 .btn-adm-danger[disabled]:hover, .btn-adm-danger:disabled:hover { background: #fff; }
+/* v14.92: 🔒 애드센스 수익광고 보호 배너 — 표 맨 아래 별도 구역(옅은 남색 바탕·테두리로 일반 배너 구역과 구분) */
+.adm-card[data-banner-group="protected"] { background: #fbfcff; border-color: #dbe3f8; }
+.adm-card[data-banner-group="protected"] .adm-card-head h2 { font-size: 15.5px; }
+.adm-card[data-banner-group="protected"] .adm-table tbody tr:hover { background: #f3f6ff; }
 .articles-table td { vertical-align: middle; }
 
 .adm-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }

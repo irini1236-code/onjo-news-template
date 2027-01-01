@@ -174,7 +174,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=34">
+<link rel="stylesheet" href="/assets/admin.css?v=35">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -221,7 +221,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=34">
+<link rel="stylesheet" href="/assets/admin.css?v=35">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -262,7 +262,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=34">
+<link rel="stylesheet" href="/assets/admin.css?v=35">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -1172,19 +1172,13 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
   // v14.87: 구글 애드센스 수익광고 보호 잠금 — 제목 옆 🔒 배지 + 삭제 버튼 disabled(서버도 409 거부). 미사용/사용 전환·수정은 그대로 허용.
   const adLocked = (b) => isProtectedAdBanner(b);
   const lockBadge = (b) => (adLocked(b) ? `<span class="badge badge-adlock" title="${esc(ADSENSE_DELETE_LOCK_TITLE)}">${ADSENSE_LOCK_BADGE}</span>` : '');
-  const lockCount = banners.filter(adLocked).length;
-  const body = `
-  <div class="adm-toolbar">
-    <p class="adm-toolbar-note">배너 슬롯: 헤드라인 아래(top) · 헤더 띠배너(header) · 우측 사이드바(side) · 상단 2열 띠배너(strip) · 섹션 아래 띠배너(section) · 기사 본문 배너(article_mid·article_bottom) · 메인 팝업 · 날개. 이미지·GIF·MP4를 모두 지원합니다.</p>
-    <a class="btn-adm btn-adm-primary" href="/admin/banners/new">＋ 새 배너 등록</a>
-  </div>
-  ${lockCount ? `<p class="adm-adlock-note">🔒 <strong>수익광고 보호</strong>(구글 애드센스) 배너 ${lockCount}개는 실수로 지우지 못하게 <strong>삭제가 잠겨</strong> 있습니다. 잠시 끄려면 <strong>‘미사용 전환’</strong>, 문구·크기 변경은 <strong>‘수정’</strong>을 이용하세요.</p>` : ''}
-  <section class="adm-card">
-    ${banners.length ? `<div class="adm-table-wrap"><table class="adm-table">
-      <thead><tr><th>번호</th><th>배너</th><th>위치</th><th>게재 기간</th><th>상태</th><th>관리</th></tr></thead>
-      <tbody>${banners.map((b) => {
-        const st = stateOf(b);
-        return `<tr>
+  // v14.92: 손댈 일 거의 없는 🔒 애드센스 수익광고 보호 배너는 표 맨 아래 별도 구역으로 내리고, 자주 교체하는 일반 배너만 위 메인 목록에 노출
+  const normalBanners = banners.filter((b) => !adLocked(b));
+  const protectedBanners = banners.filter((b) => adLocked(b));
+  const lockCount = protectedBanners.length;
+  const bannerRow = (b) => {
+    const st = stateOf(b);
+    return `<tr>
           <td class="td-num">${b.id}</td>
           <td class="td-banner"><div class="banner-thumb">${bannerMedia(b)}</div><div><strong>${esc(b.title || '(제목 없음)')}</strong>${lockBadge(b)}${devBadge(b)}<span class="td-sub">${b.ad_type === 'adsense' ? esc(`AdSense 수동 단위 · ${b.ad_format === 'auto' ? '반응형' : `${Number(b.ad_width) || 0}×${Number(b.ad_height) || 0}`} · ${{ all: 'PC·모바일', pc: 'PC 전용', mobile: '모바일 전용' }[b.device] || 'PC·모바일'} · slot ${b.ad_slot || ''}`) : `${esc(b.media_type === 'video' ? 'MP4 영상' : (b.media_type === 'gif' ? 'GIF' : '이미지'))}${b.link_url ? ` · ${esc(truncate(b.link_url, 38))}` : (String(b.notice_body || '').trim() || b.notice_image ? ' · 공고 원문 페이지(/banner/' + b.id + ')' : ' · 링크 없음')}`}</span></div></td>
           <td><span class="cat-tag">${esc((BANNER_POSITIONS[b.position] || {}).name || b.position)}</span></td>
@@ -1196,9 +1190,25 @@ export function bannersPage({ settings, user, csrf, banners, query }) {
             <form method="post" action="/admin/banners/${b.id}/delete"${adLocked(b) ? '' : ' data-confirm="이 배너를 삭제하시겠습니까?"'}><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger${adLocked(b) ? ' is-adlocked' : ''}"${adLocked(b) ? ` disabled aria-disabled="true" title="${esc(ADSENSE_DELETE_LOCK_TITLE)}"` : ''}>삭제</button></form>
           </td>
         </tr>`;
-      }).join('')}</tbody>
-    </table></div>` : `<div class="adm-empty">등록된 배너가 없습니다. <a href="/admin/banners/new">첫 배너를 등록해 보세요.</a></div>`}
+  };
+  const bannerTable = (list) => `<div class="adm-table-wrap"><table class="adm-table">
+      <thead><tr><th>번호</th><th>배너</th><th>위치</th><th>게재 기간</th><th>상태</th><th>관리</th></tr></thead>
+      <tbody>${list.map(bannerRow).join('')}</tbody>
+    </table></div>`;
+  const body = `
+  <div class="adm-toolbar">
+    <p class="adm-toolbar-note">배너 슬롯: 헤드라인 아래(top) · 헤더 띠배너(header) · 우측 사이드바(side) · 상단 2열 띠배너(strip) · 섹션 아래 띠배너(section) · 기사 본문 배너(article_mid·article_bottom) · 메인 팝업 · 날개. 이미지·GIF·MP4를 모두 지원합니다.</p>
+    <a class="btn-adm btn-adm-primary" href="/admin/banners/new">＋ 새 배너 등록</a>
+  </div>
+  <section class="adm-card" id="banner-group-normal" data-banner-group="normal">
+    ${normalBanners.length ? `<header class="adm-card-head"><h2>배너 목록 <span class="adm-muted">자주 교체하는 일반 배너</span></h2><span class="adm-muted">${normalBanners.length}개</span></header>
+    ${bannerTable(normalBanners)}` : `<div class="adm-empty">${lockCount ? '자주 교체하는 일반 배너가 아직 없습니다. <a href="/admin/banners/new">새 배너 등록</a>' : '등록된 배너가 없습니다. <a href="/admin/banners/new">첫 배너를 등록해 보세요.</a>'}</div>`}
   </section>
+  ${lockCount ? `<section class="adm-card" id="banner-group-protected" data-banner-group="protected">
+    <header class="adm-card-head"><h2>🔒 애드센스 수익광고 보호 <span class="adm-muted">· 손댈 일 거의 없음</span></h2><span class="adm-muted">${lockCount}개</span></header>
+    <p class="adm-adlock-note">🔒 <strong>수익광고 보호</strong>(구글 애드센스) 배너 ${lockCount}개는 실수로 지우지 못하게 <strong>삭제가 잠겨</strong> 있습니다. 잠시 끄려면 <strong>‘미사용 전환’</strong>, 문구·크기 변경은 <strong>‘수정’</strong>을 이용하세요.</p>
+    ${bannerTable(protectedBanners)}
+  </section>` : ''}
   ${bannerGuideHtml()}`;
   return adminShell({ settings, user, csrf, title: '배너 관리', active: 'banners', body, query });
 }
