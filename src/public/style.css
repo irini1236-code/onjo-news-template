@@ -2784,3 +2784,35 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .sc-op-thumb { flex: none; display: block; width: 60px; height: 60px; border-radius: 14px; overflow: hidden; background: var(--bg-soft); }
 .sc-op-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 15%; }
 .sc-op-list li.sc-op-lead .sc-op-title { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; }
+
+/* ==========================================================================
+   v14.98: 본문 커서 위치에 넣은 인라인 사진(<figure class="art-inline-photo">) —
+   가운데 정렬 · 최대 폭 100% · 모서리 라운드 · 회색 소형 캡션.
+   캡션이 없으면 <figcaption> 자체가 출력되지 않아 회색 칸·여백·테두리가 1px도 남지 않는다.
+   ========================================================================== */
+.art-body figure.art-inline-photo {
+  display: block; float: none; clear: both;
+  width: fit-content; max-width: 100%;
+  margin: 26px auto; padding: 0; border: 0; border-radius: 0; background: none;
+  text-align: center;
+}
+.art-body figure.art-inline-photo img {
+  display: block; margin: 0 auto;
+  width: auto; max-width: 100%; height: auto;
+  border-radius: 6px;
+}
+.art-body figure.art-inline-photo figcaption {
+  display: block; width: 0; min-width: 100%; box-sizing: border-box;
+  margin: 0; padding: 8px 12px; border: 0; border-left: 0; border-radius: 0 0 6px 6px;
+  background: #f3f4f6; font-size: 12.5px; line-height: 1.5; font-weight: 400; color: #4b5563; text-align: left;
+}
+.art-body figure.art-inline-photo:has(> figcaption) img { border-radius: 6px 6px 0 0; }
+.art-body figure.art-inline-photo:not(:has(> figcaption)) figcaption { display: none; }
+@media (max-width: 680px) {
+  .art-body figure.art-inline-photo { margin: 20px auto; max-width: 100%; }
+}
+@media print {
+  .art-body figure.art-inline-photo { margin: 10px auto; break-inside: avoid; page-break-inside: avoid; }
+  .art-body figure.art-inline-photo img { border-radius: 0 !important; }
+  .art-body figure.art-inline-photo figcaption { padding: 4px 8px; font-size: 8.5pt; color: #333; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

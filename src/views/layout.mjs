@@ -2,7 +2,7 @@
 // ticker, footer (legal notices) and shared UI components.
 
 import {
-  esc, truncate, fmtDateTime, fmtDateTimeDash, kstNowStamp, fmtLongDate, fmtDateWithDay, palette, normalizeHex, composeCaption, articleYoutubeId, youtubeThumbUrl, firstBodyImage, reporterLabel,
+  esc, truncate, fmtDateTime, fmtDateTimeDash, kstNowStamp, fmtLongDate, fmtDateWithDay, palette, normalizeHex, composeCaption, articleYoutubeId, youtubeThumbUrl, firstBodyImage, reporterLabel, bodyPlainText,
 } from '../util.mjs';
 
 import { publicRootCategories, CURSOR_PET_TYPES, cursorPetType } from '../db.mjs';
@@ -162,7 +162,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=71">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=72">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -796,7 +796,7 @@ export function thumbHtml(article, { cls = '', eager = false, alt = '' } = {}) {
 
 export function summaryOf(article, max = 90) {
   if (article.subtitle) return truncate(article.subtitle, max);
-  return truncate(String(article.body || '').replace(/\s+/g, ' '), max);
+  return truncate(bodyPlainText(article.body), max);
 }
 
 export function byline(article) {

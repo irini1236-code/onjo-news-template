@@ -16,13 +16,13 @@ const app = read('src/public/app.js');
 const adminJs = read('src/public/admin.js');
 
 /* ---------------------------------- 0) 캐시 버스터 ---------------------------------- */
-assert.ok(layout.includes('/assets/style.css?v=71'), 'style.css?v=69');
+assert.ok(layout.includes('/assets/style.css?v=72'), 'style.css?v=69');
 assert.ok(!layout.includes('/assets/style.css?v=64'), 'old style v64 removed');
 assert.ok(layout.includes('/assets/app.js?v=22'), 'app.js?v=22');
 assert.ok(!layout.includes('/assets/app.js?v=21'), 'old app v21 removed');
-assert.ok(adminViews.includes('/assets/admin.css?v=35'), 'admin.css?v=35');
+assert.ok(adminViews.includes('/assets/admin.css?v=36'), 'admin.css?v=36');
 assert.ok(!adminViews.includes('/assets/admin.css?v=24'), 'old admin.css v24 removed');
-assert.ok(adminViews.includes('/assets/admin.js?v=23'), 'admin.js?v=23 (tooltip 갱신)');
+assert.ok(adminViews.includes('/assets/admin.js?v=24'), 'admin.js?v=24 (tooltip 갱신)');
 
 /* ---------------------------------- 1) 카테고리 칩 한 줄 정렬 ---------------------------------- */
 const settings = { site_name: '테스트', site_type: 'feed', site_url: 'https://example.com', email: 'a@b.c', enable_translate: '0', donation_enabled: '0' };

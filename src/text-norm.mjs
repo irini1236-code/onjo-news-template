@@ -48,6 +48,7 @@ const KNOWN_TAGS = new Set([...ALLOWED_TAGS, ...UNWRAP_TAGS, ...DROP_TAGS]);
 // 허용 속성 — 서체·크기·색·정렬·class·data-* 같은 서식 속성은 어느 태그에도 남기지 않는다.
 const ALLOWED_ATTRS = {
   img: new Set(['src', 'alt']),
+  figure: new Set(['class']), // v14.98: 본문 삽입 사진 클래스 art-inline-photo 만 허용(값은 아래에서 검증)
   a: new Set(['href', 'title']),
   iframe: new Set(['src', 'width', 'height', 'allowfullscreen', 'allow', 'frameborder', 'title', 'loading', 'referrerpolicy']),
   td: new Set(['colspan', 'rowspan', 'scope']),
@@ -246,6 +247,8 @@ export function sanitizeArticleBody(input, { preserveQuotes = false } = {}) {
       if (!v) continue;
       if ((k === 'colspan' || k === 'rowspan') && !/^\d+$/.test(v)) continue;
       if (k === 'scope' && !/^(?:row|col|rowgroup|colgroup)$/i.test(v)) continue;
+      // v14.98: <figure> 는 art-inline-photo 클래스 하나만 허용 — 임의 class·style·이벤트 속성은 계속 버린다
+      if (k === 'class' && !(name === 'figure' && v === 'art-inline-photo')) continue;
       attrs += ` ${k}="${escapeAttr(v)}"`;
     }
     out += `<${name}${attrs}>`;

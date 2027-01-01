@@ -1227,6 +1227,202 @@
     if (catSel) catSel.addEventListener('change', load);
   })();
 
+  /* ---------------------------------- v14.98: 📸 본문 커서 위치에 사진 넣기(여러 장·자동 WebP·사진별 캡션) ---------------------------------- */
+  (function initBodyInlinePhoto() {
+    var form = document.getElementById('editorForm');
+    if (!form) return;
+    var ta = form.querySelector('textarea[name="body"]');
+    var btn = document.getElementById('bodyPhotoBtn');
+    var input = document.getElementById('bodyPhotoInput');
+    var statusEl = document.getElementById('bodyPhotoStatus');
+    var panel = document.getElementById('bodyPhotoPanel');
+    var listEl = document.getElementById('bodyPhotoList');
+    var countEl = document.getElementById('bodyPhotoCount');
+    if (!ta || !btn || !input) return;
+    var FIG_SRC = '<figure\\b[^>]*class="art-inline-photo"[^>]*>[\\s\\S]*?<\\/figure>';
+    var pendingSel = null;
+    var busy = false;
+    var escHtml = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var unescAttr = function (v) { return String(v == null ? '' : v).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'); };
+    var setStatus = function (msg, isErr) { if (!statusEl) return; statusEl.textContent = msg || ''; statusEl.className = 'body-photo-status' + (isErr ? ' is-err' : ''); };
+    var currentTitle = function () { var t = form.querySelector('input[name="title"]'); return t ? String(t.value || '').trim() : ''; };
+    var attrOf = function (inner, name) {
+      var re = new RegExp('(?:^|\\s)' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'=<>`]+))', 'i');
+      var m = re.exec(inner);
+      return m ? (m[1] != null ? m[1] : (m[2] != null ? m[2] : (m[3] || ''))) : '';
+    };
+    var parseFigures = function () {
+      var val = String(ta.value || '');
+      var out = [];
+      var re = new RegExp(FIG_SRC, 'gi');
+      var m;
+      while ((m = re.exec(val))) {
+        var html = m[0];
+        var imgTag = /<img\b[^>]*>/i.exec(html);
+        var inner = imgTag ? imgTag[0].replace(/^<img\b/i, '').replace(/>$/, '') : '';
+        var src = unescAttr(attrOf(inner, 'src'));
+        var alt = unescAttr(attrOf(inner, 'alt'));
+        var capM = /<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i.exec(html);
+        var cap = capM ? unescAttr(capM[1].replace(/<[^>]*>/g, '')).trim() : '';
+        if (!src) continue;
+        out.push({ start: m.index, end: m.index + html.length, url: src, alt: alt, caption: cap });
+      }
+      return out;
+    };
+    // 캡션은 선택 — 비우면 <figcaption> 자체를 넣지 않는다. alt 는 캡션이 있으면 캡션, 없으면 기사 제목.
+    var figureHtml = function (url, caption) {
+      var c = String(caption == null ? '' : caption).replace(/[\r\n]+/g, ' ').trim();
+      var a = c || currentTitle();
+      return '<figure class="art-inline-photo"><img src="' + escHtml(url) + '" alt="' + escHtml(a) + '">' + (c ? '<figcaption>' + escHtml(c) + '</figcaption>' : '') + '</figure>';
+    };
+    var renderList = function () {
+      if (!panel || !listEl) return;
+      var figs = parseFigures();
+      if (countEl) countEl.textContent = figs.length ? ' ' + figs.length + '장' : '';
+      if (!figs.length) { panel.hidden = true; listEl.innerHTML = ''; return; }
+      panel.hidden = false;
+      listEl.innerHTML = figs.map(function (f, i) {
+        return '<li class="body-photo-item" data-bp-item="' + i + '">'
+          + '<span class="bp-thumb"><img src="' + escHtml(f.url) + '" alt=""></span>'
+          + '<span class="bp-meta"><input type="text" class="bp-caption" data-bp-caption="' + i + '" value="' + escHtml(f.caption) + '" maxlength="200" placeholder="캡션 입력 (선택 · 비우면 사진만)" aria-label="본문 사진 ' + (i + 1) + ' 캡션"><span class="bp-order">' + (i + 1) + '번째 사진</span></span>'
+          + '<button type="button" class="btn-adm btn-adm-xs btn-adm-ghost bp-remove" data-bp-remove="' + i + '" title="이 사진을 본문에서 삭제" aria-label="본문 사진 ' + (i + 1) + ' 삭제">✕ 삭제</button>'
+          + '</li>';
+      }).join('');
+    };
+    var updateCaptionAt = function (idx, caption) {
+      var figs = parseFigures();
+      var f = figs[idx];
+      if (!f) return;
+      var val = String(ta.value || '');
+      ta.value = val.slice(0, f.start) + figureHtml(f.url, caption) + val.slice(f.end);
+      ta.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    var removeAt = function (idx) {
+      var figs = parseFigures();
+      var f = figs[idx];
+      if (!f) return;
+      var val = String(ta.value || '');
+      var before = val.slice(0, f.start).replace(/\n+$/, '');
+      var after = val.slice(f.end).replace(/^\n+/, '');
+      ta.value = before && after ? before + '\n\n' + after : (before || after);
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      renderList();
+      setStatus('본문에서 사진을 삭제했습니다.');
+    };
+    var saveSel = function () {
+      var v = String(ta.value || '');
+      var s = typeof ta.selectionStart === 'number' ? ta.selectionStart : v.length;
+      var e = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : s;
+      pendingSel = { start: Math.max(0, Math.min(v.length, s)), end: Math.max(0, Math.min(v.length, e)) };
+    };
+    var insertFiguresAtCursor = function (items) {
+      if (!items || !items.length) return;
+      var val = String(ta.value || '');
+      var sel = pendingSel || { start: val.length, end: val.length };
+      var start = Math.max(0, Math.min(val.length, sel.start));
+      var end = Math.max(start, Math.min(val.length, sel.end));
+      var before = val.slice(0, start);
+      var after = val.slice(end);
+      var lead = '';
+      if (before) lead = /\n\s*\n$/.test(before) ? '' : (/\n$/.test(before) ? '\n' : '\n\n');
+      var tail = '';
+      if (after) tail = /^\s*\n\s*\n/.test(after) ? '' : (/^\s*\n/.test(after) ? '\n' : '\n\n');
+      var block = items.map(function (it) { return figureHtml(it.url, ''); }).join('\n\n');
+      var inserted = lead + block + (tail || '\n\n');
+      ta.value = before + inserted + after;
+      var pos = (before + inserted).length;
+      pendingSel = { start: pos, end: pos };
+      try { ta.focus(); ta.setSelectionRange(pos, pos); } catch (e) { /* ignore */ }
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      renderList();
+      // 새로 넣은 첫 사진의 캡션 입력칸으로 바로 이동 — 바로 캡션을 적을 수 있다(선택 사항)
+      if (listEl) {
+        var caps = listEl.querySelectorAll('[data-bp-caption]');
+        if (caps.length) { try { caps[Math.max(0, caps.length - items.length)].focus(); } catch (e) { /* ignore */ } }
+      }
+    };
+    var uploadFiles = function (fileList) {
+      var files = Array.prototype.slice.call(fileList || []).filter(function (f) { return f && f.size > 0; });
+      if (!files.length) return;
+      if (busy) { setStatus('사진을 올리는 중입니다. 잠시만 기다려 주세요…', true); return; }
+      if (files.length > 20) files = files.slice(0, 20);
+      var csrfEl = form.querySelector('input[name="_csrf"]');
+      var csrf = csrfEl ? csrfEl.value : '';
+      var fd = new FormData();
+      fd.append('_csrf', csrf);
+      files.forEach(function (f) { fd.append('files', f, f.name || ('photo-' + Date.now() + '.jpg')); });
+      busy = true;
+      btn.disabled = true;
+      setStatus('사진 ' + files.length + '장을 올리는 중… (자동 WebP)');
+      fetch('/admin/api/body-image', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch' }, body: fd })
+        .then(function (r) { return r.json().catch(function () { return { ok: false, message: '서버 응답을 읽을 수 없습니다.' }; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          busy = false;
+          btn.disabled = false;
+          var d = res.d || {};
+          if (!res.ok || !d.ok || !Array.isArray(d.items) || !d.items.length) { setStatus(d.message || '사진을 올리지 못했습니다. 잠시 후 다시 시도해 주세요.', true); return; }
+          insertFiguresAtCursor(d.items);
+          var failN = Array.isArray(d.failed) ? d.failed.length : 0;
+          setStatus('사진 ' + d.items.length + '장을 커서 자리에 넣었습니다.' + (failN ? ' (' + failN + '장 실패)' : ''));
+        })
+        .catch(function () {
+          busy = false;
+          btn.disabled = false;
+          setStatus('네트워크 오류로 사진을 올리지 못했습니다. 잠시 후 다시 시도해 주세요.', true);
+        });
+    };
+    btn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      saveSel();
+      try { input.value = ''; } catch (e) { /* ignore */ }
+      input.click();
+    });
+    input.addEventListener('change', function () {
+      var files = input.files;
+      if (!files || !files.length) return;
+      if (!pendingSel) saveSel();
+      uploadFiles(files);
+    });
+    // 본문에 사진 파일을 끌어다 놓기 — 현재 커서(selectionStart) 자리에 넣는다
+    ta.addEventListener('dragover', function (ev) {
+      if (ev.dataTransfer && Array.prototype.indexOf.call(ev.dataTransfer.types || [], 'Files') >= 0) {
+        ev.preventDefault();
+        try { ev.dataTransfer.dropEffect = 'copy'; } catch (e) { /* ignore */ }
+        ta.classList.add('is-photo-dragover');
+      }
+    });
+    ta.addEventListener('dragleave', function () { ta.classList.remove('is-photo-dragover'); });
+    ta.addEventListener('drop', function (ev) {
+      ta.classList.remove('is-photo-dragover');
+      var dt = ev.dataTransfer;
+      if (!dt || !dt.files || !dt.files.length) return;
+      var imgs = Array.prototype.slice.call(dt.files).filter(function (f) { return !f.type || /^image\//i.test(f.type); });
+      if (!imgs.length) return;
+      ev.preventDefault();
+      saveSel();
+      uploadFiles(imgs);
+    });
+    // 본문을 직접 고치면 사진 목록도 맞춘다(캡션 입력칸을 치는 동안에는 건드리지 않는다).
+    var listTimer = null;
+    ta.addEventListener('input', function () { clearTimeout(listTimer); listTimer = setTimeout(renderList, 120); });
+    if (listEl) {
+      listEl.addEventListener('input', function (ev) {
+        var cap = ev.target && ev.target.closest ? ev.target.closest('[data-bp-caption]') : null;
+        if (!cap) return;
+        var idx = parseInt(cap.getAttribute('data-bp-caption'), 10);
+        if (isFinite(idx)) updateCaptionAt(idx, cap.value);
+      });
+      listEl.addEventListener('click', function (ev) {
+        var rm = ev.target && ev.target.closest ? ev.target.closest('[data-bp-remove]') : null;
+        if (!rm) return;
+        ev.preventDefault();
+        var idx = parseInt(rm.getAttribute('data-bp-remove'), 10);
+        if (isFinite(idx)) removeAt(idx);
+      });
+    }
+    renderList();
+  })();
+
   /* ---------------------------------- v14.47: ✂ 대표 이미지 자르기(위·아래·왼쪽·오른쪽 %) ---------------------------------- */
   (function initImageCrop() {
     var dlg = document.getElementById('cropModal');

@@ -381,28 +381,93 @@ export function articleOgTitle(title, subtitle = '', { max = 110, subMax = 40 } 
   return truncate(`${t} - ${sub}`, max);
 }
 
+/**
+ * v14.98: 본문 HTML(인라인 사진 figure·img 포함)에서 화면에 보이는 글자만 뽑는다 —
+ *  meta description · RSS · 홈 요약에 <figure class="art-inline-photo"> 같은 태그 조각이 새지 않게.
+ *  · script·style·iframe 내용은 버린다 · figure 는 figcaption 글자만 남긴다 · 나머지 태그는 벗긴다.
+ */
+export function bodyPlainText(text) {
+  let s = String(text ?? '');
+  if (!s) return '';
+  if (/<[a-z!/]/i.test(s)) {
+    s = s.replace(/<(script|style|iframe)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
+    s = s.replace(/<figure\b[^>]*>([\s\S]*?)<\/figure>/gi, (m, inner) => {
+      const cap = /<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i.exec(inner);
+      return cap ? ` ${cap[1].replace(/<[^>]*>/g, ' ')} ` : ' ';
+    });
+    s = s.replace(/<[^>]*>/g, ' ');
+  }
+  return s
+    .replace(/&nbsp;/gi, ' ').replace(/&quot;/gi, '"').replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ').trim();
+}
+
+// v14.98: 본문 인라인 사진 figure 하나를 안전하게 다시 그린다 —
+//  태그는 고정 형식(<figure class="art-inline-photo"><img src alt> + 선택 figcaption)으로만 출력한다.
+//  주소는 http(s) · 사이트 내부 이미지 경로만 · 캡션이 비면 <figcaption> 자체를 만들지 않는다(빈 회색 칸도 없음).
+function inlinePhotoFigureHtml(rawHtml) {
+  const html = String(rawHtml || '');
+  const img = /<img\b[^>]*>/i.exec(html);
+  const inner = img ? img[0].replace(/^<img\b/i, '').replace(/>$/, '') : '';
+  const attr = (name) => {
+    const re = new RegExp('(?:^|\\s)' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'=<>`]+))', 'i');
+    const m = re.exec(inner);
+    return m ? (m[1] != null ? m[1] : (m[2] != null ? m[2] : (m[3] || ''))) : '';
+  };
+  const decode = (v) => String(v).replace(/&quot;/g, '"').replace(/&#0*39;|&apos;/gi, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const capM = /<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i.exec(html);
+  const caption = capM ? decode(capM[1].replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim() : '';
+  let src = decode(attr('src')).trim();
+  if (src.startsWith('//')) src = `https:${src}`;
+  const okSrc = /^https?:\/\/[^\s<>"']+$/i.test(src) || /^\/(?!\/)[A-Za-z0-9_\-./%]+\.(?:jpe?g|png|gif|webp|avif)(?:\?[^\s<>"']*)?$/i.test(src);
+  if (!okSrc || /^(?:javascript|vbscript|data):/i.test(src) || src.includes('..')) {
+    return caption ? `<p>${esc(caption)}</p>` : '';
+  }
+  const alt = decode(attr('alt')).replace(/\s+/g, ' ').trim();
+  return `<figure class="art-inline-photo"><img src="${esc(src)}" alt="${esc(alt)}" loading="lazy">${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}</figure>`;
+}
+
 export function bodyToHtml(text, prefixHtml = '') {
   const raw = String(text ?? '').replace(/\r\n/g, '\n').trim();
   if (!raw) return '';
-  const paras = raw.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  // v14.98: 본문 커서 위치에 넣은 인라인 사진 <figure class="art-inline-photo">…</figure> 는
+  //   문단(<p>) 밖의 블록으로 떼어 안전하게 렌더한다(태그 재구성 · 주소·캡션 이스케이프 · 캡션 없으면 figcaption 없음).
+  const figures = [];
+  const masked = raw.replace(/<figure\b[^>]*>[\s\S]*?<\/figure>/gi, (m) => {
+    figures.push(m);
+    return `\n\n\u0001FIG${figures.length - 1}\u0001\n\n`;
+  });
+  const paras = masked.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   let pendingPrefix = prefixHtml;
-  return paras.map((p) => {
-    const tokens = p.split(/(<img\b[^>]*>)/gi);
-    // Keep explicit line/paragraph structure but place the lead inside the first real text line.
-    const inner = tokens.map(x => {
-      if (/^<img\b/i.test(x)) {
-        const src = firstBodyImage(x);
-        return src ? '<img src="' + esc(src) + '" alt="기사 사진" loading="lazy">' : esc(x);
+  const out = [];
+  for (const p of paras) {
+    const parts = p.split(/(\u0001FIG\d+\u0001)/g).map((s) => s.trim()).filter(Boolean);
+    for (const part of parts) {
+      const fm = /^\u0001FIG(\d+)\u0001$/.exec(part);
+      if (fm) {
+        const fig = inlinePhotoFigureHtml(figures[Number(fm[1])] || '');
+        if (fig) out.push(fig);
+        continue;
       }
-      return esc(x).split('\n').map(line => {
-        if (!line) return '';
-        const lead = pendingPrefix && line.trim() ? `<span class="lead-prefix">${pendingPrefix}</span> ` : '';
-        if (lead) pendingPrefix = '';
-        return `<span class="bl">${lead}${line}</span>`;
+      const tokens = part.split(/(<img\b[^>]*>)/gi);
+      // Keep explicit line/paragraph structure but place the lead inside the first real text line.
+      const inner = tokens.map((x) => {
+        if (/^<img\b/i.test(x)) {
+          const src = firstBodyImage(x);
+          return src ? '<img src="' + esc(src) + '" alt="기사 사진" loading="lazy">' : esc(x);
+        }
+        return esc(x).split('\n').map((line) => {
+          if (!line) return '';
+          const lead = pendingPrefix && line.trim() ? `<span class="lead-prefix">${pendingPrefix}</span> ` : '';
+          if (lead) pendingPrefix = '';
+          return `<span class="bl">${lead}${line}</span>`;
+        }).join('');
       }).join('');
-    }).join('');
-    return `<p>${inner}</p>`;
-  }).join('\n');
+      out.push(`<p>${inner}</p>`);
+    }
+  }
+  return out.join('\n');
 }
 
 /** Compose "설명 / 사진=기관명" caption text. */

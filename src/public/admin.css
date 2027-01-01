@@ -1328,3 +1328,25 @@ a.stat-card.is-draft:hover { border-color: #f97316; background: #ffedd5; }
   .ai-related-count { margin-left: 0; }
   .ai-related-list { max-height: 260px; }
 }
+
+/* v14.98: 📸 본문 커서 위치 사진 넣기 — 상태 줄 · 드래그 강조 · 본문 사진(캡션 편집) 목록 */
+.body-photo-status { font-size: 12px; font-weight: 600; color: var(--brand-dark, #2451b3); }
+.body-photo-status:empty { display: none; }
+.body-photo-status.is-err { color: #b91c1c; }
+textarea[name="body"].is-photo-dragover { outline: 2px dashed var(--brand, #2f6fed); outline-offset: 2px; background: #f5f8ff; }
+.body-photo-panel { margin: 8px 0 4px; padding: 10px 12px; border: 1px solid var(--line, #e2e8f0); border-radius: 10px; background: #fbfcff; }
+.body-photo-panel[hidden] { display: none; }
+.body-photo-panel-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.body-photo-panel-head strong { font-size: 13px; color: var(--ink, #0f172a); }
+.body-photo-panel-head span { font-size: 12px; font-weight: 700; color: var(--brand-dark, #2451b3); }
+.body-photo-panel-head small { flex: 1 1 100%; font-size: 11.5px; color: var(--ink-3, #64748b); }
+.body-photo-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.body-photo-item { display: flex; align-items: center; gap: 8px; padding: 6px; border: 1px solid var(--line, #e2e8f0); border-radius: 8px; background: #fff; }
+.bp-thumb { flex: 0 0 auto; width: 54px; height: 44px; border-radius: 6px; overflow: hidden; background: #eef2f7; }
+.bp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bp-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bp-caption { width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1.5px solid var(--line, #e2e8f0); border-radius: 7px; font-size: 12.5px; font-family: inherit; color: var(--ink, #0f172a); background: #fff; }
+.bp-caption:focus { outline: none; border-color: var(--brand, #2f6fed); box-shadow: 0 0 0 3px var(--brand-tint, #eef4ff); }
+.bp-order { font-size: 11px; color: var(--ink-3, #64748b); }
+.bp-remove { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 680px) { .body-photo-item { flex-wrap: wrap; } .bp-meta { flex-basis: calc(100% - 72px); } }

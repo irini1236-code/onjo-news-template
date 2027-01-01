@@ -174,7 +174,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=35">
+<link rel="stylesheet" href="/assets/admin.css?v=36">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -201,7 +201,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=23" defer></script>
+<script src="/assets/admin.js?v=24" defer></script>
 </body>
 </html>`;
 }
@@ -221,7 +221,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=35">
+<link rel="stylesheet" href="/assets/admin.css?v=36">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -241,7 +241,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=23" defer></script>
+<script src="/assets/admin.js?v=24" defer></script>
 </body>
 </html>`;
 }
@@ -262,7 +262,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=35">
+<link rel="stylesheet" href="/assets/admin.css?v=36">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -286,7 +286,7 @@ export function signupPage({ settings, error = '', values = {} }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 일반독자 회원가입</p>
 </div>
-<script src="/assets/admin.js?v=23" defer></script>
+<script src="/assets/admin.js?v=24" defer></script>
 </body>
 </html>`;
 }
@@ -881,9 +881,13 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
             <p id="aiEditorStatus" role="status" aria-live="polite"></p>
             <div id="aiEditorPreview" hidden><label class="adm-field"><span>AI 결과 미리보기</span><textarea id="aiEditorResult" rows="8" readonly></textarea></label><button type="button" class="btn-adm btn-adm-primary btn-adm-sm" id="aiEditorApply">이 결과 적용</button> <button type="button" class="btn-adm btn-adm-ghost btn-adm-sm" id="aiEditorDiscard">취소</button></div>
           </section>`}
-          <div class="ml-body-bar"><button type="button" class="btn-adm btn-adm-ghost btn-adm-xs ml-pick-btn" data-media-open="body">📷 사진방에서 고르기</button><span class="body-align-field" role="radiogroup" aria-label="본문 정렬"><span class="body-align-label">본문 정렬</span><label class="body-align-opt"><input type="radio" name="body_align" value="justify" ${bodyAlignVal === 'justify' ? 'checked' : ''}><span>양쪽 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="left" ${bodyAlignVal === 'left' ? 'checked' : ''}><span>왼쪽 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="center" ${bodyAlignVal === 'center' ? 'checked' : ''}><span>가운데 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="right" ${bodyAlignVal === 'right' ? 'checked' : ''}><span>오른쪽 정렬</span></label></span><small>본문 커서 자리에 고른 사진과 캡션(<code>설명 / 사진=기관명</code>)을 넣습니다. · 기본 ‘양쪽’, 누르면 편집 본문 미리보기 정렬이 바로 바뀝니다.</small></div>
+          <div class="ml-body-bar"><button type="button" class="btn-adm btn-adm-primary btn-adm-xs ml-pick-btn" id="bodyPhotoBtn" title="본문 커서가 있는 자리에 사진을 넣습니다 — 여러 장 선택·끌어다 놓기, 자동 WebP">📸 커서 위치에 사진 넣기</button><input type="file" id="bodyPhotoInput" accept="image/jpeg,image/png,image/gif,image/webp" multiple hidden><span class="body-photo-status" id="bodyPhotoStatus" role="status" aria-live="polite"></span><button type="button" class="btn-adm btn-adm-ghost btn-adm-xs ml-pick-btn" data-media-open="body">📷 사진방에서 고르기</button><span class="body-align-field" role="radiogroup" aria-label="본문 정렬"><span class="body-align-label">본문 정렬</span><label class="body-align-opt"><input type="radio" name="body_align" value="justify" ${bodyAlignVal === 'justify' ? 'checked' : ''}><span>양쪽 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="left" ${bodyAlignVal === 'left' ? 'checked' : ''}><span>왼쪽 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="center" ${bodyAlignVal === 'center' ? 'checked' : ''}><span>가운데 정렬</span></label><label class="body-align-opt"><input type="radio" name="body_align" value="right" ${bodyAlignVal === 'right' ? 'checked' : ''}><span>오른쪽 정렬</span></label></span><small>본문 커서 자리에 고른 사진과 캡션(<code>설명 / 사진=기관명</code>)을 넣습니다. · 기본 ‘양쪽’, 누르면 편집 본문 미리보기 정렬이 바로 바뀝니다.</small></div>
           <label class="adm-field"><span>본문 <em>*</em> <small>빈 줄로 문단 구분 · 첫 문단 앞 [${esc(settings.site_name || '제호')}] 말머리 자동(아래 옵션)</small></span>
             <textarea name="body" rows="12" required placeholder="본문을 입력하세요.&#10;&#10;문단과 문단 사이는 빈 줄로 구분합니다.">${esc(a.body)}</textarea></label>
+          <div class="body-photo-panel" id="bodyPhotoPanel" hidden>
+            <div class="body-photo-panel-head"><strong>📸 본문 사진</strong><span id="bodyPhotoCount"></span><small>캡션은 선택 — 비우면 사진만 깔끔하게 표시됩니다. 캡션을 바꾸면 본문에 바로 반영됩니다.</small></div>
+            <ul class="body-photo-items" id="bodyPhotoList"></ul>
+          </div>
           <label class="adm-field"><span>태그 <small>(선택 · 쉼표 구분 — 기사 분류·검색용 키워드)</small></span><input type="text" name="tags" value="${esc(a.tags || '')}" maxlength="300" placeholder="예: 세종시의회, 예산안, 복지"></label>
           <div class="ed-inline-row ed-category-row" aria-label="분류 · 기자">
             <label class="adm-field"><span>1차 카테고리</span><select name="category_primary" id="catPrimary" data-cat-primary aria-label="1차 카테고리"><option value="">미분류</option>${primaryOptions}</select></label>

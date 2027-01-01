@@ -1,6 +1,6 @@
 // Auto-generated SEO endpoints: robots.txt, sitemap.xml, rss.xml, favicon.svg
 
-import { esc, fmtRfc822, KST_OFFSET_MS } from '../util.mjs';
+import { esc, fmtRfc822, KST_OFFSET_MS, bodyPlainText } from '../util.mjs';
 import { siteUrlOf, absUrl } from './layout.mjs';
 import { visibleArticles, countVisible, sitemapArticles } from '../store.mjs';
 import { listCategories } from '../db.mjs';
@@ -138,7 +138,7 @@ export function rssXml(tenant, settings, now) {
   const lastBuild = articles.length ? fmtRfc822(articles[0].updated_at || articles[0].effective_at || now) : fmtRfc822(now);
   const items = articles.map((a) => {
     const link = absUrl(settings, `/article/${a.id}`);
-    const desc = a.subtitle || String(a.body || '').replace(/\s+/g, ' ').slice(0, 300);
+    const desc = a.subtitle || bodyPlainText(a.body).slice(0, 300);
     const enc = a.image ? `<enclosure url="${xmlEsc(absUrl(settings, a.image))}" length="0" type="${/\.png(\?|$)/i.test(a.image) ? 'image/png' : (/\.gif(\?|$)/i.test(a.image) ? 'image/gif' : (/\.webp(\?|$)/i.test(a.image) ? 'image/webp' : 'image/jpeg'))}"/>` : '';
     return `    <item>
       <title>${xmlEsc(a.title)}</title>

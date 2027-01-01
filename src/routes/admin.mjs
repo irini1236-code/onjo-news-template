@@ -983,6 +983,42 @@ export async function imageCropUpload(ctx) {
   }
 }
 
+/** v14.98: POST /admin/api/body-image — 본문 커서 위치에 넣을 사진 여러 장 업로드(기자·관리자·본사).
+ *  · multipart 파일 이름 files(여러 장)·file·image(한 장) · 허용 JPG/PNG/GIF/WebP · 최대 20장(한 번에 80MB)
+ *  · 기사 사진과 같은 기준(articlePhoto) — EXIF 정방향 + 가로 800px·세로 1000px 이내 WebP 자동 압축
+ *  · 저장: 테넌트 R2(tenants/<slug>/uploads/YYYY/MM/) 또는 로컬 uploads/ — 응답 items: [{url, width, height, sha256}]
+ *  · 비로그인 401 · 일반독자 403 · CSRF 확인(server.mjs 라우팅 가드 + 여기서도 재확인). */
+export async function bodyImageUpload(ctx) {
+  const { req, res, tenant, user } = ctx;
+  if (!user) return sendJson(res, 401, { ok: false, error: 'unauthorized', message: '로그인이 필요합니다.' });
+  if (!canCreateArticle(user)) return sendJson(res, 403, { ok: false, error: 'forbidden', message: '권한이 없습니다.' });
+  if (!isSameOrigin(req)) return sendJson(res, 403, { ok: false, error: 'forbidden', message: 'Forbidden' });
+  const body = await readForm(ctx, 80 * 1024 * 1024);
+  if (body.error) return sendJson(res, body.error.status === 413 ? 413 : 400, { ok: false, message: body.error.status === 413 ? '사진 용량이 너무 큽니다. (한 번에 최대 80MB)' : '요청을 처리할 수 없습니다.' });
+  const f = body.fields || {};
+  const csrfGiven = String(f._csrf || (req.headers && (req.headers['x-csrf-token'] || req.headers['x-csrf_token'])) || '');
+  if (!checkCsrf(user, { _csrf: csrfGiven })) return sendJson(res, 403, { ok: false, error: 'csrf', message: '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.' });
+  let list = (body.fileList || []).filter((x) => ['files', 'file', 'image'].includes(x.name) && x.data && x.data.length);
+  if (!list.length) {
+    const single = body.files && (body.files.files || body.files.file || body.files.image);
+    if (single && single.data && single.data.length) list.push(single);
+  }
+  list = list.slice(0, 20);
+  if (!list.length) return sendJson(res, 400, { ok: false, message: '올릴 사진 파일을 선택해 주세요.' });
+  const items = [];
+  const failed = [];
+  for (const file of list) {
+    try {
+      const saved = await saveMedia(tenant, file.data, { allowed: IMAGE_EXTS, articlePhoto: true });
+      items.push({ url: saved.url, width: Number(saved.width) || 0, height: Number(saved.height) || 0, sha256: saved.sha256 || '' });
+    } catch (e) {
+      failed.push({ name: String(file.filename || '').slice(0, 120), message: e && e.message ? e.message : '업로드 실패' });
+    }
+  }
+  if (!items.length) return sendJson(res, 400, { ok: false, message: failed[0] ? `사진 업로드 실패: ${failed[0].message}` : '사진 업로드 실패', failed });
+  return sendJson(res, 200, { ok: true, items, failed });
+}
+
 /** POST /admin/media/upload — 파일 여러 장(또는 한 장)을 기존 R2/WebP 업로드 파이프라인으로 저장하고 사진방에 등록 */
 export async function mediaUpload(ctx) {
   if (!isAdminRole(ctx.user)) return forbidden(ctx.res);

@@ -2,7 +2,7 @@
 
 import {
   esc, truncate, fmtDateTime, fmtDate, bodyToHtml, normalizeArticleBody, articleOgTitle, composeCaption, youtubeEmbed, parseAiSummary,
-  articleYoutubeId, youtubeThumbUrl, josa, firstBodyImage, reporterLabel, cleanReporterName,
+  articleYoutubeId, youtubeThumbUrl, josa, firstBodyImage, reporterLabel, cleanReporterName, bodyPlainText,
 } from '../util.mjs';
 import {
   ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf, metaLine, cardGrid,
@@ -631,7 +631,8 @@ export function renderArticlePage(p) {
   rawBody = normalizeArticleBody(rawBody).trim();
   const representativeImage=a.image||firstBodyImage(rawBody);
   // Keep stored article untouched; render the representative photo once, after the text if video exists.
-  if((videoHtml||isColumn200Article(a)||imgPreset)&&representativeImage&&!greetingBox)rawBody=rawBody.replace(/<img\b[^>]*>/gi,tag=>firstBodyImage(tag)===representativeImage?'':tag).trim();
+  // v14.98: 대표 사진과 같은 사진이 본문 인라인 figure 로 들어 있으면 figure 통째로 숨긴다(중복 방지)
+  if((videoHtml||isColumn200Article(a)||imgPreset)&&representativeImage&&!greetingBox)rawBody=rawBody.replace(/<figure\b[^>]*>[\s\S]*?<\/figure>|<img\b[^>]*>/gi,tag=>firstBodyImage(tag)===representativeImage?'':tag).trim();
   const canonicalPrefix=`[${String(settings.site_name||'').trim()}]`;
   // A stored canonical prefix and an auto-added prefix use the same inline presentation.
   // Only the render copy is changed; original text and all later paragraph boundaries stay intact.
@@ -674,7 +675,7 @@ export function renderArticlePage(p) {
     '@context': 'https://schema.org',
     '@type': 'NewsArticle',
     headline: truncate(a.title, 110),
-    description: truncate(a.subtitle || rawBody, 200),
+    description: truncate(a.subtitle || bodyPlainText(rawBody), 200),
     ...((a.image||firstBodyImage(rawBody)) ? { image: [absUrl(settings, a.image||firstBodyImage(rawBody))] } : {}),
     datePublished: new Date(publishedTime).toISOString(),
     dateModified: new Date(a.updated_at || publishedTime).toISOString(),
@@ -693,7 +694,7 @@ export function renderArticlePage(p) {
   const head = renderHead({
     settings,
     title: pv ? `[미리보기] ${a.title}` : a.title,
-    description: a.subtitle || truncate(rawBody.replace(/\s+/g, ' '), 160),
+    description: a.subtitle || truncate(bodyPlainText(rawBody), 160),
     canonicalPath,
     og: {
       type: 'article',

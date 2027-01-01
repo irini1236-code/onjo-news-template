@@ -1,7 +1,7 @@
 // Home page renderers for the four layout types:
 //  classic (A 정통 종합형) / magazine (B 모던 와이드형) / briefing (C 속보 브리핑형) / feed (D 트렌디 피드형)
 
-import { esc, truncate, articleYoutubeId, youtubeThumbUrl } from '../util.mjs';
+import { esc, truncate, articleYoutubeId, youtubeThumbUrl, bodyPlainText } from '../util.mjs';
 import { VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS } from '../db.mjs';
 import { HOME_MODULE_BY_TYPE, defaultHomeModules, editorialCounts, moduleOpts } from '../home-modules.mjs';
 import {
@@ -13,7 +13,7 @@ import {
 //        (큰 3/4 헤드라인 사진 오버레이는 제목만 유지)
 function heroSubText(a, max = 70) {
   const raw = String((a && a.subtitle) || '').trim()
-    || String((a && a.body) || '').replace(/<[^>]*>/g, ' ').replace(/&[a-zA-Z#0-9]+;/g, ' ').replace(/\s+/g, ' ').trim();
+    || bodyPlainText(a && a.body);
   if (!raw) return '';
   return raw.length > max ? `${raw.slice(0, max).trim()}…` : raw;
 }
@@ -619,7 +619,7 @@ function feedHero(leads, opts = {}) {
 
 // v14.10 홈 카드 요약 정리 — 사진 캡션(… / 사진=○○)과 사이트 말머리([굿뉴스365]·[시사픽]·[온조데일리])를 떼고 깔끔한 본문 요약만.
 function cleanHomeSummary(a, max = 96) {
-  const raw = String((a && (a.subtitle || a.body)) || '').replace(/\s+/g, ' ').trim();
+  const raw = String((a && (a.subtitle || bodyPlainText(a.body))) || '').replace(/\s+/g, ' ').trim();
   if (!raw) return '';
   let text = raw; let cut = false;
   const m = /\[(?:굿뉴스365|시사픽|온조데일리)\]/.exec(text.slice(0, 260));
