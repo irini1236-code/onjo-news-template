@@ -232,7 +232,7 @@ export function home(ctx, res) {
     // v14.10 타입 D — 첫 화면 에디토리얼 8건(롤링 헤드라인 4건 + 탑뉴스 카드 4건)에
     // 노출된 기사는 아래 카테고리·지역 섹션에서 뺀다(1면 중복 제외).
     // feedHome()과 같은 pickFeedEditorial()로 뽑아야 순서·구성이 어긋나지 않는다.
-    const ed = pickFeedEditorial({ hero, top, rest, all, topNewsDesignated }, feedEdCounts);
+    const ed = pickFeedEditorial({ hero, top, rest, all, topNewsDesignated, settings: ctx.settings }, feedEdCounts); // v14.89: 탑뉴스 제외 지역(top_news_exclude_regions) 반영
     feedEditorial = ed;
     const coverList = [...ed.heroSlides, ...ed.topNews];
     leadIds = new Set(coverList.map((a) => a.id));

@@ -117,6 +117,10 @@ export const DEFAULT_SETTINGS = {
   og_image: '',
   use_name_prefix: '1',
   show_ai_summary: '0',
+  // v14.89: 신규 기사 초기 조회수 — 새 기사를 저장할 때 views 시작값(관리자 화면에만 보임 · 기본 0).
+  initial_views: '0',
+  // v14.89: 홈 ‘탑뉴스’ 자동 선정에서 뺄 지역 — 쉼표 구분 슬러그·지역명(예: seosan,taean,boryeong · 서산,태안). 비어 있으면 제외 없음.
+  top_news_exclude_regions: '',
   article_comments_enabled: '1',
   default_status: 'published',
   video_section_position: 'after_latest',
@@ -512,6 +516,16 @@ export function setSetting(db, key, value) {
 
 export function setSettings(db, obj) {
   for (const [k, v] of Object.entries(obj)) setSetting(db, k, v);
+}
+
+/**
+ * v14.89: 신규 기사 초기 조회수 — 설정 initial_views(0 이상 정수 · 기본 0).
+ *  · 새 기사를 INSERT 할 때 views 시작값으로 쓴다(관리자 기사 작성·온조 API 송고가 같은 값을 쓴다).
+ *  · 이미 올라간 기사의 조회수는 건드리지 않는다. 독자 화면에는 조회수를 표시하지 않는다(관리자 화면 전용).
+ */
+export function initialViews(settings) {
+  const n = parseInt(String((settings && settings.initial_views) ?? '0').trim(), 10);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 100000000) : 0;
 }
 
 /** Effective publish time (KST ISO) for ordering/display. */

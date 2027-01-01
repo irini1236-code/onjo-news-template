@@ -100,7 +100,7 @@ assert.ok(list.includes('name="action" value="status:draft"') && list.includes('
 // 복귀 경로 — 현재 필터·페이지 유지
 assert.ok(list.includes('name="back" value="/admin/articles?status=draft&amp;q=%EC%98%88%EC%82%B0&amp;page=2"'), '필터·페이지 유지 복귀 경로');
 assert.ok(list.includes('action="/admin/articles/348006/delete"') && list.includes('action="/admin/articles/348005/delete"') && list.includes('data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다."'), '삭제 엔드포인트·확인창');
-assert.ok(list.includes('class="btn-adm btn-adm-xs art-act-view"') && list.includes('class="art-act-delete"'), '보기·삭제 클래스');
+assert.ok(list.includes('art-act-edit') && list.includes('class="art-act-delete"') && !list.includes('art-act-view') && !list.includes('>보기</a>'), 'v14.88: 수정·출력·삭제만(보기 버튼 제거)');
 // 엠바고 예약 행 → 예약 취소 안내 후 등록대기
 const listEmb = articlesPage({
   settings: st, user: admin, csrf: admin.token,

@@ -189,7 +189,7 @@ try {
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.equal(html.split(ADSENSE_LOCK_BADGE).length - 1, 3, 'live page shows 3 lock badges');
-  assert.ok(html.includes('admin.css?v=32'), 'admin.css cache version bumped');
+  assert.ok(html.includes('admin.css?v=33'), 'admin.css cache version bumped');
   assert.ok(html.includes('disabled aria-disabled="true"'), 'locked delete button rendered disabled');
 } finally {
   await new Promise((r) => server.close(r));

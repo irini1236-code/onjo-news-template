@@ -101,7 +101,7 @@ assert.ok(listAll.includes('이 기사의 엠바고 예약을 취소하고 출�
 // v14.84: 상·하단 쌍 일괄 작업 바 — 버튼 이름은 넷프로식 짧은 라벨(출력·출력대기), 확인창 유지
 assert.ok(listAll.includes('value="status:published" class="btn-adm btn-adm-xs btn-adm-primary" data-bulk-btn data-confirm="선택한 기사 {n}건을 출력하시겠습니까? 바로 공개됩니다.">출력</button>'), '일괄 출력 버튼');
 assert.ok(listAll.includes('value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn data-confirm="선택한 기사 {n}건을 출력대기로 내리시겠습니까? 공개 화면에서 사라집니다.">출력대기</button>'), '일괄 출력대기 버튼');
-assert.ok(listAll.includes('id="bulkForm"') && listAll.includes('class="bulk-form bulk-form-bottom"'), '상·하단 쌍 일괄 작업 바');
+assert.ok(listAll.includes('id="bulkForm"') && listAll.includes('class="bulk-form bulk-form-bottom is-idle"'), '상·하단 쌍 일괄 작업 바(항시 표시)');
 assert.ok(listAll.includes('id="checkAll"') && listAll.includes('전체선택'), '전체선택 체크박스');
 
 // 출력대기 탭 — draft 만 활성, 그 밖 탭은 비활성

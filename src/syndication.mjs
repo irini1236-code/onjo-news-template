@@ -92,6 +92,58 @@ function zumSectionOf(settings) {
   return Object.prototype.hasOwnProperty.call(ZUM_SECTIONS, code) ? code : '01';
 }
 
+/* ---------------------------------- v14.89: ZUM 섹션 코드 자동 매핑 ---------------------------------- */
+// 옛 넷프로는 모든 기사에 관리자 기본값($zum_code) 하나만 찍어 보냈다.
+// v14.89부터는 기사의 섹션(2차 → 1차 이름·슬러그)을 보고 ZUM 코드를 기사마다 자동으로 고른다.
+//   · 규칙은 위에서부터 먼저 맞는 것을 쓴다(사설·칼럼 → IT·과학 → 스포츠 → 문화 → 연예 → 국제 → 경제 → 사회 → 정치 → 종합).
+//     ‘문화·연예’처럼 둘을 합친 섹션은 문화(07)로 간다.
+//   · 괄호·가운뎃점·공백을 뺀 이름으로 부분 일치(예: ‘정치·행정’ → 정치), 영어 슬러그는 단어 경계로 일치(politics → 정치).
+//   · 지역(세종시·충남도·천안시…), 지역 보도자료처럼 매핑할 ZUM 섹션이 없는 기사는 설정된 기본값 zum_feed_section 으로 보낸다.
+export const ZUM_SECTION_RULES = [
+  { code: '09', ko: ['사설', '칼럼', '오피니언', '기자수첩', '특별기고', '기고', '논설', '만평', '시론', '시평', '논단', '데스크', '인터뷰'], en: ['opinion', 'column', 'editorial', 'interview', 'reporter-note', 'reporternote', 'guest', 'desk'] },
+  { code: '08', ko: ['과학', '테크', '기술', '디지털', '인공지능', '로봇', '반도체', '바이오', '정보통신', '전자', '소프트웨어', '게임'], en: ['it', 'tech', 'science', 'digital', 'ai', 'software', 'game', 'mobile'] },
+  { code: '05', ko: ['스포츠', '축구', '야구', '농구', '배구', '골프', '올림픽', '체육', '마라톤', '씨름', '테니스'], en: ['sports', 'sport', 'football', 'baseball', 'golf'] },
+  { code: '07', ko: ['문화', '예술', '공연', '전시', '미술', '음악', '문학', '도서', '책', '축제', '여행', '기행', '굿라이프', '패션', '음식', '맛집', '라이프'], en: ['culture', 'life', 'goodlife', 'trip', 'travel', 'art', 'food'] },
+  { code: '06', ko: ['연예', '가요', '아이돌', '드라마', '영화', '셀럽', '스타'], en: ['entertainment', 'celebrity', 'kpop'] },
+  { code: '04', ko: ['국제', '세계', '해외', '글로벌', '외교', '통일', '북한', '미국', '중국', '일본', '유럽'], en: ['world', 'global', 'international', 'foreign'] },
+  { code: '03', ko: ['경제', '산업', '기업', '금융', '증권', '주식', '부동산', '유통', '소비', '창업', '일자리', '재계', '무역', '수출', '물가'], en: ['economy', 'business', 'finance', 'market', 'industry'] },
+  { code: '02', ko: ['사회', '사건', '사고', '법조', '법원', '검찰', '경찰', '소방', '재난', '안전', '복지', '보건', '의료', '환경', '노동', '인권', '교육', '학교', '대학', '입시', '종교', '날씨'], en: ['society', 'education', 'social', 'crime', 'health', 'environment'] },
+  { code: '01', ko: ['정치', '국회', '정당', '정부', '행정', '대통령', '청와대', '선거', '의회', '의정', '자치', '여당', '야당'], en: ['politics', 'government', 'assembly'] },
+  { code: '00', ko: ['종합', '기획', '특집', '이슈', '현장', '포토', '사진', '영상'], en: ['general', 'special', 'issue', 'field', 'photo', 'video', 'tv'] },
+];
+
+function latinTokenMatch(text, kw) {
+  const escaped = String(kw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp('(?:^|[^a-z0-9])' + escaped + '(?:[^a-z0-9]|$)').test(text);
+}
+
+/**
+ * 기사 섹션(2차 이름·슬러그, 1차 이름·슬러그) → ZUM 코드. 규칙에 없으면 ''(매핑 없음).
+ * @param {{categoryName?:string, categorySlug?:string, parentName?:string, parentSlug?:string}} info
+ */
+export function zumCodeForCategory(info = {}) {
+  const names = [info.categoryName, info.parentName].map((s) => String(s == null ? '' : s).trim()).filter(Boolean);
+  const slugs = [info.categorySlug, info.parentSlug].map((s) => String(s == null ? '' : s).trim().toLowerCase()).filter(Boolean);
+  const stripped = names.map((s) => s.toLowerCase().replace(/[\s·.,\-_/()[\]{}'"~!?]+/g, ''));
+  const lowers = [...names.map((s) => s.toLowerCase()), ...slugs];
+  for (const rule of ZUM_SECTION_RULES) {
+    for (const kw of rule.ko || []) if (stripped.some((c) => c.includes(kw))) return rule.code;
+    for (const kw of rule.en || []) if (lowers.some((l) => latinTokenMatch(l, kw))) return rule.code;
+  }
+  return '';
+}
+
+/** 기사 1건의 ZUM 코드 — 섹션에 맞는 코드가 있으면 그것, 없으면 설정 기본값(zum_feed_section). */
+export function zumSectionForArticle(article, settings) {
+  const mapped = zumCodeForCategory({
+    categoryName: article && article.category_name,
+    categorySlug: article && article.category_slug,
+    parentName: article && article.parent_category_name,
+    parentSlug: article && article.parent_category_slug,
+  });
+  return mapped || zumSectionOf(settings);
+}
+
 function positiveInt(raw, fallback, max) {
   const n = parseInt(String(raw == null ? '' : raw).trim(), 10);
   if (!Number.isFinite(n) || n < 1) return fallback;
@@ -110,7 +162,7 @@ export function buildZumXml(db, settings, opts = {}) {
   const page = positiveInt(opts.page, 1);
   const limit = positiveInt(opts.limit, 100, 1000);
   const offset = (page - 1) * limit;
-  const code = zumSectionOf(settings);
+  const fallbackCode = zumSectionOf(settings);
   const siteUrl = siteUrlOf(settings || {});
 
   // 12-31 장애처럼 28만 건 본문 테이블을 전수 스캔하면 이벤트 루프가 멈춘다.
@@ -127,32 +179,34 @@ export function buildZumXml(db, settings, opts = {}) {
     cutIso = new Date(`${cutDate}T00:00:00+09:00`).toISOString();
   }
 
-  const COLS = 'a.id, a.title, a.body, a.image, a.image_alt, a.image_caption, a.published_at, a.created_at, a.updated_at';
+  // v14.89: 섹션 자동 매핑을 위해 기사 카테고리(2차 이름·슬러그, 1차 이름·슬러그)를 함께 읽는다.
+  const COLS = 'a.id, a.title, a.body, a.image, a.image_alt, a.image_caption, a.published_at, a.created_at, a.updated_at, a.category_id, c.name AS category_name, c.slug AS category_slug, p.name AS parent_category_name, p.slug AS parent_category_slug';
+  const JOINS = ' LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories p ON p.id = c.parent_id';
   const byId = new Map();
   const addRows = (rows) => { for (const r of rows) byId.set(Number(r.id), r); };
   const need = Math.min(offset + limit, 20000); // 지나치게 깊은 페이지 요청은 상한
 
   if (!hasRange) {
-    addRows(db.prepare(`SELECT ${COLS} FROM articles a
+    addRows(db.prepare(`SELECT ${COLS} FROM articles a${JOINS}
       WHERE a.status = 'published' AND a.published_at IS NOT NULL
       ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(need));
     // published_at 없는 예외 기사(주로 오래된 이관분)도 놓치지 않게 created_at 순으로 보충
-    addRows(db.prepare(`SELECT ${COLS} FROM articles a
+    addRows(db.prepare(`SELECT ${COLS} FROM articles a${JOINS}
       WHERE a.status = 'published' AND a.published_at IS NULL
       ORDER BY a.created_at DESC, a.id DESC LIMIT ?`).all(need));
   } else {
     // created_at 인덱스 — 그 날짜(KST) 이후 등록된 기사
-    addRows(db.prepare(`SELECT ${COLS} FROM articles a INDEXED BY idx_articles_created_at
+    addRows(db.prepare(`SELECT ${COLS} FROM articles a INDEXED BY idx_articles_created_at${JOINS}
       WHERE a.status = 'published' AND a.created_at >= ?
       ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(cutIso, need));
     // updated_at 인덱스 — 그 날짜 이후 수정된 기사(이미 읽은 기사는 합칠 때 중복 제거)
-    addRows(db.prepare(`SELECT ${COLS} FROM articles a INDEXED BY idx_articles_updated_at
+    addRows(db.prepare(`SELECT ${COLS} FROM articles a INDEXED BY idx_articles_updated_at${JOINS}
       WHERE a.status = 'published' AND a.updated_at >= ?
       ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(cutIso, need));
   }
   // 해제 시각이 지난 엠바고 — status='embargo' 부분만
   {
-    let sql = `SELECT ${COLS} FROM articles a
+    let sql = `SELECT ${COLS} FROM articles a${JOINS}
       WHERE a.status = 'embargo' AND a.embargo_at IS NOT NULL AND a.embargo_at <= ?`;
     const p = [nowIsoStr];
     if (hasRange) { sql += ' AND (a.created_at >= ? OR a.updated_at >= ?)'; p.push(cutIso, cutIso); }
@@ -190,7 +244,7 @@ export function buildZumXml(db, settings, opts = {}) {
     xml += `<status>${modified ? 'U' : 'I'}</status>\n`;
     xml += `<report_date>${report}</report_date>\n`;
     if (modified) xml += `<modify_date>${kstStamp(a.updated_at)}</modify_date>\n`;
-    xml += `<code>${code}</code>\n`;
+    xml += `<code>${zumSectionForArticle(a, settings) || fallbackCode}</code>\n`;
     xml += `<title><![CDATA[ ${cdata(a.title)} ]]></title>\n`;
     xml += `<content><![CDATA[ ${cdata(htmlToText(a.body))} ]]></content>\n`;
     xml += `<image><![CDATA[ ${cdata(image)} ]]></image>\n`;

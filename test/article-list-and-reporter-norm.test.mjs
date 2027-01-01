@@ -100,7 +100,7 @@ try {
     assert.ok(html.includes('td-time td-art-published is-embargo') && html.includes('엠바고 2026-12-31 15:00') && html.includes('엠바고 12.31 15:00'), '엠바고는 엠바고 시각 표시');
     assert.ok(html.includes('희망 엠바고 2027-01-05 09:00'), '초안의 희망 엠바고는 툴툴팁(메타)으로만 표시');
     // 관리 버튼은 제목 칸 안에 컴팩트하게
-    assert.ok(html.includes('class="td-article"') && html.includes('<div class="td-actions">') && html.includes('art-act-edit') && html.includes('art-act-view') && html.includes('art-act-delete'), '제목 옆 관리 버튼');
+    assert.ok(html.includes('class="td-article"') && html.includes('<div class="td-actions">') && html.includes('art-act-edit') && html.includes('art-act-status') && html.includes('art-act-delete') && !html.includes('art-act-view'), '관리 버튼(수정·출력/출력대기·삭제 · v14.88 보기 버튼 제거)');
     // 기자(출력 권한 없음) — 체크박스·전체선택 없음, 헤더는 그대로 6열
     const repHtml = articlesPage({ settings, user: repUser, csrf: repToken, rows: [rows[1]], total: 1, page: 1, totalPages: 1, status: '', q: '', categories, query: q, counts: { total: 1, published: 0, draft: 1, embargo: 0 } });
     assert.ok(!repHtml.includes('id="checkAll"') && !repHtml.includes('class="art-check"') && !repHtml.includes('id="bulkForm"'), '기자에게 체크박스·일괄 작업 없음');

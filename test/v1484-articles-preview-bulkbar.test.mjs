@@ -32,7 +32,7 @@ const NOW = '2026-12-31T06:00:00.000Z';
 /* ============================================================
  * 0) 소스 가드 — 라우트·권한 정규식·캐시 버스터·CSS/JS
  * ============================================================ */
-assert.ok(adminViews.includes('/assets/admin.css?v=32') && adminViews.includes('/assets/admin.js?v=21'), '캐시 버스터: admin.css v31 · admin.js v21');
+assert.ok(adminViews.includes('/assets/admin.css?v=33') && adminViews.includes('/assets/admin.js?v=22'), '캐시 버스터: admin.css v31 · admin.js v21');
 assert.ok(serverSrc.includes('m = /^\\/admin\\/articles\\/(\\d+)\\/preview$/.exec(decoded);') && serverSrc.includes('admin.articlePreview(ctx, Number(m[1]))'), '미리보기 라우트 연결');
 assert.ok(serverSrc.includes('articles(?:\\/(?:new|save|\\d+\\/(?:edit|preview)))?'), '기자 역할 정규식에 preview 허용');
 assert.ok(serverSrc.includes('articles(?:\\/(?:new|save|bulk|\\d+\\/(?:edit|delete|preview)))?'), '관리자 역할 정규식에 preview 허용');
@@ -72,10 +72,12 @@ const counts = { total: 3, published: 1, draft: 1, embargo: 1 };
 const listAll = articlesPage({ settings, user: adminUser, csrf: adminUser.token, rows: rowsAll, total: 3, page: 1, totalPages: 1, status: '', q: '', categories: cats, query: q, counts });
 
 // 상·하단 쌍 일괄 작업 바
-assert.ok(listAll.includes('id="bulkForm" class="bulk-form" hidden'), '상단 일괄 작업 바');
-assert.ok(listAll.includes('class="bulk-form bulk-form-bottom" hidden'), '하단 일괄 작업 바(표 아래 · 페이지 버튼 위)');
+// v14.88: 체크하지 않아도 항상 보인다(hidden 없음 · is-idle 로 흐리게)
+assert.ok(listAll.includes('id="bulkForm" class="bulk-form is-idle"'), '상단 일괄 작업 바(항시 표시 · is-idle)');
+assert.ok(listAll.includes('class="bulk-form bulk-form-bottom is-idle"'), '하단 일괄 작업 바(표 아래 · 페이지 버튼 위 · 항시 표시)');
+assert.ok(!/class="bulk-form[^"]*"[^>]*\shidden/.test(listAll), '일괄 작업 바에 hidden 없음');
 assert.equal((listAll.match(/class="bulk-form/g) || []).length, 2, '일괄 작업 바 정확히 2개(상·하단)');
-assert.ok(listAll.indexOf('class="bulk-form bulk-form-bottom"') > listAll.indexOf('</table>') && listAll.indexOf('class="bulk-form bulk-form-bottom"') < listAll.indexOf('adm-pager'), '하단 바는 표 바로 아래·페이지 버튼 위');
+assert.ok(listAll.indexOf('class="bulk-form bulk-form-bottom') > listAll.indexOf('</table>') && listAll.indexOf('class="bulk-form bulk-form-bottom') < listAll.indexOf('adm-pager'), '하단 바는 표 바로 아래·페이지 버튼 위');
 for (const [val, label] of [['delete', '삭제'], ['status:published', '출력'], ['status:draft', '출력대기'], ['headline:on', '헤드라인 출력'], ['headline:off', '헤드라인 제거'], ['position', '적용'], ['move', '섹션 변경']]) {
   const n = (listAll.match(new RegExp(`name="action" value="${val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'g')) || []).length;
   assert.ok(n >= 2, `상·하단 바에 ${label} 버튼이 양쪽에 있음(${n})`);
@@ -108,11 +110,12 @@ assert.ok(rowDraft.includes(`<a class="td-article-title" href="/admin/articles/3
 assert.ok(rowEmb.includes(`<a class="td-article-title" href="/admin/articles/348013/preview"`), '엠바고 제목 클릭 → 미리보기');
 assert.ok(rowPub.includes(`<a class="td-article-title" href="/admin/articles/348011/edit"`), '출력됨 제목 클릭 → 기존 수정 화면 유지');
 // 관리 열 — 미리보기/보기 · 수정 · 출력 토글 · 삭제
-assert.ok(rowDraft.includes('class="btn-adm btn-adm-xs art-act-preview" href="/admin/articles/348012/preview">미리보기</a>'), '출력대기 행 미리보기 버튼');
-assert.ok(!rowDraft.includes('art-act-view'), '출력대기 행에는 공개 보기 버튼 없음(미리보기로 대신)');
-assert.ok(rowPub.includes('class="btn-adm btn-adm-xs art-act-view" href="/article/348011" target="_blank" rel="noopener">보기</a>'), '출력됨 행 공개 보기 버튼 유지');
-assert.ok(!rowPub.includes('art-act-preview'), '출력됨 행에는 미리보기 버튼 없음');
-assert.ok(rowEmb.includes('art-act-preview') && !rowEmb.includes('art-act-view'), '엠바고 행은 미리보기만(공개 전)');
+// v14.88: ‘보기’·‘미리보기’ 버튼 제거 — 제목 클릭으로 공개 기사(/article/:id) 또는 미리보기(/admin/articles/:id/preview)가 바로 열린다.
+//   관리 열은 [수정] [출력/출력대기] [삭제] 3개 버튼만.
+assert.ok(!rowDraft.includes('art-act-preview') && !rowDraft.includes('art-act-view') && !rowDraft.includes('>미리보기</a>') && !rowDraft.includes('>보기</a>'), '출력대기 행 — 보기·미리보기 버튼 없음(제목 클릭이 미리보기)');
+assert.ok(!rowPub.includes('art-act-view') && !rowPub.includes('>보기</a>') && !rowPub.includes('art-act-preview'), '출력됨 행 — 보기 버튼 없음(제목 클릭이 공개 기사)');
+assert.ok(!rowEmb.includes('art-act-preview') && !rowEmb.includes('art-act-view'), '엠바고 행 — 보기·미리보기 버튼 없음');
+for (const r of [rowPub, rowDraft, rowEmb]) assert.equal((r.match(/class="btn-adm btn-adm-xs/g) || []).length, 3, '관리 열 버튼 정확히 3개(수정·출력/출력대기·삭제)');
 assert.ok(rowDraft.includes('class="td-manage"') && rowDraft.includes('<div class="td-actions">'), '관리 열 td-manage');
 assert.ok(rowDraft.includes('href="/admin/articles/348012/edit">수정</a>') && rowDraft.includes('action="/admin/articles/348012/delete"') && rowDraft.includes('>삭제</button>'), '관리 열 수정·삭제 버튼');
 // 행 정보 — 번호 · 섹션 칩 · 출력위치 배지 · 기자명 · 조회
@@ -136,7 +139,8 @@ assert.ok(rowPos.includes('apb apb-topnews') && rowPos.includes('apb apb-photo')
 // 기자(reporter) — 일괄 작업 바·체크박스·출력/삭제 없음, 본인 출력대기는 미리보기 가능
 const listRep = articlesPage({ settings, user: reporter, csrf: reporter.token, rows: [rowsAll[1]], total: 1, page: 1, totalPages: 1, status: 'draft', q: '', categories: cats, query: q, counts });
 assert.ok(!listRep.includes('bulk-form') && !listRep.includes('data-checkall') && !listRep.includes('id="checkAll"') && !listRep.includes('class="art-check"') && !listRep.includes('art-act-status'), '기자에게 일괄 작업 바·체크박스·출력 없음');
-assert.ok(listRep.includes('href="/admin/articles/348012/preview">미리보기</a>') && listRep.includes('href="/admin/articles/348012/edit">수정</a>'), '기자 본인 출력대기 글 미리보기·수정');
+assert.ok(!listRep.includes('>미리보기</a>') && !listRep.includes('art-act-preview'), '기자 화면에도 미리보기 버튼 없음(제목 클릭 미리보기)');
+assert.ok(listRep.includes('href="/admin/articles/348012/edit">수정</a>') && listRep.includes('<a class="td-article-title" href="/admin/articles/348012/preview"'), '기자 본인 출력대기 글 수정 버튼 + 제목 클릭 미리보기');
 assert.equal(((listRep.slice(listRep.indexOf('<thead>'), listRep.indexOf('</thead>'))).match(/<th\b/g) || []).length, 10, '기자도 10열 헤더');
 
 /* ============================================================
@@ -276,7 +280,7 @@ try {
   // 관리자 목록 HTTP — 상·하단 바 + 출력대기 제목 미리보기 링크
   const listRes = await get('/admin/articles', tokAdmin);
   assert.equal(listRes.status, 200);
-  assert.ok(listRes.body.includes('id="bulkForm" class="bulk-form" hidden') && listRes.body.includes('class="bulk-form bulk-form-bottom" hidden'), '목록 HTTP: 상·하단 바');
+  assert.ok(listRes.body.includes('id="bulkForm" class="bulk-form is-idle"') && listRes.body.includes('class="bulk-form bulk-form-bottom is-idle"'), '목록 HTTP: 상·하단 바(항시 표시 · is-idle)');
   assert.ok(listRes.body.includes(`<a class="td-article-title" href="/admin/articles/${idDraft}/preview"`), '목록 HTTP: 출력대기 제목 → 미리보기 링크');
   assert.ok(listRes.body.includes(`<a class="td-article-title" href="/admin/articles/${idPub}/edit"`), '목록 HTTP: 출력됨 제목 → 수정 링크');
 

@@ -16,7 +16,7 @@ const dbSrc = read('src/db.mjs');
 assert.ok(adminViews.includes('export function adminThemeColor('), 'adminThemeColor');
 assert.ok(adminViews.includes('export function adminThemePalette('), 'adminThemePalette');
 assert.ok(adminViews.includes('style="${adminPaletteStyle(settings)}"'), 'admin shell uses adminPaletteStyle (whole CMS theme)');
-assert.ok(adminViews.includes('/assets/admin.css?v=32') && adminViews.includes('/assets/admin.js?v=21'), 'cache busters bumped (admin.css v30)');
+assert.ok(adminViews.includes('/assets/admin.css?v=33') && adminViews.includes('/assets/admin.js?v=22'), 'cache busters bumped (admin.css v30)');
 assert.ok(adminViews.includes('id="loginColorPicker"') && adminViews.includes('name="login_bg_color"'), 'settings form keeps theme color field');
 assert.ok(adminCss.includes('var(--adm-page-bg, var(--bg))'), 'body background follows admin theme page tone');
 assert.ok(adminCss.includes('linear-gradient(180deg, var(--brand-night) 0%, var(--brand-deep) 100%)'), 'header/side bar uses themed brand night/deep gradient');
@@ -89,7 +89,7 @@ const stats = { total: 50042, visible: 50034, published: 50030, embargoReleased:
 const html = dashboardPage({ settings: baseSettings, user, csrf: 'x'.repeat(12), stats, storage: null, recent: [], query: null, aiQuota: null });
 assert.ok(html.includes('<html lang="ko" style="--brand:#007DAC;--brand-dark:#00688F;--brand-deep:#007AAF;--brand-night:#005E8D;'), 'dashboard shell carries sky theme');
 assert.ok(html.includes('--adm-page-bg:#F2FBFE;'), 'dashboard page tone var');
-assert.ok(html.includes('/assets/admin.css?v=32'), 'dashboard bumps css v30');
+assert.ok(html.includes('/assets/admin.css?v=33'), 'dashboard bumps css v30');
 assert.ok(html.includes('class="stat-card is-brand"'), '노출 중 emphasis card present');
 assert.ok(html.includes('＋ 새 기사 작성'), 'primary new-article button present');
 const login = loginPage({ settings: baseSettings });

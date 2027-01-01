@@ -651,8 +651,81 @@ export function topNewsRegionKey(a) {
 //   · 1차: 지역 버킷마다 maxPerRegion(기본 1)건까지만 — 천안 6건이 몰려와도 천안은 1건만 먼저 들어간다.
 //   · 2차: 자리가 남으면 버킷마다 maxPerRegion+1(2)건까지 — 후보가 한두 지역뿐일 때의 완충.
 //   · 3차: 그래도 남으면 지역 제한 없이 후보 순서대로 — 빈 칸 없이 최신순으로 안전 폴백.
-export function diversifyTopNews(candidates, limit, { maxPerRegion = 1 } = {}) {
-  const list = (Array.isArray(candidates) ? candidates : []).filter(Boolean);
+// v14.89: 홈 ‘탑뉴스’ 제외 지역 — 설정 top_news_exclude_regions(쉼표 구분 슬러그·지역명)을 토큰 배열로 바꾼다.
+//   예: 'seosan,taean,boryeong' 또는 '서산,태안,보령' · 설정 객체·문자열·배열 모두 받는다.
+export function topNewsExcludeTokens(input) {
+  const raw = Array.isArray(input) ? input : (input && typeof input === 'object' ? input.top_news_exclude_regions : input);
+  const arr = Array.isArray(raw) ? raw : String(raw == null ? '' : raw).split(/[,\n]+/);
+  const out = [];
+  for (const item of arr) {
+    const s = String(item == null ? '' : item).trim().toLowerCase();
+    if (s && s.length <= 20 && !out.includes(s)) out.push(s);
+  }
+  return out.slice(0, 40);
+}
+
+// v14.89: 지역 슬러그 ↔ 한글 지역명 대응표 — 설정에 슬러그(seosan)를 적어도 region_primary/secondary 의 한글 이름(서산시)과
+//   category_name(서산시)까지 같은 지역으로 본다. (굿뉴스365·시사픽의 충남·세종 지역 슬러그 전부 포함)
+export const TOP_NEWS_REGION_ALIASES = {
+  seosan: ['서산', '서산시'], taean: ['태안', '태안군'], boryeong: ['보령', '보령시'], dangjin: ['당진', '당진시'],
+  gongju: ['공주', '공주시'], yesan: ['예산', '예산군'], cheonan: ['천안', '천안시'], asan: ['아산', '아산시'],
+  nonsan: ['논산', '논산시'], gyeryong: ['계룡', '계룡시'], geumsan: ['금산', '금산군'], buyeo: ['부여', '부여군'],
+  seocheon: ['서천', '서천군'], cheongyang: ['청양', '청양군'], hongseong: ['홍성', '홍성군'],
+  sejong: ['세종', '세종시'], daejeon: ['대전', '대전시'], chungnam: ['충남', '충남도', '충청남도'],
+};
+// v14.89: 시·군명에는 그 의회(서산시 → 서산시의회 · 태안군 → 태안군의회)도 함께 붙인다 — 6곳 본청과 그 의회를 같이 제외하기 위함.
+for (const names of Object.values(TOP_NEWS_REGION_ALIASES)) {
+  for (const n of [...names]) if (/[시군]$/.test(n)) names.push(`${n}의회`);
+}
+const isLatinToken = (s) => /^[a-z0-9_.-]+$/.test(s);
+// 제목 앞머리의 [포토]·[영상]·[속보] 같은 꼬리표를 떼고 기관명 접두사를 본다(예: '[포토] 서산시의회 …').
+function topNewsTitleCore(title) {
+  return String(title == null ? '' : title).trim().toLowerCase().replace(/^(\s*\[[^\]]{1,20}\]\s*)+/, '').trim();
+}
+// 제목으로 지역을 가려낼 때의 규칙(오탐 방지):
+//   · 의회 이름(…)의회)은 제목 어디에 있어도 그 의회 기사로 본다.
+//   · 시·군 이름(서산시·예산군…)은 제목 맨 앞에 올 때만 — 단순 지역명(서산·예산)은 붙이지 않는다(‘예산 편성’ 같은 낱말 오탐 방지).
+function regionNameMatchesTitle(titleCore, name) {
+  const n = String(name == null ? '' : name).trim().toLowerCase();
+  if (!n) return false;
+  if (n.endsWith('의회')) return titleCore.includes(n);
+  if (/[시군]$/.test(n)) return titleCore.startsWith(n);
+  return false;
+}
+function regionFieldMatches(field, token) {
+  for (const cand of [token, ...(TOP_NEWS_REGION_ALIASES[token] || [])]) {
+    const c = String(cand).trim().toLowerCase();
+    if (!c) continue;
+    if (field === c) return true;
+    // 한글 이름은 서로 포함되면 같은 지역으로 본다(서산 ↔ 서산시 · 충남 ↔ 충남도)
+    if (!isLatinToken(c) && c.length >= 2 && field.length >= 2 && (field.includes(c) || c.includes(field))) return true;
+  }
+  return false;
+}
+
+// v14.89: 기사가 탑뉴스 제외 지역에 속하는지 — category_slug · category_name · region_primary · region_secondary 중 하나라도 일치.
+//   · 라틴 문자 토큰(슬러그)은 정확히 같거나(seosan = category_slug seosan) 대응표의 한글 이름(서산시)일 때
+//   · 한글 토큰은 이름 안에 들어 있으면 일치(서산 ↔ 서산시)
+export function isTopNewsExcluded(a, tokens) {
+  if (!a || !tokens || !tokens.length) return false;
+  const fields = [a.category_slug, a.category_name, a.region_primary, a.region_secondary]
+    .map((v) => String(v == null ? '' : v).trim().toLowerCase()).filter(Boolean);
+  if (fields.length && tokens.some((t) => fields.some((f) => regionFieldMatches(f, t)))) return true;
+  // v14.89: 카테고리·지역 필드가 없거나 중립(정치·행정 등)이어도 제목이 그 지역/의회 기사면 제외한다.
+  const titleCore = topNewsTitleCore(a.title);
+  if (titleCore) {
+    for (const t of tokens) {
+      for (const cand of [t, ...(TOP_NEWS_REGION_ALIASES[t] || [])]) {
+        if (regionNameMatchesTitle(titleCore, cand)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function diversifyTopNews(candidates, limit, { maxPerRegion = 1, excludeRegions = '' } = {}) {
+  const excluded = topNewsExcludeTokens(excludeRegions);
+  const list = (Array.isArray(candidates) ? candidates : []).filter((a) => a && !isTopNewsExcluded(a, excluded));
   const n = Math.max(0, Math.floor(Number(limit) || 0));
   const cap = Math.max(1, Math.floor(Number(maxPerRegion) || 1));
   if (!n || !list.length) return [];
@@ -682,8 +755,11 @@ export const TOP_NEWS_MAX_PER_REGION = 1;
 // v14.10: 그 아래 'THE BRIEF 주요 뉴스 01·02·03' 3단 브리핑을 없애고 탑뉴스 카드 그리드 4건으로 바꾼다.
 // 탑뉴스 카드 = 커버에 안 나온 기사 중 사진 있는 최신 일반기사 → 사진 있는 기사 → 최신 기사 순으로 채운다(v14.19: 톱기사 체크 우선 없이 최신 발행순).
 // reader.mjs(1면 기사 제외 목록)도 같은 함수를 써서 카테고리 섹션과 겹치지 않게 한다.
-export function pickFeedEditorial(d, { heroCount = 4, topCount = 8 } = {}) {
+export function pickFeedEditorial(d, { heroCount = 4, topCount = 8, excludeRegions } = {}) {
   const { top, rest, hero } = d;
+  // v14.89: 탑뉴스 자동 채움 제외 지역 — 옵션 excludeRegions 또는 d.settings.top_news_exclude_regions.
+  //   편집국이 직접 ‘탑뉴스’(is_top_news)로 체크한 기사(designated)는 수동 의도이므로 이 제외를 적용하지 않는다.
+  const topExclude = topNewsExcludeTokens(excludeRegions !== undefined ? excludeRegions : (d && d.settings ? d.settings : ''));
   const poolAll = d.all && d.all.length ? d.all : [top, ...rest].filter(Boolean);
   // v14.30: 후보 풀도 예외 없이 최신 발행순(발행·엠바고 해제 시각 DESC, id DESC)으로 정렬 — 헤드라인 후보(hero)가 앞에 끼어 구 기사가 먼저 오지 않게.
   const tOf = (a) => Date.parse(a.effective_at || a.published_at || a.created_at || 0) || 0;
@@ -756,13 +832,14 @@ export function pickFeedEditorial(d, { heroCount = 4, topCount = 8 } = {}) {
   //   후보 순서(사진 있는 일반기사 → 사진 있는 기사 → 나머지, 각 최신순)는 그대로 두고 고르기만 분산한다.
   const autoTop = Math.max(0, TOP_NEWS_N - topNews.length);
   if (autoTop > 0) {
-    const pool = restOrdered.filter((a) => !topNewsPicked.has(a.id) && !picked.has(a.id));
+    // v14.89: 제외 지역(top_news_exclude_regions) 기사는 탑뉴스 자동 채움 후보에서 뺀다(다른 섹션·지역뉴스·/category/ 는 그대로).
+    const pool = restOrdered.filter((a) => !topNewsPicked.has(a.id) && !picked.has(a.id) && !isTopNewsExcluded(a, topExclude));
     const tiered = [
       ...pool.filter((a) => isNews(a) && !!a.image),
       ...pool.filter((a) => !(isNews(a) && !!a.image) && !!a.image),
       ...pool.filter((a) => !a.image),
     ];
-    for (const a of diversifyTopNews(tiered, autoTop, { maxPerRegion: TOP_NEWS_MAX_PER_REGION })) {
+    for (const a of diversifyTopNews(tiered, autoTop, { maxPerRegion: TOP_NEWS_MAX_PER_REGION, excludeRegions: topExclude })) {
       topNews.push(a); topNewsPicked.add(a.id);
     }
   }

@@ -129,7 +129,7 @@ const NAV = [
   { key: 'categories', href: '/admin/categories', label: '카테고리' },
   { key: 'reports', href: '/admin/reports', label: '제보 관리' },
   { key: 'comments', href: '/admin/comments', label: '네티즌 의견' },
-  { key: 'users', href: '/admin/users', label: '회원 · 권한 관리' }, // v14.55 (admin·hq 전용)
+  { key: 'users', href: '/admin/users', label: '회원관리' }, // v14.55 (admin·hq 전용) · v14.88 사이드바 슬림화를 위해 메뉴명을 '회원관리'로 줄임(페이지 제목은 그대로)
   { key: 'settings', href: '/admin/settings', label: '설정' },
 ];
 
@@ -174,7 +174,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=32">
+<link rel="stylesheet" href="/assets/admin.css?v=33">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -201,7 +201,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=21" defer></script>
+<script src="/assets/admin.js?v=22" defer></script>
 </body>
 </html>`;
 }
@@ -221,7 +221,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=32">
+<link rel="stylesheet" href="/assets/admin.css?v=33">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -241,7 +241,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=21" defer></script>
+<script src="/assets/admin.js?v=22" defer></script>
 </body>
 </html>`;
 }
@@ -262,7 +262,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=32">
+<link rel="stylesheet" href="/assets/admin.css?v=33">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -286,7 +286,7 @@ export function signupPage({ settings, error = '', values = {} }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 일반독자 회원가입</p>
 </div>
-<script src="/assets/admin.js?v=21" defer></script>
+<script src="/assets/admin.js?v=22" defer></script>
 </body>
 </html>`;
 }
@@ -509,10 +509,17 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
   };
   // v14.69: 기사관리 한 줄 표 — 입력·수정·발행 시간 3종을 한국시간(YYYY-MM-DD HH:mm)으로 고정 표시한다.
   //   데스크톱은 전체 날짜, 좁은 화면(카드형)은 월일 HH:mm 짧은 표기를 쓴다(.tm-full / .tm-short).
+  // v14.88: 데스크톱은 2줄 컴팩트(.tm-cmp — 위 `12-31` · 아래 `23:39`)로 좁혀 아낀 폭을 제목 칸에 몰아준다.
+  //   전체 연도가 든 시각은 title 툴팁에 그대로 남는다. 좁은 화면(카드형)은 기존 .tm-short 그대로.
+  const cmpTime = (full) => {
+    const d = full.slice(5, 10); // MM-DD
+    const t = full.slice(11, 16); // HH:mm
+    return `<span class="tm-cmp"><span class="tm-d">${esc(d)}</span><span class="tm-t">${esc(t)}</span></span>`;
+  };
   const timeCell = (cls, label, iso) => {
     const full = iso ? fmtDateTimeDash(iso) : '';
-    if (!full) return `<td class="td-time ${cls} is-empty" title="${label} -"><span class="tm-full">-</span><span class="tm-short">-</span></td>`;
-    return `<td class="td-time ${cls}" title="${label} ${esc(full)}"><span class="tm-full">${esc(full)}</span><span class="tm-short">${esc(fmtShort(iso))}</span></td>`;
+    if (!full) return `<td class="td-time ${cls} is-empty" title="${label} -"><span class="tm-full">-</span><span class="tm-cmp"><span class="tm-d">-</span><span class="tm-t">&nbsp;</span></span><span class="tm-short">-</span></td>`;
+    return `<td class="td-time ${cls}" title="${label} ${esc(full)}"><span class="tm-full">${esc(full)}</span>${cmpTime(full)}<span class="tm-short">${esc(fmtShort(iso))}</span></td>`;
   };
   const artMetaOf = (a) => {
     const bits = [`#${a.id}`];
@@ -549,18 +556,20 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
   };
   // v14.84: 상·하단 쌍(雙) 일괄 작업 바 — 아래쪽 기사 체크 후 위로 스크롤하지 않고 바로 누른다(넷프로 기사관리 장점 흡수).
   //   · 전체선택 · 삭제(빨강) · 출력 · 출력대기 · 헤드라인 출력/제거(is_top) · 출력위치 · 섹션 변경(1차/2차) · + 새 기사 작성
-  //   · 선택 전에는 숨김(admin.js 가 행 체크 상태에 따라 양쪽 바를 함께 보이고, 1차 섹션 선택에 따라 2차 섹션 목록을 좁힌다).
+  // v14.88: 체크하지 않아도 상·하단 바를 항상 보여 준다(옛 넷프로처럼). 선택 0건이면 is-idle 로 버튼이 흐려지고,
+  //   누르면 "기사를 먼저 선택해 주세요" 안내(.bulk-need)를 띄우며 제출되지 않는다. 1차 섹션 선택에 따라 2차 섹션 목록을 좁힌다.
   const parentOpts = topCategories(categories || []).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   const childOpts = catOptRows.filter(({ depth }) => depth === 1).map(({ c }) => `<option value="${c.id}" data-parent="${c.parent_id}">${esc(c.name)}</option>`).join('');
   const bulkBack = `/admin/articles${filterQs({ page: page > 1 ? page : '' })}`;
   const bulkBar = (where) => {
     const top = where === 'top';
-    return `<form method="post" action="/admin/articles/bulk"${top ? ' id="bulkForm" class="bulk-form" hidden' : ' class="bulk-form bulk-form-bottom" hidden'}>
+    return `<form method="post" action="/admin/articles/bulk"${top ? ' id="bulkForm" class="bulk-form is-idle"' : ' class="bulk-form bulk-form-bottom is-idle"'}>
     <input type="hidden" name="_csrf" value="${esc(csrf)}">
     <input type="hidden" name="ids"${top ? ' id="bulkIds"' : ''} class="bulk-ids" value="">
     <input type="hidden" name="back" value="${esc(bulkBack)}">
     <label class="bulk-all"><input type="checkbox" class="bulk-checkall" data-checkall aria-label="전체 선택"><span>전체선택</span></label>
     <span class="bulk-count"><strong${top ? ' id="bulkCount"' : ''} class="bulk-count-num">0</strong>건 선택</span>
+    <span class="bulk-need" role="status" aria-live="polite" hidden>기사를 먼저 선택해 주세요</span>
     <button type="submit" name="action" value="delete" class="btn-adm btn-adm-xs btn-adm-danger bulk-delete" data-bulk-btn data-confirm="선택한 기사 {n}건을 삭제하시겠습니까? 삭제 후 복구할 수 없습니다." title="선택 기사 일괄 삭제" aria-label="선택 기사 일괄 삭제">삭제</button>
     <button type="submit" name="action" value="status:published" class="btn-adm btn-adm-xs btn-adm-primary" data-bulk-btn data-confirm="선택한 기사 {n}건을 출력하시겠습니까? 바로 공개됩니다.">출력</button>
     <button type="submit" name="action" value="status:draft" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn data-confirm="선택한 기사 {n}건을 출력대기로 내리시겠습니까? 공개 화면에서 사라집니다.">출력대기</button>
@@ -612,13 +621,16 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
         let pubCell;
         if (a.status === 'embargo') {
           const iso = a.embargo_at || a.published_at || '';
-          const full = iso ? `엠바고 ${fmtDateTimeDash(iso)}` : '엠바고';
+          const stamp = iso ? fmtDateTimeDash(iso) : '';
+          const full = stamp ? `엠바고 ${stamp}` : '엠바고';
           const short = iso ? `엠바고 ${fmtShort(iso)}` : '엠바고';
-          pubCell = `<td class="td-time td-art-published is-embargo" title="발행시간(엠바고 해제 예약) ${esc(iso ? fmtDateTimeDash(iso) : '')}"><span class="tm-full">${esc(full)}</span><span class="tm-short">${esc(short)}</span></td>`;
+          // v14.88: 데스크톱 2줄 컴팩트에는 상태 배지(‘엠바고’)가 이미 앞 칸에 있으므로 날짜·시각만 호박색으로 보여 준다.
+          const cmp = stamp ? cmpTime(stamp) : '<span class="tm-cmp"><span class="tm-d">엠바고</span><span class="tm-t">&nbsp;</span></span>';
+          pubCell = `<td class="td-time td-art-published is-embargo" title="발행시간(엠바고 해제 예약) ${esc(stamp)}"><span class="tm-full">${esc(full)}</span>${cmp}<span class="tm-short">${esc(short)}</span></td>`;
         } else if (a.status === 'published') {
           pubCell = timeCell('td-art-published', '발행시간', a.published_at || '');
         } else {
-          pubCell = `<td class="td-time td-art-published is-empty" title="발행시간 -${a.embargo_at ? ` · 희망 엠바고 ${esc(fmtDateTimeDash(a.embargo_at))}` : ''}"><span class="tm-full">-</span><span class="tm-short">-</span></td>`;
+          pubCell = `<td class="td-time td-art-published is-empty" title="발행시간 -${a.embargo_at ? ` · 희망 엠바고 ${esc(fmtDateTimeDash(a.embargo_at))}` : ''}"><span class="tm-full">-</span><span class="tm-cmp"><span class="tm-d">-</span><span class="tm-t">&nbsp;</span></span><span class="tm-short">-</span></td>`;
         }
         return `<tr data-id="${a.id}" data-status="${a.status}">
           ${canPub ? `<td class="td-check"><input type="checkbox" class="art-check" value="${a.id}" aria-label="기사 #${a.id} 선택"></td>` : '<td class="td-check"></td>'}
@@ -640,7 +652,7 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
           <td class="td-art-views">${nfmt(a.views || 0)}</td>
           <td class="td-manage">
             <div class="td-actions">
-              ${a.status === 'published' ? `<a class="btn-adm btn-adm-xs art-act-view" href="/article/${a.id}" target="_blank" rel="noopener">보기</a>` : (canEditRow ? `<a class="btn-adm btn-adm-xs art-act-preview" href="/admin/articles/${a.id}/preview">미리보기</a>` : '')}
+              ${/* v14.88: ‘보기’·‘미리보기’ 버튼 제거 — 제목 클릭으로 바로 공개 기사(/article/:id) 또는 출력대기·엠바고 미리보기(/admin/articles/:id/preview)가 열린다. 관리 열은 [수정] [출력/출력대기] [삭제] 3개만. */ ''}
               ${canEditRow ? `<a class="btn-adm btn-adm-xs btn-adm-ghost art-act-edit" href="/admin/articles/${a.id}/edit">수정</a>` : ''}
               ${canPub ? rowStatusForm(a) : ''}
               ${canPub ? `<form method="post" action="/admin/articles/${a.id}/delete" class="art-act-delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.">
@@ -1713,6 +1725,9 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
       <label class="adm-field" id="hero-right-category"><span>타입 A 헤드라인 3단 — 맨 오른쪽 칼럼 섹션 <small>정통 종합형(타입 A) 3단 히어로의 맨 오른쪽에 그 섹션 최신 기사 5~6건을 보여줍니다</small></span>
         <select name="hero_right_category_slug">${heroCatOptions}</select>
       </label>
+      <label class="adm-field" id="top-news-exclude-regions"><span>탑뉴스 제외 지역 <small>쉼표로 구분한 지역 슬러그 또는 지역명(예: seosan,taean,boryeong 또는 서산,태안) — 이 지역 기사는 홈 ‘탑뉴스’ 자동 선정에서 빠집니다. 편집국이 직접 ‘탑뉴스’로 체크한 기사는 그대로 나오고, 지역뉴스 메뉴·기사·/category/ 목록은 바뀌지 않습니다.</small></span>
+        <input type="text" name="top_news_exclude_regions" value="${esc(s.top_news_exclude_regions || '')}" placeholder="예: seosan,taean,boryeong" maxlength="400">
+      </label>
     </section>
 
     <section class="adm-card" id="menu-display">
@@ -1736,6 +1751,9 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
       </label>
       <label class="adm-field" id="list-page-size-setting"><span>목록 페이지당 기사 수 <small>전체기사·카테고리·지역 보도자료 등 서브면 목록 한 페이지에 보여 줄 기사 수(5~30 · 기본 12). 오른쪽 사이드바 높이에 맞춰 조절하면 좌·우 하단 끝선이 비슷해집니다.</small></span>
         <input type="number" name="list_page_size" min="5" max="30" step="1" value="${esc(s.list_page_size || '12')}" style="max-width:140px">
+      </label>
+      <label class="adm-field" id="initial-views-setting"><span>신규 기사 초기 조회수 <small>앞으로 새로 저장하는 기사의 조회수가 이 숫자에서 시작합니다(0 이상 정수 · 기본 0 · 관리자 화면에만 보이고 독자 화면에는 조회수를 표시하지 않습니다). 이미 올라간 기사의 조회수는 바뀌지 않습니다.</small></span>
+        <input type="number" name="initial_views" min="0" max="100000000" step="1" value="${esc(s.initial_views ?? '0')}" style="max-width:140px">
       </label>
     </section>
 

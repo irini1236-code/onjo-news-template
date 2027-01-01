@@ -34,7 +34,7 @@ const sa = settingsPage({ settings: st, user: ua, csrf: 'c', storage: null, cate
 const sh = settingsPage({ settings: st, user: uh, csrf: 'c', storage: null, categories: cats, query: q });
 for (const page of [sa, sh]) {
   assert.equal((page.match(/class="adm-nav-item/g) || []).length, 10);
-  for (const label of ['대시보드', '기사 관리', '새 기사 작성', '📷 사진방', '배너 관리', '카테고리', '제보 관리', '네티즌 의견', '회원 · 권한 관리', '설정']) assert.ok(page.includes(label + '</span>'), label);
+  for (const label of ['대시보드', '기사 관리', '새 기사 작성', '📷 사진방', '배너 관리', '카테고리', '제보 관리', '네티즌 의견', '회원관리', '설정']) assert.ok(page.includes(label + '</span>'), label); // v14.88: 사이드바 메뉴명 '회원관리'로 축약
   assert.ok(page.includes('href="/admin/media"'));
   assert.ok(!page.includes('>언론사 설정<'));
   assert.ok(!page.includes('adm-type-pill') && !page.includes('adm-side-foot'));
@@ -45,7 +45,7 @@ for (const page of [sa, sh]) {
   for (const k of ['언론사 기본 정보', 'header_logo_pos', 'cursor_pet_enabled', '관리자 비밀번호 변경']) assert.ok(page.includes(k), k);
   const pw = page.indexOf('id="password"'), basic = page.indexOf('언론사 기본 정보');
   assert.ok(pw > 0 && pw < basic, 'password card at top');
-  assert.ok(page.includes('admin.css?v=32'));
+  assert.ok(page.includes('admin.css?v=33'));
 }
 assert.ok(!sa.includes('id="type"') && !sa.includes('type-switch'));
 assert.ok(sh.includes('id="type"') && sh.includes('type-switch'));

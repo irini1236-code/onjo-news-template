@@ -781,6 +781,7 @@
 
   // v14.34: 기사 관리 — 행 체크박스 선택 · 헤더 전체선택 · 선택 시 일괄 작업 바 표시
   // v14.84: 상·하단 쌍(雙) 일괄 작업 바 · 전체선택 체크박스 여러 곳 · 1차/2차 섹션 연동
+  // v14.88: 상·하단 바는 체크 전에도 항상 보인다. 선택 0건이면 is-idle 로 흐려지고, 누르면 ‘기사를 먼저 선택해 주세요’ 안내를 띄운다.
   var bulkForm = document.getElementById('bulkForm');
   if (bulkForm) {
     var bulkForms = Array.prototype.slice.call(document.querySelectorAll('.bulk-form'));
@@ -789,13 +790,31 @@
     var checkAll = document.getElementById('checkAll');
     var barChecks = Array.prototype.slice.call(document.querySelectorAll('[data-checkall]'));
     var artChecks = Array.prototype.slice.call(document.querySelectorAll('.art-check'));
+    var bulkNeedTimers = [];
+    var showBulkNeed = function (f) {
+      var need = f.querySelector('.bulk-need');
+      if (!need) return;
+      need.hidden = false;
+      var idx = bulkForms.indexOf(f);
+      if (bulkNeedTimers[idx]) clearTimeout(bulkNeedTimers[idx]);
+      bulkNeedTimers[idx] = setTimeout(function () { need.hidden = true; }, 4000);
+      var count = f.querySelector('.bulk-count');
+      if (count && count.animate) { try { count.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 220 }); } catch (e) {} }
+    };
+    var hideBulkNeed = function (f) {
+      var need = f.querySelector('.bulk-need');
+      if (need) need.hidden = true;
+      var idx = bulkForms.indexOf(f);
+      if (bulkNeedTimers[idx]) { clearTimeout(bulkNeedTimers[idx]); bulkNeedTimers[idx] = null; }
+    };
     var syncBulk = function () {
       var sel = artChecks.filter(function (b) { return b.checked; });
       var ids = sel.map(function (b) { return b.value; }).join(',');
       bulkForms.forEach(function (f) {
         Array.prototype.forEach.call(f.querySelectorAll('.bulk-ids'), function (inp) { inp.value = ids; });
         Array.prototype.forEach.call(f.querySelectorAll('.bulk-count-num'), function (el) { el.textContent = String(sel.length); });
-        if (sel.length > 0) f.removeAttribute('hidden'); else f.setAttribute('hidden', '');
+        f.classList.toggle('is-idle', sel.length === 0);
+        if (sel.length > 0) hideBulkNeed(f);
       });
       var syncOne = function (c) {
         c.checked = sel.length > 0 && sel.length === artChecks.length;
@@ -841,7 +860,7 @@
       });
       f.addEventListener('submit', function (ev) {
         var idsEl = f.querySelector('.bulk-ids');
-        if (!idsEl || !idsEl.value) { ev.preventDefault(); return; }
+        if (!idsEl || !idsEl.value) { ev.preventDefault(); showBulkNeed(f); return; }
         var btn = ev.submitter || document.activeElement;
         var msg = btn && btn.getAttribute ? btn.getAttribute('data-confirm') : '';
         if (msg) {

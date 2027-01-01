@@ -148,7 +148,7 @@ assert.ok(!categoryFn.includes('diversifyTopNews'), '/category/* 경로에도 �
 assert.ok(reader.includes('hero = diversifyTopNews(store.visibleArticles(db, now, { limit: 48 }), 6, { maxPerRegion: TOP_NEWS_MAX_PER_REGION });'), 'is_top 지정이 없을 때의 헤드라인 자동 폴백도 지역 분산');
 assert.ok(reader.includes('!hero.some((a) => a && Number(a.is_top) === 1)'), '지정 헤드라인이 없을 때만 폴백 분산');
 assert.ok(home.includes('const latest = diversifyTopNews(latestPool, 8, { maxPerRegion: TOP_NEWS_MAX_PER_REGION });'), 'magazine 최신 뉴스도 지역 분산');
-assert.ok(home.includes('for (const a of diversifyTopNews(tiered, autoTop, { maxPerRegion: TOP_NEWS_MAX_PER_REGION }))'), 'feed 탑뉴스 자동 채움 = diversifyTopNews');
+assert.ok(home.includes('for (const a of diversifyTopNews(tiered, autoTop, { maxPerRegion: TOP_NEWS_MAX_PER_REGION, excludeRegions: topExclude }))'), 'feed 탑뉴스 자동 채움 = diversifyTopNews (v14.89 excludeRegions)');
 
 /* ---------------------------------- 6) 시사픽 사이드바 칼럼(오피니언) 섹션 — 작은 둥근 프로필 1건 + 제목 3건 ---------------------------------- */
 const st = getAllSettings(db);

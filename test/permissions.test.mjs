@@ -331,7 +331,7 @@ try {
 
   const rdash = await getPage('/admin', rep1.cookie);
   assert.equal(rdash.status, 200);
-  assert.ok(rdash.body.includes('회원 · 권한 관리') === false, '기자 사이드바에 회원 권한 관리 없음');
+  assert.ok(rdash.body.includes('회원관리') === false, '기자 사이드바에 회원관리 메뉴 없음');
   assert.ok(rdash.body.includes('/admin/settings') === false, '기자 사이드바에 설정 없음');
   assert.ok(rdash.body.includes('/admin/banners') === false, 'manage_banners OFF — 배너 메뉴 없음');
 
@@ -658,7 +658,7 @@ try {
   assert.equal((await postForm('/admin/plan', { _csrf: admin.token, plan: '50GB' }, admin.cookie)).status, 403);
   assert.equal((await postForm('/admin/api-key/regenerate', { _csrf: admin.token }, admin.cookie)).status, 403);
   // admin 도 회원 권한 관리는 가능
-  assert.ok(adminDash.body.includes('회원 · 권한 관리'));
+  assert.ok(adminDash.body.includes('회원관리') && adminDash.body.includes('href="/admin/users"'));
 
   // hq: 본사 전용 항목 모두 표시 + 온조 본사 관리 배지 + hq 계정 포함 목록
   const hqDash = await getPage('/admin', hq.cookie);

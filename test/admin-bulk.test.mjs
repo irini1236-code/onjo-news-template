@@ -65,7 +65,7 @@ assert.ok(html.includes('name="action" value="delete"') && html.includes('선택
 assert.ok(/name="action" value="delete"[^>]*data-confirm="[^"]*선택한 기사/.test(html), 'bulk delete confirmation');
 assert.ok(html.includes('name="action" value="move"') && html.includes('카테고리 이동') && html.includes('name="category_id"'), 'bulk move + category select');
 assert.ok(html.includes('name="action" value="status:published"') && html.includes('name="action" value="status:draft"'), 'bulk status buttons');
-assert.ok(html.includes('class="bulk-form" hidden') , 'bulk bar hidden until selection');
+assert.ok(html.includes('id="bulkForm" class="bulk-form is-idle"') && !/class="bulk-form[^"]*"[^>]*\shidden/.test(html), 'v14.88: 일괄 작업 바는 체크 전에도 항상 보인다(is-idle)');
 // 필터 UI — 등록일 기간 · 카테고리 · 기사 유형 빠른 필터(전체/일반/포토/동영상)
 assert.ok(html.includes('name="from"') && html.includes('name="to"') && html.includes('type="date"'), 'date range inputs');
 assert.ok(html.includes('<option value="2" selected>정치</option>'), 'category filter selected');

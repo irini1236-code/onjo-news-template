@@ -10,7 +10,7 @@ import { checkApiKey, checkCsrf, getSessionUser, normalizeRole, canAccessAdmin, 
 import { issueCaptcha, verifyCaptcha } from '../captcha.mjs';
 import { saveMedia, validatePhotoJpeg, deleteUploadByUrl, decodeBase64, sniffExt, extMime, IMAGE_EXTS, MEDIA_EXTS, registerPrivateMedia, deletePrivateMediaByUrl, deletePrivateMediaByName, promoteArticleImage, sweepDueEmbargoImages, isPrivateMediaUrl, privateMediaName, privateMediaRow, privateMediaFile, foreignTenantId, copyImageToPrivateMedia } from '../uploads.mjs';
 import { MEDIA_CATEGORIES, MEDIA_AUTO_PRIORITY, normalizeMediaCategory, normalizeKeywords, listMedia, insertMedia, mediaPublic } from '../media.mjs';
-import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot, getAllSettings } from '../db.mjs';
+import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot, getAllSettings, initialViews } from '../db.mjs'; // v14.89: initialViews(신규 기사 초기 조회수)
 import * as store from '../store.mjs';
 import { clearHomeCache } from '../home-cache.mjs';
 // v14.85: 포털 제휴 — 기사 공개·수정·삭제 뒤 뉴스랭키 전송(환경변수 NEWSRANKEY_KEY 있을 때만 · 응답은 막지 않음)
@@ -494,9 +494,14 @@ export async function createArticle(ctx, res) {
     if (!reporterEmail && freshAuthor.email) reporterEmail = String(freshAuthor.email).slice(0, 80);
   }
 
+  // v14.89: 신규 기사 초기 조회수 — 요청에 views(0 이상 정수)를 명시했으면 그 값, 없으면 설정 initial_views(기본 0).
+  const viewsPick = pick(f, ['views', 'view_count', 'viewCount'], 20);
+  const viewsStart = (/^\d+$/.test(String(viewsPick).trim()))
+    ? Math.min(100000000, parseInt(String(viewsPick).trim(), 10))
+    : initialViews(ctx.settings || getAllSettings(ctx.db));
   const info = ctx.db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, reporter, reporter_email, author_user_id, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_alt, image_sha256, image_input_sha256, image_empty_confirmed, image_layout, image_align, image_width, body_layout, body_align, is_top, is_breaking, is_main_photo, is_main_video, body_prefix, article_type, video_url, video_orientation, legacy_idxno, views, source)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'onjo-api')`)
-    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, secId, reporter, reporterEmail, authorUserId, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageAlt, imageSha, imageInputSha, emptyConfirmed, imageLayout, imageAlign, imageWidth, bodyLayout, bodyAlign, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno);
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'onjo-api')`)
+    .run(externalId, title, subtitle, bodyText, aiSummary, tags, catId, secId, reporter, reporterEmail, authorUserId, status, status === 'embargo' ? embargoAt : null, publishedAt, now, now, image, caption, credit, imageAlt, imageSha, imageInputSha, emptyConfirmed, imageLayout, imageAlign, imageWidth, bodyLayout, bodyAlign, isTop, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, articleType, videoUrl, videoOrientation, legacyIdxno === undefined ? null : legacyIdxno, viewsStart);
   const id = Number(info.lastInsertRowid);
   // v14.56: 비공개 사진이면 private_media 에 기사 번호를 등록한다(공개 승격·공개 기사 익명 접근 판정에 사용).
   if (isPrivateMediaUrl(image)) registerPrivateMedia(ctx.db, privateMediaName(image), id);

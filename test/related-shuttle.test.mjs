@@ -240,7 +240,7 @@ try {
   assert.ok(srv.includes("'/admin/api/articles/related-suggest'") && srv.includes('admin.adminArticleSuggest(ctx)'), 'server.mjs 라우트 등록');
   assert.ok(srv.includes('articles\\/related-suggest'), '역할별 접근 정규식에 추천 경로 포함(기자·관리자)');
   const viewSrc = read('src/views/admin.mjs');
-  assert.ok(viewSrc.includes('/assets/admin.css?v=32') && viewSrc.includes('/assets/admin.js?v=21'), '캐시 버스터 v23/v16');
+  assert.ok(viewSrc.includes('/assets/admin.css?v=33') && viewSrc.includes('/assets/admin.js?v=22'), '캐시 버스터 v23/v16');
   // 손대지 않은 파일
   const apiSrc = read('src/routes/api.mjs');
   assert.ok(!apiSrc.includes('related-suggest') && !apiSrc.includes('suggestRelatedArticles'), 'api.mjs 무변경');

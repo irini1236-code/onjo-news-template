@@ -22,27 +22,28 @@ ul { list-style: none; margin: 0; padding: 0; }
 :focus-visible { outline: 3px solid var(--brand-mid); outline-offset: 2px; border-radius: 6px; }
 
 /* ---------------------------------- shell ---------------------------------- */
-.adm-shell { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; }
+/* v14.88: 왼쪽 메뉴판을 168px 로 슬림화(250 → 168) — 작은 노트북(1366×768)에서 기사 목록·제목이 넓게 보이도록. 메뉴 글자 한 줄 유지 */
+.adm-shell { display: grid; grid-template-columns: 168px minmax(0, 1fr); min-height: 100vh; }
 .adm-side {
-  align-self: stretch; min-height: 100vh; display: flex; flex-direction: column; gap: 14px;
-  padding: 20px 14px 16px; background: linear-gradient(180deg, var(--brand-night) 0%, var(--brand-deep) 100%); color: #fff;
+  align-self: stretch; min-height: 100vh; display: flex; flex-direction: column; gap: 12px;
+  padding: 16px 10px 14px; background: linear-gradient(180deg, var(--brand-night) 0%, var(--brand-deep) 100%); color: #fff;
 }
-.adm-brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 14px; border-bottom: 1px solid rgba(255, 255, 255, .12); }
-.adm-brand-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 5px; border-radius: 12px; background: #fff; color: var(--brand); font-weight: 800; font-size: 20px; overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
+.adm-brand { display: flex; align-items: center; gap: 8px; padding: 2px 4px 12px; border-bottom: 1px solid rgba(255, 255, 255, .12); }
+.adm-brand-mark { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 4px; border-radius: 10px; background: #fff; color: var(--brand); font-weight: 800; font-size: 17px; overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
 .adm-brand-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.adm-nav-label { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
-.adm-ico { flex: none; width: 16px; height: 16px; }
+.adm-nav-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.adm-ico { flex: none; width: 15px; height: 15px; }
 .adm-top h1.has-ico { display: inline-flex; align-items: center; gap: 8px; }
 .adm-top h1.has-ico .adm-ico { width: 22px; height: 22px; }
 .adm-logout-form { margin: 0; display: inline-flex; }
 .adm-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
-.adm-brand-text strong { font-size: 17px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.adm-brand-text span { font-size: 11.5px; color: rgba(255, 255, 255, .55); letter-spacing: .02em; }
+.adm-brand-text strong { font-size: 15.5px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adm-brand-text span { font-size: 11px; color: rgba(255, 255, 255, .55); letter-spacing: .02em; white-space: nowrap; }
 .adm-type-pill { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 6px; padding: 9px 12px; border-radius: 12px; background: rgba(255, 255, 255, .08); font-size: 12px; color: rgba(255, 255, 255, .65); }
 .adm-type-pill b { color: #fff; font-weight: 700; font-size: 12.5px; }
 .adm-type-pill em { font-style: normal; color: var(--brand-mid); }
-.adm-nav { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
-.adm-nav-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 10px; font-size: 14.5px; font-weight: 500; color: rgba(255, 255, 255, .76); transition: background .15s, color .15s; }
+.adm-nav { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
+.adm-nav-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 9px 10px; border-radius: 9px; font-size: 13.5px; font-weight: 500; color: rgba(255, 255, 255, .76); white-space: nowrap; transition: background .15s, color .15s; }
 .adm-nav-item:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 .adm-nav-item.is-active { background: #fff; color: var(--brand-deep); font-weight: 800; }
 .adm-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #ef4444; color: #fff; font-size: 11px; font-weight: 800; }
@@ -999,11 +1000,14 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 
 /* ---------------------------------- v14.69: 기사관리 한 줄 표(6열) · 좁은 화면 카드형 · 관련기사 간결 목록 ---------------------------------- */
 /* 데스크톱: [☐] | 제목(+간결한 관리 버튼) | 출력 여부 | 입력시간 | 수정시간 | 발행시간 — 정확히 1기사 = 1줄, 가로 스크롤 없음 */
+/* 데스크톱: [☐] | 번호 | 섹션·제목·(출력위치 배지) | 출력 여부 | 기자명 | 입력·수정·발행 | 조회 | 관리(미리보기/보기·수정·출력·삭제) */
+/* v14.88: 시간 3열을 2줄 컴팩트(12-31 / 23:39)로 좁히고(114→48px) 아낀 폭을 제목 열에 몰아준다. 조회·관리 사이 간격 확보 */
 .articles-table { table-layout: fixed; }
-.articles-table th.th-check, .articles-table td.td-check { width: 48px; min-width: 48px; }
-.articles-table th.th-status { width: 84px; }
-.articles-table th.th-created, .articles-table th.th-updated, .articles-table th.th-published { width: 114px; }
-.articles-table td { padding: 10px 8px; }
+.articles-table th.th-check, .articles-table td.td-check { width: 44px; min-width: 44px; }
+.articles-table th.th-check { padding-left: 0; padding-right: 0; }
+.articles-table th.th-status { width: 76px; }
+.articles-table th.th-created, .articles-table th.th-updated, .articles-table th.th-published { width: 48px; padding-left: 4px; padding-right: 4px; font-size: 11px; letter-spacing: -0.02em; }
+.articles-table td { padding: 8px 8px; }
 .articles-table td.td-check { padding-right: 2px; text-align: center; }
 .articles-table td.td-article { min-width: 0; gap: 8px; padding-left: 6px; }
 .articles-table .td-article-main { flex: 1 1 auto; min-width: 0; }
@@ -1015,10 +1019,16 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .articles-table .td-actions form { display: inline-flex; }
 .articles-table .td-actions .btn-adm-xs { padding: 4px 7px; font-size: 11.5px; border-radius: 7px; }
 .articles-table td.td-art-status { white-space: nowrap; }
-.articles-table td.td-time { padding-left: 6px; padding-right: 6px; font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; white-space: nowrap; }
+.articles-table td.td-time { padding: 6px 6px 6px 6px; font-size: 11.5px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; }
 .articles-table td.td-time.is-empty { color: var(--ink-4); }
 .articles-table td.td-time.is-embargo { color: #b45309; font-weight: 700; }
 .articles-table .tm-short { display: none; }
+.articles-table .tm-full { display: none; }
+.articles-table .tm-cmp { display: flex; flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.28; }
+.articles-table .tm-cmp .tm-d { color: var(--ink-3); }
+.articles-table .tm-cmp .tm-t { color: var(--ink-2); font-weight: 600; }
+.articles-table td.td-time.is-empty .tm-cmp .tm-d, .articles-table td.td-time.is-empty .tm-cmp .tm-t { color: var(--ink-4); font-weight: 400; }
+.articles-table td.td-time.is-embargo .tm-cmp .tm-d, .articles-table td.td-time.is-embargo .tm-cmp .tm-t { color: #b45309; font-weight: 700; }
 .articles-table .art-flex-break { display: none; }
 
 /* 좁은 화면(태블릿·작은 노트북 ≤1100px, 모바일 포함): 카드형 행 — [☐ 제목 … 상태] → 입력/수정/발행 3개 시간 → 수정·출력·보기·삭제 */
@@ -1047,6 +1057,7 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
   .articles-table td.td-art-updated::before { content: "수정시간"; }
   .articles-table td.td-art-published::before { content: "발행시간"; }
   .articles-table .tm-full { display: none; }
+  .articles-table .tm-cmp { display: none; }
   .articles-table .tm-short { display: inline; }
   .articles-table .td-actions { order: 8; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; white-space: normal; }
   .articles-table .td-actions > * { flex: 1 1 0; min-width: 0; margin: 0; display: flex; }
@@ -1114,11 +1125,18 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .bulk-form .bulk-new { margin-left: auto; }
 .bulk-form .bulk-delete { margin-left: 0; }
 /* 데스크톱 표 — [☐] | 번호 | 섹션·제목·(출력위치 배지) | 출력 여부 | 기자명 | 입력·수정·발행 | 조회 | 관리(미리보기/보기·수정·출력·삭제) */
-.articles-table th.th-no, .articles-table td.td-art-no { width: 52px; padding-left: 2px; padding-right: 2px; text-align: right; font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.articles-table th.th-reporter, .articles-table td.td-art-reporter { width: 84px; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.articles-table th.th-views, .articles-table td.td-art-views { width: 48px; text-align: right; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.articles-table th.th-manage, .articles-table td.td-manage { width: 166px; padding-left: 4px; padding-right: 4px; }
-.articles-table td.td-manage .td-actions { display: flex; justify-content: flex-end; flex-wrap: nowrap; }
+/* v14.88: 조회 ↔ 관리 분리 — 조회는 오른쪽 정렬에 우측 여백 12px, 관리는 왼쪽 여백 10px + 버튼 전체가 들어가는 폭(overflow 0)으로 ‘1보기’ 겹침 제거 */
+.articles-table th.th-no, .articles-table td.td-art-no { width: 46px; padding-left: 2px; padding-right: 2px; text-align: right; font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.articles-table th.th-reporter, .articles-table td.td-art-reporter { width: 80px; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.articles-table th.th-views, .articles-table td.td-art-views { width: 56px; padding-left: 4px; padding-right: 10px; text-align: right; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.articles-table th.th-views { padding-right: 10px; text-align: right; }
+.articles-table th.th-manage, .articles-table td.td-manage { width: 152px; padding-left: 10px; padding-right: 4px; }
+.articles-table td.td-manage .td-actions { display: flex; justify-content: flex-end; flex-wrap: nowrap; gap: 4px; }
+/* v14.88: 관리 버튼을 살짝 조여([수정] [출력대기] [삭제] = 가장 넓은 한 줄)까지도 152px 안에 들어오게 한다. 모바일 카드형 규칙은 건드리지 않는다. */
+@media (min-width: 1101px) {
+  .articles-table td.td-art-status { padding-left: 6px; padding-right: 6px; }
+  .articles-table .td-actions .btn-adm-xs { padding: 4px 5px; }
+}
 .articles-table .td-article-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .articles-table .td-art-cat { flex: none; display: inline-block; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 7px; border-radius: 6px; background: var(--brand-tint, #eef2f7); color: var(--brand-dark, var(--brand)); font-size: 11px; font-weight: 700; line-height: 1.45; }
 .articles-table .td-art-cat.is-none { background: #f3f4f6; color: var(--ink-3); }
@@ -1131,14 +1149,15 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 .articles-table .apb-video { background: #e5e7eb; color: #374151; }
 .articles-table .td-article-title { flex: 0 1 auto; min-width: 0; }
 .articles-table .art-act-preview { background: #fff; border-color: var(--brand-mid); color: var(--brand-dark, var(--brand)); }
-/* 좁은 데스크톱(1101~1360px): 시각은 짧은 표기(MM.DD HH:mm) · 관리 버튼 축소 */
+/* 좁은 데스크톱(1101~1360px): 시각은 2줄 컴팩트 유지 · 관리 버튼 축소 */
 @media (max-width: 1360px) and (min-width: 1101px) {
-  .articles-table th.th-created, .articles-table th.th-updated, .articles-table th.th-published { width: 86px; }
   .articles-table th.th-reporter, .articles-table td.td-art-reporter { width: 70px; }
-  .articles-table th.th-manage, .articles-table td.td-manage { width: 150px; }
-  .articles-table .tm-full { display: none; }
-  .articles-table .tm-short { display: inline; }
-  .articles-table .td-actions .btn-adm-xs { padding: 4px 5px; font-size: 11px; }
+  .articles-table th.th-views, .articles-table td.td-art-views { width: 54px; padding-right: 10px; }
+  .articles-table th.th-views { padding-right: 10px; }
+  .articles-table th.th-manage, .articles-table td.td-manage { width: 146px; padding-left: 8px; }
+  .articles-table td.td-manage .td-actions { gap: 4px; }
+  .articles-table .td-actions .btn-adm-xs { padding: 4px 4px; font-size: 11px; }
+  .articles-table th.th-created, .articles-table th.th-updated, .articles-table th.th-published { font-size: 10.5px; }
 }
 /* 좁은 화면(≤1100px) 카드형 — 번호·기자·조회는 메타 줄로, 관리 버튼은 행 아래 한 줄(기존 카드 구조 유지) */
 @media (max-width: 1100px) {
@@ -1171,4 +1190,19 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
   .bulk-form .btn-adm-xs { padding: 5px 8px; font-size: 12px; }
   .bulk-form .bulk-new { margin-left: 0; }
   .bulk-form .bulk-sep { display: none; }
+}
+
+/* ---------------------------------- v14.88: 일괄 작업 바 항시 표시 — 선택 0건(is-idle)이면 흐리게 + 누르면 안내 ---------------------------------- */
+/* 상·하단 일괄 작업 바는 체크 전에도 보인다. 선택이 없을 때는 버튼·선택 상자를 흐리게 두어 ‘아직 못 누른다’를 알리고,
+   누르면 admin.js 가 .bulk-need(“기사를 먼저 선택해 주세요”)를 잠깐 띄우며 제출을 막는다. */
+.bulk-form.is-idle { border-color: var(--line); background: #f8fafc; }
+.bulk-form.is-idle .bulk-count { color: var(--ink-3); }
+.bulk-form.is-idle .btn-adm[data-bulk-btn] { opacity: .5; box-shadow: none; }
+.bulk-form.is-idle .btn-adm[data-bulk-btn]:hover { transform: none; }
+.bulk-form.is-idle .bulk-select, .bulk-form.is-idle .bulk-label { opacity: .6; }
+.bulk-need { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; background: #fef3c7; border: 1px solid #fde68a; color: #92400e; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.bulk-need[hidden] { display: none; }
+/* v14.88: 기사 목록 카드의 좌우 여백을 데스크톱에서 14px 로 줄여 표에 +20px 를 더 준다(제목 칸 확대) */
+@media (min-width: 1101px) {
+  .adm-card.art-list-card { padding: 20px 14px 16px; }
 }

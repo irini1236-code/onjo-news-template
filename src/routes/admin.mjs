@@ -1,7 +1,7 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
 import { nowIso, normalizeHex, slugify, parseKstInput, kstInputToIso, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody, normalizeReporterName, normalizeQuotes, isGreetingPreservedArticle } from '../util.mjs';
-import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, articleStatusView } from '../db.mjs';
+import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, articleStatusView, initialViews } from '../db.mjs'; // v14.89: initialViews(신규 기사 초기 조회수)
 import { stringifyHomeModules } from '../home-modules.mjs';
 import crypto from 'node:crypto';
 import * as store from '../store.mjs';
@@ -494,8 +494,8 @@ export async function articleSave(ctx) {
     articleId = id;
   } else {
     const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, region_primary, region_secondary, reporter, reporter_email, author_user_id, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_align, image_width, is_top, is_top_news, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
-      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'admin')`)
-      .run(title, subtitle, bodyText, aiSummary, tags, categoryId, secondaryCategoryId, regionPrimary, regionSecondary, reporter, reporterEmail, Number(user.id) || null, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation);
+      VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin')`)
+      .run(title, subtitle, bodyText, aiSummary, tags, categoryId, secondaryCategoryId, regionPrimary, regionSecondary, reporter, reporterEmail, Number(user.id) || null, status, embargoAt, publishedAt, now, now, image, imageCaption, imageCredit, imageAlign, imageWidth, isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, initialViews(ctx.settings || getAllSettings(db))); // v14.89: 신규 기사 조회수 시작값(설정 initial_views · 기본 0)
     articleId = Number(info.lastInsertRowid);
   }
   // v14.57: 기존 기사(author_user_id 없음)는 기자가 편집할 수 없다(관리자 전용) — 작성자 계정 기록 코드 없음.
@@ -529,7 +529,12 @@ export async function articleSave(ctx) {
   // v14.85: 뉴스랭키 전송 — 공개 기사면 new/update, 비공개로 내려졌으면 delete(응답은 막지 않음)
   notifyArticleChanged(ctx, articleId);
   const msg = existing ? '기사가 수정 저장되었습니다.' : (status === 'embargo' ? '엠바고 예약 기사가 저장되었습니다. 지정한 시각에 자동 공개됩니다.' : status === 'draft' ? '기사가 출력대기로 저장되었습니다.' : '기사가 출력되었습니다.');
-  return back(res, existing ? `/admin/articles/${articleId}/edit` : '/admin/articles', msg);
+  // v14.89: 저장하면 등록·수정 화면에 머물지 않고 결과 화면으로 보낸다(바로 확인).
+  //   · 출력된 기사(published)      → 독자가 보는 기사 화면 /article/:id
+  //   · 출력대기·미래 엠바고 기사     → 독자 화면 그대로의 미리보기 /admin/articles/:id/preview (상단 [수정] [바로 출력] [목록] 바)
+  //   · 검증 오류는 위에서 back(res, backPath, …, true)로 편집 화면에 그대로 머문다.
+  const landedPath = status === 'published' ? `/article/${articleId}` : `/admin/articles/${articleId}/preview`;
+  return redirect(res, landedPath);
 }
 
 export async function articleDelete(ctx, id) {
@@ -1447,6 +1452,20 @@ export async function settingsPost(ctx) {
       if (Number.isFinite(n) && n >= 5 && n <= 30) return String(n);
       const cn = parseInt(String(cur.list_page_size || '12'), 10);
       return Number.isFinite(cn) && cn >= 5 && cn <= 30 ? String(cn) : '12';
+    })(),
+    // v14.89: 홈 ‘탑뉴스’ 제외 지역 — 쉼표·공백으로 나눈 슬러그/지역명 토큰(소문자·중복 제거 · 최대 30개).
+    top_news_exclude_regions: (() => {
+      if (f.top_news_exclude_regions === undefined) return String(cur.top_news_exclude_regions || '');
+      const raw = Array.isArray(f.top_news_exclude_regions) ? f.top_news_exclude_regions.join(',') : String(f.top_news_exclude_regions);
+      const toks = raw.split(/[,\s]+/).map((t) => t.trim().toLowerCase()).filter((t) => t && t.length <= 20);
+      return [...new Set(toks)].slice(0, 30).join(',');
+    })(),
+    // v14.89: 신규 기사 초기 조회수(0 이상 정수 · 기본 0) — 새 기사 INSERT 때 views 시작값(기존 기사 불변).
+    initial_views: (() => {
+      const raw = f.initial_views === undefined ? '' : String(f.initial_views).trim();
+      if (raw !== '' && /^\d+$/.test(raw)) return String(Math.min(100000000, parseInt(raw, 10)));
+      const cn = parseInt(String(cur.initial_views ?? '0').trim(), 10);
+      return Number.isFinite(cn) && cn >= 0 ? String(cn) : '0';
     })(),
     side_cat_1: (() => { const w = str(f.side_cat_1, 60); return w && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(w) ? w : ''; })(),
     side_cat_2: (() => { const w = str(f.side_cat_2, 60); return w && ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(w) ? w : ''; })(),
