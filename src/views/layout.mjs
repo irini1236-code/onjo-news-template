@@ -162,7 +162,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=79">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=80">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -719,6 +719,8 @@ export function videoIsWide(article) {
   const o = String(article.video_orientation || '').toLowerCase();
   if (['wide', '16:9', '16/9', 'horizontal'].includes(o)) return true;
   if (['shorts', '9:16', '9/16', 'vertical'].includes(o)) return false;
+  const title = String(article.title || '');
+  if (/#shorts|#쇼츠/i.test(title)) return false; // v15.06: 제목 #shorts 태그
   const url = String(article.video_url || '');
   if (/\/shorts\/|youtube\.com\/shorts|#shorts/i.test(url)) return false;
   if (/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/)|youtu\.be\/)/i.test(url)) return true;
@@ -736,7 +738,9 @@ export function videoShapeOf(article) {
   const wideO = ['wide', '16:9', '16/9', 'horizontal'].includes(o);
   const url = String(article.video_url || '').toLowerCase();
   const shortsUrl = url.includes('/shorts/') || url.includes('youtube.com/shorts') || url.includes('#shorts');
-  if (!wideO && shortsUrl) return 'shorts';
+  const title = String((article && article.title) || '').toLowerCase();
+  const shortsTitle = title.includes('#shorts') || title.includes('#쇼츠'); // v15.06: 제목 #shorts 태그
+  if (!wideO && (shortsUrl || shortsTitle)) return 'shorts';
   return 'wide';
 }
 export function videoIsShorts(article) { return videoShapeOf(article) === 'shorts'; }

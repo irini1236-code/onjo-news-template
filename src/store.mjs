@@ -170,7 +170,9 @@ function mediaScopeSql(flag, categoryIds) {
 const VIDEO_ORIENT_WIDE_SQL = "LOWER(TRIM(COALESCE(a.video_orientation,''))) IN ('wide','16:9','16/9','horizontal')";
 const VIDEO_ORIENT_SHORTS_SQL = "LOWER(TRIM(COALESCE(a.video_orientation,''))) IN ('shorts','9:16','9/16','vertical')";
 const VIDEO_URL_SHORTS_SQL = "(LOWER(COALESCE(a.video_url,'')) LIKE '%/shorts/%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%youtube.com/shorts%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%#shorts%')";
-const VIDEO_SHORTS_SQL = `((${VIDEO_ORIENT_SHORTS_SQL}) OR (NOT ${VIDEO_ORIENT_WIDE_SQL} AND ${VIDEO_URL_SHORTS_SQL}))`;
+// v15.06: 제목에 #shorts · #쇼츠 태그가 있으면(비율을 명시하지 않은 경우) 쇼츠로 감지
+const VIDEO_TITLE_SHORTS_SQL = "(LOWER(COALESCE(a.title,'')) LIKE '%#shorts%' OR LOWER(COALESCE(a.title,'')) LIKE '%#쇼츠%')";
+const VIDEO_SHORTS_SQL = `((${VIDEO_ORIENT_SHORTS_SQL}) OR (NOT ${VIDEO_ORIENT_WIDE_SQL} AND (${VIDEO_URL_SHORTS_SQL} OR ${VIDEO_TITLE_SHORTS_SQL})))`;
 const VIDEO_WIDE_SQL = `(NOT ${VIDEO_SHORTS_SQL})`;
 function videoShapeSql(shape) {
   if (shape === 'wide') return ` AND ${VIDEO_WIDE_SQL}`;

@@ -3441,3 +3441,102 @@ body.page-search main.listing-page { background: #fff; padding: 24px 0 72px; } /
     border-radius: 0 0 20px 20px;
   }
 }
+
+/* ==========================================================================
+   v15.06 — 시사픽 전 섹션 글씨 크기 '기획·특집' 기준 통일 + 굿뉴스365 섹션 리듬 통일
+            + 통합 다크 영상판(롱폼+쇼츠) 초슬림 7열 압축
+   · 기준(라이브 기획·특집 .mag-wide-section 실측):
+     - 데스크톱(1440/1280): 섹션 h2 clamp(23px, 2vw, 30px)/700/1.2/-0.03em · 더보기 14px/500
+       카드 제목 20px/700/1.38 · 요약 14.5px/400/1.55 #475569 · 하단 목록 17px/500/1.45
+     - 모바일(390): 섹션 h2 23px · 카드 제목 18px/1.42 · 요약 13.5px/1.55 #64748B · 목록 15px/1.6 · 더보기 14px
+   · 굿뉴스365: 섹션 제목·4열 뉴스 판 제목/불릿만 같은 리듬으로 맞춤
+     (v15.05 40px 헤드라인 · 4열 칼각 바닥선 · 통합 다크 영상판은 그대로)
+   · 통합 다크 영상판: video_wide 바로 아래 video_shorts 가 붙으면 '| 쇼츠' 헤더줄을 통째로 숨기고
+     쇼츠를 7열 초슬림(카드 ~145×230px)으로 바짝 붙여 전체 높이를 크게 줄인다(독립 배치는 기존 그대로).
+   ========================================================================== */
+
+/* ---------------------------------- ① 시사픽 — 기자수첩·칼럼 · 뉴스 4열 · 지역 보도자료를 기획·특집 기준으로 ---------------------------------- */
+/* ①-1 기자수첩 · 칼럼 (mag-cat-block) */
+.home-magazine .mag-cat-block .mag-head h2 { font-size: clamp(23px, 2vw, 30px); font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; }
+.home-magazine .mag-cat-block .mag-more { font-size: 14px; font-weight: 500; }
+.home-magazine .mag-cat-block .cat-lead h3 { font-size: 18px; line-height: 1.42; }
+.home-magazine .mag-cat-block .cat-lead p { font-size: 13.5px; line-height: 1.55; color: #64748B; }
+.home-magazine .mag-cat-block .cat-ul li a { font-size: 15px; line-height: 1.6; }
+/* ①-2 뉴스 4열(정치·행정 | 사회 | 교육 | 인터뷰) · 지역 보도자료(세종 | 충남) (region-section) */
+.home-magazine .region-section .sec-head h2 { font-size: clamp(23px, 2vw, 30px); font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; }
+.home-magazine .region-section .sec-more { font-size: 14px; font-weight: 500; }
+.home-magazine .region-section .region-head h3 { font-size: 18px; font-weight: 700; line-height: 1.42; letter-spacing: -0.02em; }
+.home-magazine .region-section .region-more { font-size: 14px; font-weight: 500; }
+.home-magazine .region-section .region-more svg { width: 14px; height: 14px; }
+.home-magazine .region-section .region-title { font-size: 18px; line-height: 1.42; }
+.home-magazine .region-section .region-li { font-size: 15px; line-height: 1.6; }
+.home-magazine .region-section .region-li a { min-height: 3.2em; }
+@media (min-width: 1121px) {
+  .home-magazine .mag-cat-block .cat-lead h3 { font-size: 20px; line-height: 1.38; }
+  .home-magazine .mag-cat-block .cat-lead p { font-size: 14.5px; line-height: 1.55; color: #475569; }
+  .home-magazine .mag-cat-block .cat-ul li a { font-size: 17px; line-height: 1.45; }
+  .home-magazine .region-section .region-head h3 { font-size: 20px; line-height: 1.38; }
+  .home-magazine .region-section .region-title { font-size: 20px; line-height: 1.38; }
+  .home-magazine .region-section .region-li { font-size: 17px; line-height: 1.45; }
+  .home-magazine .region-section .region-li a { min-height: 2.9em; }
+  /* 최신 뉴스 카드도 같은 20px/1.38 (기획·특집 카드와 동일) */
+  .home-magazine .latest-section .card-title { font-size: 20px; line-height: 1.38; }
+}
+
+/* ---------------------------------- ② 굿뉴스365 — 섹션 제목 · 4열 뉴스 판 불릿 같은 리듬 (다크 영상판 22px 흰 제목 유지) ---------------------------------- */
+/* 여섯 섹션 대제목(| 탑뉴스 · | 현장n이슈 · | 굿뉴스TV · | 뉴스 · | 굿라이프 · | 포토)을 하나의 크기로 100% 통일
+   — 현재 탑뉴스(28px)보다 약간 더 큰 clamp(23px, 2vw, 30px)/800 (1440px 실측 28.8px) · 세로 바는 .8em 이라 함께 통일 */
+.home-feed .feed-topnews .feed-head h2,
+.home-feed .feed-cat .feed-head h2,
+.home-feed .feed-local > .feed-head h2,
+.home-feed .feed-photo .feed-head h2,
+.home-feed .feed-media.video-section .feed-head h2,
+.home-feed .video-theater .feed-head h2,
+.home-feed .feed-shorts .feed-head h2 { font-size: clamp(23px, 2vw, 30px); font-weight: 800; line-height: 1.2; letter-spacing: -0.03em; }
+.home-feed .feed-head .feed-more { font-size: 14px; font-weight: 500; }
+.home-feed .feed-local-head h3 { font-size: 18px; font-weight: 700; line-height: 1.42; letter-spacing: -0.02em; }
+.home-feed .feed-local-more { font-size: 14px; font-weight: 500; }
+.home-feed .feed-local-more svg { width: 14px; height: 14px; }
+.home-feed .feed-local-lead .feed-card-title { min-height: 2.84em; font-size: 18px; line-height: 1.42; }
+.home-feed .feed-local-col.is-opinion .feed-local-lead .feed-card-title,
+.home-feed .feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-title { min-height: 2.84em; font-size: 18px; line-height: 1.42; }
+.home-feed .feed-local-list li a { font-size: 15px; line-height: 1.6; }
+.home-feed .feed-local-title { min-height: 3.2em; }
+.home-feed .feed-dot { margin-top: 9px; }
+@media (min-width: 1121px) {
+  .home-feed .feed-local-head h3 { font-size: 20px; line-height: 1.38; }
+  .home-feed .feed-local-lead .feed-card-title { min-height: 2.76em; font-size: 20px; line-height: 1.38; }
+  .home-feed .feed-local-col.is-opinion .feed-local-lead .feed-card-title,
+  .home-feed .feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-title { min-height: 2.76em; font-size: 20px; line-height: 1.38; }
+  .home-feed .feed-local-list li a { font-size: 17px; line-height: 1.45; }
+  .home-feed .feed-local-title { min-height: 2.9em; }
+  .home-feed .feed-dot { margin-top: 10px; }
+}
+
+/* ---------------------------------- ③ 통합 다크 영상판 — 롱폼 바로 아래 초슬림 7열 쇼츠 (헤더줄·쇼츠 배지 제거) ---------------------------------- */
+/* video_wide + video_shorts 인접 시에만 적용 — 따로 떨어져 배치하면 기존 독립 쇼츠 카드 그대로 */
+.home-feed .home-modules > .home-module[data-home-module="video_wide"]:has(+ .home-module[data-home-module="video_shorts"]) > .video-wide {
+  padding-bottom: 10px;
+}
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts {
+  padding: 4px 26px 16px;
+}
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .feed-head { display: none; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-row { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-card { gap: 3px; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-thumb { aspect-ratio: 4 / 5; border-radius: 11px; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-play { width: 38px; height: 38px; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-tag { display: none; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-title { font-size: 12.5px; line-height: 1.3; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-meta { font-size: 10.5px; line-height: 1.3; }
+@media (max-width: 1120px) {
+  .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts { padding: 6px 20px 16px; }
+  .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-title { font-size: 13px; }
+}
+@media (max-width: 680px) {
+  .home-feed .home-modules > .home-module[data-home-module="video_wide"]:has(+ .home-module[data-home-module="video_shorts"]) > .video-wide { padding-bottom: 8px; }
+  .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts { padding: 6px 14px 14px; }
+  .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-title { font-size: 12px; }
+}
