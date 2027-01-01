@@ -162,27 +162,60 @@ function mediaScopeSql(flag, categoryIds) {
   return { sql: `(${ors.join(' OR ')})`, params };
 }
 
+// v15.00: 영상 비율(롱폼 16:9 ↔ 쇼츠 9:16) 구분 — views/layout.mjs 의 videoIsWide 와 같은 기준을 SQL 로 옮긴 것.
+//   우선순위: video_orientation(wide/16:9/16/9/horizontal ↔ shorts/9:16/9/16/vertical)
+//           → video_url(/shorts/ · youtube.com/shorts · #shorts ↔ youtube watch/embed/live · youtu.be · wide/landscape/16x9).
+//   어디에도 해당하지 않으면(예: 영상 주소 없이 article_type='video' 만 있는 옛 기사) 쇼츠로 본다 — 기존 쇼츠 배지와 같은 기준.
+//   기존 컬럼만 읽는다(스키마·인덱스 변경 0 · mediaArticles 와 같은 범위 위에 조건만 더한다).
+const VIDEO_ORIENT_WIDE_SQL = "LOWER(TRIM(COALESCE(a.video_orientation,''))) IN ('wide','16:9','16/9','horizontal')";
+const VIDEO_ORIENT_SHORTS_SQL = "LOWER(TRIM(COALESCE(a.video_orientation,''))) IN ('shorts','9:16','9/16','vertical')";
+const VIDEO_URL_SHORTS_SQL = "(LOWER(COALESCE(a.video_url,'')) LIKE '%/shorts/%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%youtube.com/shorts%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%#shorts%')";
+const VIDEO_URL_WIDE_SQL = "(LOWER(COALESCE(a.video_url,'')) LIKE '%youtube.com/watch?v=%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%youtube.com/embed/%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%youtube.com/live/%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%youtu.be/%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%wide%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%landscape%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%16x9%')";
+const VIDEO_WIDE_SQL = `(CASE WHEN ${VIDEO_ORIENT_WIDE_SQL} THEN 1 WHEN ${VIDEO_ORIENT_SHORTS_SQL} THEN 0 WHEN ${VIDEO_URL_SHORTS_SQL} THEN 0 WHEN ${VIDEO_URL_WIDE_SQL} THEN 1 ELSE 0 END = 1)`;
+function videoShapeSql(shape) {
+  if (shape === 'wide') return ` AND ${VIDEO_WIDE_SQL}`;
+  if (shape === 'shorts') return ` AND NOT ${VIDEO_WIDE_SQL}`;
+  return '';
+}
+
 // v14.19: 메인 ‘영상’·‘포토’ 템플릿 목록 — 범위 안의 모든 기사를 언제나 최신 발행순(published_at DESC, id DESC)으로 보여 준다.
 //         (이전에는 노출 위치 [✓] 영상·포토를 체크한 기사를 main_rank 로 맨 위에 고정했으나,
 //          최신 자료가 뒤로 밀리므로 체크 기사도 자기 발행 시각 자리에 그대로 둔다 — 기사 목록은 최신순 하나뿐.)
-export function mediaArticles(db, now, { flag = 'is_main_video', categoryIds = null, limit = 12, offset = 0, excludeId = null } = {}) {
+// v15.00: shape='wide'|'shorts' 를 주면 그 비율 영상만 돌려준다(안 주면 기존과 동일).
+export function mediaArticles(db, now, { flag = 'is_main_video', categoryIds = null, limit = 12, offset = 0, excludeId = null, shape = null } = {}) {
   const scope = mediaScopeSql(flag, categoryIds);
+  const shapeSql = flag === 'is_main_photo' ? '' : videoShapeSql(shape);
   const exclude = excludeId != null ? ' AND a.id != ?' : '';
   const exParams = excludeId != null ? [excludeId] : [];
-  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND ${scope.sql}${exclude} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`)
+  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND ${scope.sql}${shapeSql}${exclude} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`)
     .all(now, ...scope.params, ...exParams, limit, offset));
 }
 
 /** v14.19: mediaArticles 와 같은 범위의 공개 기사 수 (published + 공개된 embargo). */
-export function countMediaArticles(db, now, { flag = 'is_main_video', categoryIds = null } = {}) {
+export function countMediaArticles(db, now, { flag = 'is_main_video', categoryIds = null, shape = null } = {}) {
   const scope = mediaScopeSql(flag, categoryIds);
-  const pub = db.prepare(`SELECT COUNT(*) AS n FROM articles a WHERE a.status = 'published' AND ${scope.sql}`).get(...scope.params);
+  const shapeSql = flag === 'is_main_photo' ? '' : videoShapeSql(shape);
+  const pub = db.prepare(`SELECT COUNT(*) AS n FROM articles a WHERE a.status = 'published' AND ${scope.sql}${shapeSql}`).get(...scope.params);
   let n = Number(pub ? pub.n : 0);
   try {
-    const emb = db.prepare(`SELECT COUNT(*) AS n FROM articles a WHERE a.status = 'embargo' AND a.embargo_at IS NOT NULL AND a.embargo_at <= ? AND ${scope.sql}`).get(now, ...scope.params);
+    const emb = db.prepare(`SELECT COUNT(*) AS n FROM articles a WHERE a.status = 'embargo' AND a.embargo_at IS NOT NULL AND a.embargo_at <= ? AND ${scope.sql}${shapeSql}`).get(now, ...scope.params);
     n += Number(emb ? emb.n : 0);
   } catch { /* ignore */ }
   return n;
+}
+
+/**
+ * v15.00: 영상 범위 공개 기사 수를 비율별로 한 번에 — { total, wide, shorts }.
+ *   mediaArticles·countMediaArticles 와 같은 범위(VIDEO scope ∪ 영상 카테고리 · published + 공개된 embargo)를
+ *   한 번만 훑어 SUM 으로 나눈다(영상판 탭 건수 배지 · 전체 보기용).
+ */
+export function mediaShapeCounts(db, now, { flag = 'is_main_video', categoryIds = null } = {}) {
+  const scope = mediaScopeSql(flag, categoryIds);
+  const row = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN ${VIDEO_WIDE_SQL} THEN 1 ELSE 0 END), 0) AS w
+    FROM articles a WHERE ${VISIBLE_SQL} AND ${scope.sql}`).get(now, ...scope.params);
+  const total = Number(row && row.n) || 0;
+  const wide = Math.max(0, Math.min(total, Number(row && row.w) || 0));
+  return { total, wide, shorts: total - wide };
 }
 
 export function getVisibleArticle(db, id, now) {

@@ -1,7 +1,7 @@
 // Admin CMS (기자·관리자) server-rendered views.
 
 import { esc, fmtDateTime, fmtDateTimeDash, fmtShort, fmtDate, toKstInput, isoToKstInput, formatBytes, palette, mixHex, truncate, composeCaption, parseKstInput, normalizeReporterName, formatReporterName } from '../util.mjs';
-import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
+import { SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, VIDEO_PAGE_MODES, videoPageMode, BANNER_POSITIONS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, planLimitBytes, articleStatusView } from '../db.mjs';
 import { HOME_MODULE_CATALOG, HOME_MODULE_BY_TYPE, resolveHomeModules, moduleLabel } from '../home-modules.mjs';
 import { AI_ARTICLE_MONTHLY_LIMIT, AI_DRAFT_TYPES, AI_EDIT_STYLES, AI_SOURCE_MAX_CHARS, kstMonthKey, settingMonthlyLimit } from '../ai.mjs';
 import { MEDIA_CATEGORIES } from '../media.mjs';
@@ -1870,6 +1870,11 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
 
     <section class="adm-card" id="video-position">
       <header class="adm-card-head"><h2>홈 섹션 배치 <span class="adm-muted">영상·포토 섹션 위치</span></h2></header>
+      <label class="adm-field" id="video-page-mode"><span>영상판 표시 방식 <small>영상판(영상 카테고리 화면 · /videos)과 홈의 영상 섹션에 롱폼(16:9)과 쇼츠(9:16)를 어떻게 보여 줄지 고릅니다 — 기본은 둘 다(탭으로 구분)</small></span>
+        <select name="video_page_mode">
+          ${Object.entries(VIDEO_PAGE_MODES).map(([key, m]) => `<option value="${key}" ${videoPageMode(s) === key ? 'selected' : ''}>${esc(m.name)} — ${esc(m.desc)}</option>`).join('')}
+        </select>
+      </label>
       <label class="adm-field"><span>‘영상’·‘포토’ 섹션을 메인 어디에 둘까요? <small>타입 A·B·C 모두 적용됩니다</small></span>
         <select name="video_section_position">
           ${Object.entries(VIDEO_SECTION_POSITIONS).map(([key, p]) => `<option value="${key}" ${(s.video_section_position || 'after_latest') === key ? 'selected' : ''}>${esc(p.name)} — ${esc(p.desc)}</option>`).join('')}
@@ -1893,7 +1898,7 @@ export function settingsPage({ settings, user, csrf, storage, categories = [], q
           <option value="0" ${String(s.home_video_section || '') === '0' ? 'selected' : ''}>숨김</option>
         </select>
       </label>
-      <p class="adm-hint">선택 후 아래 <strong>설정 저장</strong>을 누르면 홈페이지 메인에 바로 반영됩니다. 영상(쇼츠)과 포토 섹션은 ‘영상 → 포토’ 순서로 나란히 배치되며, 해당 기사가 없으면 섹션은 표시되지 않습니다. <strong>양옆 전체 폭</strong>을 고르면 영상 섹션이 본문·사이드바 아래에서 카테고리별 뉴스·지역 4칸처럼 100% 폭으로 꽉 차게 펼쳐집니다. <strong>영상 카테고리</strong>를 지정하면 메인 영상 템플릿 섹션의 제목·전체보기가 그 카테고리(예: 굿뉴스TV)로 바뀌고, 그 카테고리 화면 <code>/category/{slug}</code> 이 온조 영상 템플릿(유튜브 썸네일·재생 카드)으로 렌더링됩니다. 일반 카테고리 피드에서는 그 카테고리가 빠져 메인에 한 번만 나오고, <code>/videos</code> 는 그 카테고리 화면으로 301 안내됩니다.</p>
+      <p class="adm-hint">선택 후 아래 <strong>설정 저장</strong>을 누르면 홈페이지 메인에 바로 반영됩니다. 영상(쇼츠)과 포토 섹션은 ‘영상 → 포토’ 순서로 나란히 배치되며, 해당 기사가 없으면 섹션은 표시되지 않습니다. <strong>양옆 전체 폭</strong>을 고르면 영상 섹션이 본문·사이드바 아래에서 카테고리별 뉴스·지역 4칸처럼 100% 폭으로 꽉 차게 펼쳐집니다. <strong>영상 카테고리</strong>를 지정하면 메인 영상 템플릿 섹션의 제목·전체보기가 그 카테고리(예: 굿뉴스TV)로 바뀌고, 그 카테고리 화면 <code>/category/{slug}</code> 이 온조 영상 템플릿(유튜브 썸네일·재생 카드)으로 렌더링됩니다. 일반 카테고리 피드에서는 그 카테고리가 빠져 메인에 한 번만 나오고, <code>/videos</code> 는 그 카테고리 화면으로 301 안내됩니다. 맨 위 <strong>영상판 표시 방식</strong>에서 롱폼만·쇼츠만으로 좁히면 영상판과 홈 영상 섹션 모두 그 비율만 보여 줍니다.</p>
       <label class="adm-field" id="hero-right-category"><span>타입 A 헤드라인 3단 — 맨 오른쪽 칼럼 섹션 <small>정통 종합형(타입 A) 3단 히어로의 맨 오른쪽에 그 섹션 최신 기사 5~6건을 보여줍니다</small></span>
         <select name="hero_right_category_slug">${heroCatOptions}</select>
       </label>

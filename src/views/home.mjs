@@ -133,10 +133,12 @@ export function photoCard(a, { tall = false } = {}) {
   </a>`;
 }
 
-function videoGallery({ videos = [], variant = 'classic', kind = 'video' } = {}) {
+function videoGallery({ videos = [], variant = 'classic', kind = 'video', mode = '' } = {}) {
   // 영상은 16:9 가로 카드(.video-card.is-wide)와 9:16 세로 쇼츠(.shorts-card)를 구분해 렌더링한다.
   // v14.14: 유튜브 ID가 있는 기사(유튜브 iframe 뉴스 포함)는 가로 영상 카드로 보여 준다.
-  const cards = videos.map((a) => (videoIsWide(a) || articleYoutubeId(a) ? videoCard(a) : shortsCard(a))).join('');
+  // v15.00: 영상판 표시 방식이 'shorts'(쇼츠만)면 모두 9:16 세로 쇼츠 카드로 보여 준다.
+  const forceShorts = mode === 'shorts';
+  const cards = videos.map((a) => (!forceShorts && (videoIsWide(a) || articleYoutubeId(a)) ? videoCard(a) : shortsCard(a))).join('');
   if (!cards) return '';
   return `<div class="media-strip" data-media-strip data-media-kind="${esc(kind)}">
       <div class="media-track media-${variant}" data-drag-scroll data-media-track>${cards}</div>
@@ -270,7 +272,7 @@ export function classicHome(d) {
 
   const videoBlock = (videoOn && videos.length) ? `<section class="section media-section video-section" data-media-section="video" data-video-category="${esc((d.videoCat && d.videoCat.slug) || '')}">
           <header class="sec-head"><div class="sec-title"><h2>${esc(videoSectionTitle(d, '영상'))}</h2></div><a class="sec-more" href="${videoSectionHref(settings, d)}">전체보기 ${ICON.chevron}</a></header>
-          ${videoGallery({ videos, variant: 'classic' })}
+          ${videoGallery({ videos, variant: 'classic', mode: d.videoMode })}
         </section>` : '';
   const photoBlock = photos.length ? `<section class="section media-section photo-section" data-media-section="photo">
           <header class="sec-head"><div class="sec-title"><h2>포토</h2></div><a class="sec-more" href="/photos">전체보기 ${ICON.chevron}</a></header>
@@ -447,7 +449,7 @@ export function magazineHome(d) {
             <div><h2>${esc(videoSectionTitle(d, '영상'))}</h2></div>
             <a class="mag-more" href="${videoSectionHref(settings, d)}">전체보기 ${ICON.arrow}</a>
           </header>
-          ${videoGallery({ videos, variant: 'magazine', kind: 'video' })}
+          ${videoGallery({ videos, variant: 'magazine', kind: 'video', mode: d.videoMode })}
         </div>` : '';
   const photoBlock = photos.length ? `<div class="mag-gallery-block photo-section" data-media-section="photo">
           <header class="mag-head">
@@ -517,7 +519,7 @@ export function briefingHome(d) {
   const videoOn = showHomeVideoSection(settings);
   const videoBlock = (videoOn && videos.length) ? `<section class="brief-media media-section video-section" data-media-section="video" data-video-category="${esc((d.videoCat && d.videoCat.slug) || '')}">
             <header class="brief-sec-head"><div class="sec-title"><h2>${esc(videoSectionTitle(d, '영상'))}</h2></div><a href="${videoSectionHref(settings, d)}">전체보기</a></header>
-            ${videoGallery({ videos, variant: 'briefing', kind: 'video' })}
+            ${videoGallery({ videos, variant: 'briefing', kind: 'video', mode: d.videoMode })}
           </section>` : '';
   const photoBlock = photos.length ? `<section class="brief-media media-section photo-section" data-media-section="photo">
             <header class="brief-sec-head"><div class="sec-title"><h2>포토</h2></div><a href="/photos">전체보기</a></header>
@@ -1070,7 +1072,9 @@ function renderFeedModule(m, d) {
       if (!showHomeVideoSection(settings) || !videos || !videos.length) return null;
       const count = Math.max(3, Math.min(6, Number(opts.count) || 3));
       const h = Math.max(200, Math.min(460, Number(opts.height) || 260));
-      const grid = opts.grid === true;
+      // v15.00: 표시 방식이 'shorts'(쇼츠만)면 16:9 3열 그리드 대신 9:16 쇼츠 스트립으로 보여 준다.
+      const shortOnly = d.videoMode === 'shorts';
+      const grid = opts.grid === true && !shortOnly;
       // v14.30: 메인 영상판 3열 그리드 — 최신 영상을 넉넉히(최대 15개 = 5쪽) 불러와 3개씩 보여 주고 헤더의 ‹ / › 단추로 다음·이전 3개를 페이지 전환한다(app.js [data-video-board]).
       const list = grid ? videos.slice(0, Math.min(15, count * 5)) : videos.slice(0, count);
       let inner;
@@ -1081,7 +1085,7 @@ function renderFeedModule(m, d) {
       </article>`).join('');
         inner = `<div class="feed-video-grid3${count <= 3 ? ' is-fixed' : ''}" data-video-board data-vb-per="${count}">${cards}</div>`;
       } else {
-        inner = videoGallery({ videos, variant: 'feed', kind: 'video' });
+        inner = videoGallery({ videos, variant: 'feed', kind: 'video', mode: d.videoMode });
       }
       const boardNav = (grid && list.length > count) ? `<div class="vb-nav" data-vb-nav><button type="button" class="vb-btn" data-vb-prev aria-label="이전 영상 3개"><span class="vb-ico" aria-hidden="true">‹</span></button><button type="button" class="vb-btn" data-vb-next aria-label="다음 영상 3개"><span class="vb-ico" aria-hidden="true">›</span></button></div>` : '';
       const html = `<section class="feed-section feed-media video-section video-theater${grid ? '' : ' is-strip'}" data-media-section="video" data-video-category="${esc((d.videoCat && d.videoCat.slug) || '')}" style="--vt-h:${h}px;--vt-cols:${Math.min(3, count)}">

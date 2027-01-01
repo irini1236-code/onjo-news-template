@@ -2,7 +2,7 @@
 
 import { nowIso, normalizeHex, slugify, parseKstInput, kstInputToIso, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody, normalizeReporterName, formatReporterName, normalizeQuotes, isGreetingPreservedArticle } from '../util.mjs';
 import { sanitizeArticleBody, sanitizePlainText, sanitizePlainFields } from '../text-norm.mjs';
-import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, articleStatusView, initialViews } from '../db.mjs'; // v14.89: initialViews(신규 기사 초기 조회수)
+import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, VIDEO_PAGE_MODES, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, articleStatusView, initialViews } from '../db.mjs'; // v14.89: initialViews(신규 기사 초기 조회수) · v15.00: VIDEO_PAGE_MODES
 import { stringifyHomeModules } from '../home-modules.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -1567,6 +1567,10 @@ export async function settingsPost(ctx) {
       return ctx.db.prepare('SELECT id FROM categories WHERE slug = ?').get(want) ? want : '';
     })(),
     home_video_section: ['0', '1'].includes(String(f.home_video_section || '')) ? String(f.home_video_section) : '',
+    // v15.00: 영상판 표시 방식 — both(롱폼+쇼츠 탭 · 기본) | wide(롱폼 16:9만) | shorts(쇼츠 9:16만)
+    video_page_mode: Object.hasOwn(VIDEO_PAGE_MODES, String(f.video_page_mode || ''))
+      ? String(f.video_page_mode)
+      : (Object.hasOwn(VIDEO_PAGE_MODES, String(cur.video_page_mode || '')) ? cur.video_page_mode : 'both'),
     submenu_style: Object.hasOwn(SUBMENU_STYLES, String(f.submenu_style || ''))
       ? String(f.submenu_style)
       : (Object.hasOwn(SUBMENU_STYLES, String(cur.submenu_style || '')) ? cur.submenu_style : 'horizontal'),

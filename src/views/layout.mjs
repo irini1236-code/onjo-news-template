@@ -162,7 +162,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=73">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=74">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -733,15 +733,20 @@ export function videoTemplateBadge(article, ytId) {
   return ytId ? '영상' : '';
 }
 
-export function videoTemplateCard(article, { metaHtml = '', summary = '', summaryMax = 84, showSummary = false, eager = false, cls = '' } = {}) {
+// v15.00: shape='shorts' 는 9:16 세로 쇼츠 카드(쇼츠 섹션 · 배지 ‘쇼츠’ · 시어터 ‹ › 전환 대상에서 제외하도록 data-video-card 대신 data-shorts-card),
+//         shape='wide' 는 16:9 가로 롱폼 카드(롱폼 섹션 · 배지 ‘영상’). shape 가 비면 v14.14 와 완전히 같다.
+export function videoTemplateCard(article, { metaHtml = '', summary = '', summaryMax = 84, showSummary = false, eager = false, cls = '', shape = '' } = {}) {
   const a = article;
   const yt = articleYoutubeId(a);
+  const isShorts = shape === 'shorts';
+  const isWide = shape === 'wide';
   const thumb = yt
     ? `<img class="vt-img" src="${esc(youtubeThumbUrl(yt))}" alt="${esc(a.image_caption || a.title)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(yt)}/mqdefault.jpg'">`
     : thumbHtml(a, { cls: 'vt-img', eager });
-  const badge = videoTemplateBadge(a, yt);
+  const badge = isShorts ? '쇼츠' : isWide ? ((a.article_type === 'video' || yt) ? '영상' : '') : videoTemplateBadge(a, yt);
   const sum = showSummary && summary ? `<p class="vt-card-sum">${esc(truncate(summary, summaryMax))}</p>` : '';
-  return `<article class="vt-card${yt ? ' has-video' : ''}${cls ? ' ' + cls : ''}" data-video-card data-article-id="${Number(a.id) || 0}"${yt ? ` data-youtube-id="${esc(yt)}"` : ''}>
+  const shapeAttr = isShorts ? 'data-shorts-card data-video-shape="9:16"' : 'data-video-card data-video-shape="16:9"';
+  return `<article class="vt-card${isShorts ? ' vt-card-shorts' : ''}${yt ? ' has-video' : ''}${cls ? ' ' + cls : ''}" ${shapeAttr} data-article-id="${Number(a.id) || 0}"${yt ? ` data-youtube-id="${esc(yt)}"` : ''}>
       <a class="vt-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 50))}">${thumb}
         <span class="vt-play" aria-hidden="true">${ICON.play}</span>${badge ? `<span class="vt-badge">${esc(badge)}</span>` : ''}
       </a>

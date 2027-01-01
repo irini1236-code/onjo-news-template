@@ -40,6 +40,18 @@ export const VIDEO_SECTION_WIDTHS = {
   full: { name: '양옆 전체 폭 (꽉 차게)', desc: '본문·사이드바 아래 전체 폭(100%)으로 시원하게 꽉 차게 배치' },
 };
 
+// v15.00: 영상판 표시 방식 — 'both'(롱폼 16:9 + 쇼츠 9:16 둘 다, 탭으로 구분 · 기본) | 'wide'(롱폼만) | 'shorts'(쇼츠만).
+//   settings 테이블에 문자열 하나로 저장한다(스키마 변경 0). 홈 영상 섹션도 같은 비율만 노출한다.
+export const VIDEO_PAGE_MODES = {
+  both: { name: '롱폼 + 쇼츠 둘 다', desc: '영상판 위에 [전체] · [롱폼 (16:9)] · [쇼츠 (9:16)] 탭 — 전체에서는 비율별 섹션으로 나눠 보여 줍니다 (기본)' },
+  wide: { name: '롱폼 (16:9)만', desc: '영상판에 가로(16:9) 롱폼 영상만 보여 줍니다 — 쇼츠는 숨김 · 탭 없음' },
+  shorts: { name: '쇼츠 (9:16)만', desc: '영상판에 세로(9:16) 쇼츠 영상만 보여 줍니다 — 롱폼은 숨김 · 탭 없음' },
+};
+export function videoPageMode(settings) {
+  const m = String((settings && settings.video_page_mode) || '').trim().toLowerCase();
+  return Object.hasOwn(VIDEO_PAGE_MODES, m) ? m : 'both';
+}
+
 export const BANNER_POSITIONS = {
   top: { name: '헤드라인 아래 · 본문 상단', where: '메인은 헤드라인(히어로) 아래 · 기사·목록은 본문 맨 위 (권장 1200×150 · 가로 꽉 참)' },
   header: { name: '헤더 띠배너', where: '헤더 오른쪽 로고 옆 (권장 320×96 · 표시 최대 높이 48px)' },
@@ -129,6 +141,8 @@ export const DEFAULT_SETTINGS = {
   video_category_slug: '',
   // v14.14: 메인 화면 별도 ‘영상’ 섹션 — '' 자동(영상 카테고리를 지정하면 숨김) · '1' 표시 · '0' 숨김
   home_video_section: '',
+  // v15.00: 영상판 표시 방식 — 'both' 롱폼(16:9)+쇼츠(9:16) 탭으로 구분(기본) · 'wide' 롱폼만 · 'shorts' 쇼츠만
+  video_page_mode: 'both',
   submenu_style: 'horizontal',
   nav_hidden_slugs: '',
   nav_all_label: '전체',

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { nowIso, fmtDateTime, fmtLongDate, articleYoutubeId, firstBodyImage, isMobileUa } from '../util.mjs';
-import { getAllSettings, listCategories, topCategories, publicRootCategories, isPhantomRoot, childCategories, categoryScopeIds } from '../db.mjs';
+import { getAllSettings, listCategories, topCategories, publicRootCategories, isPhantomRoot, childCategories, categoryScopeIds, videoPageMode } from '../db.mjs';
 import * as store from '../store.mjs';
 import { issueCaptcha, svgFromToken } from '../captcha.mjs';
 import { getSessionUser, hashPassword, createSession, setSessionCookie, checkCsrf, normalizeRole, isAdminRole, canDeleteComment } from '../auth.mjs';
@@ -330,6 +330,9 @@ export function home(ctx, res) {
   const latestSource = (siteType === 'classic' && opinionCat) ? all.filter((a) => Number(a.category_id) !== Number(opinionCat.id) && Number(a.secondary_category_id) !== Number(opinionCat.id)) : all;
   const latestPool = dedupe(latestSource, (siteType === 'magazine' || siteType === 'feed') ? 8 : 9);
   const videoCat = videoCategoryOf(ctx.settings, ctx.categories);
+  // v15.00: 영상판 표시 방식 — 홈 영상 섹션도 'wide'(롱폼만)·'shorts'(쇼츠만) 모드면 그 비율만 노출한다('both' 기본은 기존 그대로).
+  const videoMode = videoPageMode(ctx.settings);
+  const homeVideoShape = videoMode === 'both' ? null : videoMode;
   // v14.20: D타입 모듈 옵션(개수)에 맞춰 영상·포토·많이 본 뉴스 양을 조정한다.
   // v14.30: D타입 메인 영상판 3개씩 넘기기(최대 15개 = 5쪽)를 위해 최신 영상을 15건까지 불러온다.
   const videoLimit = siteType === 'feed' ? 15 : Math.max(10, Math.min(6, Number(feedOpt('video_theater').count) || 3) + 6);
@@ -357,7 +360,9 @@ export function home(ctx, res) {
     //        (카테고리 미지정이면 article_type='video')로 채운다. 유튜브 iframe 뉴스도 썸네일을 뽑아 카드로 보여 준다.
     // v14.19: 모든 영상 기사(영상 카테고리 ∪ 동영상뉴스 article_type='video' ∪ video_url 보유 ∪ [✓] 영상)를
     //        최신 발행순으로 보여 준다 — 굿뉴스365처럼 새 영상이 주제 카테고리에 올라와도 굿뉴스TV 맨 앞에 온다.
-    videos: store.mediaArticles(db, now, { flag: 'is_main_video', categoryIds: videoCat ? categoryScopeIds(ctx.categories, videoCat) : null, limit: videoLimit }),
+    videos: store.mediaArticles(db, now, { flag: 'is_main_video', categoryIds: videoCat ? categoryScopeIds(ctx.categories, videoCat) : null, limit: videoLimit, shape: homeVideoShape }),
+    // v15.00: 영상판 표시 방식 — 홈 영상 섹션 렌더(videoGallery·feed 그리드)가 쇼츠만 모드에서 9:16 세로 카드로 그리게 넘긴다.
+    videoMode,
     // v14.71: D타입 홈 ‘오피니언’ 박스 — opinion_cols(기자수첩·칼럼 2열) 모듈이 실제로 켜져 렌더될 때만 중복 방지를 위해
     //   오피니언 자체 기사만(opinionColsOn), 꺼져 있으면(현재 굿뉴스365) 오피니언 + 하위 카테고리(기자수첩·칼럼·특별기고 등)
     //   전체를 최신 발행순(published_at DESC, id DESC)으로 뽑는다.
@@ -380,7 +385,8 @@ export function category(ctx, res, slug, query) {
   if (!cat) return notFound(ctx, res, '요청하신 카테고리를 찾을 수 없습니다.');
   const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
   // v14.14: 영상 카테고리(굿뉴스TV 등)는 일반 목록이 아니라 온조 영상 템플릿 화면으로 렌더링한다.
-  if (isVideoCategory(ctx.settings, cat.slug)) return renderVideoTemplate(ctx, res, { vcat: cat, page });
+  // v15.00: 영상판 롱폼·쇼츠 분리 — ?type= 탭 필터(query)도 그대로 넘긴다.
+  if (isVideoCategory(ctx.settings, cat.slug)) return renderVideoTemplate(ctx, res, { vcat: cat, page, query });
   // v14.12 카테고리 목록도 전체기사와 같은 페이지당 15건 — 우측 사이드바 높이와 좌우 균형.
   const pageSize = listPageSize(ctx.settings);
   const children = childCategories(ctx.categories, cat.id);
@@ -421,26 +427,59 @@ export function allArticles(ctx, res, query) {
 //          없으면 동영상뉴스·video_url 보유·[✓] 영상 기사.
 //  · 정렬은 언제나 최신 발행순(published_at DESC, id DESC) — [✓] 영상·featured 고정 없음.
 //  · 1페이지에는 최신 재생 가능 영상 1건을 대표 플레이어로 올리고 나머지는 16:9 영상 카드 그리드(페이지당 12건).
-function renderVideoTemplate(ctx, res, { vcat = null, page = 1 } = {}) {
+// v15.00: 영상판 롱폼(16:9) / 쇼츠(9:16) 분리 — 표시 방식(settings.video_page_mode)과 탭(?type=all|wide|shorts)을 해석한다.
+//  · 'both'(기본): 탭 [전체] [롱폼 (16:9)] [쇼츠 (9:16)] · ?type= 이 없거나 all 이면 전체(비율별 섹션), wide/shorts 면 그 비율만.
+//  · 'wide'/'shorts': 탭 없이 그 비율 기사만 (?type 은 무시).
+function videoListQuery(settings, query) {
+  const mode = videoPageMode(settings);
+  const raw = String((query && typeof query.get === 'function' && query.get('type')) || '').trim().toLowerCase();
+  const req = ['all', 'wide', 'shorts'].includes(raw) ? raw : 'all';
+  return { mode, tab: mode === 'both' ? req : mode };
+}
+
+function renderVideoTemplate(ctx, res, { vcat = null, page = 1, query = null } = {}) {
   const scope = vcat ? { categoryIds: categoryScopeIds(ctx.categories, vcat) } : {};
   const pageSize = 12;
-  const total = store.countMediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope });
-  let featured = null;
-  if (total > 0) {
-    const probe = store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, limit: 20 });
-    featured = probe.find(isPlayableVideo) || null;
-  }
-  const gridTotal = Math.max(0, total - (featured ? 1 : 0));
-  const totalPages = Math.max(1, Math.ceil(gridTotal / pageSize));
-  const articles = store.mediaArticles(ctx.db, ctx.now, {
-    flag: 'is_main_video', ...scope, limit: pageSize, offset: (page - 1) * pageSize, excludeId: featured ? featured.id : null,
-  });
-  const html = renderVideoListPage({
-    ...docProps(ctx), activeSlug: vcat ? vcat.slug : '', category: vcat, articles,
-    featured: page === 1 ? featured : null, total, page, totalPages,
+  const { mode, tab } = videoListQuery(ctx.settings, query);
+  // 건수 — 전체 · 롱폼(16:9) · 쇼츠(9:16) (한 번의 집계 쿼리 · mediaArticles 와 같은 범위)
+  const sc = store.mediaShapeCounts(ctx.db, ctx.now, { flag: 'is_main_video', ...scope });
+  const counts = { all: sc.total, wide: sc.wide, shorts: sc.shorts };
+  const view = {
+    ...docProps(ctx), activeSlug: vcat ? vcat.slug : '', category: vcat, mode, tab, counts,
     rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
     sideSections: sideSectionsFor(ctx),
-  });
+  };
+  let p;
+  if (mode === 'both' && tab === 'all') {
+    // 전체 — 롱폼(16:9) 섹션과 쇼츠(9:16) 섹션을 나눠 보여 준다. 각 섹션 앞부분(대표 1 + 가로 카드 · 세로 카드 12)을 보여 주고 ‘전체보기’(?type=)로 더 본다.
+    const wideProbe = counts.wide > 0 ? store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, shape: 'wide', limit: pageSize + 6 }) : [];
+    const wideFeatured = wideProbe.find(isPlayableVideo) || null;
+    const wideSlots = Math.max(0, pageSize - (wideFeatured ? 1 : 0));
+    const wideArticles = wideProbe.filter((a) => !wideFeatured || Number(a.id) !== Number(wideFeatured.id)).slice(0, wideSlots);
+    const shortsArticles = counts.shorts > 0 ? store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, shape: 'shorts', limit: pageSize }) : [];
+    p = { ...view, wideFeatured, wideArticles, shortsArticles, total: counts.all, page: 1, totalPages: 1 };
+  } else if (tab === 'wide') {
+    // 롱폼(16:9)만 — 기존과 같은 구성(대표 플레이어 1 + 16:9 카드 그리드 페이지당 12건), 범위만 롱폼으로 좁힌다.
+    const total = counts.wide;
+    let wideFeatured = null;
+    if (total > 0) {
+      const probe = store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, shape: 'wide', limit: 20 });
+      wideFeatured = probe.find(isPlayableVideo) || null;
+    }
+    const gridTotal = Math.max(0, total - (wideFeatured ? 1 : 0));
+    const totalPages = Math.max(1, Math.ceil(gridTotal / pageSize));
+    const wideArticles = store.mediaArticles(ctx.db, ctx.now, {
+      flag: 'is_main_video', ...scope, shape: 'wide', limit: pageSize, offset: (page - 1) * pageSize, excludeId: wideFeatured ? wideFeatured.id : null,
+    });
+    p = { ...view, wideFeatured: page === 1 ? wideFeatured : null, wideArticles, shortsArticles: [], total, page, totalPages };
+  } else {
+    // 쇼츠(9:16)만 — 시어터 없이 9:16 세로 카드 그리드(페이지당 12건)
+    const total = counts.shorts;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const shortsArticles = store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, shape: 'shorts', limit: pageSize, offset: (page - 1) * pageSize });
+    p = { ...view, wideFeatured: null, wideArticles: [], shortsArticles, total, page, totalPages };
+  }
+  const html = renderVideoListPage(p);
   sendHtml(res, 200, html);
 }
 
@@ -450,8 +489,16 @@ export function mediaList(ctx, res, type, query) {
   const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
   if (type === 'video') {
     const vcat = videoCategoryOf(ctx.settings, ctx.categories);
-    if (vcat) return redirect(res, `/category/${encodeURIComponent(vcat.slug)}${page > 1 ? `?page=${page}` : ''}`, 301);
-    return renderVideoTemplate(ctx, res, { vcat: null, page });
+    if (vcat) {
+      // v15.00: ?type=wide|shorts 탭 필터도 영상 카테고리 주소로 그대로 넘겨준다(전체는 기본값이라 뺀다)
+      const sp = new URLSearchParams();
+      const t = String(query.get('type') || '').trim().toLowerCase();
+      if (t === 'wide' || t === 'shorts') sp.set('type', t);
+      if (page > 1) sp.set('page', String(page));
+      const qs = sp.toString();
+      return redirect(res, `/category/${encodeURIComponent(vcat.slug)}${qs ? `?${qs}` : ''}`, 301);
+    }
+    return renderVideoTemplate(ctx, res, { vcat: null, page, query });
   }
   // 포토(/photos) — 포토뉴스(article_type='photo')와 노출 위치 [✓] 포토 기사를 최신순으로 모아 보여 준다.
   const pageSize = 12;

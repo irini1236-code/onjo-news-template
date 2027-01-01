@@ -358,42 +358,104 @@ function videoTheaterFeature(a, settings, pageHeadHtml = '', navCount = 1) {
     </section>`;
 }
 
+// v15.00: 영상판 롱폼(16:9) / 쇼츠(9:16) 분리 — 상단 탭([전체] · [롱폼 (16:9)] · [쇼츠 (9:16)] + 건수 배지).
+//  · settings.video_page_mode === 'both'(기본) 일 때만 탭이 보이고 ?type=all|wide|shorts 로 거른다.
+//  · 'wide'/'shorts' 모드에서는 탭 없이 그 비율 기사만 보여 준다(표시 방식은 reader 가 정해서 tab 으로 넘긴다).
+function videoTabsHtml({ mode, tab, counts, basePath }) {
+  if (mode !== 'both') return '';
+  const n = (v) => Number(v) || 0;
+  const items = [
+    { key: 'all', label: '전체', count: n(counts.all), href: basePath },
+    { key: 'wide', label: '롱폼 (16:9)', count: n(counts.wide), href: `${basePath}?type=wide` },
+    { key: 'shorts', label: '쇼츠 (9:16)', count: n(counts.shorts), href: `${basePath}?type=shorts` },
+  ];
+  return `<nav class="vt-tabs" data-video-tabs aria-label="영상 구분">${items.map((t) => `<a class="vt-tab${tab === t.key ? ' is-active' : ''}" href="${esc(t.href)}" data-vt-tab="${t.key}"${tab === t.key ? ' aria-current="page"' : ''}>${esc(t.label)} <span class="vt-tab-count">${t.count}</span></a>`).join('')}</nav>`;
+}
+
+// 전체 탭 — 롱폼·쇼츠를 비율별 섹션으로 나눠 보여 줄 때의 섹션 머리글(제목 + 건수 + ?type= 전체보기 링크)
+function videoSectionHead({ key, title, count, href }) {
+  return `<header class="vt-sec-head" data-vt-section-head="${esc(key)}">
+        <h2 class="vt-sec-title">${esc(title)}</h2>
+        <span class="vt-sec-count">${Number(count) || 0}건</span>
+        <a class="vt-sec-more" href="${esc(href)}">전체보기 ${ICON.chevron}</a>
+      </header>`;
+}
+
 export function renderVideoListPage(p) {
-  const { settings, categories, category = null, articles = [], featured = null, total = 0, page = 1, totalPages = 1, rankingList, sideSections = [], banners, tickerItems, lastEdited , viewer = null } = p;
+  const { settings, categories, category = null, wideFeatured = null, wideArticles = [], shortsArticles = [],
+    counts: rawCounts = null, total = 0, page = 1, totalPages = 1, mode = 'both', tab = 'all',
+    rankingList, sideSections = [], banners, tickerItems, lastEdited, viewer = null } = p;
   const label = category ? category.name : '영상';
   // 영상 카테고리(굿뉴스TV 등) 화면은 /category/{slug}, 카테고리 미지정이면 /videos 가 자기 주소다.
   const basePath = category ? `/category/${encodeURIComponent(category.slug)}` : '/videos';
-  const canonicalPath = `${basePath}${page > 1 ? `?page=${page}` : ''}`;
+  const counts = {
+    all: Number(rawCounts && rawCounts.all) || 0,
+    wide: Number(rawCounts && rawCounts.wide) || 0,
+    shorts: Number(rawCounts && rawCounts.shorts) || 0,
+  };
+  if (!rawCounts) counts.all = Number(total) || 0;
+  const isAll = tab === 'all';
+  const showWide = tab === 'wide' || (isAll && counts.wide > 0);
+  const showShorts = tab === 'shorts' || (isAll && counts.shorts > 0);
   const theater = videoTheaterMode(settings);
+  const pagQuery = (mode === 'both' && tab !== 'all') ? { type: tab } : {};
+  const qs = new URLSearchParams();
+  if (mode === 'both' && tab !== 'all') qs.set('type', tab);
+  if (page > 1) qs.set('page', String(page));
+  const canonicalPath = `${basePath}${qs.toString() ? `?${qs.toString()}` : ''}`;
+  const shownTotal = isAll ? counts.all : (tab === 'wide' ? counts.wide : counts.shorts);
+  const descLabel = tab === 'wide' ? '롱폼 영상' : tab === 'shorts' ? '쇼츠 영상' : '영상 뉴스';
+  const tabsHtml = videoTabsHtml({ mode, tab, counts, basePath });
   const pageHead = `<header class="page-head">
         <h1>${esc(label)}</h1>
-        <p class="page-desc">총 <strong>${Number(total) || 0}</strong>건의 영상 뉴스</p>
-      </header>`;
-  const emptyBox = `<div class="empty-box"><h3>아직 ${esc(label)}에 등록된 영상이 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`;
+        <p class="page-desc">총 <strong>${Number(shownTotal) || 0}</strong>건의 ${descLabel}</p>
+      </header>${tabsHtml ? `\n      ${tabsHtml}` : ''}`;
+  const emptyBox = `<div class="empty-box"><h3>아직 ${esc(label)}에 등록된 ${tab === 'wide' ? '롱폼 ' : tab === 'shorts' ? '쇼츠 ' : ''}영상이 없습니다.</h3><p>곧 새로운 소식을 전해드리겠습니다.</p></div>`;
+  const emptyAll = isAll && !showWide && !showShorts;
   // v14.15: 시어터(B·D)에서는 카드도 제목 + 카테고리·날짜만(요약 줄 없음) 시원하게.
-  const cardGrid = (gridCls, withSummary = true) => (articles.length ? `<div class="vt-grid${gridCls ? ' ' + gridCls : ''}">${articles.map((a) => videoTemplateCard(a, { metaHtml: listMeta(a), summary: listSummary(a, settings, 90), showSummary: withSummary })).join('')}</div>` : (featured ? '' : emptyBox));
+  // v15.00: 롱폼 카드는 16:9 가로(vt-card · data-video-card), 쇼츠 카드는 9:16 세로(vt-card-shorts · data-shorts-card)로 따로 그린다.
+  const wideGrid = (gridCls = '', withSummary = true) => (wideArticles.length
+    ? `<div class="vt-grid${gridCls ? ' ' + gridCls : ''}" data-vt-grid="wide">${wideArticles.map((a) => videoTemplateCard(a, { metaHtml: listMeta(a), summary: listSummary(a, settings, 90), showSummary: withSummary, shape: 'wide' })).join('')}</div>`
+    : '');
+  const shortsGrid = () => (shortsArticles.length
+    ? `<div class="vt-grid vt-grid-shorts" data-vt-grid="shorts">${shortsArticles.map((a) => videoTemplateCard(a, { metaHtml: listMeta(a), shape: 'shorts' })).join('')}</div>`
+    : '');
+  const wideHead = videoSectionHead({ key: 'wide', title: '롱폼 (16:9)', count: counts.wide, href: `${basePath}?type=wide` });
+  const shortsHead = videoSectionHead({ key: 'shorts', title: '쇼츠 (9:16)', count: counts.shorts, href: `${basePath}?type=shorts` });
+  const pager = pagination({ basePath, query: pagQuery, page, totalPages });
+  // 목록 본문 — 전체 탭이면 비율별 섹션(롱폼 → 쇼츠)으로 나눠 보여 주고, wide/shorts 탭이면 그 비율 기사만 + 페이지 넘김.
+  const listBody = (theaterGridClass, withSummary) => (isAll
+    ? `${showWide ? `${wideHead}
+          ${wideGrid(theaterGridClass, withSummary)}` : ''}
+          ${showShorts ? `${shortsHead}
+          ${shortsGrid()}` : ''}
+          ${emptyAll ? emptyBox : ''}`.trim()
+    : tab === 'wide'
+      ? `${wideGrid(theaterGridClass, withSummary)}${(wideArticles.length || wideFeatured) ? '' : emptyBox}${pager}`
+      : `${shortsGrid()}${shortsArticles.length ? '' : emptyBox}${pager}`);
+  const wideFeature = (showWide && wideFeatured) ? wideFeatured : null;
+  const mainClass = `listing-page media-list-page video-list-page video-template-page${theater ? ' video-theater-page' : ''}`;
   const inner = theater
     // v14.15 B·D 타입 — 영화관 시어터 통판: 사이드바 없이 1단 전체 폭. 대표 스크린·그리드 모두 뷰포트 양옆 끝까지.
-    ? `<main id="main" class="listing-page media-list-page video-list-page video-template-page video-theater-page">
+    // v15.00: 대표 시어터 스크린은 롱폼(16:9)만 쓴다 — 쇼츠 탭에서는 시어터 없이 세로 카드 그리드만.
+    ? `<main id="main" class="${mainClass}">
     <div class="container wide vt-top">
       ${bannerSlot('top', banners, 'ad-top')}
     </div>
-    ${featured ? videoTheaterFeature(featured, settings, pageHead, 1 + articles.length) : `<div class="container wide">${pageHead}</div>`}
+    ${wideFeature ? videoTheaterFeature(wideFeature, settings, pageHead, 1 + wideArticles.length) : `<div class="container wide vt-head-plain">${pageHead}</div>`}
     <div class="container wide vt-theater-body">
-      ${cardGrid('vt-grid-theater', false)}
-      ${pagination({ basePath, query: {}, page, totalPages })}
+      ${listBody('vt-grid-theater', false)}
     </div>
   </main>`
     // v14.14 A·C 타입 — 기존 정돈된 영상 템플릿(콤팩트 대표 플레이어 + 3열 카드 + 우측 사이드바).
-    : `<main id="main" class="listing-page media-list-page video-list-page video-template-page">
+    : `<main id="main" class="${mainClass}">
     <div class="container">
       ${bannerSlot('top', banners, 'ad-top')}
       ${pageHead}
-      ${featured ? videoTemplateFeature(featured, settings) : ''}
+      ${wideFeature ? videoTemplateFeature(wideFeature, settings) : ''}
       <div class="listing-layout">
         <div class="listing-main">
-          ${cardGrid('')}
-          ${pagination({ basePath, query: {}, page, totalPages })}
+          ${listBody('', true)}
         </div>
         ${sideRail(settings, banners, rankingList, sideSections)}
       </div>
@@ -408,9 +470,9 @@ export function renderVideoListPage(p) {
         : listMetaDescription({ settings, categories, kind: 'video' }),
       canonicalPath,
       og: { type: 'website' },
-      noindex: Number(total) === 0 || page > totalPages,
+      noindex: Number(shownTotal) === 0 || page > totalPages,
     },
-    bodyClass: `page-media page-media-video video-template${category ? ' has-video-category' : ''}${theater ? ' video-theater' : ''}`,
+    bodyClass: `page-media page-media-video video-template${category ? ' has-video-category' : ''}${theater ? ' video-theater' : ''} video-mode-${mode} video-tab-${tab}`,
     inner,
     viewer,
   });

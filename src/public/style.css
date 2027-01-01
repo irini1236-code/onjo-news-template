@@ -2848,3 +2848,53 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   .live-title { font-size: 16px; }
   .live-banner.is-collapsed .live-bar { max-width: none; }
 }
+
+/* ---------------------------------- v15.00: 영상판 롱폼(16:9) · 쇼츠(9:16) 분리 ---------------------------------- */
+/* 영상판 상단 탭 [전체] · [롱폼 (16:9)] · [쇼츠 (9:16)] + 건수 배지 — settings.video_page_mode='both'(기본) 일 때만 나온다 */
+.vt-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.vt-tab { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink-2); font-size: 14px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; transition: background .15s, border-color .15s, color .15s; }
+.vt-tab:hover { border-color: var(--brand); color: var(--brand); }
+.vt-tab.is-active { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.vt-tab-count { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--bg-soft); color: var(--ink-2); font-size: 12px; font-weight: 800; line-height: 1.5; }
+.vt-tab.is-active .vt-tab-count { background: rgba(255, 255, 255, .26); color: #fff; }
+/* 시어터(어두운 배경) 안의 탭 — 반투명 화이트 알약 · 활성 탭은 흰 바탕 */
+.vt-theater .vt-tabs { margin: 8px 0 0; }
+.vt-theater .vt-tab { border-color: rgba(255, 255, 255, .24); background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .88); }
+.vt-theater .vt-tab:hover { border-color: #fff; color: #fff; }
+.vt-theater .vt-tab.is-active { border-color: #fff; background: #fff; color: #0f172a; }
+.vt-theater .vt-tab-count { background: rgba(255, 255, 255, .18); color: inherit; }
+.vt-theater .vt-tab.is-active .vt-tab-count { background: rgba(15, 23, 42, .10); color: #0f172a; }
+/* 시어터 스크린이 없는 탭(쇼츠만 · 대표 영상이 없을 때)의 머리 영역 */
+.vt-head-plain { padding-top: 6px; }
+.vt-head-plain .page-head { margin: 0 0 12px; }
+
+/* 비율별 섹션 머리글 — 전체 탭에서 롱폼 섹션과 쇼츠 섹션을 나눠 보여 줄 때 */
+.vt-sec-head { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.vt-sec-title { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+.vt-sec-count { font-size: 13px; font-weight: 700; color: var(--ink-3); }
+.vt-sec-more { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 700; color: var(--brand); white-space: nowrap; }
+.vt-sec-more:hover { text-decoration: underline; text-underline-offset: 3px; }
+.vt-grid + .vt-sec-head { margin-top: 36px; }
+
+/* 쇼츠(9:16) 세로 카드 — 9:16 썸네일 + ‘쇼츠’ 배지 · 롱폼(16:9) 카드와 섞지 않고 세로 그리드로만 */
+.vt-grid.vt-grid-shorts { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 16px; align-items: start; }
+.vt-card-shorts .vt-thumb { aspect-ratio: 9 / 16; border-radius: 12px; }
+.vt-card-shorts .vt-thumb .vt-img { object-fit: cover; }
+.vt-card-shorts .vt-play { width: 42px; height: 42px; }
+.vt-card-shorts .vt-card-body { padding: 9px 2px 0; }
+.vt-card-shorts .vt-card-title { font-size: 14.5px; line-height: 1.42; margin-bottom: 4px; }
+@media (max-width: 680px) {
+  .vt-tabs { gap: 6px; margin-top: 10px; }
+  .vt-tab { padding: 7px 11px; font-size: 12.5px; gap: 5px; }
+  .vt-tab-count { font-size: 11px; padding: 1px 6px; }
+  .vt-theater .vt-tabs { margin-top: 6px; }
+  .vt-head-plain .page-head { margin-bottom: 8px; }
+  .vt-sec-head { margin: 4px 0 12px; padding-bottom: 8px; }
+  .vt-sec-title { font-size: 17px; }
+  .vt-sec-count, .vt-sec-more { font-size: 12px; }
+  .vt-grid + .vt-sec-head { margin-top: 26px; }
+  .vt-grid.vt-grid-shorts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+  .vt-card-shorts .vt-thumb { border-radius: 10px; }
+  .vt-card-shorts .vt-play { width: 34px; height: 34px; }
+  .vt-card-shorts .vt-card-title { font-size: 13px; }
+}
