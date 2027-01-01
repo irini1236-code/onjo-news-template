@@ -103,7 +103,7 @@ export const ZUM_SECTION_RULES = [
   { code: '09', ko: ['사설', '칼럼', '오피니언', '기자수첩', '특별기고', '기고', '논설', '만평', '시론', '시평', '논단', '데스크', '인터뷰'], en: ['opinion', 'column', 'editorial', 'interview', 'reporter-note', 'reporternote', 'guest', 'desk'] },
   { code: '08', ko: ['과학', '테크', '기술', '디지털', '인공지능', '로봇', '반도체', '바이오', '정보통신', '전자', '소프트웨어', '게임'], en: ['it', 'tech', 'science', 'digital', 'ai', 'software', 'game', 'mobile'] },
   { code: '05', ko: ['스포츠', '축구', '야구', '농구', '배구', '골프', '올림픽', '체육', '마라톤', '씨름', '테니스'], en: ['sports', 'sport', 'football', 'baseball', 'golf'] },
-  { code: '07', ko: ['문화', '예술', '공연', '전시', '미술', '음악', '문학', '도서', '책', '축제', '여행', '기행', '굿라이프', '패션', '음식', '맛집', '라이프'], en: ['culture', 'life', 'goodlife', 'trip', 'travel', 'art', 'food'] },
+  { code: '07', ko: ['문화', '예술', '공연', '전시', '미술', '음악', '문학', '도서', '책', '축제', '여행', '기행', '픽기행', '굿라이프', '패션', '음식', '맛집', '라이프'], en: ['culture', 'life', 'goodlife', 'trip', 'travel', 'art', 'food'] },
   { code: '06', ko: ['연예', '가요', '아이돌', '드라마', '영화', '셀럽', '스타'], en: ['entertainment', 'celebrity', 'kpop'] },
   { code: '04', ko: ['국제', '세계', '해외', '글로벌', '외교', '통일', '북한', '미국', '중국', '일본', '유럽'], en: ['world', 'global', 'international', 'foreign'] },
   { code: '03', ko: ['경제', '산업', '기업', '금융', '증권', '주식', '부동산', '유통', '소비', '창업', '일자리', '재계', '무역', '수출', '물가'], en: ['economy', 'business', 'finance', 'market', 'industry'] },
@@ -124,10 +124,14 @@ function latinTokenMatch(text, kw) {
 export function zumCodeForCategory(info = {}) {
   const names = [info.categoryName, info.parentName].map((s) => String(s == null ? '' : s).trim()).filter(Boolean);
   const slugs = [info.categorySlug, info.parentSlug].map((s) => String(s == null ? '' : s).trim().toLowerCase()).filter(Boolean);
-  const stripped = names.map((s) => s.toLowerCase().replace(/[\s·.,\-_/()[\]{}'"~!?]+/g, ''));
+  // v14.89: 한글은 괄호·가운뎃점·공백으로 나눈 낱말 단위로만 맞춘다(부분 문자열 금지) —
+  //   ‘대전시’가 ‘전시’(문화)로 잘못 잡히는 오탐을 막기 위함. 낱말이 키워드와 같거나 키워드로 시작하면 일치(예: 정치·행정 → 정치, 교육청 → 교육).
+  const nameTokens = names.map((s) => s.toLowerCase().split(/[\s·.,\-_/()[\]{}'"~!?]+/).filter(Boolean));
   const lowers = [...names.map((s) => s.toLowerCase()), ...slugs];
   for (const rule of ZUM_SECTION_RULES) {
-    for (const kw of rule.ko || []) if (stripped.some((c) => c.includes(kw))) return rule.code;
+    for (const kw of rule.ko || []) {
+      if (nameTokens.some((toks) => toks.some((t) => t === kw || (kw.length >= 2 && t.startsWith(kw))))) return rule.code;
+    }
     for (const kw of rule.en || []) if (lowers.some((l) => latinTokenMatch(l, kw))) return rule.code;
   }
   return '';

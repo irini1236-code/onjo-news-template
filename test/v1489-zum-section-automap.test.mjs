@@ -28,7 +28,7 @@ const cases = [
   [{ categoryName: '국제', categorySlug: 'world' }, '04', '국제 → 04'],
   [{ categoryName: '외교', categorySlug: '' }, '04', '외교 → 04'],
   [{ categoryName: '스포츠', categorySlug: 'sports' }, '05', '스포츠 → 05'],
-  [{ categoryName: '프로야구', categorySlug: '' }, '05', '야구 → 05'],
+  [{ categoryName: '야구', categorySlug: '' }, '05', '야구 → 05'],
   [{ categoryName: '연예', categorySlug: 'entertainment' }, '06', '연예 → 06'],
   [{ categoryName: '문화', categorySlug: 'culture' }, '07', '문화 → 07'],
   [{ categoryName: '문화·연예', categorySlug: '' }, '07', '문화·연예 → 07 문화'],
@@ -54,6 +54,10 @@ const cases = [
   [{ categoryName: '천안시', categorySlug: 'cheonan', parentName: '지역 보도자료', parentSlug: 'local' }, '', '천안시 → 매핑 없음'],
   [{ categoryName: '지역 보도자료', categorySlug: 'local' }, '', '지역 보도자료 → 매핑 없음'],
   [{ categoryName: '뉴스', categorySlug: 'news' }, '', '뉴스(상위 뉴스) → 매핑 없음'],
+  [{ categoryName: '대전시', categorySlug: 'daejeon', parentName: '지역 보도자료', parentSlug: 'local' }, '', '대전시 → 매핑 없음(‘전시’ 부분 문자열 오탐 금지)'],
+  [{ categoryName: '대전광역시', categorySlug: 'daejeon' }, '', '대전광역시 → 매핑 없음'],
+  [{ categoryName: '부산시', categorySlug: 'busan' }, '', '부산시 → 매핑 없음'],
+  [{ categoryName: '기획전시', categorySlug: '' }, '00', '기획전시 → 00 종합(기획 우선)'],
   [{ categoryName: '', categorySlug: '', parentName: '', parentSlug: '' }, '', '분류 없음 → 매핑 없음'],
 ];
 for (const [info, want, label] of cases) {
