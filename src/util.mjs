@@ -397,10 +397,123 @@ export function bodyPlainText(text) {
     });
     s = s.replace(/<[^>]*>/g, ' ');
   }
-  return s
+  s = s
     .replace(/&nbsp;/gi, ' ').replace(/&quot;/gi, '"').replace(/&#0*39;|&apos;/gi, "'")
-    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&')
-    .replace(/\s+/g, ' ').trim();
+    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&');
+  // v15.07: '※ 사진 더보기: https://media.onjo.kr/…webp' 생 URL·옛 괄호 파일명 잔여물이 발췌·meta·RSS 에 새지 않게.
+  return stripPhotoMorePlainText(s);
+}
+
+/* ==========================================================================
+ * v15.07: 본문 끝 '※ 사진 더보기: https://media.onjo.kr/…webp …' 생 URL 자동 사진 복원
+ *  · DB 원문은 절대 수정하지 않는다 — 렌더 사본(rawBody)과 평문 발췌에서만 변환한다.
+ *  · '※ 사진 더보기:' 로 시작하는 줄 안의 media.onjo.kr 이미지 URL 만
+ *    <figure class="art-inline-photo"><img src alt loading="lazy"></figure> (캡션 없음 = 회색 칸 0) 로 바꾼다.
+ *  · 기존 <img src>·<figure> 는 건드리지 않으며, 대표 사진·이미 나온 URL 은 중복 노출하지 않는다.
+ *  · http(s) · media.onjo.kr · 이미지 확장자(.webp/.jpg/.jpeg/.png/.gif)만 허용 — javascript:/data:/외부 호스트 거부.
+ * ========================================================================== */
+const PHOTO_MORE_LINE_RE = /^[ \t\u00a0\u3000]*※\s*사\s*진\s*더\s*보\s*기\s*:/;
+const LEGACY_ATTACH_MARK_RE = /\[\d{1,5}-\d{12,18}\.(?:jpe?g|png|gif|webp)\]/gi;
+const PHOTO_MORE_HOSTS = ['media.onjo.kr'];
+
+function photoUrlKey(u) {
+  const s = String(u ?? '').trim().replace(/&amp;/g, '&');
+  if (!s) return '';
+  const abs = s.startsWith('//') ? `https:${s}` : s;
+  try {
+    const x = new URL(abs, 'https://relative.invalid');
+    const host = x.hostname.toLowerCase();
+    const proto = PHOTO_MORE_HOSTS.includes(host) ? 'https:' : x.protocol;
+    return `${proto}//${host}${x.pathname}${x.search}`;
+  } catch { return abs; }
+}
+
+/** '※ 사진 더보기:' 줄의 토큰 하나 → 허용된 이미지 URL(없으면 ''). */
+export function photoMoreImageUrl(token) {
+  let t = String(token ?? '').trim();
+  t = t.replace(/^[("'<\[\{]+/, '').replace(/[)"'\]\}>.,;:!?]+$/, '');
+  if (!t || t.length > 600) return '';
+  if (/[\s<>"'`\\\u0000-\u001f\u007f]/.test(t)) return '';
+  if (/^(?:javascript|vbscript|data|file|blob):/i.test(t)) return '';
+  if (t.includes('..') || /%2e%2e/i.test(t)) return '';
+  let u;
+  try { u = new URL(t); } catch { return ''; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
+  if (u.username || u.password || u.port) return '';
+  const host = u.hostname.toLowerCase();
+  if (!PHOTO_MORE_HOSTS.includes(host)) return '';
+  if (u.pathname.includes('..') || /%2e%2e/i.test(u.pathname)) return '';
+  if (!/\.(?:webp|jpe?g|png|gif)$/i.test(u.pathname)) return '';
+  return `https://${host}${u.pathname}${u.search}`;
+}
+
+/** 옛 첨부 괄호 파일명 잔여물([80-20230420092804.jpg]) 제거 — 렌더·발췌 전용. */
+export function stripLegacyAttachmentMarks(text) {
+  const s = String(text ?? '');
+  if (!/\[\d{1,5}-\d{12,18}\.(?:jpe?g|png|gif|webp)\]/i.test(s)) return s;
+  const out = [];
+  for (const line of s.split('\n')) {
+    if (!/\[\d{1,5}-\d{12,18}\.(?:jpe?g|png|gif|webp)\]/i.test(line)) { out.push(line); continue; }
+    const cleaned = line.replace(LEGACY_ATTACH_MARK_RE, '').replace(/[ \t\u00a0\u3000]{2,}/g, ' ').trim();
+    if (cleaned) out.push(cleaned);
+    else if (!line.trim()) out.push('');
+  }
+  return out.join('\n');
+}
+
+/** '※ 사진 더보기: …' 줄(사진 URL 목록 전용)을 줄 단위로 통째로 지운다 — 평문 발췌·meta·RSS 용. */
+export function stripPhotoMoreLines(text) {
+  return String(text ?? '').replace(/^[ \t\u00a0\u3000]*※\s*사\s*진\s*더\s*보\s*기\s*:[^\n]*$/gm, ' ');
+}
+
+/** 평문(태그 제거·엔티티 복원 뒤)에서 '※ 사진 더보기: URL…' 과 괄호 파일명 잔여물을 지운다. */
+export function stripPhotoMorePlainText(text) {
+  let s = String(text ?? '');
+  if (!s) return '';
+  s = stripPhotoMoreLines(s);
+  s = s.replace(/※\s*사\s*진\s*더\s*보\s*기\s*:(?:\s*(?:https?:\/\/|\/\/|[a-z][a-z0-9+.-]*:)\S*)+/gi, ' ');
+  s = s.replace(LEGACY_ATTACH_MARK_RE, ' ');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * v15.07: 본문 렌더 사본에서 '※ 사진 더보기:' 줄의 생 이미지 URL 을 안전한 <figure> 사진으로 복원한다.
+ *  · 대표 사진(representativeImage)·본문의 기존 <img src>·앞서 복원한 URL 과 겹치면 건너뛴다.
+ *  · 기존 <figure> 블록은 마스킹해 절대 건드리지 않는다(v14.98 인라인 사진 무손상).
+ */
+export function expandPhotoMoreLinks(body, { alt = '', representativeImage = '' } = {}) {
+  let s = String(body ?? '');
+  if (!s || !/※\s*사\s*진\s*더\s*보\s*기\s*:/.test(s)) return s;
+  const seen = new Set();
+  const addSeen = (u) => { const k = photoUrlKey(u); if (k) seen.add(k); };
+  addSeen(representativeImage);
+  const imgRe = /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/gi;
+  let im;
+  while ((im = imgRe.exec(s))) addSeen((im[1] || im[2] || im[3] || '').trim());
+  // 기존 <figure> 는 통째로 보호(마스킹) — 안쪽 글자는 절대 바꾸지 않는다.
+  const figs = [];
+  s = s.replace(/<figure\b[^>]*>[\s\S]*?<\/figure>/gi, (m) => { figs.push(m); return `\u0001ONJOFIG${figs.length - 1}\u0001`; });
+  const altAttr = esc(String(alt ?? '').replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim());
+  const out = [];
+  for (const line of s.split('\n')) {
+    if (!PHOTO_MORE_LINE_RE.test(line)) { out.push(line); continue; }
+    const tokens = line.replace(PHOTO_MORE_LINE_RE, '').split(/\s+/).filter(Boolean);
+    const looksLikeUrl = tokens.some((t) => /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(t.replace(/^[("'<\[\{]+/, '')) || /^(?:javascript|vbscript|data):/i.test(t));
+    if (!looksLikeUrl) { out.push(line); continue; }
+    const figsHtml = [];
+    for (const t of tokens) {
+      const u = photoMoreImageUrl(t);
+      if (!u) continue;
+      const k = photoUrlKey(u);
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      figsHtml.push(`<figure class="art-inline-photo"><img src="${esc(u)}" alt="${altAttr}" loading="lazy"></figure>`);
+    }
+    if (figsHtml.length) out.push('', figsHtml.join('\n\n'), '');
+  }
+  let result = out.join('\n');
+  if (figs.length) result = result.replace(/\u0001ONJOFIG(\d+)\u0001/g, (m, i) => figs[Number(i)] ?? '');
+  return result;
 }
 
 // v14.98: 본문 인라인 사진 figure 하나를 안전하게 다시 그린다 —

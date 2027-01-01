@@ -3,6 +3,7 @@
 import {
   esc, truncate, fmtDateTime, fmtDate, bodyToHtml, normalizeArticleBody, articleOgTitle, composeCaption, youtubeEmbed, parseAiSummary,
   articleYoutubeId, youtubeThumbUrl, josa, firstBodyImage, reporterLabel, cleanReporterName, bodyPlainText,
+  expandPhotoMoreLinks, stripLegacyAttachmentMarks, stripPhotoMorePlainText, stripPhotoMoreLines,
 } from '../util.mjs';
 import {
   ICON, bannerSlot, categoryChip, typeBadge, thumbHtml, summaryOf, metaLine, cardGrid,
@@ -96,11 +97,15 @@ function listExcerpt(a, settings, max = 360) {
   // v14.72: substr(body,1,900) 로 본문이 잘려 끝에 미완성 태그(<img src="data:image… 처럼 '>' 없이 끝남)가 남으면 통째로 버린다
   //        — 발췌에 &lt;img·data:image 같은 태그 조각이 새지 않게(지니 12:02 리뷰 회귀).
   text = text.replace(/<[^>]*$/, ' ');
+  // v15.07: '※ 사진 더보기: …' 줄(사진 URL 목록 전용)은 발췌 전에 통째로 지운다
+  text = stripPhotoMoreLines(text);
   text = text.replace(/<(?:img|br|hr)\b[^>]*>/gi, ' ').replace(/<\/(?:p|div|li|tr|h[1-6]|figure|figcaption|blockquote)\s*>/gi, ' ').replace(/<[^>]+>/g, '');
   text = text.replace(/&nbsp;/gi, ' ').replace(/&quot;/gi, '"').replace(/&#0*39;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&');
   text = text.replace(/\s+/g, ' ').trim();
   // v14.72: 그래도 남는 data:image… 조각·미완성 태그 토막은 발췌에서 지운다
   text = text.replace(/data:image\/[a-z0-9.+-]*[;,]?[a-z0-9=+\/]*/gi, ' ').replace(/<\/?[a-z][^>]*$/i, ' ').replace(/\s+/g, ' ').trim();
+  // v15.07: 발췌 끝에 걸린 '※ 사진 더보기: URL…'·옛 괄호 파일명 잔여물 정리
+  text = stripPhotoMorePlainText(text);
   if (!text) return '';
   const names = Array.from(new Set(['굿뉴스365', '시사픽', '온조데일리', (settings && settings.site_name) || ''].filter(Boolean)))
     .map((n) => String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -691,10 +696,14 @@ export function renderArticlePage(p) {
   let rawBody = greetingBox ? String(a.body || '') : String(a.body || '').replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '').replace(/<iframe\b[^>]*\/?>/gi, '').trim();
   // v14.48: 본문 앞 [제호] 말머리 뒤 공백을 정확히 1칸으로, 줄 안의 연속 공백도 1칸으로(저장 안 된 옛 기사도 렌더 시 정리)
   rawBody = normalizeArticleBody(rawBody).trim();
+  // v15.07: 본문 첫머리 옛 첨부 괄호 파일명 잔여물([80-20230420092804.jpg]) 제거 — 렌더 사본만
+  rawBody = stripLegacyAttachmentMarks(rawBody).trim();
   const representativeImage=a.image||firstBodyImage(rawBody);
   // Keep stored article untouched; render the representative photo once, after the text if video exists.
   // v14.98: 대표 사진과 같은 사진이 본문 인라인 figure 로 들어 있으면 figure 통째로 숨긴다(중복 방지)
   if((videoHtml||isColumn200Article(a)||imgPreset)&&representativeImage&&!greetingBox)rawBody=rawBody.replace(/<figure\b[^>]*>[\s\S]*?<\/figure>|<img\b[^>]*>/gi,tag=>firstBodyImage(tag)===representativeImage?'':tag).trim();
+  // v15.07: 본문 끝 '※ 사진 더보기: https://media.onjo.kr/…webp …' 생 URL 자동 사진 복원 (렌더 사본만 · DB 원문 불변 · 대표사진·중복 URL 제외)
+  rawBody = expandPhotoMoreLinks(rawBody, { alt: a.title, representativeImage });
   const canonicalPrefix=`[${String(settings.site_name||'').trim()}]`;
   // A stored canonical prefix and an auto-added prefix use the same inline presentation.
   // Only the render copy is changed; original text and all later paragraph boundaries stay intact.
