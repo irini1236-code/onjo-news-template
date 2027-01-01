@@ -1,6 +1,6 @@
 // v15.00: 🎬 영상판 롱폼(16:9) · 쇼츠(9:16) 분리 + 언론사별 영상판 표시 방식(video_page_mode)
 //   ① videoPageMode — 'both'(기본 · 탭) | 'wide'(롱폼만) | 'shorts'(쇼츠만), 알 수 없는 값은 'both'
-//   ② 비율 판별(SQL) = views/layout.mjs videoIsWide 와 100% 같은 결과 — orientation 우선 → video_url(/shorts/ 등) → 나머지 쇼츠
+//   ② 비율 판별(SQL) — 명시적 쇼츠 신호(shorts 계열 orientation · /shorts/ · youtube.com/shorts · #shorts)만 쇼츠, 나머지 영상 기사는 모두 롱폼(16:9)
 //   ③ store.mediaShapeCounts / mediaArticles(shape) / countMediaArticles(shape) — 한 번 집계로 전체·롱폼·쇼츠 건수
 //   ④ videoTemplateCard shape — wide 카드(data-video-card · 16:9 · 배지 ‘영상’) / shorts 카드(data-shorts-card · 9:16 · 배지 ‘쇼츠’)
 //   ⑤ E2E /category/video · /videos(301): both 모드 탭 [전체] [롱폼 (16:9)] [쇼츠 (9:16)] + 건수 배지 · ?type=all|wide|shorts 필터
@@ -61,7 +61,7 @@ const SHORT_CASES = [
   [9, 'video', 'https://www.youtube.com/watch?v=HHHHHHHHHHH', '9:16'],     // 9:16 → shorts
   [10, 'video', 'https://www.youtube.com/embed/IIIIIIIIIII', 'vertical'],  // vertical → shorts
   [11, 'news', 'https://cdn.example/reel.mp4#shorts', ''],                 // #shorts → shorts
-  [12, 'video', '', ''],                                                   // 영상 주소 없는 옛 ‘video’ 기사 → shorts (기존 쇼츠 배지)
+  [12, 'video', '', ''],                                                   // 영상 주소 없는 옛 ‘video’ 기사 → 롱폼(16:9) 기본값(쇼츠로 몰지 않는다)
   [13, 'video', 'https://www.youtube.com/shorts/JJJJJJJJJJJ', 'wide'],     // orientation wide 가 URL 보다 우선 → wide
   [14, 'video', 'https://example.com/16x9-clip', ''],                      // 16x9 in url → wide
   [15, 'news', '', ''],                                                    // 영상 아님(범위 밖)
@@ -69,12 +69,22 @@ const SHORT_CASES = [
 SHORT_CASES.forEach(([id, type, url, orient], i) => {
   insU.run(id, `비율 시험 ${id}`, '<p>본문</p>', 'published', null, `2027-01-01T00:${String(i).padStart(2, '0')}:00.000Z`, U_NOW, U_NOW, type, url, orient, 0);
 });
-// JS(layout.videoIsWide) 기준 기대 집합 — SQL(store) 결과와 같아야 한다
+// 명시적 쇼츠 신호 기준 기대 집합 — SQL(store) 결과와 같아야 한다
 const inScope = SHORT_CASES.filter(([, type, url]) => type === 'video' || String(url).trim() !== '');
-const expectedWide = inScope.filter(([id, type, url, orient]) => videoIsWide({ id, article_type: type, video_url: url, video_orientation: orient })).map(([id]) => id).sort((a, b) => a - b);
-const expectedShorts = inScope.filter(([id, type, url, orient]) => !videoIsWide({ id, article_type: type, video_url: url, video_orientation: orient })).map(([id]) => id).sort((a, b) => a - b);
-assert.deepEqual(expectedWide, [1, 2, 3, 4, 5, 6, 13, 14], 'JS 기준 wide');
-assert.deepEqual(expectedShorts, [7, 8, 9, 10, 11, 12], 'JS 기준 shorts + 영상 주소 없는 옛 video 기사');
+const EXPW = new Set(['wide', '16:9', '16/9', 'horizontal']);
+const EXPS = new Set(['shorts', '9:16', '9/16', 'vertical']);
+const isShortsByRule = (o, u) => {
+  const oo = String(o || '').trim().toLowerCase();
+  const uu = String(u || '');
+  if (EXPS.has(oo)) return true;
+  if (EXPW.has(oo)) return false;
+  return /\/shorts\/|youtube\.com\/shorts|#shorts/i.test(uu);
+};
+const expectedShorts = inScope.filter(([id, type, url, orient]) => isShortsByRule(orient, url)).map(([id]) => id).sort((a, b) => a - b);
+const expectedWide = inScope.filter(([id, type, url, orient]) => !isShortsByRule(orient, url)).map(([id]) => id).sort((a, b) => a - b);
+assert.deepEqual(expectedShorts, [7, 8, 9, 10, 11], '명시 쇼츠 신호만 쇼츠');
+assert.deepEqual(expectedWide, [1, 2, 3, 4, 5, 6, 12, 13, 14], '나머지 영상 기사는 모두 롱폼(16:9) — 영상 주소 없는 옛 video 기사·mp4 포함');
+assert.equal(videoIsWide({ article_type: 'video', video_url: 'https://www.youtube.com/watch?v=AAAAAAAAAAA', video_orientation: '' }), true, 'layout.videoIsWide 기존 헬퍼는 그대로 보존');
 assert.deepEqual([...expectedWide, ...expectedShorts].sort((a, b) => a - b), inScope.map(([id]) => id).sort((a, b) => a - b), 'wide ↔ shorts 빠짐없이 이분법');
 
 const sc = store.mediaShapeCounts(udb, U_NOW);
@@ -83,8 +93,8 @@ assert.equal(sc.wide, expectedWide.length, 'mediaShapeCounts.wide');
 assert.equal(sc.shorts, expectedShorts.length, 'mediaShapeCounts.shorts');
 assert.equal(sc.wide + sc.shorts, sc.total, 'wide + shorts = total');
 const idsOf = (rows) => rows.map((r) => Number(r.id)).sort((a, b) => a - b);
-assert.deepEqual(idsOf(store.mediaArticles(udb, U_NOW, { shape: 'wide', limit: 50 })), expectedWide, 'mediaArticles wide == videoIsWide');
-assert.deepEqual(idsOf(store.mediaArticles(udb, U_NOW, { shape: 'shorts', limit: 50 })), expectedShorts, 'mediaArticles shorts == !videoIsWide');
+assert.deepEqual(idsOf(store.mediaArticles(udb, U_NOW, { shape: 'wide', limit: 50 })), expectedWide, 'mediaArticles wide == 명시 쇼츠가 아닌 모든 영상 기사');
+assert.deepEqual(idsOf(store.mediaArticles(udb, U_NOW, { shape: 'shorts', limit: 50 })), expectedShorts, 'mediaArticles shorts == 명시 쇼츠 신호');
 assert.equal(store.countMediaArticles(udb, U_NOW, { shape: 'wide' }), expectedWide.length, 'countMediaArticles wide');
 assert.equal(store.countMediaArticles(udb, U_NOW, { shape: 'shorts' }), expectedShorts.length, 'countMediaArticles shorts');
 assert.equal(store.countMediaArticles(udb, U_NOW), inScope.length, 'shape 없으면 기존 전체');
@@ -129,7 +139,7 @@ for (const m of ['videoPageMode', 'mediaShapeCounts', "shape: 'wide'", "shape: '
 const homeSrc = read('src/views/home.mjs');
 assert.ok(homeSrc.includes("mode === 'shorts'") && homeSrc.includes('d.videoMode'), 'home: 영상 섹션 표시 방식 반영');
 const storeSrc = read('src/store.mjs');
-assert.ok(storeSrc.includes('mediaShapeCounts') && storeSrc.includes('VIDEO_WIDE_SQL') && storeSrc.includes('videoShapeSql'), 'store: 비율 필터');
+assert.ok(storeSrc.includes('mediaShapeCounts') && storeSrc.includes('VIDEO_SHORTS_SQL') && storeSrc.includes('VIDEO_WIDE_SQL') && storeSrc.includes('videoShapeSql'), 'store: 비율 필터');
 const admViewSrc = read('src/views/admin.mjs');
 assert.ok(admViewSrc.includes('name="video_page_mode"') && admViewSrc.includes('VIDEO_PAGE_MODES') && admViewSrc.includes('영상판 표시 방식'), 'admin view: 영상판 표시 방식 select');
 const admRouteSrc = read('src/routes/admin.mjs');
@@ -185,11 +195,12 @@ const IDS = {
   add(IDS.W6, 'v1500 롱폼 영상 여섯', { url: 'https://cdn.example/v1500-wide-clip.mp4', min: 595 });
   add(IDS.E1, 'v1500 롱폼 엠바고 해제', { url: 'https://www.youtube.com/watch?v=WIDE0000007', min: 590, status: 'embargo', embargo: ago(580) });
   // 쇼츠(9:16) 15 — S1 이 가장 최신, S15 가 가장 오래됐다(쇼츠가 롱폼보다 앞에 온다)
+  // 쇼츠 14 — S1 이 가장 최신, S15 가 가장 오래됐다(205 는 제목만 video 이고 영상 주소가 없어 롱폼으로 분류)
   add(IDS.S1, 'v1500 쇼츠 원', { url: 'https://www.youtube.com/shorts/SHORT000001', min: 500 });
   add(202, 'v1500 쇼츠 둘', { url: 'https://www.youtube.com/watch?v=SHORT000002', orient: 'shorts', min: 501 });
   add(203, 'v1500 쇼츠 셋', { url: 'https://www.youtube.com/watch?v=SHORT000003', orient: '9:16', min: 502 });
   add(204, 'v1500 쇼츠 넷', { type: 'news', url: 'https://cdn.example/v1500-reel.mp4#shorts', main: 1, min: 503 });
-  add(205, 'v1500 쇼츠 다섯 — 영상 주소 없는 옛 video 기사', { min: 504 });
+  add(205, 'v1500 옛 video 기사 — 영상 주소 없음(롱폼으로 분류)', { min: 504 });
   add(206, 'v1500 쇼츠 여섯', { url: 'https://www.youtube.com/embed/SHORT000006', orient: 'vertical', min: 505 });
   for (let i = 7; i <= 15; i += 1) add(200 + i, `v1500 쇼츠 ${i}`, { url: `https://www.youtube.com/shorts/SHORT0000${String(i).padStart(2, '0')}`, min: 500 + (i - 1) });
   // 영상 아님 · 다른 카테고리 롱폼(가장 오래됨) · 미래 엠바고
@@ -284,8 +295,8 @@ try {
   assert.ok(r.html.includes('롱폼 (16:9)') && r.html.includes('쇼츠 (9:16)'), '탭 이름 롱폼 (16:9) / 쇼츠 (9:16)');
   const tabsHtml = r.html.slice(r.html.indexOf('<nav class="vt-tabs"'), r.html.indexOf('</nav>', r.html.indexOf('<nav class="vt-tabs"')));
   assert.ok(tabsHtml.includes('data-vt-tab="all"') && /data-vt-tab="all"[^>]*>전체 <span class="vt-tab-count">23<\/span>/.test(tabsHtml), '전체 탭 건수 23');
-  assert.ok(/data-vt-tab="wide"[^>]*>롱폼 \(16:9\) <span class="vt-tab-count">8<\/span>/.test(tabsHtml), '롱폼 탭 건수 8');
-  assert.ok(/data-vt-tab="shorts"[^>]*>쇼츠 \(9:16\) <span class="vt-tab-count">15<\/span>/.test(tabsHtml), '쇼츠 탭 건수 15');
+  assert.ok(/data-vt-tab="wide"[^>]*>롱폼 \(16:9\) <span class="vt-tab-count">9<\/span>/.test(tabsHtml), '롱폼 탭 건수 9');
+  assert.ok(/data-vt-tab="shorts"[^>]*>쇼츠 \(9:16\) <span class="vt-tab-count">14<\/span>/.test(tabsHtml), '쇼츠 탭 건수 14');
   assert.ok(/aria-current="page"[^>]*data-vt-tab="all"|data-vt-tab="all"[^>]*aria-current="page"/.test(tabsHtml) && tabsHtml.includes('vt-tab is-active'), '전체 탭 활성');
   assert.ok(r.html.includes('video-mode-both') && r.html.includes('video-tab-all'), 'body class 표시 방식·탭');
   assert.ok(desc(r.html).includes('23') && desc(r.html).includes('영상 뉴스'), '전체 건수 안내: ' + desc(r.html));
@@ -304,9 +315,10 @@ try {
   const featId = Number((r.html.match(/<section class="vt-feature" data-video-feature data-article-id="(\d+)"/) || [])[1]);
   assert.equal(featId, IDS.E1, '대표 플레이어 = 최신 롱폼(E1) — 쇼츠를 16:9 시어터에 넣지 않는다');
   assert.ok(!r.html.includes('video-embed is-shorts'), '대표 플레이어에 쇼츠(is-shorts) 없음');
-  assert.deepEqual([...wideCardIds].sort((a, b) => a - b), [101, 102, 103, 104, 105, 106, IDS.WX], '롱폼 그리드 = W1~W6 + 다른 카테고리 롱폼 WX (대표 E1 제외)');
+  assert.deepEqual([...wideCardIds].sort((a, b) => a - b), [101, 102, 103, 104, 105, 106, 205, IDS.WX], '롱폼 그리드 = W1~W6 + 옛 video 기사 205 + WX (대표 E1 제외)');
   assert.equal(shortsCardIds.length, 12, '전체 탭 쇼츠 섹션 = 최신 12건');
   assert.equal(shortsCardIds[0], IDS.S1, '쇼츠 섹션 맨 앞 = 최신 쇼츠(S1)');
+  assert.ok(shortsCardIds.includes(202) && shortsCardIds.includes(206) && !shortsCardIds.includes(205), '쇼츠 섹션 = 명시 쇼츠 신호 기사만(옛 video 기사 205 제외)');
   assert.ok(shortsGridHtml.includes('vt-card-shorts') && shortsGridHtml.includes('data-video-shape="9:16"'), '쇼츠 = 9:16 세로 카드');
   assert.ok(!r.html.includes('<nav class="pagination"'), '전체 탭은 페이지 넘김 없이 섹션 앞부분만');
   assert.ok(!r.html.includes('class="vt-theater"'), 'classic 스킨에는 시어터 없음(대표 플레이어 vt-feature)');
@@ -318,9 +330,9 @@ try {
   assert.ok(/data-vt-tab="wide"[^>]*aria-current="page"|aria-current="page"[^>]*data-vt-tab="wide"/.test(r.html), 'wide 탭 aria-current');
   assert.ok(r.html.includes('data-vt-grid="wide"') && !r.html.includes('data-vt-grid="shorts"'), 'wide 탭 — 롱폼 그리드만');
   assert.ok(!r.html.includes('data-shorts-card') && !r.html.includes('data-vt-section-head'), 'wide 탭 — 쇼츠 카드·섹션 머리글 없음');
-  assert.ok(desc(r.html).includes('8') && desc(r.html).includes('롱폼'), 'wide 탭 건수 안내: ' + desc(r.html));
-  assert.equal(Number((r.html.match(/data-video-feature data-article-id="(\d+)"/) || [])[1]), IDS.E1, 'wide 탭 대표 = E1');
-  assert.deepEqual(cardIds(r.html, /data-video-card data-video-shape="16:9" data-article-id="(\d+)"/g).sort((a, b) => a - b), [101, 102, 103, 104, 105, 106, IDS.WX], 'wide 탭 그리드 = W1~W6 + WX');
+  assert.ok(desc(r.html).includes('9') && desc(r.html).includes('롱폼'), 'wide 탭 건수 안내: ' + desc(r.html));
+  assert.equal(Number((r.html.match(/data-video-feature data-article-id="(\d+)"/) || [])[1]), IDS.E1, 'wide 탭 대표 = E1(재생 가능한 롱폼)');
+  assert.deepEqual(cardIds(r.html, /data-video-card data-video-shape="16:9" data-article-id="(\d+)"/g).sort((a, b) => a - b), [101, 102, 103, 104, 105, 106, 205, IDS.WX], 'wide 탭 그리드 = W1~W6 + 205 + WX');
   const canonWide = (r.html.match(/rel="canonical" href="([^"]+)"/) || [])[1] || '';
   assert.ok(canonWide.endsWith('/category/video?type=wide'), 'canonical 에 type=wide 유지: ' + canonWide);
 
@@ -330,17 +342,18 @@ try {
   assert.ok(r.html.includes('video-tab-shorts') && r.html.includes('data-video-tabs'), 'shorts 탭 활성 · 탭 노출');
   assert.ok(!r.html.includes('data-vt-grid="wide"') && !r.html.includes('data-video-card') && !r.html.includes('vt-feature"') && !r.html.includes('class="vt-theater"'), 'shorts 탭 — 롱폼·시어터 없음');
   assert.ok(r.html.includes('data-vt-grid="shorts"') && r.html.includes('vt-card-shorts'), 'shorts 탭 — 9:16 세로 그리드');
-  assert.ok(desc(r.html).includes('15') && desc(r.html).includes('쇼츠'), 'shorts 탭 건수 안내: ' + desc(r.html));
+  assert.ok(desc(r.html).includes('14') && desc(r.html).includes('쇼츠'), 'shorts 탭 건수 안내: ' + desc(r.html));
   let ids = cardIds(r.html, /data-shorts-card data-video-shape="9:16" data-article-id="(\d+)"/g);
   assert.equal(ids.length, 12, 'shorts 1페이지 = 12장');
   assert.equal(ids[0], IDS.S1, 'shorts 최신순 맨 앞 S1');
+  assert.ok(!ids.includes(205), '영상 주소 없는 옛 video 기사는 쇼츠에 없다');
   assert.ok(r.html.includes('href="/category/video?type=shorts&amp;page=2"') || r.html.includes('href="/category/video?type=shorts&page=2"'), '페이지 넘김 링크에 type=shorts 유지');
   assert.ok(r.html.includes('video-mode-both') && r.html.includes('video-tab-shorts'), 'body class');
   const canonShorts = (r.html.match(/rel="canonical" href="([^"]+)"/) || [])[1] || '';
   assert.ok(canonShorts.endsWith('/category/video?type=shorts'), 'canonical 에 type=shorts 유지: ' + canonShorts);
   r = await getRaw('/category/video?type=shorts&page=2');
   ids = cardIds(r.html, /data-shorts-card data-video-shape="9:16" data-article-id="(\d+)"/g);
-  assert.deepEqual(ids.slice().sort((a, b) => a - b), [213, 214, 215], 'shorts 2페이지 = S13~S15 (3장)');
+  assert.deepEqual(ids.slice().sort((a, b) => a - b), [214, 215], 'shorts 2페이지 = S14~S15 (2장)');
   assert.ok(r.html.includes('video-tab-shorts'), '2페이지에서도 shorts 탭 활성');
 
   /* (d) ?type=all · 알 수 없는 type → 전체(비율별 섹션) 로 폴백 */
@@ -359,8 +372,8 @@ try {
     assert.ok(r.html.includes('data-video-tabs') && r.html.includes('href="/videos?type=wide"') && r.html.includes('href="/videos?type=shorts"'), '/videos 기본 주소로 탭');
     assert.ok(r.html.includes('data-vt-section-head="wide"') && r.html.includes('data-vt-section-head="shorts"'), '/videos 전체 = 비율별 섹션');
     // 카테고리 미지정이면 범위가 넓어 다른 카테고리 롱폼(WX)까지 포함된다(wide 8 · shorts 15 · 전체 23)
-    assert.ok(/data-vt-tab="wide"[^>]*>롱폼 \(16:9\) <span class="vt-tab-count">8<\/span>/.test(r.html), '/videos wide 8 (WX 포함)');
-    assert.ok(/data-vt-tab="shorts"[^>]*>쇼츠 \(9:16\) <span class="vt-tab-count">15<\/span>/.test(r.html), '/videos shorts 15');
+    assert.ok(/data-vt-tab="wide"[^>]*>롱폼 \(16:9\) <span class="vt-tab-count">9<\/span>/.test(r.html), '/videos wide 9 (WX 포함)');
+    assert.ok(/data-vt-tab="shorts"[^>]*>쇼츠 \(9:16\) <span class="vt-tab-count">14<\/span>/.test(r.html), '/videos shorts 14');
     assert.ok(/data-vt-tab="all"[^>]*>전체 <span class="vt-tab-count">23<\/span>/.test(r.html), '/videos 전체 23');
     r = await getRaw('/videos?type=shorts');
     assert.ok(r.html.includes('video-tab-shorts') && r.html.includes('data-vt-grid="shorts"') && !r.html.includes('data-video-card'), '/videos?type=shorts');
@@ -416,7 +429,7 @@ try {
   r = await getRaw('/category/video');
   assert.ok(r.html.includes('video-mode-wide'), 'wide 모드 body class');
   assert.ok(!r.html.includes('data-video-tabs') && !r.html.includes('data-shorts-card') && !r.html.includes('data-vt-section-head'), 'wide 모드 — 탭 숨김 · 쇼츠 0');
-  assert.ok(desc(r.html).includes('8') && desc(r.html).includes('롱폼'), 'wide 모드 — 롱폼만 8건: ' + desc(r.html));
+  assert.ok(desc(r.html).includes('9') && desc(r.html).includes('롱폼'), 'wide 모드 — 롱폼만 9건: ' + desc(r.html));
   assert.ok(r.html.includes('data-vt-grid="wide"') && r.html.includes('data-video-feature'), 'wide 모드 — 롱폼 대표+그리드');
   // ?type=shorts 도 무시하고 롱폼만
   r = await getRaw('/category/video?type=shorts');
@@ -441,11 +454,11 @@ try {
   assert.ok(r.html.includes('video-mode-shorts') && r.html.includes('video-tab-shorts'), 'shorts 모드 body class');
   assert.ok(!r.html.includes('data-video-tabs') && !r.html.includes('data-video-card') && !r.html.includes('vt-feature"') && !r.html.includes('class="vt-theater"'), 'shorts 모드 — 탭·롱폼·시어터 없음');
   assert.ok(r.html.includes('data-vt-grid="shorts"') && r.html.includes('vt-card-shorts') && !r.html.includes('data-vt-section-head'), 'shorts 모드 — 9:16 세로 그리드만(섹션 머리글 없음)');
-  assert.ok(desc(r.html).includes('15') && desc(r.html).includes('쇼츠'), 'shorts 모드 — 쇼츠 15건: ' + desc(r.html));
+  assert.ok(desc(r.html).includes('14') && desc(r.html).includes('쇼츠'), 'shorts 모드 — 쇼츠 14건: ' + desc(r.html));
   assert.equal(cardIds(r.html, /data-shorts-card data-video-shape="9:16" data-article-id="(\d+)"/g).length, 12, 'shorts 모드 1페이지 12장');
   assert.ok(r.html.includes('href="/category/video?page=2"'), 'shorts 모드 페이지 넘김(탭 없음 → type 없이 page)');
   r = await getRaw('/category/video?page=2');
-  assert.deepEqual(cardIds(r.html, /data-shorts-card data-video-shape="9:16" data-article-id="(\d+)"/g).sort((a, b) => a - b), [213, 214, 215], 'shorts 모드 2페이지 = S13~S15');
+  assert.deepEqual(cardIds(r.html, /data-shorts-card data-video-shape="9:16" data-article-id="(\d+)"/g).sort((a, b) => a - b), [214, 215], 'shorts 모드 2페이지 = S14~S15');
   r = await getRaw('/category/video?type=wide');
   assert.ok(r.html.includes('video-mode-shorts') && r.html.includes('data-vt-grid="shorts"') && !r.html.includes('data-video-card'), 'shorts 모드에서는 ?type=wide 도 무시');
   // 홈 영상 섹션 — shorts 모드: 유튜브 ID가 있어도 9:16 쇼츠 카드로만

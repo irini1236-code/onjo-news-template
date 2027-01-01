@@ -162,19 +162,19 @@ function mediaScopeSql(flag, categoryIds) {
   return { sql: `(${ors.join(' OR ')})`, params };
 }
 
-// v15.00: 영상 비율(롱폼 16:9 ↔ 쇼츠 9:16) 구분 — views/layout.mjs 의 videoIsWide 와 같은 기준을 SQL 로 옮긴 것.
-//   우선순위: video_orientation(wide/16:9/16/9/horizontal ↔ shorts/9:16/9/16/vertical)
-//           → video_url(/shorts/ · youtube.com/shorts · #shorts ↔ youtube watch/embed/live · youtu.be · wide/landscape/16x9).
-//   어디에도 해당하지 않으면(예: 영상 주소 없이 article_type='video' 만 있는 옛 기사) 쇼츠로 본다 — 기존 쇼츠 배지와 같은 기준.
+// v15.00: 영상 비율(롱폼 16:9 ↔ 쇼츠 9:16) 구분 — 명시적 쇼츠 신호가 있을 때만 쇼츠, 나머지 영상 기사는 모두 롱폼.
+//   쇼츠 = ① video_orientation 이 shorts 계열(shorts·9:16·9/16·vertical)  또는
+//          ② video_orientation 이 wide 계열(wide·16:9·16/9·horizontal)이 아니면서 video_url 이 /shorts/ · youtube.com/shorts · #shorts.
+//   그 밖(롱폼 orientation · youtube watch/embed/live · youtu.be · mp4 · 영상 주소 없는 옛 영상 기사)은 롱폼(16:9)으로 본다.
 //   기존 컬럼만 읽는다(스키마·인덱스 변경 0 · mediaArticles 와 같은 범위 위에 조건만 더한다).
 const VIDEO_ORIENT_WIDE_SQL = "LOWER(TRIM(COALESCE(a.video_orientation,''))) IN ('wide','16:9','16/9','horizontal')";
 const VIDEO_ORIENT_SHORTS_SQL = "LOWER(TRIM(COALESCE(a.video_orientation,''))) IN ('shorts','9:16','9/16','vertical')";
 const VIDEO_URL_SHORTS_SQL = "(LOWER(COALESCE(a.video_url,'')) LIKE '%/shorts/%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%youtube.com/shorts%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%#shorts%')";
-const VIDEO_URL_WIDE_SQL = "(LOWER(COALESCE(a.video_url,'')) LIKE '%youtube.com/watch?v=%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%youtube.com/embed/%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%youtube.com/live/%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%youtu.be/%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%wide%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%landscape%' OR LOWER(COALESCE(a.video_url,'')) LIKE '%16x9%')";
-const VIDEO_WIDE_SQL = `(CASE WHEN ${VIDEO_ORIENT_WIDE_SQL} THEN 1 WHEN ${VIDEO_ORIENT_SHORTS_SQL} THEN 0 WHEN ${VIDEO_URL_SHORTS_SQL} THEN 0 WHEN ${VIDEO_URL_WIDE_SQL} THEN 1 ELSE 0 END = 1)`;
+const VIDEO_SHORTS_SQL = `((${VIDEO_ORIENT_SHORTS_SQL}) OR (NOT ${VIDEO_ORIENT_WIDE_SQL} AND ${VIDEO_URL_SHORTS_SQL}))`;
+const VIDEO_WIDE_SQL = `(NOT ${VIDEO_SHORTS_SQL})`;
 function videoShapeSql(shape) {
   if (shape === 'wide') return ` AND ${VIDEO_WIDE_SQL}`;
-  if (shape === 'shorts') return ` AND NOT ${VIDEO_WIDE_SQL}`;
+  if (shape === 'shorts') return ` AND ${VIDEO_SHORTS_SQL}`;
   return '';
 }
 

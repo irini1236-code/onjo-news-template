@@ -136,9 +136,10 @@ export function photoCard(a, { tall = false } = {}) {
 function videoGallery({ videos = [], variant = 'classic', kind = 'video', mode = '' } = {}) {
   // 영상은 16:9 가로 카드(.video-card.is-wide)와 9:16 세로 쇼츠(.shorts-card)를 구분해 렌더링한다.
   // v14.14: 유튜브 ID가 있는 기사(유튜브 iframe 뉴스 포함)는 가로 영상 카드로 보여 준다.
-  // v15.00: 영상판 표시 방식이 'shorts'(쇼츠만)면 모두 9:16 세로 쇼츠 카드로 보여 준다.
+  // v15.00: 영상판 표시 방식이 'shorts'(쇼츠만)면 모두 9:16 세로 쇼츠 카드로, 'wide'(롱폼만)면 모두 16:9 가로 카드로 보여 준다('both' 는 기존 그대로).
   const forceShorts = mode === 'shorts';
-  const cards = videos.map((a) => (!forceShorts && (videoIsWide(a) || articleYoutubeId(a)) ? videoCard(a) : shortsCard(a))).join('');
+  const forceWide = mode === 'wide';
+  const cards = videos.map((a) => ((forceWide || (!forceShorts && (videoIsWide(a) || articleYoutubeId(a))) ? videoCard(a) : shortsCard(a)))).join('');
   if (!cards) return '';
   return `<div class="media-strip" data-media-strip data-media-kind="${esc(kind)}">
       <div class="media-track media-${variant}" data-drag-scroll data-media-track>${cards}</div>
