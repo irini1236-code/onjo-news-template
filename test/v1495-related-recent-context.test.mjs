@@ -178,7 +178,7 @@ const aSelf = addArt('세종시 보통교부세 자기 기사', { published_at: 
   const fake = async (url, opts) => {
     captured = JSON.parse(opts.body);
     const content = JSON.stringify({ title: '세종시, 보통교부세 편성 발표', subtitle: '', ai_summary: '요약', body: '세종시가 1월 2일 보통교부세 편성 방안을 발표했다.', tags: '세종시', image_caption: '세종시청', image_credit: '세종시' });
-    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) };
+    return { ok: true, status: 200, json: async () => ({ model: 'gpt-6-luna', choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 200, total_tokens: 300 } }) };
   };
   const gen = await generateArticleDraft({ source: src, type: 'straight', siteName: '굿뉴스365', env: { OPENAI_API_KEY: 'sk-test' }, fetchImpl: fake, relatedArticles });
   assert.equal(gen.ok, true);
@@ -237,7 +237,7 @@ function mockReq({ headers = {}, body = '', method = 'POST' } = {}) {
   globalThis.fetch = async (url, opts) => {
     aiBodies.push(JSON.parse(opts.body));
     const content = JSON.stringify({ title: '세종시, 보통교부세 편성 발표', subtitle: '', ai_summary: '요약', body: '세종시가 1월 2일 보통교부세 편성 방안을 발표했다.', tags: '세종시', image_caption: '세종시청', image_credit: '' });
-    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) };
+    return { ok: true, status: 200, json: async () => ({ model: 'gpt-6-luna', choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 200, total_tokens: 300 } }) };
   };
 
   // (a) 관련 기사 없이 호출 → 맥락 블록 없음 · related_context 빈 배열

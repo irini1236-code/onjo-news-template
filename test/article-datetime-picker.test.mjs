@@ -254,7 +254,7 @@ try {
 
   /* O) 화면 캐시 버스터 · api.mjs 무변경 */
   const adminViewSrc = readFileSync(new URL('../src/views/admin.mjs', import.meta.url), 'utf8');
-  assert.ok(adminViewSrc.includes('/assets/admin.css?v=41'), 'admin.css?v=41');
+  assert.ok(adminViewSrc.includes('/assets/admin.css?v=42'), 'admin.css?v=42');
   const apiSrc = readFileSync(new URL('../src/routes/api.mjs', import.meta.url), 'utf8');
   assert.ok(!apiSrc.includes('published_at_input') && !apiSrc.includes('kstInputToIso'), 'api.mjs 는 이 기능으로 변경되지 않음');
 } finally {

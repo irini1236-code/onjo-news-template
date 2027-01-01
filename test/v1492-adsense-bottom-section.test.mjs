@@ -16,7 +16,7 @@ const cssSrc = read('src/public/admin.css');
 assert.ok(adminViewSrc.includes('data-banner-group="normal"') && adminViewSrc.includes('data-banner-group="protected"'), 'banners page has normal + protected banner groups');
 assert.ok(adminViewSrc.includes('normalBanners = banners.filter') && adminViewSrc.includes('protectedBanners = banners.filter'), 'banners are split by isProtectedAdBanner');
 assert.ok(adminViewSrc.includes('🔒 애드센스 수익광고 보호') && adminViewSrc.includes('손댈 일 거의 없음'), 'protected section heading');
-assert.ok(adminViewSrc.includes('admin.css?v=41'), 'admin.css cache version bumped to v35');
+assert.ok(adminViewSrc.includes('admin.css?v=42'), 'admin.css cache version bumped to v35');
 assert.ok(cssSrc.includes('.adm-card[data-banner-group="protected"]'), 'admin.css styles the protected section');
 assert.ok(adminViewSrc.indexOf('data-banner-group="normal"') < adminViewSrc.indexOf('data-banner-group="protected"'), 'protected section is rendered after the normal one');
 

@@ -164,7 +164,7 @@ const sampleAiJson = JSON.stringify({
   image_credit: '세종시',
 });
 function openaiRes(content = sampleAiJson) {
-  return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) };
+  return { ok: true, status: 200, json: async () => ({ model: 'gpt-6-luna', choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 120, completion_tokens: 240, total_tokens: 360 } }) };
 }
 function geminiRes(text = sampleAiJson) {
   return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) };
@@ -476,7 +476,7 @@ function mockReq({ headers = {}, body = '' } = {}) {
   const api = read('src/routes/api.mjs');
   assert.ok(api.includes('export async function adminAiDraft') && api.includes('getSessionUser(db, req)') && api.includes('checkCsrf(user,'));
   const views = read('src/views/admin.mjs');
-  assert.ok(views.includes("admin.css?v=41") && views.includes("admin.js?v=27"));
+  assert.ok(views.includes("admin.css?v=42") && views.includes("admin.js?v=27"));
 }
 
 

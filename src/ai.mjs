@@ -357,26 +357,37 @@ export function aiConfigured(env = process.env) {
   return !!(k.openai || k.gemini);
 }
 
+// v15.17: 신규 OpenAI 모델(gpt-6-luna) 요청 계약 — reasoning_effort:'none' · max_completion_tokens(충분히) · JSON 응답 · finish_reason==='stop' 검증.
+//   · OPENAI_MODEL 을 legacy 모델명(예: gpt-4o-mini)으로 명시 override 한 경우엔 예전 요청(temperature 0.2 · max_tokens 없음) 그대로 둔다.
+//   · 실제 응답의 model·usage 를 함께 돌려주어 호출부가 기록할 수 있게 한다(응답에 model 이 없으면 요청 모델명으로 폴백).
+export const OPENAI_DRAFT_MAX_COMPLETION_TOKENS = 4096;
+export function isGpt6LunaModel(model) { return /^gpt-6-luna(?:$|[-.])/i.test(String(model || '').trim()); }
+export function isGptTranscribeModel(model) { return /^gpt-transcribe(?:$|[-.])/i.test(String(model || '').trim()); }
+
 async function callOpenAI(key, { system, user }, env, fetchImpl, timeoutMs) {
   const base = String((env && env.OPENAI_BASE_URL) || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
   const model = String((env && env.OPENAI_MODEL) || 'gpt-6-luna').trim();
+  const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
+  const modern = isGpt6LunaModel(model);
+  const payload = modern
+    ? { model, reasoning_effort: 'none', max_completion_tokens: OPENAI_DRAFT_MAX_COMPLETION_TOKENS, response_format: { type: 'json_object' }, messages }
+    : { model, temperature: 0.2, response_format: { type: 'json_object' }, messages };
   const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined;
   const res = await fetchImpl(`${base}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
-    body: JSON.stringify({
-      model,
-      temperature: 0.2,
-      response_format: { type: 'json_object' },
-      messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-    }),
+    body: JSON.stringify(payload),
     signal,
   });
   if (!res || !res.ok) throw new Error(`openai_http_${res ? res.status : 'error'}`);
   const data = await res.json();
-  const text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+  const choice = data && data.choices && data.choices[0];
+  const text = choice && choice.message && choice.message.content;
   if (!text) throw new Error('openai_empty');
-  return { text: String(text), model };
+  if (modern && choice.finish_reason !== 'stop') throw new Error(`openai_finish_${choice && choice.finish_reason ? choice.finish_reason : 'missing'}`);
+  const servedModel = (data && typeof data.model === 'string' && data.model.trim()) ? data.model.trim() : model;
+  const usage = (data && data.usage && typeof data.usage === 'object') ? data.usage : null;
+  return { text: String(text), model: servedModel, usage };
 }
 
 async function callGemini(key, { system, user }, env, fetchImpl, timeoutMs) {
@@ -554,7 +565,7 @@ export async function generateArticleDraft({ source, type = 'straight', siteName
         const sq = (x) => String(x || '').replace(/\s+/g, '');
         if (!sq(source).includes(sq(draft.image_credit))) draft.image_credit = '';
       }
-      return { ok: true, provider: a.provider, model: r.model, type: prompt.type, draft };
+      return { ok: true, provider: a.provider, model: r.model, type: prompt.type, draft, usage: r.usage || null };
     } catch (err) {
       details.push(`${a.provider}:${err && err.message ? err.message : 'error'}`);
     }
@@ -611,7 +622,7 @@ export async function generateArticleSummary({source,env=process.env,fetchImpl=g
     if(!summary||summary.length>AI_SUMMARY_MAX_CHARS||/[\r\n<>]/.test(summary))return {ok:false,error:'invalid_summary'};
     const nums=s=>new Set((s.match(/\d[\d,]*(?:\.\d+)?/g)||[]).map(x=>x.replace(/,/g,'')));const originalNums=nums(String(source||''));
     if([...nums(summary)].some(x=>!originalNums.has(x)))return {ok:false,error:'invalid_summary'};
-    return {ok:true,summary};
+    return {ok:true,summary,model:r.model,usage:r.usage||null};
   }catch{return {ok:false,error:'ai_failed'};}
 }
 
@@ -645,10 +656,13 @@ export async function transcribeAudio({ data, filename = '', ext = 'mp3', env = 
       run: async () => {
         const base = String((env && env.OPENAI_BASE_URL) || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
         const model = String((env && env.OPENAI_TRANSCRIBE_MODEL) || 'gpt-transcribe').trim();
+        // v15.17: gpt-transcribe 계약 — 언어는 languages[] 배열 + JSON 응답. legacy(whisper-1 등 명시 override)는 기존 language 파라미터 유지.
+        const modernTranscribe = isGptTranscribeModel(model);
         const fd = new FormData();
         fd.append('file', new Blob([buf], { type: mime }), name);
         fd.append('model', model);
-        fd.append('language', 'ko');
+        if (modernTranscribe) fd.append('languages[]', 'ko');
+        else fd.append('language', 'ko');
         fd.append('response_format', 'json');
         const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined;
         const res = await fetchImpl(`${base}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${keys.openai}` }, body: fd, signal });
@@ -656,7 +670,8 @@ export async function transcribeAudio({ data, filename = '', ext = 'mp3', env = 
         const data = await res.json();
         const text = String((data && data.text) || '').trim();
         if (!text) throw new Error('openai_empty');
-        return { text, model, provider: 'openai' };
+        const servedModel = (data && typeof data.model === 'string' && data.model.trim()) ? data.model.trim() : model;
+        return { text, model: servedModel, provider: 'openai', usage: (data && data.usage && typeof data.usage === 'object') ? data.usage : null };
       },
     });
   }
@@ -692,7 +707,7 @@ export async function transcribeAudio({ data, filename = '', ext = 'mp3', env = 
   for (const a of attempts) {
     try {
       const r = await a.run();
-      return { ok: true, provider: r.provider, model: r.model, text: r.text };
+      return { ok: true, provider: r.provider, model: r.model, text: r.text, usage: r.usage || null };
     } catch (err) { details.push(`${a.provider}:${err && err.message ? err.message : 'error'}`); }
   }
   return { ok: false, error: 'transcribe_failed', message: '녹음파일 전사에 실패했습니다. 잠시 후 다시 시도해 주세요.', detail: details.join(' / ') };

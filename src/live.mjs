@@ -55,10 +55,12 @@ export function normalizeLiveChannelId(v) {
 // v15.16: 🔴 LIVE ON AIR — 방송 중 살아 움직이는 표시(파동 링 + 전파 물결 SVG).
 //  · 홈 독자용 LIVE 배너/슬림 띠 + 관리자 LIVE ON 상태가 같은 아이콘을 쓴다.
 //  · 순수 장식(aria-hidden) · CSS transform/opacity 애니메이션만 사용(GPU) · prefers-reduced-motion 에서 정지.
-/** 방송 전파(와이파이) 물결 아이콘 — 가운데 점 + 좌우 아크 3겹(안쪽→바깥쪽 순서로 밝아졌다 흐려짐, CSS @keyframes live-wave) */
+// v15.17: 점 중복 제거 — 파동 링(live-wave-ring 2겹)을 전파 물결 SVG 가운데 점(live-wave-core)과 같은 중심에 두어
+//          ‘점 + 링 + 아크’가 한 세트(아이콘 1개)로 보이게 한다. 별도 빨간 도트(.live-dot)와 앞의 🔴 이모지는 쓰지 않는다.
+/** 방송 전파(와이파이) 물결 아이콘 — 가운데 점(여기서 파동 링 2겹이 퍼져 나감) + 좌우 아크 3겹(안쪽→바깥쪽 순서로 밝아졌다 흐려짐, CSS @keyframes live-wave) */
 export function liveWavesSvg(extraClass = '') {
   const cls = extraClass ? `live-waves ${extraClass}` : 'live-waves';
-  return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle class="live-wave-core" cx="12" cy="12" r="2.3"></circle><path class="live-wave live-wave-1" d="M8.4 8.4a5.1 5.1 0 0 0 0 7.2M15.6 8.4a5.1 5.1 0 0 1 0 7.2"></path><path class="live-wave live-wave-2" d="M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13"></path><path class="live-wave live-wave-3" d="M2.6 2.6a13.3 13.3 0 0 0 0 18.8M21.4 2.6a13.3 13.3 0 0 1 0 18.8"></path></svg>`;
+  return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle class="live-wave-ring live-wave-ring-1" cx="12" cy="12" r="2.6"></circle><circle class="live-wave-ring live-wave-ring-2" cx="12" cy="12" r="2.6"></circle><circle class="live-wave-core" cx="12" cy="12" r="2.6"></circle><path class="live-wave live-wave-1" d="M8.4 8.4a5.1 5.1 0 0 0 0 7.2M15.6 8.4a5.1 5.1 0 0 1 0 7.2"></path><path class="live-wave live-wave-2" d="M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13"></path><path class="live-wave live-wave-3" d="M2.6 2.6a13.3 13.3 0 0 0 0 18.8M21.4 2.6a13.3 13.3 0 0 1 0 18.8"></path></svg>`;
 }
 
 /** 방송 제목 — 1줄로 정리(줄바꿈 제거) · 최대 60자 · 비우면 '현장 생중계' */

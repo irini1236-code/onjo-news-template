@@ -3,7 +3,7 @@
 //   ② 뉴스 4열(region_grid)·오피니언·포토·많이 본 뉴스·굿라이프 등 다른 판은 회색 판(#F6F8FB) 그대로
 //   ③ 밴드 안 사이드바 카드(기획·특집 틴트 카드 · 많이 본 뉴스 · 제보 박스)는 연한 테두리(1px #E6EAF2) + 흰/틴트 바탕 유지
 //   ④ 48px 공통 간격(--home-band-gap) · v15.01 2단 배치(1fr 300px · gap 36px) 그대로
-//   ⑤ style.css?v=85
+//   ⑤ style.css?v=86
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
@@ -11,7 +11,7 @@ const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'ut
 
 /* 1) 캐시 버스터 */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=85'), 'layout: style.css?v=85');
+assert.ok(layoutSrc.includes('/assets/style.css?v=86'), 'layout: style.css?v=86');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=76'), 'layout: v76 제거');
 
 const css = read('src/public/style.css');
@@ -48,4 +48,4 @@ assert.ok(css.includes('.home-feed .home-modules { gap: var(--home-band-gap); }'
 assert.ok(css.includes('.home-feed .home-band-main { gap: var(--home-band-gap); }'), 'v15.03: 밴드 본문 간격 유지');
 assert.ok(css.includes('.home-band { display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 36px; align-items: stretch; }'), 'v15.01 2단 밴드 배치 유지');
 
-console.log('PASS: v15.03 탑뉴스·현장n이슈 2단 밴드 회색 판 제거 — 흰 바탕 전체 폭 · 사이드바 카드 테두리 유지 · style.css?v=85');
+console.log('PASS: v15.03 탑뉴스·현장n이슈 2단 밴드 회색 판 제거 — 흰 바탕 전체 폭 · 사이드바 카드 테두리 유지 · style.css?v=86');

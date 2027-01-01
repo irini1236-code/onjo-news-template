@@ -2829,21 +2829,21 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .live-card { position: relative; display: grid; grid-template-columns: minmax(170px, 232px) minmax(0, 1fr); gap: 14px; align-items: center; padding: 14px 16px; border: 1px solid #fecaca; border-radius: 16px; background: linear-gradient(180deg, #fff6f6 0%, #fff 72%); box-shadow: 0 10px 24px -18px rgba(185, 28, 28, .45); }
 .live-info { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .live-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.live-badge { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 800; letter-spacing: -.01em; color: #b91c1c; white-space: nowrap; }
-/* v15.16: 🔴 LIVE ON AIR — 빨간 도트에서 바깥으로 퍼지는 파동 링(1.6s) + 전파 물결 아이콘(안쪽→바깥쪽 순차 점멸). transform/opacity만 사용(GPU) */
-.live-badge .live-dot { position: relative; box-shadow: 0 0 0 2px rgba(239, 68, 68, .2); animation: none; }
-.live-badge .live-dot::before, .live-badge .live-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #ef4444; pointer-events: none; animation: live-ring 1.6s cubic-bezier(.22, .61, .36, 1) infinite; will-change: transform, opacity; }
-.live-badge .live-dot::before { animation-delay: .8s; }
-@keyframes live-ring { 0% { transform: scale(1); opacity: .9; } 70%, 100% { transform: scale(3); opacity: 0; } }
-.live-waves { display: inline-block; flex: none; width: 16px; height: 16px; vertical-align: middle; overflow: visible; color: currentColor; }
+.live-badge { display: inline-flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 800; letter-spacing: -.01em; color: #b91c1c; white-space: nowrap; }
+/* v15.16: 🔴 LIVE ON AIR — 파동 링(1.6s) + 전파 물결 아이콘(안쪽→바깥쪽 순차 점멸). transform/opacity만 사용(GPU)
+   v15.17: 점 중복 제거 — 별도 빨간 도트·🔴 이모지 없이 전파 물결 SVG 하나가 방송 표시(가운데 점에서 링이 퍼져 나감) */
+.live-waves { display: inline-block; flex: none; width: 18px; height: 18px; vertical-align: middle; overflow: visible; color: currentColor; }
 .live-waves .live-wave { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 .live-waves .live-wave-core { fill: currentColor; }
+.live-waves .live-wave-ring { fill: currentColor; transform-box: fill-box; transform-origin: center; opacity: 0; animation: live-ring 1.6s cubic-bezier(.22, .61, .36, 1) infinite; will-change: transform, opacity; }
+.live-waves .live-wave-ring-2 { animation-delay: .8s; }
+@keyframes live-ring { 0% { transform: scale(1); opacity: .9; } 70%, 100% { transform: scale(1.9); opacity: 0; } }
 .live-waves .live-wave-1 { animation: live-wave 1.6s ease-in-out infinite; }
 .live-waves .live-wave-2 { animation: live-wave 1.6s ease-in-out -1.38s infinite; }
 .live-waves .live-wave-3 { animation: live-wave 1.6s ease-in-out -1.16s infinite; }
 @keyframes live-wave { 0%, 55%, 100% { opacity: .22; } 18%, 36% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .live-badge .live-dot::before, .live-badge .live-dot::after { animation: none; opacity: 0; }
+  .live-waves .live-wave-ring { animation: none; opacity: 0; }
   .live-waves .live-wave { animation: none; opacity: 1; }
 }
 .live-title { font-size: 17px; line-height: 1.35; font-weight: 800; color: var(--ink); letter-spacing: -.02em; overflow-wrap: anywhere; }
@@ -2861,7 +2861,7 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .live-banner.is-collapsed .live-bar { display: flex; align-items: center; gap: 10px; max-width: 760px; margin: 0 auto; padding: 8px 12px; border: 1px solid #fecaca; border-radius: 12px; background: #fff6f6; }
 .live-bar-title { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live-banner.is-collapsed .live-bar .live-badge { font-size: 12.5px; }
-.live-banner.is-collapsed .live-bar .live-waves { width: 14px; height: 14px; }
+.live-banner.is-collapsed .live-bar .live-waves { width: 16px; height: 16px; }
 @media (max-width: 680px) {
   .live-wrap { margin-top: 10px; }
   .live-banner { max-width: none; }

@@ -176,7 +176,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=41">
+<link rel="stylesheet" href="/assets/admin.css?v=42">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -223,7 +223,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=41">
+<link rel="stylesheet" href="/assets/admin.css?v=42">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -264,7 +264,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=41">
+<link rel="stylesheet" href="/assets/admin.css?v=42">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -1666,13 +1666,14 @@ export function liveSettingsCard({ settings: s = {}, csrf = '' }) {
   const hours = normalizeLiveAutoOffHours(s.live_auto_off_hours);
   const channelVal = p.ok && p.kind === 'channel' ? p.channelId : normalizeLiveChannelId(s.live_channel_id);
   // v15.16: ON(방송 중)일 때만 파동 링 + 전파 물결 아이콘이 살아 움직인다. OFF 는 정적 회색 점(애니메이션 0).
+  // v15.17: ON 배지는 전파 물결 아이콘 1개(가운데 점 + 파동 링 + 아크)만 — 별도 빨간 도트·🔴 이모지 제거(중복 점 0).
   const badge = lv
-    ? `<span class="live-state is-on" data-live-state><span class="live-dot" aria-hidden="true"></span>${liveWavesSvg()}🔴 방송 중 · 자동 종료 ${esc(lv.autoOffLabel || '')}</span>`
+    ? `<span class="live-state is-on" data-live-state>${liveWavesSvg()}방송 중 · 자동 종료 ${esc(lv.autoOffLabel || '')}</span>`
     : (enabled
       ? '<span class="live-state is-off" data-live-state><span class="live-dot" aria-hidden="true"></span>꺼짐 · 자동 종료 시간이 지나 홈에서 숨김</span>'
       : '<span class="live-state is-off" data-live-state><span class="live-dot" aria-hidden="true"></span>꺼짐</span>');
   // v15.16: 방송 중이면 큰 버튼 옆에 살아 움직이는 [ON AIR] 배지(파동 링 + 전파 물결) — OFF 면 렌더하지 않는다.
-  const onAir = lv ? `<span class="live-onair" data-live-onair aria-label="방송 중 ON AIR"><span class="live-dot" aria-hidden="true"></span>${liveWavesSvg()}ON AIR</span>` : '';
+  const onAir = lv ? `<span class="live-onair" data-live-onair aria-label="방송 중 ON AIR">${liveWavesSvg()}ON AIR</span>` : '';
   const timerOpts = [['1', '1시간 후 자동 닫힘'], ['2', '2시간 후 자동 닫힘 (기본)'], ['3', '3시간 후 자동 닫힘']];
   if (hours === '0') timerOpts.unshift(['0', '사용 안 함 (수동 OFF만)']);
   const optionHtml = timerOpts.map(([v, label]) => `<option value="${v}" ${hours === v ? 'selected' : ''}>${label}</option>`).join('');
