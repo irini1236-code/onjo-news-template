@@ -730,7 +730,7 @@ export function renderArticlePage(p) {
   const portraitLeft = representativeImage && !!imageLayout;
   const imgInsideBody = portraitLeft || imgPreset;
   const picture = representativeImage && (videoHtml||col200||imgPreset||firstBodyImage(rawBody)!==representativeImage) ? `<figure class="art-figure${portraitLeft ? (imageLayout==='left_200'?' art-portrait':' art-poster') : ''}${imgPreset ? ` art-custom${imgPresetCls}` : ''}"${imgPreset ? imgPresetStyle : ''}>
-            <img src="${esc(representativeImage)}" alt="${esc(a.image_alt || a.image_caption || a.title)}" ${portraitLeft ? (imageLayout==='left_200'?'width="200"':'width="420"') : ''} fetchpriority="high">
+            <img src="${esc(representativeImage)}" alt="${esc(a.image_alt || a.image_caption || a.title)}" ${portraitLeft ? (imageLayout==='left_200'?'width="200"':'width="420"') : ''} fetchpriority="high" decoding="async">
             ${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}
           </figure>` : '';
   // ✨ AI 핵심 한 줄 요약 — shown at the top of the body when enabled in admin settings and present on the article.

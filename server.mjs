@@ -64,6 +64,14 @@ function serveFile(req, res, baseDir, relPath, cacheControl) {
   if (!st.isFile()) return false;
   const ext = path.extname(abs).toLowerCase();
   const type = MIME[ext] || 'application/octet-stream';
+  // v15.19: 가벼운 약한 ETag(W/"<size>-<mtimeMs>") — If-None-Match 가 같으면 304 로 본문 재전송을 막는다.
+  const etag = `W/"${st.size}-${Math.trunc(st.mtimeMs)}"`;
+  const inm = req.headers['if-none-match'];
+  if (inm && String(inm).split(',').some((t) => t.trim() === etag || t.trim() === '*')) {
+    res.writeHead(304, { 'Cache-Control': cacheControl, 'ETag': etag, 'X-Content-Type-Options': 'nosniff' });
+    res.end();
+    return true;
+  }
   const range = req.headers.range;
   if (range && /^bytes=/.test(range)) {
     const m = /^bytes=(\d*)-(\d*)$/.exec(range.split(',')[0].trim());
@@ -81,7 +89,7 @@ function serveFile(req, res, baseDir, relPath, cacheControl) {
       res.writeHead(206, {
         'Content-Type': type, 'Content-Length': end - start + 1,
         'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Accept-Ranges': 'bytes',
-        'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': cacheControl, 'ETag': etag, 'X-Content-Type-Options': 'nosniff',
       });
       fs.createReadStream(abs, { start, end }).pipe(res);
       return true;
@@ -89,7 +97,7 @@ function serveFile(req, res, baseDir, relPath, cacheControl) {
   }
   res.writeHead(200, {
     'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes',
-    'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': cacheControl, 'ETag': etag, 'X-Content-Type-Options': 'nosniff',
   });
   if ((req.method || 'GET').toUpperCase() === 'HEAD') { res.end(); return true; }
   fs.createReadStream(abs).pipe(res);
@@ -178,7 +186,8 @@ async function handle(req, res) {
   // Static assets & uploads (fast path, no DB)
   if (method === 'GET' || method === 'HEAD') {
     if (decoded.startsWith('/assets/')) {
-      const ok = serveFile(req, res, PUBLIC_DIR, decoded.slice('/assets/'.length), 'public, max-age=3600');
+      // v15.19: /assets/* 는 ?v= 버전 쿼리로 관리하므로 1년 immutable 캐시(HTML 은 기존 no-cache 유지).
+      const ok = serveFile(req, res, PUBLIC_DIR, decoded.slice('/assets/'.length), 'public, max-age=31536000, immutable');
       if (ok) return;
       return sendText(res, 404, 'Not found');
     }

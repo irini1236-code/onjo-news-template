@@ -161,7 +161,13 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="stylesheet" href="/assets/pwa.css?v=1">`);
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
-  parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
+  // v15.19: 미디어 CDN(media.onjo.kr) 연결을 미리 열어 히어로·썸네일 첫 요청 지연을 줄인다.
+  parts.push(`<link rel="preconnect" href="https://media.onjo.kr" crossorigin>`);
+  // v15.19: Google Fonts 스타일시트를 렌더 차단에서 뺀다 — media=print 로 받고 로드 후 all 로 전환(같은 폰트·굵기·display=swap 100% 유지).
+  //   JS 꺼진 환경은 <noscript> 로 기존과 동일한 렌더 차단 스타일시트를 적용한다.
+  const fontsHref = 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap';
+  parts.push(`<link rel="stylesheet" href="${fontsHref}" media="print" onload="this.media='all'">`);
+  parts.push(`<noscript><link rel="stylesheet" href="${fontsHref}"></noscript>`);
   parts.push(`<link rel="stylesheet" href="/assets/style.css?v=86">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
