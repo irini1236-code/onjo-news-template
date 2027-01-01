@@ -174,7 +174,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=33">
+<link rel="stylesheet" href="/assets/admin.css?v=34">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -201,7 +201,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
     </div>
   </div>
 </div>
-<script src="/assets/admin.js?v=22" defer></script>
+<script src="/assets/admin.js?v=23" defer></script>
 </body>
 </html>`;
 }
@@ -221,7 +221,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=33">
+<link rel="stylesheet" href="/assets/admin.css?v=34">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -241,7 +241,7 @@ export function loginPage({ settings, error = '', username = '' }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 관리자 시스템</p>
 </div>
-<script src="/assets/admin.js?v=22" defer></script>
+<script src="/assets/admin.js?v=23" defer></script>
 </body>
 </html>`;
 }
@@ -262,7 +262,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=33">
+<link rel="stylesheet" href="/assets/admin.css?v=34">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -286,7 +286,7 @@ export function signupPage({ settings, error = '', values = {} }) {
   </div>
   <p class="adm-login-copy">© ${new Date().getUTCFullYear()} ${esc(siteName)} · 일반독자 회원가입</p>
 </div>
-<script src="/assets/admin.js?v=22" defer></script>
+<script src="/assets/admin.js?v=23" defer></script>
 </body>
 </html>`;
 }
@@ -305,7 +305,28 @@ export function storageBar(settings, storage) {
   </div>`;
 }
 
-/* ---------------------------------- v14.33: AI 기사 작성 월 한도 카드 · AI 기사 자동 작성 패널 ---------------------------------- */
+// v14.91: 대시보드 ‘저장 용량 · 요금 플랜’ 카드 안의 슬림 사용량 막대(높이 7px).
+//   사용량은 서버가 가볍게 구한 값(DB 파일 크기 statSync · 설정값 storage_used_gb)만 받는다(28만 건/R2 전수 스캔 없음).
+//   예: ‘19.8GB / 50GB (40%)’ · 80% 이상이면 주황·빨강 강조 + ‘용량 주의’ 배지.
+export function storageMeter(settings, usage) {
+  if (!usage) return '';
+  const limit = planLimitBytes(settings && settings.plan);
+  const total = Math.max(0, Number(usage.totalBytes) || 0);
+  const pct = limit > 0 ? Math.min(100, (total / limit) * 100) : 0;
+  const sizeText = (n) => {
+    if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)}GB`;
+    if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(0)}MB`;
+    return `${Math.max(0, Math.round(n / 1024))}KB`;
+  };
+  const limitText = limit % (1024 ** 3) === 0 ? `${limit / 1024 ** 3}GB` : formatBytes(limit);
+  const pctLabel = pct >= 10 ? `${pct.toFixed(0)}%` : `${pct.toFixed(1)}%`;
+  const high = pct >= 80;
+  return `<div class="storage-meter${high ? ' is-high' : ''}" data-used-bytes="${total}" data-limit-bytes="${limit}" data-percent="${pct.toFixed(1)}">
+    <div class="storage-meter-head"><span class="storage-meter-num">${esc(sizeText(total))} <em>/ ${esc(limitText)} (${esc(pctLabel)})</em></span>${high ? '<span class="storage-meter-warn">용량 주의</span>' : ''}</div>
+    <div class="storage-meter-bar" role="progressbar" aria-label="저장 용량 사용률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(1)}"><i style="width:${Math.max(pct, 0.8).toFixed(1)}%"></i></div>
+    ${usage.note ? `<p class="storage-meter-src">${esc(usage.note)}</p>` : ''}
+  </div>`;
+}
 
 // 대시보드 맨 위 ‘이번 달 AI 기사 사용량 / 월 한도 / 잔여 건수’ 상태 카드.
 // 한도·사용량 값은 서버(routes/admin.mjs → ai.mjs getAiQuota)에서만 계산해 숫자만 넘겨 받는다.
@@ -390,7 +411,7 @@ function aiDraftPanel({ csrf, aiQuota, voiceReady = false }) {
   </details>`;
 }
 
-export function dashboardPage({ settings, user, csrf, stats, storage, recent, query, aiQuota = null }) {
+export function dashboardPage({ settings, user, csrf, stats, storage, storageUsage = null, recent, query, aiQuota = null }) {
   const t = SITE_TYPES[settings.site_type] || SITE_TYPES.classic;
   // v14.55: 역할별 화면 — 온조 본사(hq)만 본사 전용 카드(저장 용량 측정·레이아웃 타입·자동화 API 키)를 본다.
   const role = normalizeRole(user && user.role);
@@ -407,18 +428,21 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
     const deleteForm = `<form method="post" action="/admin/articles/${a.id}/delete" data-confirm="이 기사를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다."><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>`;
     return `<td class="td-recent-actions">${canEditRow ? `<a class="btn-adm btn-adm-xs btn-adm-ghost" href="/admin/articles/${a.id}/edit">수정</a>` : ''}${canPub ? statusForm + deleteForm : ''}</td>`;
   };
-  const stat = (label, value, sub = '', cls = '') => `<div class="stat-card ${cls}"><span class="stat-label">${esc(label)}</span><strong class="stat-num">${value}</strong><span class="stat-sub">${sub}</span></div>`;
+  // v14.91: 상단 KPI 카드 5장을 누를 수 있는 링크로 — ‘전체 기사’(노출 중 포함) 하나로 합치고 각 목록으로 바로 간다.
+  //   · 전체 기사(파란 강조) → /admin/articles · 부제에 ‘출력됨 N · 엠바고 해제 M’
+  //   · 출력대기 카드는 기사가 있으면(counts.draft>0) 따로 강조 색·‘확인 필요’ 배지로 눈에 띄게 한다.
+  //   · 라벨·숫자·보조문구 마크업은 그대로 두고 카드만 <a> 로 바꿔 기존 화면·테마(굿뉴스365 네이비·시사픽 하늘색)를 유지한다.
+  const stat = (label, value, sub = '', cls = '', href = '/admin', badge = '') => `<a class="stat-card ${cls}" href="${esc(href)}"><span class="stat-label">${esc(label)}</span><strong class="stat-num">${value}</strong><span class="stat-sub">${sub}</span>${badge ? `<span class="stat-badge">${esc(badge)}</span>` : ''}</a>`;
   const quota = aiQuota || { month: kstMonthKey(), limit: settingMonthlyLimit(settings), used: 0, remaining: settingMonthlyLimit(settings), source: 'local' };
   const body = `
   ${aiQuotaCard(quota)}
   <div class="dash-mobile-bar"><a class="btn-adm btn-adm-primary" href="/admin/articles/new">＋ 새 기사 작성</a></div>
   <div class="stat-grid">
-    ${stat('전체 기사', nfmt(stats.total), isReporter ? '내 기사 관리' : '관리자 + 온조 송고')}
-    ${stat('노출 중', nfmt(stats.visible), `출력됨 ${nfmt(stats.published)} · 엠바고 해제 ${nfmt(stats.embargoReleased)}`, 'is-brand')}
-    ${stat('출력대기', nfmt(stats.draft), '미공개 초안')}
-    ${stat('엠바고 예약', nfmt(stats.embargo), '예약 시각 도래 시 자동 노출', 'is-warn')}
-    ${isReporter ? '' : stat('활성 배너', nfmt(stats.bannersOn), `전체 ${nfmt(stats.banners)}건`)}
-    ${isReporter ? '' : stat('새 제보', nfmt(stats.reportsNew), '확인 대기 중', stats.reportsNew ? 'is-alert' : '')}
+    ${stat('전체 기사', nfmt(stats.total), `${isReporter ? '내 기사 관리 · ' : ''}출력됨 ${nfmt(stats.published)} · 엠바고 해제 ${nfmt(stats.embargoReleased)}`, 'is-brand', '/admin/articles')}
+    ${stat('출력대기', nfmt(stats.draft), '미공개 초안', stats.draft > 0 ? 'is-draft' : '', '/admin/articles?status=draft', stats.draft > 0 ? '확인 필요' : '')}
+    ${stat('엠바고 예약', nfmt(stats.embargo), '예약 시각 도래 시 자동 노출', 'is-warn', '/admin/articles?status=embargo')}
+    ${isReporter ? '' : stat('활성 배너', nfmt(stats.bannersOn), `전체 ${nfmt(stats.banners)}건`, '', '/admin/banners')}
+    ${isReporter ? '' : stat('새 제보', nfmt(stats.reportsNew), '확인 대기 중', stats.reportsNew ? 'is-alert' : '', '/admin/reports')}
   </div>
   <div class="dash-grid">
     <section class="adm-card dash-recent-card">
@@ -441,7 +465,7 @@ export function dashboardPage({ settings, user, csrf, stats, storage, recent, qu
     <aside class="dash-side">
       ${isReporter ? '' : `<section class="adm-card">
         <header class="adm-card-head"><h2>저장 용량 · 요금 플랜</h2><span class="plan-badge">${esc(settings.plan)}</span></header>
-        ${isHq ? `${storageBar(settings, storage)}<p class="adm-hint"><a href="/admin/settings?measureStorage=1#plan">실제 저장 용량 조회</a></p>` : (storage ? storageBar(settings, storage) : `<p class="adm-hint">현재 이용 플랜: ${esc(settings.plan)}</p>`)}
+        ${isHq ? `${storage ? storageBar(settings, storage) : storageMeter(settings, storageUsage)}<p class="adm-hint"><a href="/admin/settings?measureStorage=1#plan">실제 저장 용량 조회</a></p>` : (storage ? storageBar(settings, storage) : `${storageMeter(settings, storageUsage)}<p class="adm-hint">현재 이용 플랜: ${esc(settings.plan)}</p>`)}
       </section>`}
       ${isHq ? `<section class="adm-card">
         <header class="adm-card-head"><h2>적용 중인 레이아웃</h2><a class="adm-link" href="/admin/settings#type">변경 →</a></header>
@@ -560,6 +584,9 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
   //   누르면 "기사를 먼저 선택해 주세요" 안내(.bulk-need)를 띄우며 제출되지 않는다. 1차 섹션 선택에 따라 2차 섹션 목록을 좁힌다.
   const parentOpts = topCategories(categories || []).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   const childOpts = catOptRows.filter(({ depth }) => depth === 1).map(({ c }) => `<option value="${c.id}" data-parent="${c.parent_id}">${esc(c.name)}</option>`).join('');
+  // v14.91: 일괄 지역 변경 — 표준 17개 시·도 → 시·군·구 드롭다운(하위분류 선택지는 admin.js 가 시·도에 맞춰 좁힌다).
+  const regionOpts = REGIONS.map((r) => `<option value="${esc(r.name)}">${esc(r.name)}</option>`).join('');
+  const regionChildOpts = REGIONS.flatMap((r) => r.children.map((name) => `<option value="${esc(name)}" data-parent="${esc(r.name)}">${esc(name)}</option>`)).join('');
   const bulkBack = `/admin/articles${filterQs({ page: page > 1 ? page : '' })}`;
   const bulkBar = (where) => {
     const top = where === 'top';
@@ -586,6 +613,12 @@ export function articlesPage({ settings, user, csrf, rows, total, page, totalPag
       <select name="category_parent" class="bulk-select bulk-cat-parent" aria-label="1차 섹션"><option value="">1차 섹션</option>${parentOpts}</select>
       <select name="category_id" class="bulk-select bulk-cat-child" aria-label="2차 섹션"><option value="">1차 섹션 그대로</option>${childOpts}</select>
       <button type="submit" name="action" value="move" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn aria-label="카테고리 이동" title="카테고리 이동(섹션 변경)">섹션 변경</button>
+    </span>
+    <span class="bulk-group bulk-region">
+      <span class="bulk-label">지역 변경</span>
+      <select name="region_primary" class="bulk-select bulk-region-primary" aria-label="지역"><option value="">지역</option>${regionOpts}</select>
+      <select name="region_secondary" class="bulk-select bulk-region-secondary" aria-label="하위분류" disabled><option value="">하위분류</option>${regionChildOpts}</select>
+      <button type="submit" name="action" value="region" class="btn-adm btn-adm-xs btn-adm-ghost" data-bulk-btn aria-label="지역 변경" title="선택 기사의 지역·하위분류를 적용합니다(같은 이름의 지역 카테고리에도 함께 노출)">지역 변경</button>
     </span>
     <a class="btn-adm btn-adm-xs btn-adm-primary bulk-new" href="/admin/articles/new">＋ 새 기사 작성</a>
   </form>`;
@@ -783,7 +816,8 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const curChildren = curPrimary ? childrenOf(curPrimary) : [];
   const secondaryOptions = `<option value="" ${curSecondary ? '' : 'selected'}>없음 (1차만 적용)</option>` + curChildren.map((k) => `<option value="${k.id}" ${Number(curSecondary) === Number(k.id) ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
   // v14.61: 지역(17개 시·도) → 하위분류(시·군·구) — 1·2차 카테고리와 무관한 표준 지역 분류.
-  //   articles.region_primary / region_secondary 에 시·도·시군구 이름을 저장한다(기존 secondary_category_id 미사용·보존).
+  //   articles.region_primary / region_secondary 에 시·도·시군구 이름을 저장한다(v14.91: 같은 이름의 지역 카테고리가
+  //   있으면 저장 시 secondary_category_id 에 자동 동기화 · 일반 2차 카테고리 값은 덮어쓰지 않고 보존).
   const regPrimaryVal = String(a.region_primary || '').trim();
   const regSecondaryVal = String(a.region_secondary || '').trim();
   const regRegion = findRegion(regPrimaryVal);

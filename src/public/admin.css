@@ -1206,3 +1206,50 @@ body.adm-login-body { display: flex; align-items: center; justify-content: cente
 @media (min-width: 1101px) {
   .adm-card.art-list-card { padding: 20px 14px 16px; }
 }
+
+/* ---------------------------------- v14.91: 대시보드 KPI 카드 링크·출력대기 강조 / 기사관리 표 제목 폭 축소 ---------------------------------- */
+/* 대시보드 상단 KPI 6개를 누를 수 있는 카드로 — hover 시 살짝 떠오르고 테두리·그림자로 반응한다. */
+.stat-card { position: relative; text-decoration: none; color: inherit; }
+a.stat-card { cursor: pointer; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
+a.stat-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(15, 23, 42, .10); border-color: var(--brand-mid); }
+a.stat-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+a.stat-card.is-brand:hover { box-shadow: 0 8px 22px rgba(15, 23, 42, .22); filter: brightness(1.05); }
+.stat-card .stat-label { display: flex; align-items: center; gap: 6px; }
+.stat-card .stat-label::after { content: '→'; margin-left: auto; font-size: 12px; font-weight: 700; opacity: .32; transition: transform .12s ease, opacity .12s ease; }
+a.stat-card:hover .stat-label::after { opacity: .85; transform: translateX(2px); }
+.stat-card.is-brand .stat-label::after { opacity: .6; }
+/* 출력대기 기사가 있으면(counts.draft > 0) 강조 색 + ‘확인 필요’ 배지 */
+.stat-card.is-draft { background: #fff7ed; border-color: #fdba74; }
+.stat-card.is-draft .stat-num { color: #c2410c; }
+.stat-card.is-draft .stat-sub { color: #9a3412; }
+a.stat-card.is-draft:hover { border-color: #f97316; background: #ffedd5; }
+.stat-card .stat-badge { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: #f97316; color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: .01em; white-space: nowrap; box-shadow: 0 2px 6px rgba(249, 115, 22, .35); }
+.stat-card.is-draft .stat-label::after { content: none; }
+
+/* 기사관리 PC 표 — 제목 칸이 남는 폭을 혼자 다 차지해 ‘출력 여부’ 앞이 비던 문제.
+   제목 칸을 clamp 폭으로 묶고 표 폭을 (제목 + 나머지 열 합)으로 맞춰 출력 여부·기자명·시간·조회·관리 열을 왼쪽으로 당긴다.
+   (1240px 미만 데스크톱은 기존처럼 제목 칸이 남는 폭을 쓰고, 1100px 이하는 카드형 그대로) */
+@media (min-width: 1361px) {
+  .articles-table { width: calc(clamp(420px, 30vw, 480px) + 600px); max-width: 100%; }
+  .articles-table th.th-article { width: clamp(420px, 30vw, 480px); }
+}
+@media (min-width: 1240px) and (max-width: 1360px) {
+  .articles-table { width: calc(clamp(380px, 30vw, 420px) + 580px); max-width: 100%; }
+  .articles-table th.th-article { width: clamp(380px, 30vw, 420px); }
+}
+
+/* v14.91: 대시보드 저장 용량 슬림 막대 — 아담한 높이(7px), 80% 이상이면 주황·빨강 강조 */
+.storage-meter { margin: 2px 0 10px; }
+.storage-meter-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; font-size: 12.5px; color: var(--ink-2); }
+.storage-meter-num { font-weight: 700; font-variant-numeric: tabular-nums; }
+.storage-meter-num em { font-style: normal; font-weight: 500; color: var(--ink-3); }
+.storage-meter-bar { height: 7px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+.storage-meter-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--brand) 0%, var(--brand-mid) 100%); }
+.storage-meter.is-high .storage-meter-bar i { background: linear-gradient(90deg, #f59e0b 0%, #ef4444 100%); }
+.storage-meter.is-high .storage-meter-num em { color: #b45309; font-weight: 700; }
+.storage-meter-warn { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+.storage-meter-src { margin: 5px 0 0; font-size: 11px; color: var(--ink-4); }
+
+/* v14.91: 카테고리 관리 ‘상위 메뉴’ select 글씨 잘림 수정 — .cat-in(36px·padding 0)과 .adm-field select(padding 10px)가
+   겹쳐 글자 위아래가 잘리던 문제. 폼(.adm-field) 안의 카테고리 select 는 내용 높이에 맞춰 넉넉히(42px 이상) 둔다. */
+.adm-field select.cat-in { height: auto; min-height: 42px; padding: 9px 12px; line-height: 1.4; font-size: 14px; }

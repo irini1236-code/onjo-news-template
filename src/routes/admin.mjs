@@ -4,6 +4,7 @@ import { nowIso, normalizeHex, slugify, parseKstInput, kstInputToIso, composeCap
 import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, articleStatusView, initialViews } from '../db.mjs'; // v14.89: initialViews(신규 기사 초기 조회수)
 import { stringifyHomeModules } from '../home-modules.mjs';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import * as store from '../store.mjs';
 import {
   sendHtml, redirect, parseRequest, isSameOrigin, withQuery, clientIp, sendJson,
@@ -24,7 +25,7 @@ import { docProps as readerDocProps, sideSectionsFor } from './reader.mjs';
 import { getAiQuota, transcriptionConfigured, transcribeAudio, AUDIO_TRANSCRIBE_MAX_BYTES } from '../ai.mjs';
 import { extractDocument, extractZipDocuments, AUDIO_EXTS, DOC_EXTS, extOf, baseName as docBaseName, readZip } from '../doc-extract.mjs';
 import { normalizeAdsenseClientId, siteUrlOf } from '../views/layout.mjs';
-import { validateRegion } from '../regions.mjs';
+import { validateRegion, findRegionCategoryId, isRegionCategoryName, resolveRegionSecondaryCategory } from '../regions.mjs';
 import { clearHomeCache } from '../home-cache.mjs';
 // v14.85: 포털 제휴 — 기사 저장·수정·삭제 뒤 뉴스랭키 전송(환경변수 NEWSRANKEY_KEY 있을 때만) · ZUM 섹션 설정
 import { notifyArticleChanged, ZUM_SECTIONS } from '../syndication.mjs';
@@ -118,11 +119,39 @@ export async function logoutPost(ctx) {
 
 /* ---------------------------------- dashboard ---------------------------------- */
 
+// v14.91: 대시보드 저장 용량 막대용 가벼운 사용량 — 28만 건/R2 전수 스캔 없이:
+//   · DB 파일(본·-wal·-shm) 크기는 statSync 로 즉시 구한다(상수 시간).
+//   · 사진 업로드 용량이 설정값 storage_used_gb 에 있으면 그 값을 쓴다(수동·캐시 값).
+//   · 없으면 DB 파일 크기만 실제 측정값으로 표시하고note 에 ‘업로드 별도 집계 안 함’을 밝힌다(없는 수치를 지어내지 않음).
+export function lightStorageUsage(ctx) {
+  const settings = ctx.settings || {};
+  let dbBytes = 0;
+  const dbPath = ctx.tenant && ctx.tenant.dbPath ? String(ctx.tenant.dbPath) : '';
+  if (dbPath && dbPath !== ':memory:') {
+    for (const suffix of ['', '-wal', '-shm']) {
+      try { dbBytes += fs.statSync(dbPath + suffix).size; } catch { /* ignore */ }
+    }
+  }
+  const rawGb = String(settings.storage_used_gb ?? '').trim();
+  const gb = rawGb === '' ? NaN : Number(rawGb);
+  if (Number.isFinite(gb) && gb >= 0) {
+    return { totalBytes: Math.round(gb * 1024 ** 3), dbBytes, source: 'setting', note: `설정에 기록된 사용량(${gb}GB) 기준` };
+  }
+  return {
+    totalBytes: dbBytes,
+    dbBytes,
+    source: 'db-file',
+    note: dbBytes > 0 ? 'DB 파일 크기 기준 · 업로드(사진) 용량은 별도 집계하지 않음' : '사용량을 집계할 수 없습니다',
+  };
+}
+
 export async function dashboard(ctx) {
   if (!canAccessAdmin(ctx.user)) return forbidden(ctx.res);
   const settings = getAllSettings(ctx.db);
   const stats = store.adminStats(ctx.db, ctx.now);
   const storage = null; // No recursive archive scan on dashboard requests.
+  // v14.91: 슬림 저장 용량 막대용 가벼운 사용량(DB statSync + 설정값) — 무거운 전수 스캔 없음.
+  const storageUsage = lightStorageUsage({ ...ctx, settings });
   const role = normalizeRole(ctx.user.role);
   // v14.55: 기자(reporter) 대시보드에는 본인 기사 최근 6건만 보여 준다.
   const recent = role === 'reporter'
@@ -130,7 +159,7 @@ export async function dashboard(ctx) {
     : store.recentAdminArticles(ctx.db, 6);
   // v14.33: AI 기사 작성 월 한도 — 서버에서만 계산한다(사용 기록은 테넌트 DB의 ai_usage_logs, 라이선스 연동 시 동기화).
   const aiQuota = await getAiQuota(ctx.db, settings, { tenantSlug: (ctx.tenant && ctx.tenant.slug) || '', now: new Date(ctx.now) });
-  const html = dashboardPage({ settings, user: ctx.user, csrf: ctx.user.token, stats, storage, recent, query: ctx.query, aiQuota });
+  const html = dashboardPage({ settings, user: ctx.user, csrf: ctx.user.token, stats, storage, storageUsage, recent, query: ctx.query, aiQuota });
   sendHtml(ctx.res, 200, html);
 }
 
@@ -337,7 +366,7 @@ export async function articleSave(ctx) {
   // v14.61: 지역/하위분류 — 대한민국 17개 시·도 → 시·군·구 표준 지역 분류(articles.region_primary / region_secondary).
   //   기존 2차 카테고리(secondary_category_id)는 이 폼으로 바꾸지 않고 그대로 보존한다(비파괴).
   //   지역 필드를 보내지 않는 예전 클라이언트는 저장된 지역 값을 그대로 유지한다.
-  const secondaryCategoryId = existing ? (existing.secondary_category_id ?? null) : null;
+  let secondaryCategoryId = existing ? (existing.secondary_category_id ?? null) : null;
   let regionPrimary = existing ? String(existing.region_primary || '') : '';
   let regionSecondary = existing ? String(existing.region_secondary || '') : '';
   if (Object.hasOwn(f, 'region_primary') || Object.hasOwn(f, 'region_secondary')) {
@@ -350,6 +379,15 @@ export async function articleSave(ctx) {
       regionSecondary = checked.regionSecondary;
     }
   }
+  // v14.91: 지역 → 지역 카테고리 자동 연동 — 지역/하위분류와 정확히 맞는 지역 카테고리(지역 보도자료 › 세종시 등)가
+  //   있으면 secondary_category_id 에 동기화한다(목록 조회는 기존 secondary_category_id 인덱스를 그대로 타므로 28만 건 성능 영향 0).
+  //   이미 들어 있는 지역과 무관한 2차 카테고리는 절대 덮어쓰지 않고, 지역을 바꾸면 이전 동기화 값만 따라 이동/해제한다.
+  secondaryCategoryId = resolveRegionSecondaryCategory(ctx.categories || [], {
+    regionPrimary, regionSecondary,
+    currentSecondaryId: secondaryCategoryId,
+    prevRegionPrimary: existing ? String(existing.region_primary || '') : '',
+    prevRegionSecondary: existing ? String(existing.region_secondary || '') : '',
+  });
 
   const articleType = ['news', 'photo', 'video'].includes(f.article_type) ? f.article_type : 'news';
   let videoOrientation = ['shorts', 'wide'].includes(f.video_orientation) ? f.video_orientation : '';
@@ -600,6 +638,33 @@ export async function articlesBulk(ctx) {
     return back(res, dest, `선택한 기사 ${Number(info.changes) || 0}건을 ‘${catName}’(으)로 이동했습니다.`);
   }
   // v14.84: 헤드라인 출력/제거 — 기존 is_top (넷프로 기사관리 장점 흡수)
+  // v14.91: 지역 변경 — 선택 기사의 지역/하위분류를 일괄 적용하고, 같은 이름의 지역 카테고리가 있으면
+  //   secondary_category_id 에도 동기화한다(비어 있거나 지역 카테고리였던 값만 교체 · 일반 2차 카테고리는 보존).
+  if (action === 'region') {
+    const checked = validateRegion(f.region_primary, f.region_secondary);
+    if (!checked.ok) return back(res, dest, checked.error, true);
+    if (!checked.regionPrimary) return back(res, dest, '변경할 지역을 선택해 주세요.', true);
+    const categories = Array.isArray(ctx.categories) ? ctx.categories : [];
+    const target = findRegionCategoryId(categories, checked.regionPrimary, checked.regionSecondary);
+    const label = checked.regionSecondary ? `${checked.regionPrimary} › ${checked.regionSecondary}` : checked.regionPrimary;
+    let info;
+    if (target != null) {
+      // 덮어써도 되는 기존 값 = 비어 있음(NULL) 또는 지역 카테고리(지역 자동연동으로 들어갔던 값).
+      const regionCatIds = [...new Set(categories.filter((c) => c && isRegionCategoryName(c.name)).map((c) => Number(c.id)).filter((n) => Number.isInteger(n) && n > 0))];
+      const inRegionCats = regionCatIds.length ? ` OR secondary_category_id IN (${regionCatIds.map(() => '?').join(',')})` : '';
+      info = db.prepare(`UPDATE articles SET region_primary = ?, region_secondary = ?, secondary_category_id = CASE WHEN secondary_category_id IS NULL${inRegionCats} THEN ? ELSE secondary_category_id END, updated_at = ? WHERE id IN (${marks})`)
+        .run(checked.regionPrimary, checked.regionSecondary, ...regionCatIds, target, now, ...ids);
+    } else {
+      info = db.prepare(`UPDATE articles SET region_primary = ?, region_secondary = ?, updated_at = ? WHERE id IN (${marks})`)
+        .run(checked.regionPrimary, checked.regionSecondary, now, ...ids);
+    }
+    const catName = target != null ? (db.prepare('SELECT name FROM categories WHERE id = ?').get(target) || {}).name : '';
+    clearHomeCache(tenant && tenant.slug);
+    const done = Number(info.changes) || 0;
+    return back(res, dest, catName
+      ? `선택한 기사 ${done}건을 ‘${label}’(으)로 변경하고 지역 카테고리 ‘${catName}’에도 함께 노출했습니다.`
+      : `선택한 기사 ${done}건을 ‘${label}’(으)로 변경했습니다.`);
+  }
   if (action === 'headline:on' || action === 'headline:off') {
     const on = action === 'headline:on' ? 1 : 0;
     const info = db.prepare(`UPDATE articles SET is_top = ?, updated_at = ? WHERE id IN (${marks})`).run(on, now, ...ids);

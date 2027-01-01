@@ -869,6 +869,31 @@
         }
       });
       syncCats(false);
+      // v14.91: 일괄 지역 변경 — 지역(시·도)을 고르면 하위분류(시·군·구) 선택지를 그 시·도 것만 남긴다.
+      var rSel = f.querySelector('.bulk-region-primary');
+      var rChild = f.querySelector('.bulk-region-secondary');
+      var syncRegion = function (resetChild) {
+        if (!rSel || !rChild) return;
+        var rv = rSel.value;
+        Array.prototype.forEach.call(rChild.options, function (o) {
+          if (!o.value) { o.hidden = false; o.disabled = false; return; }
+          var ok = !!rv && String(o.getAttribute('data-parent') || '') === String(rv);
+          o.hidden = !ok; o.disabled = !ok;
+        });
+        if (resetChild && rChild.value) {
+          var cur = rChild.options[rChild.selectedIndex];
+          if (cur && String(cur.getAttribute('data-parent') || '') !== String(rv)) rChild.value = '';
+        }
+        rChild.disabled = !rv;
+        if (!rv) rChild.value = '';
+      };
+      if (rSel) rSel.addEventListener('change', function () { syncRegion(true); });
+      if (rChild) rChild.addEventListener('change', function () {
+        var o = rChild.options[rChild.selectedIndex];
+        var par = o ? o.getAttribute('data-parent') : '';
+        if (rSel && par && !rSel.value) { rSel.value = par; syncRegion(false); }
+      });
+      syncRegion(false);
     });
     syncBulk();
   }

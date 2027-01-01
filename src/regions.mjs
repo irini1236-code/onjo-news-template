@@ -51,3 +51,88 @@ export function validateRegion(primary, secondary) {
   if (s && !region.children.includes(s)) return { ok: false, error: '지역 하위분류를 확인해 주세요.' };
   return { ok: true, regionPrimary: region.name, regionSecondary: s };
 }
+
+/* ---------------------------------- v14.91: 지역 → 지역 카테고리 자동 연동 ---------------------------------- */
+//  · 기사에 ‘지역 / 하위분류’가 저장·일괄변경되면, 같은 이름의 지역 카테고리(예: 지역 보도자료 › 세종시)가
+//    있을 때 그 카테고리 id 를 기존 2차 카테고리 칸(articles.secondary_category_id)에 자동으로 맞춰 준다.
+//    → 목록 조회(category_id OR secondary_category_id, idx_articles_secondary_category 인덱스)가 그대로라
+//      28만 건에서도 추가 스캔·성능 저하가 전혀 없다(새 쿼리·컬럼 인덱스 불필요).
+//  · 지역과 무관한 기존 2차 카테고리 값(이슈픽·오피니언 하위 등)은 절대 덮어쓰지 않는다.
+
+const REGION_CHILD_NAMES = REGIONS.flatMap((r) => r.children);
+const REGION_NAME_SET = new Set([...REGION_NAMES, ...REGION_CHILD_NAMES]);
+
+/** 표준 지역 이름(17개 시·도 또는 그 하위 시·군·구)인지. */
+export function isRegionName(name) {
+  return REGION_NAME_SET.has(String(name ?? '').trim());
+}
+
+/** 카테고리 이름이 지역 이름에 대응하는지 — 정확 일치(세종시=세종시) + 시·도 공식 명칭만 허용(대전→대전시, 충남→충남도). */
+export function regionNameMatchesCategory(regionName, categoryName) {
+  const r = String(regionName ?? '').trim();
+  const c = String(categoryName ?? '').trim();
+  if (!r || !c) return false;
+  if (r === c) return isRegionName(r);
+  if (!REGION_NAMES.includes(r)) return false; // ‘천안’→‘천안시’ 같은 임의 추측 금지
+  return c === r + '시' || c === r + '도';
+}
+
+/** 카테고리 이름이 지역 카테고리(지역 이름 또는 시·도 공식 명칭)인지. */
+export function isRegionCategoryName(name) {
+  const c = String(name ?? '').trim();
+  if (!c) return false;
+  if (isRegionName(c)) return true;
+  return REGION_NAMES.some((r) => c === r + '시' || c === r + '도');
+}
+
+/**
+ * 지역 값(하위분류 우선 → 시·도)과 정확히 맞는 지역 카테고리 id 를 찾는다. 없으면 null.
+ * 같은 이름의 카테고리가 여럿이면 ‘지역’ 상위(local 등) 아래의 자식 → 먼저 만든 순.
+ */
+export function findRegionCategoryId(categories, primary, secondary) {
+  const list = Array.isArray(categories) ? categories : [];
+  if (!list.length) return null;
+  const byId = new Map(list.map((c) => [Number(c.id), c]));
+  const tries = [String(secondary ?? '').trim(), String(primary ?? '').trim()].filter(Boolean);
+  const rank = (c) => {
+    const p = c.parent_id != null ? byId.get(Number(c.parent_id)) : null;
+    if (p && /지역|local/i.test(String(p.slug || '') + ' ' + String(p.name || ''))) return 0;
+    return c.parent_id != null ? 1 : 2;
+  };
+  for (const regionName of tries) {
+    const hits = list.filter((c) => c && regionNameMatchesCategory(regionName, c.name));
+    if (!hits.length) continue;
+    hits.sort((a, b) => rank(a) - rank(b) || (Number(a.sort) || 0) - (Number(b.sort) || 0) || Number(a.id) - Number(b.id));
+    return Number(hits[0].id);
+  }
+  return null;
+}
+
+/** 카테고리 id 가 지역 카테고리인지. */
+export function isRegionCategory(categories, id) {
+  if (id == null || id === '') return false;
+  const c = (Array.isArray(categories) ? categories : []).find((x) => x && Number(x.id) === Number(id));
+  return !!c && isRegionCategoryName(c.name);
+}
+
+/**
+ * 기사 저장 시 secondary_category_id 로 쓸 값.
+ *  · 지역과 맞는 지역 카테고리가 있으면 → 비어 있거나 ‘지역 카테고리’였던 값만 교체(지역 변경 따라 이동).
+ *  · 일반 2차 카테고리가 이미 들어 있으면 그대로 보존.
+ *  · 맞는 지역 카테고리가 없으면: 이전 지역 값으로 자동 동기화됐던 값이 지역 변경으로 더 이상 맞지 않을 때만 비운다.
+ */
+export function resolveRegionSecondaryCategory(categories, { regionPrimary = '', regionSecondary = '', currentSecondaryId = null, prevRegionPrimary = '', prevRegionSecondary = '' } = {}) {
+  const cur = currentSecondaryId == null || currentSecondaryId === '' ? null : Number(currentSecondaryId);
+  const target = findRegionCategoryId(categories, regionPrimary, regionSecondary);
+  if (target != null) {
+    if (cur == null || cur === target || isRegionCategory(categories, cur)) return target;
+    return cur;
+  }
+  const changed = String(prevRegionPrimary || '') !== String(regionPrimary || '') || String(prevRegionSecondary || '') !== String(regionSecondary || '');
+  if (cur != null && changed && isRegionCategory(categories, cur)) {
+    const prevTarget = findRegionCategoryId(categories, prevRegionPrimary, prevRegionSecondary);
+    if (prevTarget != null && Number(prevTarget) === cur) return null;
+  }
+  return cur;
+}
+
