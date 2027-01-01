@@ -241,6 +241,8 @@
     });
   })();
 
+  // v14.95: AI 기사 작성 패널이 체크한 자사 연관 기사를 하단 ‘관련기사’(related_ids) 에 연결할 수 있도록 훅을 공유한다.
+  var relatedAddHook = null;
   // v14.68: 관련기사 — 접힘/펼침(details) + 본문 내용 기반 자동 추천 + 좌우 셔틀 박스(체크 → 추가 →/← 삭제).
   //   왼쪽 후보(추천·검색)를 체크해 오른쪽으로 옮긴 기사만 hidden related_ids 로 저장된다. 순서 변경(↑/↓) · 개별 빼기 유지.
   (function initRelatedManager() {
@@ -345,6 +347,18 @@
       }
       renderCandidates();
       updateButtons();
+    };
+    // v14.95: AI 기사 작성 패널에서 체크한 자사 최근 연관 기사를 오른쪽 ‘선택된 관련기사’에 추가한다.
+    relatedAddHook = function (items) {
+      var added = 0;
+      (items || []).forEach(function (it) {
+        var id = Number(it && it.id);
+        if (!id || inState(id)) return;
+        state.push({ id: id, title: String(it.title || ''), meta: String(it.meta || '') });
+        added += 1;
+      });
+      if (added) sync();
+      return added;
     };
     list.addEventListener('click', function (ev) {
       var btn = ev.target.closest ? ev.target.closest('[data-rel-up],[data-rel-down],[data-rel-remove]') : null;
@@ -586,6 +600,173 @@
     var aiStatus = document.getElementById('aiDraftStatus');
     var aiQuotaEl = document.getElementById('aiDraftQuota');
 
+    /* ---------- v14.95: 자사 최근 연관 기사 찾기 (수동 버튼 + 0.8초 디바운스 자동 조회) ---------- */
+    //  · 자동 조회는 10자 이상 입력 시에만 · 같은 내용 중복 호출 방지 · AbortController 로 이전 요청 취소.
+    //  · 자동/수동 결과는 항상 체크 해제(선택 대기) — 사용자가 체크한 기사(최대 5건)만 AI 맥락·관련기사에 반영.
+    var aiRelatedBtn = document.getElementById('aiRelatedBtn');
+    var aiRelatedList = document.getElementById('aiRelatedList');
+    var aiRelatedStatus = document.getElementById('aiRelatedStatus');
+    var aiRelatedCount = document.getElementById('aiRelatedCount');
+    var aiRelatedDays = document.getElementById('aiRelatedDays');
+    var aiRelatedRefs = document.getElementById('aiRelatedRefs');
+    var aiRelatedEndpoint = aiPanel.getAttribute('data-recent-endpoint') || '/admin/api/related-recent';
+    var AI_RELATED_MAX = 5;
+    var AI_RELATED_AUTO_MIN = 10;
+    var AI_RELATED_DEBOUNCE_MS = 800;
+    var aiRelatedAll = [];
+    var aiRelatedChecked = {};
+    var aiRelatedCheckedOrder = [];
+    var aiRelatedLastKey = '';
+    var aiRelatedTimer = null;
+    var aiRelatedAbort = null;
+    var aiRelatedSeq = 0;
+    var aiSuppressAuto = false; // AI 초안 자동 채움 중에는 자동 조회를 다시 띄우지 않는다
+    var aiRelEsc = function (x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+    var aiRelDays = function () { return aiRelatedDays ? String(aiRelatedDays.value || '90') : '90'; };
+    var aiRelCurrentId = function () {
+      var el = document.querySelector('#editorForm [name="id"]');
+      var card = document.getElementById('relatedCard');
+      var v = el && el.value ? el.value : (card ? card.getAttribute('data-current-id') : '');
+      return String(v || '').trim();
+    };
+    var aiRelMeta = function (it) {
+      var d = String(it.published_at || '').slice(0, 10);
+      return '#' + Number(it.id) + (d ? ' · ' + d : '') + (it.category_name ? ' · ' + it.category_name : '');
+    };
+    var aiRelSetStatus = function (msg, kind) {
+      if (!aiRelatedStatus) return;
+      aiRelatedStatus.textContent = msg || '';
+      aiRelatedStatus.className = 'ai-related-status' + (kind ? ' is-' + kind : '');
+    };
+    var aiRelUpdateCount = function () {
+      if (!aiRelatedCount) return;
+      aiRelatedCount.textContent = aiRelatedAll.length ? (aiRelatedAll.length + '건 · 선택 ' + aiRelatedCheckedOrder.length + '/' + AI_RELATED_MAX) : '';
+    };
+    var aiRelRender = function () {
+      if (!aiRelatedList) { aiRelUpdateCount(); return; }
+      if (!aiRelatedAll.length) { aiRelatedList.innerHTML = ''; aiRelUpdateCount(); return; }
+      aiRelatedList.innerHTML = aiRelatedAll.map(function (it) {
+        var id = Number(it.id);
+        var checked = aiRelatedChecked[id] ? ' checked' : '';
+        var meta = it.meta || aiRelMeta(it);
+        return '<li class="ai-related-item' + (checked ? ' is-checked' : '') + '" data-id="' + id + '">'
+          + '<label class="ai-related-check"><input type="checkbox" data-ai-related-check value="' + id + '" aria-label="' + aiRelEsc(it.title) + ' 선택"' + checked + '></label>'
+          + '<div class="ai-related-main"><div class="ai-related-title" title="' + aiRelEsc(it.title) + '">' + aiRelEsc(it.title) + '</div>'
+          + '<div class="ai-related-meta">' + aiRelEsc(meta) + '</div>'
+          + (it.excerpt ? '<div class="ai-related-excerpt">' + aiRelEsc(it.excerpt) + '</div>' : '')
+          + '</div></li>';
+      }).join('');
+      aiRelUpdateCount();
+    };
+    var aiRelAutoText = function () {
+      var titleEl = document.querySelector('#editorForm [name="title"]');
+      var t = titleEl ? String(titleEl.value || '').trim() : '';
+      var s = aiSource ? String(aiSource.value || '').trim() : '';
+      return (t + ' ' + s).replace(/\s+/g, ' ').trim();
+    };
+    var aiRelFetch = function (rawText, opts) {
+      opts = opts || {};
+      var text = String(rawText || '').replace(/\s+/g, ' ').trim();
+      if (text.length < 2) {
+        if (opts.manual) aiRelSetStatus('원문·제목 칸에 관련 기사를 찾을 낱말을 2자 이상 입력해 주세요.', 'err');
+        return;
+      }
+      if (!opts.manual && text.length < AI_RELATED_AUTO_MIN) return;
+      var days = aiRelDays();
+      var key = days + '|' + text.slice(0, 400);
+      if (!opts.manual && key === aiRelatedLastKey) return; // 같은 내용·기간이면 중복 호출하지 않는다
+      aiRelatedLastKey = key;
+      if (aiRelatedAbort) { try { aiRelatedAbort.abort(); } catch (e) { /* ignore */ } }
+      var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      aiRelatedAbort = ctrl;
+      var seq = ++aiRelatedSeq;
+      if (aiRelatedBtn) { aiRelatedBtn.disabled = true; aiRelatedBtn.setAttribute('aria-busy', 'true'); }
+      aiRelSetStatus(opts.manual ? '🔍 자사 최근 연관 기사를 찾는 중…' : '🔎 입력한 내용으로 자사 최근 연관 기사를 찾는 중…', 'info');
+      var url = aiRelatedEndpoint + '?q=' + encodeURIComponent(text.slice(0, 2000)) + '&days=' + encodeURIComponent(days) + (aiRelCurrentId() ? '&exclude_id=' + encodeURIComponent(aiRelCurrentId()) : '');
+      fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'fetch' }, signal: ctrl ? ctrl.signal : undefined })
+        .then(function (r) { return r.json().catch(function () { return { ok: false, message: '서버 응답을 읽을 수 없습니다.' }; }).then(function (d) { return { status: r.status, ok: r.ok, data: d }; }); })
+        .then(function (res) {
+          if (seq !== aiRelatedSeq) return; // 취소된 이전 요청의 응답은 버린다
+          if (aiRelatedBtn) { aiRelatedBtn.disabled = false; aiRelatedBtn.removeAttribute('aria-busy'); }
+          var d = res.data || {};
+          if (!res.ok || !d.ok) {
+            aiRelatedAll = []; aiRelatedChecked = {}; aiRelatedCheckedOrder = [];
+            aiRelRender(); aiRelSetStatus(d.message || '자사 연관 기사를 찾지 못했습니다.', 'err');
+            return;
+          }
+          aiRelatedAll = (d.items || []).map(function (it) { return Object.assign({}, it, { meta: aiRelMeta(it) }); });
+          // 자동 조회 결과는 기본 체크 해제(선택 대기) — 오보·엉뚱한 기사가 자동으로 섞이지 않게.
+          aiRelatedChecked = {}; aiRelatedCheckedOrder = [];
+          aiRelRender();
+          var kws = Array.isArray(d.keywords) && d.keywords.length ? ' [' + d.keywords.join(', ') + ']' : '';
+          var range = d.days === 'all' ? '전체' : '최근 ' + String(d.days || days) + '일';
+          if (!aiRelatedAll.length) aiRelSetStatus(range + ' 자사 기사에서' + kws + ' 연관 기사를 찾지 못했습니다.', 'err');
+          else aiRelSetStatus(range + ' 자사 기사 ' + aiRelatedAll.length + '건을 찾았습니다' + kws + ' — 쓸 기사만 체크하세요(최대 ' + AI_RELATED_MAX + '건). 체크한 기사는 AI 작성 맥락과 하단 관련기사에 반영됩니다.' + (d.truncated ? ' (시간 제한으로 일부만 확인)' : ''), 'ok');
+        })
+        .catch(function (err) {
+          if (seq !== aiRelatedSeq) return;
+          if (err && err.name === 'AbortError') return;
+          if (aiRelatedBtn) { aiRelatedBtn.disabled = false; aiRelatedBtn.removeAttribute('aria-busy'); }
+          aiRelSetStatus('네트워크 오류로 자사 연관 기사를 찾지 못했습니다.', 'err');
+        });
+    };
+    var aiRelSchedule = function () {
+      if (aiSuppressAuto) return;
+      if (aiRelatedTimer) clearTimeout(aiRelatedTimer);
+      var txt = aiRelAutoText();
+      if (txt.length < AI_RELATED_AUTO_MIN) return; // 10자 이상 입력했을 때만 자동 조회
+      aiRelatedTimer = setTimeout(function () {
+        aiRelatedTimer = null;
+        var cur = aiRelAutoText();
+        if (cur.length >= AI_RELATED_AUTO_MIN) aiRelFetch(cur, { manual: false });
+      }, AI_RELATED_DEBOUNCE_MS);
+    };
+    var aiRelShowRefs = function (refs) {
+      if (!aiRelatedRefs) return;
+      if (!refs || !refs.length) { aiRelatedRefs.hidden = true; aiRelatedRefs.innerHTML = ''; return; }
+      aiRelatedRefs.hidden = false;
+      aiRelatedRefs.innerHTML = '<div class="ai-related-refs-head">📎 참고한 자사 기사 <small>관리자 화면에만 표시 · 독자 기사 본문에는 나오지 않습니다</small></div><ul>'
+        + refs.map(function (r) {
+          var u = r.url || ('/article/' + Number(r.id));
+          return '<li><a href="' + aiRelEsc(u) + '" target="_blank" rel="noopener">' + aiRelEsc(r.title || ('#' + Number(r.id))) + '</a>'
+            + (r.published_at ? ' <small>' + aiRelEsc(String(r.published_at).slice(0, 10)) + '</small>' : '') + '</li>';
+        }).join('') + '</ul>';
+    };
+    if (aiRelatedList) aiRelatedList.addEventListener('change', function (ev) {
+      var cb = ev.target;
+      if (!cb || !cb.hasAttribute || !cb.hasAttribute('data-ai-related-check')) return;
+      var id = Number(cb.value);
+      var pos = aiRelatedCheckedOrder.indexOf(id);
+      if (cb.checked) {
+        if (pos < 0) {
+          if (aiRelatedCheckedOrder.length >= AI_RELATED_MAX) {
+            cb.checked = false;
+            aiRelSetStatus('자사 연관 기사는 최대 ' + AI_RELATED_MAX + '건까지 선택할 수 있습니다. 하나를 해제한 뒤 다시 선택해 주세요.', 'err');
+            return;
+          }
+          aiRelatedCheckedOrder.push(id); aiRelatedChecked[id] = true;
+        }
+      } else {
+        if (pos >= 0) aiRelatedCheckedOrder.splice(pos, 1);
+        delete aiRelatedChecked[id];
+      }
+      var li = cb.closest ? cb.closest('li.ai-related-item') : null;
+      if (li) li.classList.toggle('is-checked', !!cb.checked);
+      aiRelUpdateCount();
+    });
+    if (aiRelatedBtn) aiRelatedBtn.addEventListener('click', function () {
+      if (aiRelatedTimer) { clearTimeout(aiRelatedTimer); aiRelatedTimer = null; }
+      aiRelFetch(aiRelAutoText(), { manual: true });
+    });
+    if (aiRelatedDays) aiRelatedDays.addEventListener('change', function () {
+      if (aiRelatedTimer) { clearTimeout(aiRelatedTimer); aiRelatedTimer = null; }
+      var txt = aiRelAutoText();
+      if (txt.length >= 2) aiRelFetch(txt, { manual: true });
+    });
+    if (aiSource) aiSource.addEventListener('input', aiRelSchedule);
+    var aiRelTitleInput = document.querySelector('#editorForm [name="title"]');
+    if (aiRelTitleInput) aiRelTitleInput.addEventListener('input', aiRelSchedule);
+
     var aiSetStatus = function (msg, kind) {
       if (!aiStatus) return;
       aiStatus.textContent = msg || '';
@@ -620,13 +801,16 @@
     };
     var aiFillForm = function (d) {
       if (!d) return;
-      aiFillField('title', d.title);
-      aiFillField('subtitle', d.subtitle);
-      aiFillField('ai_summary', d.ai_summary !== undefined ? d.ai_summary : d.summary);
-      aiFillField('body', d.body);
-      aiFillField('tags', Array.isArray(d.tags) ? d.tags.join(', ') : d.tags);
-      aiFillField('image_caption', d.image_caption);
-      aiFillField('image_credit', d.image_credit);
+      aiSuppressAuto = true;
+      try {
+        aiFillField('title', d.title);
+        aiFillField('subtitle', d.subtitle);
+        aiFillField('ai_summary', d.ai_summary !== undefined ? d.ai_summary : d.summary);
+        aiFillField('body', d.body);
+        aiFillField('tags', Array.isArray(d.tags) ? d.tags.join(', ') : d.tags);
+        aiFillField('image_caption', d.image_caption);
+        aiFillField('image_credit', d.image_credit);
+      } finally { aiSuppressAuto = false; }
     };
 
     var aiRun = function () {
@@ -640,13 +824,15 @@
       var type = typeEl ? typeEl.value : 'straight';
       var csrf = aiPanel.getAttribute('data-csrf') || '';
       var endpoint = aiPanel.getAttribute('data-endpoint') || '/api/admin/ai-draft';
+      var relIds = aiRelatedCheckedOrder.slice(0, AI_RELATED_MAX);
+      if (aiRelatedRefs) { aiRelatedRefs.hidden = true; aiRelatedRefs.innerHTML = ''; }
       aiSetBusy(true);
       aiSetStatus('✨ AI가 기사를 작성하고 있습니다… 잠시만 기다려 주세요.', 'info');
       fetch(endpoint, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch' },
-        body: JSON.stringify({ source: source, type: type, _csrf: csrf })
+        body: JSON.stringify(Object.assign({ source: source, type: type, _csrf: csrf }, relIds.length ? { related_article_ids: relIds } : {}))
       }).then(function (r) {
         return r.json().catch(function () { return { ok: false, message: '서버 응답을 읽을 수 없습니다.' }; }).then(function (d) { return { status: r.status, ok: r.ok, data: d }; });
       }).then(function (res) {
@@ -658,7 +844,19 @@
           return;
         }
         aiFillForm(d.draft || d);
-        aiSetStatus('✨ AI 기사가 작성되었습니다. 제목·부제·요약·본문·태그·사진 캡션/출처를 확인한 뒤 저장해 주세요. (이번 달 1건 차감)', 'ok');
+        var refs = Array.isArray(d.related_context) ? d.related_context : [];
+        aiRelShowRefs(refs);
+        var addedRel = 0;
+        if (relIds.length) {
+          var picked = [];
+          relIds.forEach(function (id) {
+            for (var i = 0; i < aiRelatedAll.length; i += 1) if (Number(aiRelatedAll[i].id) === Number(id)) { picked.push(aiRelatedAll[i]); break; }
+          });
+          if (picked.length && typeof relatedAddHook === 'function') addedRel = relatedAddHook(picked);
+        }
+        aiSetStatus('✨ AI 기사가 작성되었습니다. 제목·부제·요약·본문·태그·사진 캡션/출처를 확인한 뒤 저장해 주세요. (이번 달 1건 차감)'
+          + (refs.length ? ' · 참고한 자사 기사 ' + refs.length + '건' : '')
+          + (addedRel ? ' · 하단 관련기사에 ' + addedRel + '건 연결(저장 시 반영)' : ''), 'ok');
       }).catch(function () {
         aiSetBusy(false);
         aiSetStatus('네트워크 오류로 AI 기사 작성에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'err');

@@ -1220,6 +1220,18 @@ export async function adminAiDraft(ctx, res) {
   if (source.length < AI_SOURCE_MIN_CHARS) return sendJson(res, 400, { ok: false, error: 'missing_source', message: '보도자료나 메모 원문을 입력해 주세요.' });
   if (source.length > AI_SOURCE_MAX_CHARS) return sendJson(res, 400, { ok: false, error: 'source_too_long', message: `원문은 최대 ${AI_SOURCE_MAX_CHARS.toLocaleString('ko-KR')}자까지 입력할 수 있습니다.` });
 
+  // v14.95: 선택한 자사 최근 연관 기사(최대 5건) — 서버가 자기 테넌트 DB에서 published 기사만 직접 읽어 AI 맥락으로 넘긴다(클라이언트 본문 신뢰 금지).
+  //  · JSON 배열·JSON 문자열·쉼표 구분 모두 허용(parseRequest 가 배열을 JSON 문자열로 넘긴다).
+  let relRaw = f.related_article_ids ?? f.related_ids ?? '';
+  if (Array.isArray(relRaw)) relRaw = relRaw.join(',');
+  relRaw = String(relRaw).trim();
+  if (relRaw.startsWith('[')) { try { const arr = JSON.parse(relRaw); if (Array.isArray(arr)) relRaw = arr.join(','); } catch { /* 쉼표 구분으로 처리 */ } }
+  const relIds = store.parseIdList(relRaw).slice(0, store.RECENT_RELATED_MAX_SELECT);
+  const relatedContext = mode === 'draft' && relIds.length
+    ? store.relatedContextArticles(db, relIds, { excludeId: Number(f.id || f.article_id || 0) || null })
+    : [];
+  const relatedContextPublic = relatedContext.map((r) => ({ id: r.id, title: r.title, url: r.url, published_at: r.published_at }));
+
   // 1) 월 한도 — 서버에서만 조회·검증한다. (초과 시 429, 생성·기록 없음)
   const settings = getAllSettings(db);
   const tenantSlug = (ctx.tenant && ctx.tenant.slug) || '';
@@ -1236,18 +1248,18 @@ export async function adminAiDraft(ctx, res) {
     return sendJson(res,200,{ok:true,ai_summary:r.summary,usage,charged:0});
   }
   const generate = async args=>{
-    const gen=await generateArticleDraft({...args,rewrite:mode==='rewrite',oneCall:mode==='rewrite'||!!args.oneCall});
+    const gen=await generateArticleDraft({...args,rewrite:mode==='rewrite',oneCall:mode==='rewrite'||!!args.oneCall, relatedArticles: mode==='draft' ? relatedContext : []});
     if(mode==='rewrite'&&gen.ok&&!validateRewrite(source,gen.draft))return {ok:false,error:'rewrite_validation',message:'수치·인용·단서가 일치하지 않아 재교정을 취소했습니다.'};
     return gen;
   };
   if(cfg.configured && !unlimited){
     if(!aiConfigured(process.env))return sendJson(res,503,{ok:false,error:'ai_not_configured',message:AI_NOT_CONFIGURED_MESSAGE,usage});
     if(!cfg.writeReady)return sendJson(res,503,{ok:false,error:'license_not_configured',message:'온조 상용 라이선스 연결을 확인해 주세요.',usage});
-    const result=await generateLicensedDraft(db,cfg,{source,type,siteName:settings.site_name||'',purpose:mode==='rewrite'?'rewrite':'article',generate});
+    const result=await generateLicensedDraft(db,cfg,{source,type,siteName:settings.site_name||'',purpose:mode==='rewrite'?'rewrite':'article',relatedArticles: mode==='draft' ? relatedContext : [],generate});
     if(result.status!==200)return sendJson(res,result.status,{ok:false,error:result.error,message:'온조 AI 사용량 또는 작성 상태를 확인해 주세요.',usage});
     const gen=result.gen;
     if(mode==='rewrite')return sendJson(res,200,{ok:true,draft:{title:gen.draft.title,subtitle:gen.draft.subtitle,body:gen.draft.body},usage:result.usage,charged:result.reused?0:1});
-    return sendJson(res,200,{ok:true,...gen.draft,draft:gen.draft,usage:result.usage,provider:gen.provider,model:gen.model,type:gen.type});
+    return sendJson(res,200,{ok:true,...gen.draft,draft:gen.draft,usage:result.usage,provider:gen.provider,model:gen.model,type:gen.type,related_context:relatedContextPublic,related_article_ids:relatedContextPublic.map(r=>r.id)});
   }
   if (!unlimited && quota.used >= quota.limit) {
     return sendJson(res, 429, { ok: false, error: 'quota_exceeded', message: `이번 달 AI 기사 작성 한도(${quota.limit}건)를 모두 사용했습니다. 다음 달에 다시 이용해 주세요.`, usage });
@@ -1287,6 +1299,7 @@ export async function adminAiDraft(ctx, res) {
     draft: gen.draft,
     usage: nextUsage,
     provider: gen.provider, model: gen.model, type: gen.type,
+    related_context: relatedContextPublic, related_article_ids: relatedContextPublic.map(r=>r.id),
   });
 }
 

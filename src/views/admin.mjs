@@ -385,7 +385,7 @@ function aiDraftPanel({ csrf, aiQuota, voiceReady = false }) {
   const limit = Math.max(1, Number(aiQuota && aiQuota.limit) || AI_ARTICLE_MONTHLY_LIMIT);
   const remaining = unlimited ? 0 : Math.max(0, Number(aiQuota && aiQuota.remaining) || 0);
   const chips = AI_DRAFT_TYPES.map((t, i) => `<label class="ai-draft-chip"><input type="radio" name="ai_type" value="${esc(t.key)}"${i === 0 ? ' checked' : ''}><span>${esc(t.label)}</span></label>`).join('');
-  return `<details class="adm-card ai-draft-card" id="aiDraftPanel" open data-csrf="${esc(csrf)}" data-endpoint="/api/admin/ai-draft" data-extract-endpoint="/admin/api/ai-extract-text" data-voice-ready="${voiceReady ? '1' : '0'}">
+  return `<details class="adm-card ai-draft-card" id="aiDraftPanel" open data-csrf="${esc(csrf)}" data-endpoint="/api/admin/ai-draft" data-extract-endpoint="/admin/api/ai-extract-text" data-recent-endpoint="/admin/api/related-recent" data-voice-ready="${voiceReady ? '1' : '0'}">
     <summary class="ai-draft-summary">
       <span class="ai-draft-title">✨ AI 기사 자동 작성</span>
       <span class="ai-draft-quota${unlimited ? ' is-unlimited' : (remaining === 0 ? ' is-empty' : '')}" id="aiDraftQuota">${unlimited ? `이번 달 <strong>${nfmt(used)}</strong>건 사용 · 본사 무제한` : `이번 달 잔여 <strong>${nfmt(remaining)}</strong>건 <small>/ 한도 ${nfmt(limit)}건</small>`}</span>
@@ -405,8 +405,20 @@ function aiDraftPanel({ csrf, aiQuota, voiceReady = false }) {
         <div class="ai-draft-types" role="radiogroup" aria-label="기사 유형">${chips}</div>
         <button type="button" class="btn-adm btn-adm-primary ai-draft-btn" id="aiDraftBtn">✨ AI 기사 작성</button>
       </div>
+      <div class="ai-related-box" id="aiRelatedBox">
+        <div class="ai-related-head">
+          <strong>🔗 자사 최근 연관 기사</strong>
+          <label class="ai-related-days"><span>기간</span><select id="aiRelatedDays" aria-label="연관 기사 조회 기간"><option value="90" selected>최근 90일</option><option value="180">최근 180일</option><option value="365">최근 365일</option><option value="all">전체</option></select></label>
+          <button type="button" class="btn-adm btn-adm-ghost btn-adm-sm" id="aiRelatedBtn">🔍 자사 최근 연관 기사 찾기</button>
+          <span class="ai-related-count" id="aiRelatedCount"></span>
+        </div>
+        <p class="adm-hint ai-related-hint">원문·제목을 10자 이상 입력하거나 붙여넣으면 약 0.8초 뒤 최근 90일 자사 기사에서 연관 기사를 자동으로 찾아 보여 줍니다. <strong>체크한 기사(최대 5건)</strong>만 AI 작성 맥락으로 넘기고, 저장할 때 하단 ‘관련기사’에도 자동 연결됩니다.</p>
+        <p class="ai-related-status" id="aiRelatedStatus" role="status" aria-live="polite"></p>
+        <ul class="ai-related-list" id="aiRelatedList" aria-live="polite"></ul>
+      </div>
       <p class="adm-hint ai-draft-hint">온조 기본지침(제목 공백 포함 최대 27자 · 부제 1줄 최대 40자 · AI 핵심 한 줄 요약 · 기사체 본문 · 원문 팩트 엄수 · 임의 추정·날조 금지)으로 작성해 제목·부제·AI 요약·본문·태그·사진 설명(캡션)·사진 출처(기관명) 칸에 한 번에 자동으로 채웁니다. <strong>성공한 1건만</strong> 이번 달 한도에서 차감됩니다. · 파일에서 불러온 원문에 내용이 이미 있으면 <strong>확인=뒤에 이어 붙이기 / 취소=새 내용으로 교체</strong>를 묻습니다.</p>
       <p class="ai-draft-status" id="aiDraftStatus" role="status" aria-live="polite"></p>
+      <div class="ai-related-refs" id="aiRelatedRefs" hidden></div>
     </div>
   </details>`;
 }

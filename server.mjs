@@ -314,6 +314,8 @@ async function handle(req, res) {
   if (decoded === '/admin' || decoded.startsWith('/admin/')) {
     const user = getSessionUser(db, req);
     if (!user) {
+      // v14.95: 자사 최근 연관 기사 찾기 API 는 비로그인 시 HTML 로그인 대신 401 JSON(열린 fetch 가 리다이렉트에 걸리지 않게).
+      if (decoded === '/admin/api/related-recent') return sendJson(res, 401, { ok: false, error: 'unauthorized', message: '로그인이 필요합니다.' });
       if (method === 'GET') return redirect(res, '/admin/login');
       return redirect(res, '/admin/login');
     }
@@ -325,7 +327,7 @@ async function handle(req, res) {
     const role = normalizeRole(user.role);
     if (role === 'reader') return sendHtml(res, 403, 'Forbidden');
     if (role === 'reporter') {
-      const reporterOk = /^\/admin(?:$|\/(?:articles(?:\/(?:new|save|\d+\/(?:edit|preview)))?|image-crop|image-proxy|api\/(?:articles\/related-suggest|ai-extract-text)|private-media\/[A-Za-z0-9.-]+))$/.test(decoded);
+      const reporterOk = /^\/admin(?:$|\/(?:articles(?:\/(?:new|save|\d+\/(?:edit|preview)))?|image-crop|image-proxy|api\/(?:articles\/related-suggest|related-recent|ai-extract-text)|private-media\/[A-Za-z0-9.-]+))$/.test(decoded);
       const bannerOk = canManageBanners(user) && /^\/admin\/banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?$/.test(decoded);
       if (!reporterOk && !bannerOk) return sendHtml(res, 403, 'Forbidden');
     } else if (role === 'admin') {
@@ -333,7 +335,7 @@ async function handle(req, res) {
       // v14.32: role=admin 고객사 관리자도 표준 관리자 메뉴(기사·배너·카테고리·제보·네티즌 의견·설정·비밀번호)와
       //   본사 전용 잠금 화면(/admin/layout)까지 모두 접근한다. 레이아웃 타입 전환(/admin/type)·플랜(/admin/plan)·
       //   API 키 재발급은 온조 본사(hq) 전용으로 계속 잠근다.
-      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete|preview)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|users(?:\/\d+\/save)?|api(?:\/articles\/search|\/articles\/related-suggest|\/ai-extract-text)|settings|password|layout(?:\/(?:unlock|lock))?|private-media\/[A-Za-z0-9.-]+))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
+      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete|preview)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|users(?:\/\d+\/save)?|api(?:\/articles\/search|\/articles\/related-suggest|\/related-recent|\/ai-extract-text)|settings|password|layout(?:\/(?:unlock|lock))?|private-media\/[A-Za-z0-9.-]+))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
     }
 
     if (method === 'GET') {
@@ -357,6 +359,7 @@ async function handle(req, res) {
         if (pmAdm) return api.privateMedia(ctx, res, pmAdm[1]);
       }
       if (decoded === '/admin/api/articles/search') return admin.adminArticleSearch(ctx); // v14.52 관련기사 찾기(관리자 전용 JSON)
+      if (decoded === '/admin/api/related-recent') return admin.adminRelatedRecent(ctx); // v14.95 AI 기사 작성용 자사 최근 연관 기사 찾기
       if (decoded === '/admin/categories') return admin.categoriesGet(ctx);
       if (decoded === '/admin/reports') return admin.reportsGet(ctx);
       if (decoded === '/admin/settings') return admin.settingsGet(ctx);

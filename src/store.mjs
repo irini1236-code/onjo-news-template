@@ -775,3 +775,182 @@ export function resolveUniqueAuthorUserId(db, name, email) {
 export function reporterNameOptions(db) {
   return activeReporterUsers(db).map((u) => u.name);
 }
+
+/* ---------------------------------- v14.95: AI 기사 작성용 자사 최근 연관 기사 찾기 ---------------------------------- */
+// 몽실님 지시: AI 기사 작성 때 자사 기존 기사 DB(1순위 · 무료 · 저작권 안전)에서 최근 연관 기사를 찾는다.
+//  · 성능 가드레일 (v14.81 28만 건 먹통 재발 금지):
+//    - 절대 body LIKE 스캔 금지 — status='published' + (status, published_at) 인덱스 범위에서 제목·부제만 키워드 매칭한다.
+//    - 기간(days): 90일(기본) · 180일 · 365일 · all — 인덱스 순서(발행 최신순)로 2000건씩 청크 스캔, 매칭 8건이면 즉시 종료.
+//    - all 이라도 1.5초 시간 예산(budgetMs)을 넘으면 그때까지 찾은 것만 돌려준다(truncated:true).
+//    - 결과 LIMIT 8 · 자기 자신(exclude_id) 제외 · 자기 테넌트 DB(호출자가 ctx.db 전달)만 조회.
+export const RECENT_RELATED_DAYS = 90;
+export const RECENT_RELATED_DAY_OPTIONS = [90, 180, 365, 'all'];
+export const RECENT_RELATED_LIMIT = 8;
+export const RECENT_RELATED_MAX_SELECT = 5;
+export const RECENT_RELATED_EXCERPT_CHARS = 220;
+export const RECENT_RELATED_BUDGET_MS = 1500;
+const RECENT_RELATED_CHUNK = 2000;
+
+export function normalizeRecentDays(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (!s) return RECENT_RELATED_DAYS;
+  if (s === 'all' || s === '전체') return 'all';
+  const n = parseInt(s, 10);
+  if (n === 180 || n === 365) return n;
+  return RECENT_RELATED_DAYS;
+}
+
+/** 본문 HTML → 앞 220자 평문 요약(AI 맥락 전달용 · 태그·스크립트·공백 정리). */
+export function plainTextExcerpt(body, max = RECENT_RELATED_EXCERPT_CHARS) {
+  const s = String(body ?? '')
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = Array.from(s);
+  return chars.length > max ? chars.slice(0, max).join('').trim() : s;
+}
+
+// 원문·제목·메모에서 핵심 키워드(2자 이상 한글·영문) 최대 5개 추출 — 조사 제거 · 지명·상투어(SUGGEST_STOP_WORDS) 제외.
+//  · 지명·상투어만 남으면(예: 검색어가 ‘세종’ 하나) 입력 낱말을 그대로 쓴다.
+export function extractRecentKeywords(text, max = 5) {
+  const clean = String(text ?? '').replace(/<[^>]*>/g, ' ').replace(/&[a-zA-Z#0-9]+;/g, ' ').replace(/\[[^\]]*\]/g, ' ').toLowerCase();
+  const counts = new Map();
+  const order = new Map();
+  const re = /[가-힣a-z][가-힣a-z0-9]{1,}/g;
+  let m; let idx = 0;
+  while ((m = re.exec(clean))) {
+    let w = m[0];
+    if (/^[가-힣]+$/.test(w)) {
+      for (const p of SUGGEST_PARTICLES) {
+        if (w.length - p.length >= 2 && w.endsWith(p)) { w = w.slice(0, -p.length); break; }
+      }
+    }
+    if (w.length < 2 || w.length > 20 || /^\d+$/.test(w)) continue;
+    if (/(다|요|며)$/.test(w)) continue;
+    if (w.length >= 3 && /(해|돼|되어|되고|받아|받는|하며|되며)$/.test(w)) continue;
+    if (!counts.has(w)) { counts.set(w, 0); order.set(w, idx++); }
+    counts.set(w, counts.get(w) + 1);
+  }
+  const all = [...counts.keys()];
+  if (!all.length) return [];
+  const rare = all.filter((w) => !SUGGEST_STOP_WORDS.has(w));
+  return (rare.length ? rare : all)
+    .sort((a, b) => (counts.get(b) - counts.get(a)) || (b.length - a.length) || (order.get(a) - order.get(b)))
+    .slice(0, Math.max(1, max));
+}
+
+/**
+ * v14.95: 자사 최근 연관 기사 찾기 — published(발행) 기사만, 최근 days(90/180/365/all) 범위.
+ *  · 매칭은 제목·부제 키워드만(본문 스캔 없음) · 최신 발행순 · 최대 8건 · exclude_id 자기 자신 제외.
+ *  · 2000건 청크 스캔 + 시간 예산(기본 1.5초) — 28만 건에서도 이벤트 루프를 붙잡지 않는다.
+ */
+export function recentRelatedArticles(db, { q = '', text = '', excludeId = null, days = 90, now = new Date().toISOString(), limit = RECENT_RELATED_LIMIT, budgetMs = RECENT_RELATED_BUDGET_MS } = {}) {
+  const dayOpt = normalizeRecentDays(days);
+  const raw = String(q || text || '').trim();
+  const keywords = extractRecentKeywords(raw, 5);
+  const lim = Math.max(1, Math.min(RECENT_RELATED_LIMIT, Number(limit) || RECENT_RELATED_LIMIT));
+  const started = Date.now();
+  if (!keywords.length) return { keywords: [], days: dayOpt, items: [], scanned: 0, truncated: false, ms: 0 };
+  const nowMs = new Date(now).getTime();
+  const baseMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const since = dayOpt === 'all' ? null : new Date(baseMs - Number(dayOpt) * 86400000).toISOString();
+  const ex = Number(excludeId) > 0 ? Number(excludeId) : null;
+  const lows = keywords.map((k) => k.toLowerCase());
+  const deadline = started + Math.max(100, Number(budgetMs) || RECENT_RELATED_BUDGET_MS);
+  const matched = [];
+  let scanned = 0;
+  let truncated = false;
+  let cursorPub = null; let cursorId = null;
+  try {
+    while (matched.length < lim) {
+      if (Date.now() > deadline) { truncated = true; break; }
+      let rows;
+      if (cursorPub == null) {
+        const sql = `SELECT a.id, a.title, a.subtitle, a.published_at, a.created_at FROM articles a
+          WHERE a.status = 'published' AND a.published_at IS NOT NULL${since ? ' AND a.published_at >= ?' : ''}
+          ORDER BY a.published_at DESC, a.id DESC LIMIT ?`;
+        rows = since ? db.prepare(sql).all(since, RECENT_RELATED_CHUNK) : db.prepare(sql).all(RECENT_RELATED_CHUNK);
+      } else {
+        const sql = `SELECT a.id, a.title, a.subtitle, a.published_at, a.created_at FROM articles a
+          WHERE a.status = 'published' AND a.published_at IS NOT NULL${since ? ' AND a.published_at >= ?' : ''}
+            AND (a.published_at < ? OR (a.published_at = ? AND a.id < ?))
+          ORDER BY a.published_at DESC, a.id DESC LIMIT ?`;
+        rows = since
+          ? db.prepare(sql).all(since, cursorPub, cursorPub, cursorId, RECENT_RELATED_CHUNK)
+          : db.prepare(sql).all(cursorPub, cursorPub, cursorId, RECENT_RELATED_CHUNK);
+      }
+      if (!rows || !rows.length) break;
+      for (const r of rows) {
+        scanned += 1;
+        const id = Number(r.id);
+        if (ex != null && id === ex) continue;
+        const hay = `${r.title || ''} ${r.subtitle || ''}`.toLowerCase();
+        if (lows.some((k) => hay.includes(k))) {
+          matched.push(r);
+          if (matched.length >= lim) break;
+        }
+      }
+      const last = rows[rows.length - 1];
+      cursorPub = last.published_at; cursorId = Number(last.id);
+      if (rows.length < RECENT_RELATED_CHUNK) break;
+    }
+  } catch { /* 조회 오류는 빈 결과로 안전 처리 */ }
+  let items = [];
+  if (matched.length) {
+    const ids = matched.map((r) => Number(r.id));
+    const marks = ids.map(() => '?').join(',');
+    let extraRows = [];
+    try {
+      extraRows = db.prepare(`SELECT a.id, c.name AS category_name, cp.name AS parent_category_name, substr(a.body, 1, 1200) AS body_head
+        FROM articles a LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id
+        WHERE a.id IN (${marks})`).all(...ids);
+    } catch { extraRows = []; }
+    const byId = new Map(extraRows.map((r) => [Number(r.id), r]));
+    items = matched.map((r) => {
+      const x = byId.get(Number(r.id)) || {};
+      return {
+        id: Number(r.id),
+        title: r.title || '',
+        subtitle: r.subtitle || '',
+        category_name: [x.parent_category_name, x.category_name].filter(Boolean).join(' › '),
+        parent_category_name: x.parent_category_name || '',
+        published_at: r.published_at || r.created_at || '',
+        url: `/article/${Number(r.id)}`,
+        excerpt: plainTextExcerpt(x.body_head || '', RECENT_RELATED_EXCERPT_CHARS),
+      };
+    });
+  }
+  return { keywords, days: dayOpt, items, scanned, truncated, ms: Date.now() - started };
+}
+
+/**
+ * v14.95: AI 기사 작성 맥락(프롬프트)으로 넘길 자사 기사 — 서버가 자기 테넌트 DB에서 published 기사만 직접 읽는다.
+ *  · 클라이언트가 보낸 요약 문구는 신뢰하지 않는다. 최대 5건 · 자기 자신(excludeId) 제외.
+ */
+export function relatedContextArticles(db, ids, { excludeId = null, limit = RECENT_RELATED_MAX_SELECT } = {}) {
+  const list = [...new Set((Array.isArray(ids) ? ids : parseIdList(ids)).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  const ex = Number(excludeId) > 0 ? Number(excludeId) : null;
+  const max = Math.max(1, Math.min(RECENT_RELATED_MAX_SELECT, Number(limit) || RECENT_RELATED_MAX_SELECT));
+  const wanted = list.filter((id) => id !== ex).slice(0, 50);
+  if (!wanted.length) return [];
+  const marks = wanted.map(() => '?').join(',');
+  let rows = [];
+  try {
+    rows = db.prepare(`SELECT a.id, a.title, a.subtitle, a.published_at, a.created_at, substr(a.body, 1, 1500) AS body_head
+      FROM articles a WHERE a.id IN (${marks}) AND a.status = 'published'`).all(...wanted);
+  } catch { return []; }
+  const byId = new Map(rows.map((r) => [Number(r.id), r]));
+  return wanted.map((id) => byId.get(id)).filter(Boolean).slice(0, max).map((r) => ({
+    id: Number(r.id),
+    title: r.title || '',
+    subtitle: r.subtitle || '',
+    published_at: r.published_at || r.created_at || '',
+    url: `/article/${Number(r.id)}`,
+    excerpt: plainTextExcerpt(r.body_head || '', RECENT_RELATED_EXCERPT_CHARS),
+  }));
+}

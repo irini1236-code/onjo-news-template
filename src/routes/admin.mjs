@@ -747,6 +747,25 @@ export function adminArticleSearch(ctx) {
 }
 
 /**
+ * GET /admin/api/related-recent — v14.95 AI 기사 작성용 ‘자사 최근 연관 기사 찾기’ (관리자·기자 전용 JSON).
+ *  · q(또는 text): 원문·제목·메모에서 핵심 키워드(2자 이상 한글·영문 · 최대 5개) 자동 추출 · exclude_id 자기 자신 제외.
+ *  · days: 90(기본) · 180 · 365 · all — all 도 제목·부제 매칭 + 발행 최신순 + 1.5초 시간 예산(본문 스캔 없음) · 최대 8건.
+ */
+export function adminRelatedRecent(ctx) {
+  const { res, user, db } = ctx;
+  if (!user || !canAccessAdmin(user)) return sendJson(res, 401, { ok: false, error: 'unauthorized', message: '로그인이 필요합니다.' });
+  if (!isSameOrigin(ctx.req) && ctx.req.headers && ctx.req.headers['sec-fetch-site'] === 'cross-site') return sendJson(res, 403, { ok: false, error: 'forbidden' });
+  const q = String(ctx.query.get('q') || ctx.query.get('text') || '').slice(0, 4000);
+  const excludeId = Number(ctx.query.get('exclude_id') || ctx.query.get('exclude') || 0) || null;
+  const days = store.normalizeRecentDays(ctx.query.get('days'));
+  const r = store.recentRelatedArticles(db, { q, excludeId, days, now: ctx.now });
+  return sendJson(res, 200, {
+    ok: true, days: r.days, keywords: r.keywords, count: r.items.length,
+    items: r.items, scanned: r.scanned, truncated: r.truncated, ms: r.ms,
+  });
+}
+
+/**
  * POST /admin/api/articles/related-suggest — v14.68 관련기사 자동 추천(관리자 전용 JSON).
  *  · JSON 본문 { exclude, title, subtitle, tags, body, selected } · 헤더 X-CSRF-Token 또는 _csrf 필수.
  *  · 지명·기관·상투어를 뺀 본문 핵심어로 FTS5 bm25 랭킹 → 발행(published) 기사 후보 최대 15건(최대 20).

@@ -1291,3 +1291,40 @@ a.stat-card.is-draft:hover { border-color: #f97316; background: #ffedd5; }
 @media (min-width: 1101px) and (max-width: 1239px) {
   .articles-table th.th-reporter, .articles-table td.td-art-reporter { width: 84px; padding-left: 8px; padding-right: 8px; }
 }
+
+/* ============================================================
+ * v14.95: AI 기사 작성 — 자사 최근 연관 기사 찾기 박스 + 관리자 참고 출처 박스
+ * ============================================================ */
+.ai-related-box { margin-top: 2px; padding: 10px 12px; border: 1px solid var(--line-2, #e2e8f0); border-radius: 10px; background: #fff; }
+.ai-related-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai-related-head strong { font-size: 12.5px; font-weight: 800; color: var(--ink-2, #334155); }
+.ai-related-days { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-3, #64748b); }
+.ai-related-days select { padding: 3px 6px; border: 1px solid var(--line-2, #e2e8f0); border-radius: 6px; font-size: 12px; background: #fff; color: var(--ink, #0f172a); }
+.ai-related-count { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--brand-dark, #2451b3); white-space: nowrap; }
+.ai-related-hint { margin: 4px 0 0; }
+.ai-related-status { margin: 5px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-3, #64748b); }
+.ai-related-status:empty { display: none; }
+.ai-related-status.is-ok { color: #15803d; font-weight: 700; }
+.ai-related-status.is-err { color: #b91c1c; font-weight: 700; }
+.ai-related-status.is-info { color: var(--brand-dark, #2451b3); font-weight: 600; }
+.ai-related-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; }
+.ai-related-list:empty { margin-top: 0; }
+.ai-related-item { display: flex; align-items: flex-start; gap: 8px; padding: 7px 9px; border: 1px solid var(--line-2, #e2e8f0); border-radius: 8px; background: #fbfcff; transition: border-color .15s, background .15s; }
+.ai-related-item.is-checked { border-color: var(--brand, #2f6fed); background: var(--brand-tint, #eef4ff); }
+.ai-related-check { flex: 0 0 auto; display: inline-flex; padding-top: 2px; cursor: pointer; }
+.ai-related-check input { width: 15px; height: 15px; margin: 0; cursor: pointer; }
+.ai-related-main { min-width: 0; flex: 1 1 auto; }
+.ai-related-title { font-size: 12.8px; font-weight: 700; color: var(--ink, #0f172a); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.ai-related-meta { margin-top: 1px; font-size: 11.5px; color: var(--ink-3, #64748b); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-related-excerpt { margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--ink-2, #475569); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ai-related-refs { padding: 9px 12px; border: 1px dashed var(--brand, #2f6fed); border-radius: 10px; background: #f5f8ff; font-size: 12.5px; color: var(--ink-2, #334155); }
+.ai-related-refs-head { font-weight: 800; color: var(--brand-dark, #2451b3); margin-bottom: 4px; }
+.ai-related-refs-head small { font-weight: 500; color: var(--ink-3, #64748b); }
+.ai-related-refs ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.ai-related-refs a { color: var(--brand-dark, #2451b3); text-decoration: underline; text-underline-offset: 2px; }
+.ai-related-refs li small { color: var(--ink-3, #64748b); }
+@media (max-width: 720px) {
+  .ai-related-head { gap: 6px; }
+  .ai-related-count { margin-left: 0; }
+  .ai-related-list { max-height: 260px; }
+}
