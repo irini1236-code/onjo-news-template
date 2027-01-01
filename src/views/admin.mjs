@@ -1021,6 +1021,69 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   <script type="application/json" id="catTreeData">${catTreeJson}</script>
   <script type="application/json" id="regionTreeData">${regionTreeJson}</script>
   <script type="application/json" id="reporterDirData">${repDirJson}</script>
+  <script>
+  (function () {
+    var ta = document.querySelector('textarea[name="body"]');
+    if (!ta) return;
+    var BLOCK = { P: 1, DIV: 1, LI: 1, UL: 1, OL: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, BLOCKQUOTE: 1, TR: 1, TABLE: 1, SECTION: 1, ARTICLE: 1, HEADER: 1, FOOTER: 1, FIGURE: 1, FIGCAPTION: 1, PRE: 1, CENTER: 1 };
+    var SKIP = { SCRIPT: 1, STYLE: 1, META: 1, LINK: 1, TITLE: 1, HEAD: 1, XML: 1 };
+    function onjoBodyFromHtml(html) {
+      var doc;
+      try { doc = new DOMParser().parseFromString(html, 'text/html'); } catch (e) { return ''; }
+      if (!doc || !doc.body) return '';
+      var out = '';
+      function walk(node) {
+        if (node.nodeType === 3) {
+          var t = String(node.nodeValue || '').replace(/[\\u200B\\u200C\\u200D\\u2060\\uFEFF]/g, '').replace(/\\u00A0/g, ' ');
+          t = t.replace(/[\\u2018\\u2019]/g, "'").replace(/[\\u201C\\u201D]/g, '"');
+          out += t;
+          return;
+        }
+        if (node.nodeType !== 1) return;
+        var tag = node.tagName ? node.tagName.toUpperCase() : '';
+        if (SKIP[tag] || tag.indexOf(':') >= 0) return;
+        if (tag === 'BR') { out += '\\n'; return; }
+        if (tag === 'IMG') {
+          var src = String(node.getAttribute('src') || '').trim();
+          if (/^(https?:|\\/)/i.test(src)) {
+            var alt = String(node.getAttribute('alt') || '').replace(/[\\r\\n]+/g, ' ').replace(/"/g, '&quot;');
+            out += '\\n\\n<img src="' + src.replace(/"/g, '&quot;') + '"' + (alt ? ' alt="' + alt + '"' : '') + '>\\n\\n';
+          }
+          return;
+        }
+        var block = !!BLOCK[tag];
+        if (block) out += '\\n';
+        var kids = node.childNodes || [];
+        for (var i = 0; i < kids.length; i++) walk(kids[i]);
+        if (tag === 'TD' || tag === 'TH') out += ' ';
+        if (block) out += '\\n';
+      }
+      walk(doc.body);
+      var lines = out.replace(/\\r\\n?/g, '\\n').split('\\n').map(function (l) { return l.replace(/[ \\t]{2,}/g, ' ').trim(); });
+      return lines.join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim();
+    }
+    ta.addEventListener('paste', function (ev) {
+      var cd = ev.clipboardData || window.clipboardData;
+      if (!cd) return;
+      var html = '';
+      try { html = cd.getData('text/html') || ''; } catch (e) { html = ''; }
+      if (!html || !/<[a-z!\\/]/i.test(html)) return;
+      var text = onjoBodyFromHtml(html);
+      if (!text) return;
+      ev.preventDefault();
+      var v = ta.value, s = ta.selectionStart == null ? v.length : ta.selectionStart, e = ta.selectionEnd == null ? v.length : ta.selectionEnd;
+      var before = v.slice(0, s), after = v.slice(e);
+      var ins = text;
+      if (before && !/\\n$/.test(before)) ins = '\\n\\n' + ins;
+      if (after && !/^\\n/.test(after)) ins = ins + '\\n\\n';
+      ta.value = before + ins + after;
+      var pos = before.length + ins.length;
+      ta.focus();
+      try { ta.setSelectionRange(pos, pos); } catch (e2) {}
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  })();
+  </script>
   ${mediaPickerModal('')}
   ${cropModal()}`;
   // v14.34: 상단 우측 ‘기사 저장’ — 스크롤 없이 바로 저장(아래 고정 저장 단추와 같은 양식 제출)

@@ -4,6 +4,7 @@
 // A licensed production request must reserve before AI and settle only success.
 // Stored results are reused if settlement or CMS retries fail; no duplicate AI.
 import { nowIso, normalizeQuotes, isGreetingPreservedArticle } from './util.mjs';
+import { sanitizeArticleBody, sanitizePlainText } from './text-norm.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 
 export const AI_ARTICLE_MONTHLY_LIMIT = 300;
@@ -453,20 +454,21 @@ export function normalizeDraft(raw, type = 'straight') {
   const t = normalizeDraftType(type);
   // v14.74: 직선따옴표 공통 정규화 — AI 출력의 굽은따옴표(‘ ’ “ ”)를 직선(' ")으로 통일한다.
   //   신년사·송년사·인사말 제목(원문 보존 기사)은 본문 원문을 그대로 둔다.
+  // v14.93: AI 출력도 본문·제목·부제·캡션·요약 평문 정제(HTML 서식·제로폭·마크다운 흔적·굽은따옴표)
   const bodyRaw = cleanBody(j.body ?? j.content ?? j.article ?? '');
-  let title = normalizeQuotes(clampTitle(j.title ?? j.headline ?? j.subject ?? ''));
+  let title = normalizeQuotes(clampTitle(sanitizePlainText(j.title ?? j.headline ?? j.subject ?? '')));
   if (!title && bodyRaw) {
     const first = bodyRaw.split(/\n|(?<=[.!?다])\s+/)[0] || '';
-    title = normalizeQuotes(clampTitle(first));
+    title = normalizeQuotes(clampTitle(sanitizePlainText(first)));
   }
   if (t === 'people' && title && !/^\[동정\]/.test(title)) title = normalizeQuotes(clampTitle(`[동정] ${title.replace(/^\[?\s*동정\s*\]?\s*/, '')}`));
-  const body = isGreetingPreservedArticle(title) ? bodyRaw : normalizeQuotes(bodyRaw);
-  const subtitle = normalizeQuotes(clampSubtitle(j.subtitle ?? j.sub_title ?? j.subhead ?? ''));
+  const body = sanitizeArticleBody(bodyRaw, { preserveQuotes: isGreetingPreservedArticle(title) });
+  const subtitle = normalizeQuotes(clampSubtitle(sanitizePlainText(j.subtitle ?? j.sub_title ?? j.subhead ?? '')));
   const summaryRaw = j.ai_summary ?? j.summary ?? j.summaryLine ?? j.summary_line ?? j.one_line_summary ?? '';
-  const aiSummary = clampChars(Array.isArray(summaryRaw) ? summaryRaw.join(' ') : summaryRaw, AI_SUMMARY_MAX_CHARS);
+  const aiSummary = clampChars(sanitizePlainText(Array.isArray(summaryRaw) ? summaryRaw.join(' ') : summaryRaw), AI_SUMMARY_MAX_CHARS);
   const tags = normalizeTags(j.tags ?? j.hashtags ?? j.keywords ?? '');
-  const imageCaption = normalizeQuotes(clampChars(j.image_caption ?? j.caption ?? j.photo_caption ?? '', 200));
-  const imageCredit = clampChars(j.image_credit ?? j.credit ?? j.photo_credit ?? j.source ?? '', 80);
+  const imageCaption = normalizeQuotes(clampChars(sanitizePlainText(j.image_caption ?? j.caption ?? j.photo_caption ?? ''), 200));
+  const imageCredit = clampChars(sanitizePlainText(j.image_credit ?? j.credit ?? j.photo_credit ?? j.source ?? ''), 80);
   return { title, subtitle, ai_summary: aiSummary, body, tags, image_caption: imageCaption, image_credit: imageCredit };
 }
 
@@ -509,7 +511,7 @@ export async function generateArticleDraft({ source, type = 'straight', siteName
       const draft = normalizeDraft(parsed, prompt.type);
       if(rewrite){
         const rawTitle=String(parsed.title||'').trim();
-        const rawSubs=String(parsed.subtitle||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+        const rawSubs=String(parsed.subtitle||'').split(/\r?\n/).map(x=>sanitizePlainText(x).trim()).filter(Boolean);
         if(!rawTitle||rawTitle.length>AI_TITLE_MAX_CHARS||/[\r\n]/.test(rawTitle)||rawSubs.length>2||rawSubs.some(x=>x.length>AI_SUBTITLE_MAX_CHARS))throw new Error('rewrite_length');
         draft.subtitle=normalizeQuotes(rawSubs.join('\n'));
       }

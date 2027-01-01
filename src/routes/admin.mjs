@@ -1,6 +1,7 @@
 // Admin CMS route handlers (session cookie auth + CSRF token).
 
 import { nowIso, normalizeHex, slugify, parseKstInput, kstInputToIso, composeCaption, normalizeAiSummary, normalizeVideoInput, videoInputOrientation, firstBodyImage, normalizeArticleBody, normalizeReporterName, normalizeQuotes, isGreetingPreservedArticle } from '../util.mjs';
+import { sanitizeArticleBody, sanitizePlainText, sanitizePlainFields } from '../text-norm.mjs';
 import { getAllSettings, setSetting, setSettings, planLimitBytes, SITE_TYPES, VIDEO_SECTION_POSITIONS, VIDEO_SECTION_WIDTHS, BANNER_POSITIONS, CATEGORY_SLUG_HINTS, SUBMENU_STYLES, CURSOR_PET_TYPES, cursorPetType, topCategories, articleStatusView, initialViews } from '../db.mjs'; // v14.89: initialViews(신규 기사 초기 조회수)
 import { stringifyHomeModules } from '../home-modules.mjs';
 import crypto from 'node:crypto';
@@ -278,6 +279,8 @@ export async function articleSave(ctx) {
   if (body.error) return back(res, '/admin/articles', body.error.status === 413 ? '파일 용량이 너무 큽니다. (최대 20MB)' : '요청을 처리할 수 없습니다.', true);
   const f = body.fields || {};
   if (!checkCsrf(user, f)) return back(res, '/admin/articles', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  // v14.93: 제목·부제·사진 캡션·대체문구·AI 요약 평문 자동 정제(HTML 태그·주석·제로폭 문자·마크다운 흔적·굽은따옴표)
+  sanitizePlainFields(f);
 
   const id = Number(f.id || 0) || 0;
   const existing = id ? store.getArticle(db, id) : null;
@@ -290,9 +293,11 @@ export async function articleSave(ctx) {
   const title = normalizeQuotes(str(f.title, 200));
   const subtitle = normalizeQuotes(str(f.subtitle, 300));
   // v14.48: 저장 시 본문 앞 [제호] 말머리 뒤 공백을 정확히 1칸으로, 줄 안 연속 공백도 1칸으로 정리
-  const bodyTextRaw = normalizeArticleBody(String(f.body || '')).trim();
+  // v14.93: 본문 자동 정제 — 한글·워드 태그/서식·AI 흔적 제거 후 온조 본문 형식으로 정리(신년사·인사말 원문은 굽은따옴표까지 보존)
+  const bodyGreeting = isGreetingPreservedArticle(title, existing && existing.body_layout) || isGreetingPreservedArticle(existing ? existing.title : '');
+  const bodyTextRaw = normalizeArticleBody(sanitizeArticleBody(normalizeArticleBody(String(f.body || '')), { preserveQuotes: bodyGreeting })).trim();
   // v14.74: 신년사·송년사·인사말 원문 보존 기사(제목 · body_layout=greeting_box)는 본문 원문 유지
-  const bodyText = isGreetingPreservedArticle(title, existing && existing.body_layout) || isGreetingPreservedArticle(existing ? existing.title : '') ? bodyTextRaw : normalizeQuotes(bodyTextRaw);
+  const bodyText = bodyGreeting ? bodyTextRaw : normalizeQuotes(bodyTextRaw);
   if (!title) return back(res, backPath, '제목을 입력해 주세요.', true);
   if (!bodyText) return back(res, backPath, '본문을 입력해 주세요.', true);
 
@@ -528,7 +533,7 @@ export async function articleSave(ctx) {
   let articleId;
   if (existing) {
     db.prepare(`UPDATE articles SET title=?, subtitle=?, body=?, ai_summary=?, tags=?, category_id=?, secondary_category_id=?, region_primary=?, region_secondary=?, reporter=?,  reporter_email=?, status=?, embargo_at=?, published_at=?, updated_at=?, image=?, image_caption=?, image_credit=?, image_align=?, image_width=?, image_alt=?, image_sha256=?, image_input_sha256=?, image_empty_confirmed=0, is_top=?, is_top_news=?, is_breaking=?, is_main_photo=?, is_main_video=?, body_prefix=?, body_align=?, article_type=?, video_url=?, video_orientation=? WHERE id=?`)
-      .run(title, subtitle, bodyText, aiSummary, tags, categoryId, secondaryCategoryId, regionPrimary, regionSecondary, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, imageAlign, imageWidth, image===existing.image ? normalizeQuotes(existing.image_alt || '') : '', image===existing.image ? existing.image_sha256 : '', image===existing.image ? existing.image_input_sha256 : '', isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
+      .run(title, subtitle, bodyText, aiSummary, tags, categoryId, secondaryCategoryId, regionPrimary, regionSecondary, reporter, reporterEmail, status, embargoAt, publishedAt, now, image, imageCaption, imageCredit, imageAlign, imageWidth, image===existing.image ? sanitizePlainText(normalizeQuotes(existing.image_alt || '')) : '', image===existing.image ? existing.image_sha256 : '', image===existing.image ? existing.image_input_sha256 : '', isTop, isTopNews, isBreaking, isMainPhoto, isMainVideo, bodyPrefix, bodyAlign, articleType, videoUrl, videoOrientation, id);
     articleId = id;
   } else {
     const info = db.prepare(`INSERT INTO articles (external_id, title, subtitle, body, ai_summary, tags, category_id, secondary_category_id, region_primary, region_secondary, reporter, reporter_email, author_user_id, status, embargo_at, published_at, created_at, updated_at, image, image_caption, image_credit, image_align, image_width, is_top, is_top_news, is_breaking, is_main_photo, is_main_video, body_prefix, body_align, article_type, video_url, video_orientation, views, source)
