@@ -199,7 +199,9 @@ export function renderCategoryPage(p) {
   const isOpinionCol = (c) => !!c && (['opinion', 'guest', 'column'].includes(String(c.slug || ''))
     || ['오피니언', '특별기고', '칼럼', '오피니언전체'].includes(catLabel(c)));
   const opinionProfile = !isNoteCol(category) && !isNoteCol(parent) && (isOpinionCol(category) || isOpinionCol(parent));
-  const inner = `<main id="main" class="listing-page${opinionProfile ? ' is-opinion-list' : ''}">
+  // v15.11: 오피니언 계열(오피니언·특별기고·칼럼·기자수첩) 목록은 서브면 사진 박스 확대 대상에서 제외 — 인물 사진은 지금 크기·비율 그대로 둔다.
+  const opinionSeries = opinionProfile || isNoteCol(category) || isNoteCol(parent) || isOpinionCol(category) || isOpinionCol(parent);
+  const inner = `<main id="main" class="listing-page${opinionProfile ? ' is-opinion-list' : ''}"${opinionSeries ? ' data-opinion-series="1"' : ''}>
     <div class="container">
       ${bannerSlot('top', banners, 'ad-top')}
       <header class="page-head">

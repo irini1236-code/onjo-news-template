@@ -26,7 +26,7 @@ import { docProps as readerDocProps, sideSectionsFor } from './reader.mjs';
 import { getAiQuota, transcriptionConfigured, transcribeAudio, AUDIO_TRANSCRIBE_MAX_BYTES } from '../ai.mjs';
 import { extractDocument, extractZipDocuments, AUDIO_EXTS, DOC_EXTS, extOf, baseName as docBaseName, readZip } from '../doc-extract.mjs';
 import { normalizeAdsenseClientId, siteUrlOf } from '../views/layout.mjs';
-import { validateRegion, findRegionCategoryId, isRegionCategoryName, resolveRegionSecondaryCategory } from '../regions.mjs';
+import { validateRegion, findRegionCategoryId, isRegionCategoryName, isRegionCategory, resolveRegionSecondaryCategory } from '../regions.mjs';
 import { clearHomeCache } from '../home-cache.mjs';
 // v14.85: 포털 제휴 — 기사 저장·수정·삭제 뒤 뉴스랭키 전송(환경변수 NEWSRANKEY_KEY 있을 때만) · ZUM 섹션 설정
 import { notifyArticleChanged, ZUM_SECTIONS } from '../syndication.mjs';
@@ -375,6 +375,20 @@ export async function articleSave(ctx) {
   let secondaryCategoryId = existing ? (existing.secondary_category_id ?? null) : null;
   let regionPrimary = existing ? String(existing.region_primary || '') : '';
   let regionSecondary = existing ? String(existing.region_secondary || '') : '';
+  // v15.11: ‘추가 섹션 (선택)’ 드롭다운(secondary_category_id) — 사용자가 명시적으로 고른 값은 검증 후 그대로 저장하고
+  //   지역 자동연동이 덮어쓰지 않는다. 빈 값(‘없음’)이면 비운 뒤 지역 자동연동만 보조로 동작 · 필드를 안 보내는 예전 클라이언트는 기존 값 보존.
+  const hasExtraCategoryField = Object.hasOwn(f, 'secondary_category_id');
+  let extraCategoryPicked; // undefined = 폼이 안 보냄 · null = ‘없음’ · number = 사용자가 고른 카테고리 id
+  if (hasExtraCategoryField) {
+    const extraRaw = String(f.secondary_category_id ?? '').trim();
+    if (!extraRaw) extraCategoryPicked = null;
+    else {
+      const extraId = Number(extraRaw);
+      const extraRow = Number.isInteger(extraId) && extraId > 0 ? db.prepare('SELECT id FROM categories WHERE id = ?').get(extraId) : null;
+      if (!extraRow) return back(res, backPath, '추가 섹션(추가 노출 카테고리)을 확인해 주세요.', true);
+      extraCategoryPicked = Number(extraRow.id);
+    }
+  }
   if (Object.hasOwn(f, 'region_primary') || Object.hasOwn(f, 'region_secondary')) {
     // 배포 직전 옛 편집 화면(카테고리 id 를 region_primary 로 보내던 폼)은 조용히 무시하고 저장된 지역 값을 보존한다.
     const legacyForm = /^\d+$/.test(String(f.region_primary ?? '').trim());
@@ -388,12 +402,34 @@ export async function articleSave(ctx) {
   // v14.91: 지역 → 지역 카테고리 자동 연동 — 지역/하위분류와 정확히 맞는 지역 카테고리(지역 보도자료 › 세종시 등)가
   //   있으면 secondary_category_id 에 동기화한다(목록 조회는 기존 secondary_category_id 인덱스를 그대로 타므로 28만 건 성능 영향 0).
   //   이미 들어 있는 지역과 무관한 2차 카테고리는 절대 덮어쓰지 않고, 지역을 바꾸면 이전 동기화 값만 따라 이동/해제한다.
-  secondaryCategoryId = resolveRegionSecondaryCategory(ctx.categories || [], {
-    regionPrimary, regionSecondary,
-    currentSecondaryId: secondaryCategoryId,
-    prevRegionPrimary: existing ? String(existing.region_primary || '') : '',
-    prevRegionSecondary: existing ? String(existing.region_secondary || '') : '',
-  });
+  // v15.11: 폼이 secondary_category_id 를 명시 전송한 경우 — 고른 값은 지역 연동이 절대 덮어쓰지 않는다.
+  //   · 빈 값(‘없음’) → 비운 뒤 지역 자동연동(지역과 맞는 지역 카테고리가 있을 때만)이 보조로 채운다.
+  //   · 필드를 안 보낸 예전 클라이언트 → 기존 값 보존 + 기존처럼 지역 자동연동.
+  {
+    const cats = ctx.categories || [];
+    const prevRegPrimary = existing ? String(existing.region_primary || '') : '';
+    const prevRegSecondary = existing ? String(existing.region_secondary || '') : '';
+    if (extraCategoryPicked != null) {
+      // 화면에 떠 있던 값이 ‘이전 지역의 자동연동 값’ 그대로이고 이번 저장에서 지역만 바뀐 경우에만 새 지역으로 따라 이동
+      const prevLinked = findRegionCategoryId(cats, prevRegPrimary, prevRegSecondary);
+      const regionChanged = prevRegPrimary !== regionPrimary || prevRegSecondary !== regionSecondary;
+      if (regionChanged && prevLinked != null && Number(prevLinked) === Number(extraCategoryPicked) && isRegionCategory(cats, extraCategoryPicked)) {
+        secondaryCategoryId = resolveRegionSecondaryCategory(cats, {
+          regionPrimary, regionSecondary, currentSecondaryId: extraCategoryPicked, prevRegionPrimary: prevRegPrimary, prevRegionSecondary: prevRegSecondary,
+        });
+      } else {
+        secondaryCategoryId = extraCategoryPicked;
+      }
+    } else if (hasExtraCategoryField) {
+      secondaryCategoryId = resolveRegionSecondaryCategory(cats, {
+        regionPrimary, regionSecondary, currentSecondaryId: null, prevRegionPrimary: prevRegPrimary, prevRegionSecondary: prevRegSecondary,
+      });
+    } else {
+      secondaryCategoryId = resolveRegionSecondaryCategory(cats, {
+        regionPrimary, regionSecondary, currentSecondaryId: secondaryCategoryId, prevRegionPrimary: prevRegPrimary, prevRegionSecondary: prevRegSecondary,
+      });
+    }
+  }
 
   const articleType = ['news', 'photo', 'video'].includes(f.article_type) ? f.article_type : 'news';
   let videoOrientation = ['shorts', 'wide'].includes(f.video_orientation) ? f.video_orientation : '';

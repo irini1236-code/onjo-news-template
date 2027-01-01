@@ -828,6 +828,15 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
   const primaryOptions = roots.map((c) => `<option value="${c.id}" ${Number(curPrimary) === Number(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const curChildren = curPrimary ? childrenOf(curPrimary) : [];
   const secondaryOptions = `<option value="" ${curSecondary ? '' : 'selected'}>없음 (1차만 적용)</option>` + curChildren.map((k) => `<option value="${k.id}" ${Number(curSecondary) === Number(k.id) ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
+  // v15.11: ‘추가 섹션 (선택)’ — 1차·2차 카테고리와 별개로 다른 섹션 목록에도 함께 노출(articles.secondary_category_id).
+  //   상위(1차) 전체 + 하위(2차) 전체를 optgroup 으로 나열 · 현재 저장값(지역 자동연동 값 포함)을 그대로 선택 표시한다.
+  const curExtraId = a.secondary_category_id != null && a.secondary_category_id !== '' ? Number(a.secondary_category_id) : '';
+  const extraOptions = `<option value="" ${curExtraId === '' ? 'selected' : ''}>없음 (추가 노출 안 함)</option>` + roots.map((c) => {
+    const kids = childrenOf(c.id);
+    const self = `<option value="${c.id}" ${curExtraId === Number(c.id) ? 'selected' : ''}>${esc(c.name)}${kids.length ? ' (1차 전체)' : ''}</option>`;
+    if (!kids.length) return self;
+    return `<optgroup label="${esc(c.name)}">${self}${kids.map((k) => `<option value="${k.id}" ${curExtraId === Number(k.id) ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</optgroup>`;
+  }).join('');
   // v14.61: 지역(17개 시·도) → 하위분류(시·군·구) — 1·2차 카테고리와 무관한 표준 지역 분류.
   //   articles.region_primary / region_secondary 에 시·도·시군구 이름을 저장한다(v14.91: 같은 이름의 지역 카테고리가
   //   있으면 저장 시 secondary_category_id 에 자동 동기화 · 일반 2차 카테고리 값은 덮어쓰지 않고 보존).
@@ -895,6 +904,7 @@ export function editorPage({ settings, user, csrf, article, categories, isNew, q
             <label class="adm-field"><span>2차 카테고리</span><select name="category_secondary" id="catSecondary" data-cat-secondary aria-label="2차 카테고리"${curChildren.length ? '' : ' disabled'}>${secondaryOptions}</select></label>
             <label class="adm-field"><span>지역</span><select name="region_primary" id="regionPrimary" aria-label="지역"><option value="" ${regPrimaryVal ? '' : 'selected'}>미분류</option>${regRoots}</select></label>
             <label class="adm-field"><span>하위분류</span><select name="region_secondary" id="regionSecondary" aria-label="하위분류"${regChildren.length ? '' : ' disabled'}>${regOptions}</select></label>
+            <label class="adm-field" id="catExtraField" style="grid-column: span 2;"><span>추가 섹션 (선택) <small>다른 섹션 목록에도 함께 노출 — 1차·2차와 다른 섹션</small></span><select name="secondary_category_id" id="catExtra" aria-label="추가 섹션 (선택)">${extraOptions}</select></label>
             <input type="hidden" name="category_id" id="categoryIdLegacy" value="">
             <label class="adm-field"><span>기자명 <small>현직 기자 계정만 — 고르면 이메일 자동 · 이름만 입력하면 ‘기자’ 자동</small></span><select id="reporterPick" data-reporter-pick aria-label="기자 선택"><option value="">— 직접 입력 —</option>${repOptions}</select><input type="text" name="reporter" id="reporterName" value="${esc(a.reporter)}" maxlength="40" placeholder="예: 이름만 입력 ('기자' 자동)" list="reporterNameList" autocomplete="off"><datalist id="reporterNameList">${reporterOptions.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
             <label class="adm-field"><span>기자 이메일</span><input type="email" name="reporter_email" id="reporterEmail" value="${esc(a.reporter_email)}" maxlength="80" placeholder="기사 하단에 표시"></label>

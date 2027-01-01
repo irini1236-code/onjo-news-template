@@ -3622,3 +3622,20 @@ body.page-search main.listing-page { background: #fff; padding: 24px 0 72px; } /
 .ticker-feed .ticker-v-item .ticker-title { font-weight: 400; color: #334155; }
 .ticker-feed .ticker-v-item a:hover .ticker-title,
 .ticker-feed .ticker-v-item a:focus-visible .ticker-title { color: var(--brand); }
+
+/* ==========================================================================
+   v15.11 — 서브면 사진 박스 폭 확대 (오피니언 계열 · 영상판 제외)
+   사용자 지시 "서브면 각 섹션별로 사진 박스 폭을 조금 키워줘. 사진이 시원하게 보이게." · "서브면 전체야. 오피니언, 굿뉴스tv 제외하고."
+   · 기본(전체기사 · 섹션 · 지역 · 검색 · 포토): 사진 칸 230px → 280px · 비율 16:10 (.lc-thumb)
+   · 시사픽 매거진(type-magazine): 330px → 390px (≤920px 240px → 280px)
+   · 브리핑(type-briefing) 컴팩트 목록은 기존 그대로
+   · 오피니언 계열(.is-opinion-list · main[data-opinion-series])과 영상판(vt-*)은 기존 크기 그대로
+   ========================================================================== */
+@media (min-width: 681px) {
+  body:not(.type-briefing) .listing-page:not(.is-opinion-list):not([data-opinion-series]) .list-card { grid-template-columns: 280px minmax(0, 1fr); gap: 24px; }
+  body:not(.type-briefing) .listing-page:not(.is-opinion-list):not([data-opinion-series]) .lc-thumb { aspect-ratio: 16 / 10; }
+  body.type-magazine .listing-page:not(.is-opinion-list):not([data-opinion-series]) .list-card { grid-template-columns: 390px minmax(0, 1fr); gap: 28px; }
+}
+@media (min-width: 681px) and (max-width: 920px) {
+  body.type-magazine .listing-page:not(.is-opinion-list):not([data-opinion-series]) .list-card { grid-template-columns: 280px minmax(0, 1fr); gap: 22px; }
+}
