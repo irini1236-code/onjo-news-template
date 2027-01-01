@@ -780,7 +780,7 @@ export function reporterNameOptions(db) {
 // 몽실님 지시: AI 기사 작성 때 자사 기존 기사 DB(1순위 · 무료 · 저작권 안전)에서 최근 연관 기사를 찾는다.
 //  · 성능 가드레일 (v14.81 28만 건 먹통 재발 금지):
 //    - 절대 body LIKE 스캔 금지 — status='published' + (status, published_at) 인덱스 범위에서 제목·부제만 키워드 매칭한다.
-//    - 기간(days): 90일(기본) · 180일 · 365일 · all — 인덱스 순서(발행 최신순)로 2000건씩 청크 스캔, 매칭 8건이면 즉시 종료.
+//    - 기간(days): 90일(기본) · 180일 · 365일 · all — 인덱스 순서(발행 최신순)로 500건씩 청크 스캔, 매칭 8건이면 즉시 종료(청크를 잘게 나눠 시간 예산 1.5초를 넘기지 않게).
 //    - all 이라도 1.5초 시간 예산(budgetMs)을 넘으면 그때까지 찾은 것만 돌려준다(truncated:true).
 //    - 결과 LIMIT 8 · 자기 자신(exclude_id) 제외 · 자기 테넌트 DB(호출자가 ctx.db 전달)만 조회.
 export const RECENT_RELATED_DAYS = 90;
@@ -789,7 +789,7 @@ export const RECENT_RELATED_LIMIT = 8;
 export const RECENT_RELATED_MAX_SELECT = 5;
 export const RECENT_RELATED_EXCERPT_CHARS = 220;
 export const RECENT_RELATED_BUDGET_MS = 1500;
-const RECENT_RELATED_CHUNK = 2000;
+const RECENT_RELATED_CHUNK = 500;
 
 export function normalizeRecentDays(v) {
   const s = String(v ?? '').trim().toLowerCase();
@@ -847,7 +847,7 @@ export function extractRecentKeywords(text, max = 5) {
 /**
  * v14.95: 자사 최근 연관 기사 찾기 — published(발행) 기사만, 최근 days(90/180/365/all) 범위.
  *  · 매칭은 제목·부제 키워드만(본문 스캔 없음) · 최신 발행순 · 최대 8건 · exclude_id 자기 자신 제외.
- *  · 2000건 청크 스캔 + 시간 예산(기본 1.5초) — 28만 건에서도 이벤트 루프를 붙잡지 않는다.
+ *  · 500건 청크 스캔 + 시간 예산(기본 1.5초) — 28만 건에서도 이벤트 루프를 붙잡지 않는다.
  */
 export function recentRelatedArticles(db, { q = '', text = '', excludeId = null, days = 90, now = new Date().toISOString(), limit = RECENT_RELATED_LIMIT, budgetMs = RECENT_RELATED_BUDGET_MS } = {}) {
   const dayOpt = normalizeRecentDays(days);
