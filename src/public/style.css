@@ -650,14 +650,14 @@ a.chip:hover { background: var(--brand-soft); }
 .hc-dot.is-active { background: #fff; transform: scale(1.25); }
 /* 제목 오버레이: 사진 위(하단 그라데이션)에 흰 글씨로 — 사진이 높이를 꽉 채운다 */
 /* v9: 헤드라인은 제목만 — 카테고리 칩·요약 없이 하단 그라데이션 위 흰 제목 한 덩어리 */
-/* v14.96: 헤드라인 검은 그라데이션 높이 완화 — 위쪽 ~60%는 완전 투명, 맨 아래 ~38% 구간에만 부드러운 검은 그라데이션(하단 알파 .90→.82로 살짝만 낮춰 흰 제목 가독성은 단단히 유지) */
-.hc-bodies { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 88px 24px 20px; background: linear-gradient(180deg, rgba(8, 12, 28, 0) 0%, rgba(8, 12, 28, 0) 20%, rgba(8, 12, 28, .40) 30%, rgba(8, 12, 28, .70) 55%, rgba(8, 12, 28, .82) 100%); pointer-events: none; }
+/* v14.97: 헤드라인 검은 그라데이션 더 낮고 더 밝게 — 맨 아래 123px(히어로의 30%) 구간만, 하단 .64(이전 .82) · 중간 .38@50% → 위쪽 70% 완전 투명. 제목 글자 크기는 그대로 두고 그림자로 2줄 윗줄까지 또렷하게 */
+.hc-bodies { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 88px 24px 20px; background: linear-gradient(to top, rgba(8, 12, 28, .64) 0, rgba(8, 12, 28, .50) 37px, rgba(8, 12, 28, .36) 68px, rgba(8, 12, 28, .16) 98px, rgba(8, 12, 28, 0) 123px); pointer-events: none; }
 .hc-copy { color: #fff; }
 .hc-copy a { pointer-events: auto; }
 .hc-copy[hidden] { display: none; }
 .hc-copy.is-active { animation: hcFade .35s var(--ease); }
 @keyframes hcFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.hero-main-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0; font-size: clamp(25px, 2.5vw, 34px); font-weight: 700; line-height: 1.26; letter-spacing: -0.03em; color: #fff; text-shadow: 0 2px 16px rgba(0, 0, 0, .45), 0 1px 3px rgba(0, 0, 0, .55); text-wrap: balance; }
+.hero-main-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0; font-size: clamp(25px, 2.5vw, 34px); font-weight: 700; line-height: 1.26; letter-spacing: -0.03em; color: #fff; text-shadow: 0 2px 16px rgba(0, 0, 0, .45), 0 1px 4px rgba(0, 0, 0, .70), 0 0 12px rgba(0, 0, 0, .35); text-wrap: balance; }
 .hero-main-title a:hover { color: #fff; text-decoration: underline; }
 /* 가운데 3개 카드: 사진(위) + 제목(아래 2줄) 세로 스택, 3등분 높이 */
 .hero-subs { grid-area: subs; align-self: stretch; display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 10px; min-width: 0; height: 100%; }
@@ -763,11 +763,11 @@ a.chip:hover { background: var(--brand-soft); }
 .roll-slide { position: absolute; inset: 0; display: block; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .55s var(--ease); }
 .roll-slide.is-active { opacity: 1; visibility: visible; pointer-events: auto; z-index: 1; }
 .roll-slide img { width: 100%; height: 100%; object-fit: cover; }
-/* v14.96: 헤드라인 검은 그라데이션 높이 완화 — 위쪽 ~62%는 완전 투명, 맨 아래 38% 구간에만(하단 .90→.84 · 제목 뒤 .72 유지, 글씨 가독성은 단단히) */
-.roll-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 38%; background: linear-gradient(to top, rgba(8, 12, 28, .84) 0%, rgba(8, 12, 28, .72) 45%, rgba(8, 12, 28, .42) 72%, rgba(8, 12, 28, 0) 100%); }
+/* v14.97: 헤드라인 검은 그라데이션 더 낮고 더 밝게 — 맨 아래 30% 구간만(위 70% 완전 투명) · 하단 .64 · 중간 .38@50% → 0 */
+.roll-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: linear-gradient(to top, rgba(8, 12, 28, .64) 0%, rgba(8, 12, 28, .50) 30%, rgba(8, 12, 28, .36) 55%, rgba(8, 12, 28, .16) 80%, rgba(8, 12, 28, 0) 100%); }
 /* v9: 롤링 헤드라인도 제목만 — 배지·키커·요약을 덜어낸다 */
 .roll-copy { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 26px 30px; }
-.roll-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: clamp(28px, 2.8vw, 40px); font-weight: 700; line-height: 1.26; letter-spacing: -0.03em; text-shadow: 0 2px 22px rgba(0, 0, 0, .45), 0 1px 3px rgba(0, 0, 0, .55); text-wrap: balance; }
+.roll-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: clamp(28px, 2.8vw, 40px); font-weight: 700; line-height: 1.26; letter-spacing: -0.03em; text-shadow: 0 2px 22px rgba(0, 0, 0, .45), 0 1px 4px rgba(0, 0, 0, .70), 0 0 12px rgba(0, 0, 0, .35); text-wrap: balance; }
 .roll-tabs { display: flex; flex-direction: column; gap: 8px; height: 490px; }
 .roll-tab { flex: 1 1 0; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 14px; border-left: 4px solid transparent; border-radius: 6px; background: var(--bg-soft); transition: background .2s, border-color .2s, box-shadow .2s; }
 .roll-tab:hover { background: #edf1f8; }
@@ -845,9 +845,9 @@ a.chip:hover { background: var(--brand-soft); }
 .brief-lead-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .6s var(--ease); }
 .brief-lead:hover .brief-lead-thumb img { transform: scale(1.03); }
 .brief-lead-thumb .tb { position: absolute; left: 16px; top: 16px; z-index: 2; }
-/* v14.96: 헤드라인 검은 그라데이션 높이 완화 — 위쪽 ~62%는 완전 투명, 맨 아래 38% 구간에만(하단 .92→.86) */
-.brief-lead-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 38%; background: linear-gradient(to top, rgba(8, 12, 28, .86) 0%, rgba(8, 12, 28, .74) 45%, rgba(8, 12, 28, .44) 72%, rgba(8, 12, 28, 0) 100%); }
-.brief-lead-title { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0; padding: 28px 30px 24px; font-size: clamp(25px, 2.3vw, 32px); font-weight: 700; line-height: 1.26; letter-spacing: -0.03em; color: #fff; text-shadow: 0 2px 18px rgba(0, 0, 0, .45), 0 1px 3px rgba(0, 0, 0, .55); text-wrap: balance; }
+/* v14.97: 헤드라인 검은 그라데이션 더 낮고 더 밝게 — 맨 아래 30% 구간만(위 70% 완전 투명) · 하단 .66 · 중간 .41@50% → 0 (모바일 ≤680은 34%) */
+.brief-lead-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: linear-gradient(to top, rgba(8, 12, 28, .66) 0%, rgba(8, 12, 28, .52) 30%, rgba(8, 12, 28, .38) 55%, rgba(8, 12, 28, .17) 80%, rgba(8, 12, 28, 0) 100%); }
+.brief-lead-title { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0; padding: 28px 30px 24px; font-size: clamp(25px, 2.3vw, 32px); font-weight: 700; line-height: 1.26; letter-spacing: -0.03em; color: #fff; text-shadow: 0 2px 18px rgba(0, 0, 0, .45), 0 1px 4px rgba(0, 0, 0, .70), 0 0 12px rgba(0, 0, 0, .35); text-wrap: balance; }
 .brief-headlines { border-top: 1px solid var(--line); }
 .brief-headlines li a { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line-2); }
 .bh-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15.5px; font-weight: 500; }
@@ -1671,15 +1671,15 @@ a.chip:hover { background: var(--brand-soft); }
 /* 사진 아래쪽에만 까는 어두운 하단 그라데이션 — 사진 위·중간(얼굴·건물 상단)은 그대로 맑게 둔다 */
 /* v14.19: 어두운 면이 사진 높이의 절반 넘게 올라와 답답하다는 지시 — 높이 60→36% · alpha 낮춤(0.88→0.80 · 0.45→0.36).
    하단 흰 제목·요약 가독성은 제목 그림자(text-shadow)와 은은한 바닥 음영이 받쳐 준다. */
-/* v14.96: 하단 알파만 살짝 완화(.80→.72 · 중간 .36→.32) — 높이 36%는 유지, 제목 뒤 구간은 진하게 받쳐 가독성 유지 */
-.fh-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 36%; z-index: 1; pointer-events: none; background: linear-gradient(to top, rgba(10, 18, 36, 0.72) 0%, rgba(10, 18, 36, 0.64) 45%, rgba(10, 18, 36, 0.32) 72%, rgba(10, 18, 36, 0) 100%); }
+/* v14.97: 헤드라인 검은 그라데이션 더 낮고 더 밝게 — 맨 아래 30% 구간만(위 70% 완전 투명) · 하단 .64 · 중간 .38@50% → 0 */
+.fh-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; z-index: 1; pointer-events: none; background: linear-gradient(to top, rgba(10, 18, 36, 0.64) 0%, rgba(10, 18, 36, 0.50) 30%, rgba(10, 18, 36, 0.36) 55%, rgba(10, 18, 36, 0.16) 80%, rgba(10, 18, 36, 0) 100%); }
 /* 글씨는 사진 안 하단에만 — 레이어는 클릭을 통과시켜 사진(기사)으로 가게 하고, 링크만 클릭을 받는다 */
 .fh-copy { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 0 28px 20px; pointer-events: none; color: #fff; }
-.fh-title { font-size: clamp(28px, 4vw, 32px); font-weight: 900; line-height: 1.2; letter-spacing: -0.04em; color: #fff; text-wrap: balance; text-shadow: 0 2px 14px rgba(0, 0, 0, .55), 0 1px 3px rgba(0, 0, 0, .55); }
+.fh-title { font-size: clamp(28px, 4vw, 32px); font-weight: 900; line-height: 1.2; letter-spacing: -0.04em; color: #fff; text-wrap: balance; text-shadow: 0 2px 14px rgba(0, 0, 0, .55), 0 1px 4px rgba(0, 0, 0, .70), 0 0 12px rgba(0, 0, 0, .35); }
 .fh-title a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; pointer-events: auto; }
 .fh-title a:hover { text-decoration: underline; text-underline-offset: 4px; }
 /* 한 줄 요약 — v14.15: '기사 읽기 →' 버튼 제거로 오른쪽 여백 없이 전체 폭 */
-.fh-sum { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; margin-top: 10px; padding-right: 0; font-size: 14.5px; line-height: 1.5; color: rgba(255, 255, 255, .9); text-shadow: 0 1px 8px rgba(0, 0, 0, .55); }
+.fh-sum { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; margin-top: 10px; padding-right: 0; font-size: 14.5px; line-height: 1.5; color: rgba(255, 255, 255, .9); text-shadow: 0 1px 4px rgba(0, 0, 0, .70), 0 0 10px rgba(0, 0, 0, .35); }
 
 /* 오른쪽 1/4 롤링 목록 — 4장이 패널 높이(415px)를 똑같이 나눠(간격 6px → 한 장 ~99px) 세로로 꽉 찬다
    v14.23: 카드 내용 높이 때문에 목록이 큰 사진(415px)보다 길어지던 문제 — 목록 높이를 큰 사진과 같은 var(--hero-h)로 고정하고
@@ -2307,7 +2307,11 @@ a.chip:hover { background: var(--brand-soft); }
   .brief-lead { padding: 4px 0 12px; }
   .brief-lead-thumb .tb { left: 10px; top: 10px; }
   .brief-lead-title { padding: 16px 16px 14px; font-size: 21px; }
-  .brief-lead-shade { height: 44%; }
+  /* v14.97: 모바일(≤680)은 제목이 상대적으로 높아 그라데이션 높이만 34% — 위 66% 완전 투명 */
+  .brief-lead-shade { height: 34%; }
+  .roll-shade { height: 34%; }
+  .fh-shade { height: 34%; }
+  .hc-bodies { background: linear-gradient(to top, rgba(8, 12, 28, .64) 0, rgba(8, 12, 28, .50) 27px, rgba(8, 12, 28, .36) 50px, rgba(8, 12, 28, .16) 73px, rgba(8, 12, 28, 0) 91px); }
   .bh-title { font-size: 14.5px; }
   .bf-item { grid-template-columns: 124px minmax(0, 1fr); gap: 12px; padding: 14px 0; }
   .bf-thumb { width: 100%; aspect-ratio: 16/9; }

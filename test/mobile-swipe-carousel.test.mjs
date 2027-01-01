@@ -6,7 +6,7 @@ const layout = readFileSync(new URL('../src/views/layout.mjs', import.meta.url),
 const app = readFileSync(new URL('../src/public/app.js', import.meta.url), 'utf8');
 
 // 캐시 버전 1 올림 (CSS · JS)
-assert.ok(layout.includes('/assets/style.css?v=70'));
+assert.ok(layout.includes('/assets/style.css?v=71'));
 assert.ok(!layout.includes('/assets/style.css?v=61'));
 assert.ok(layout.includes('/assets/app.js?v=22'));
 assert.ok(!layout.includes('/assets/app.js?v=20'));
