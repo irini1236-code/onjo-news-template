@@ -27,9 +27,10 @@ assert.ok(u.includes('<script>(adsbygoogle = window.adsbygoogle || []).push({});
 // 게시자 ID 없음 · 슬롯 이상 → 빈 문자열(그리지 않음)
 assert.equal(adsenseUnitHtml(ad, ''), '');
 assert.equal(adsenseUnitHtml({ ...ad, ad_slot: 'abc' }, 'ca-pub-8545285715317791'), '');
-// 반응형
+// 반응형(v15.15): 공식 CSS 미디어쿼리 고정 크기 — 모바일 320×100 · 태블릿 468×60 · 데스크톱 728×90
 u = adsenseUnitHtml({ ...ad, ad_format: 'auto' }, 'ca-pub-8545285715317791');
-assert.ok(u.includes('style="display:block"') && u.includes('data-ad-format="auto"') && u.includes('data-full-width-responsive="true"'));
+assert.ok(u.includes('style="display:block"') && u.includes('class="adsbygoogle onjo_ad_501"') && u.includes('.onjo_ad_501{width:320px;height:100px}'));
+assert.ok(!u.includes('data-ad-format') && !u.includes('data-full-width-responsive'), 'v15.15: no auto/full-width-responsive (height auto growth fix)');
 assert.ok(!u.includes('width:720px'));
 // 슬롯은 숫자만 남기고 이스케이프되어 안전하다
 u = adsenseUnitHtml({ ...ad, ad_slot: '3219561135"><x' }, 'ca-pub-8545285715317791');

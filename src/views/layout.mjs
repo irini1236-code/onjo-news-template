@@ -162,7 +162,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   parts.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`);
   parts.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`);
   parts.push(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap">`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=83">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=84">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -608,10 +608,30 @@ export function bannerIsAdsense(b) {
 }
 
 /**
+ * v15.15: 공식 CSS 미디어쿼리 고정 크기 방식에서 쓸 고유 클래스 이름.
+ *  · Google 애드센스 고객센터 안내: 영문자로 시작, 영문자·숫자·밑줄만 사용.
+ *  · 같은 슬롯 번호라도 배너마다 클래스가 달라야 크기 규칙이 섞이지 않는다(배너 id 우선).
+ */
+export function adsenseExactSizeClass(b) {
+  const id = Number(b && b.id) || 0;
+  const slot = String((b && b.ad_slot) || '').replace(/[^0-9]/g, '').slice(0, 20);
+  return `onjo_ad_${id || ('s' + slot)}`;
+}
+
+/**
  * v14.44: AdSense 수동 단위 <ins> + push 스크립트.
  *  · 게시자 ID(banners.__client ← 설정 adsense_client_id)와 data-ad-slot(숫자 6~20자리)이 모두 있어야 그린다.
- *  · 고정 크기: style="display:inline-block;width:Wpx;height:Hpx"
- *  · 반응형(ad_format 'auto'): style="display:block" data-ad-format="auto" data-full-width-responsive="true"
+ *  · PC·공통 고정 크기(장치 pc/all + 가로×세로 지정): style="display:inline-block;width:Wpx;height:Hpx" (기존 그대로)
+ *  · v15.15: 모바일 전용(device 'mobile') · 반응형(ad_format 'auto'/'fluid'·크기 미지정)은
+ *    Google 애드센스 고객센터 '반응형 광고 코드 수정 방법 → 화면 폭에 따른 정확한 광고 단위 크기 지정'
+ *    (support.google.com/adsense/answer/9183363) 공식 방식으로 그린다.
+ *    - 광고 코드 바로 앞 인라인 <style> 의 고유 클래스가 화면 폭별 크기를 정한다:
+ *      모바일(≤499px) 320×100(모바일 라지 배너 · 높이 100px 이하 가로 띠) · 500~799px 468×60 · 800px+ 728×90
+ *      (모바일 전용 배너에 관리자가 정한 크기가 있으면 그 크기를 모바일 기준으로 쓴다)
+ *    - data-ad-format="auto" / data-full-width-responsive="true" 는 넣지 않는다 — 구글이 <ins> 높이를
+ *      auto 로 늘려 기사 화면을 통째로 덮는 세로형 카드가 뜨고 오른쪽이 잘리던 원인.
+ *    - overflow:hidden 등으로 광고를 강제로 자르지 않는다(애드센스 정책 위반 방지).
+ *    - 외부 스타일시트는 구글이 공식 지원하지 않아 인라인 <style> 로 넣는다.
  */
 export function adsenseUnitHtml(b, client) {
   const c = normalizeAdsenseClientId(client || '');
@@ -620,14 +640,19 @@ export function adsenseUnitHtml(b, client) {
   const fmt = String((b && b.ad_format) || '').trim().toLowerCase();
   const w = Math.max(0, Math.min(2000, parseInt(b && b.ad_width, 10) || 0));
   const h = Math.max(0, Math.min(2000, parseInt(b && b.ad_height, 10) || 0));
-  let style = 'display:block';
-  let extra = '';
-  if (fmt === 'auto' || fmt === 'fluid') {
-    extra = ` data-ad-format="${esc(fmt)}" data-full-width-responsive="true"`;
-  } else if (w && h) {
-    style = `display:inline-block;width:${w}px;height:${h}px`;
+  const push = `<script>(adsbygoogle = window.adsbygoogle || []).push({});</script>`;
+  if (fmt === 'auto' || fmt === 'fluid' || bannerDeviceOf(b) === 'mobile' || !(w && h)) {
+    const cls = adsenseExactSizeClass(b);
+    const responsiveFmt = fmt === 'auto' || fmt === 'fluid';
+    // 반응형(auto/fluid)은 관리자 폼에 남은 가로·세로 값과 무관하게 항상 320×100 기본(모바일 띠배너).
+    const mw = (!responsiveFmt && w) ? w : 320;
+    const mh = (!responsiveFmt && h) ? h : 100;
+    const css = `.${cls}{width:${mw}px;height:${mh}px}`
+      + `@media (min-width:500px){.${cls}{width:468px;height:60px}}`
+      + `@media (min-width:800px){.${cls}{width:728px;height:90px}}`;
+    return `<style>${css}</style><ins class="adsbygoogle ${cls}" style="display:block" data-ad-client="${esc(c)}" data-ad-slot="${slot}"></ins>${push}`;
   }
-  return `<ins class="adsbygoogle" style="${style}" data-ad-client="${esc(c)}" data-ad-slot="${slot}"${extra}></ins><script>(adsbygoogle = window.adsbygoogle || []).push({});</script>`;
+  return `<ins class="adsbygoogle" style="display:inline-block;width:${w}px;height:${h}px" data-ad-client="${esc(c)}" data-ad-slot="${slot}"></ins>${push}`;
 }
 
 /** 배너 한 칸의 안쪽 HTML — 이미지·GIF·MP4 링크 또는 AdSense 단위 (bannerSlot·날개 공용) */

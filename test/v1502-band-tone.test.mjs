@@ -5,7 +5,7 @@
 //   ④ 홈 섹션 판 사이 공통 간격 변수(--home-band-gap 48px / 모바일 30px) — 4스킨·굿뉴스365·시사픽 동일 리듬
 //   ⑤ 서브면 통일 — 기사 상세 흰 카드 · 목록·검색·영상 옅은 회색 바탕 + 흰 카드 + 포인트 바
 //   ⑥ '뉴스' 4열 판 칼각 정렬 — 대표 사진 16/10 + 1px #E5E7EB 테두리 · 제목 2줄 고정 · 목록 행 min-height
-//   ⑦ style.css?v=83
+//   ⑦ style.css?v=84
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
@@ -13,7 +13,7 @@ const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'ut
 
 /* 1) 캐시 버스터 */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=83'), 'layout: style.css?v=83');
+assert.ok(layoutSrc.includes('/assets/style.css?v=84'), 'layout: style.css?v=84');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=75'), 'layout: v75 제거');
 
 /* 2) CSS — 토큰 · 판 분리 · 포인트 바 */
@@ -87,4 +87,4 @@ if (homeSrc.includes('export function feedSideCatBox')) {
   assert.ok(!html.includes('feed-card-thumb'), '큰 카드 판 아님');
 }
 
-console.log('PASS: v15.02 옅은 회색 판 분리 · 3px 포인트 바 · 시그니처 기획·특집(SPECIAL+16:9) · 판 간격 통일 · 서브면 통일 · 뉴스 4열 칼각 · style.css?v=83');
+console.log('PASS: v15.02 옅은 회색 판 분리 · 3px 포인트 바 · 시그니처 기획·특집(SPECIAL+16:9) · 판 간격 통일 · 서브면 통일 · 뉴스 4열 칼각 · style.css?v=84');

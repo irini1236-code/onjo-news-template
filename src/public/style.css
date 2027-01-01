@@ -293,7 +293,7 @@ iframe.VIpgJd-ZVi9od-xl07Ob-OEVmcd, .VIpgJd-ZVi9od-xl07Ob-OEVmcd,
 .ticker-thin .ticker-time { color: var(--ink-3); }
 
 /* ---------------------------------- ad slots ---------------------------------- */
-.ad-slot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; }
+.ad-slot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; max-width: 100%; box-sizing: border-box; text-align: center; }
 .ad-item { position: relative; display: inline-flex; border-radius: 6px; overflow: hidden; box-shadow: none; max-width: 100%; }
 .ad-item .ad-link { display: block; line-height: 0; max-width: 100%; }
 .ad-item img, .ad-item video { display: block; max-width: 100%; height: auto; }
@@ -2586,11 +2586,17 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 }
 
 /* v14.44: 수동 Google AdSense 배너 — .ad-item.ad-adsense (고정 크기 · 반응형 · 노출 기기) */
-.ad-item.ad-adsense { display: block; width: auto; max-width: 100%; overflow: hidden; border-radius: 0; background: transparent; }
+/* v15.15: 모바일 애드센스 거대 광고·오른쪽 잘림 수정 — 공식 CSS 미디어쿼리 고정 크기(모바일 320×100)가
+   제 크기대로 보이도록 컨테이너를 중앙 정렬(x좌우 여백 자동)로 두고, overflow:hidden 으로 광고를 강제로
+   자르던 규칙을 없앴다(광고 잘림 방지는 크기 지정으로만 하고 클리핑은 하지 않는다 — 애드센스 정책 준수). */
+.ad-item.ad-adsense { display: flex; justify-content: center; width: auto; max-width: 100%; box-sizing: border-box; overflow: visible; border-radius: 0; background: transparent; margin: 0 auto; text-align: center; }
 .ad-item.ad-adsense .adsbygoogle { margin: 0 auto; }
 .ad-side .ad-item.ad-adsense { display: flex; justify-content: center; width: 100%; }
 .wing-banner .ad-item.ad-adsense { display: flex; justify-content: center; width: 100%; }
 .ad-adsense-auto { width: 100%; }
+@media (max-width: 680px) {
+  .ad-slot .ad-item.ad-adsense { margin: 16px auto; }
+}
 @media (max-width: 680px) {
   .ad-item.ad-dev-pc, .wing-banner.ad-dev-pc { display: none !important; }
 }
