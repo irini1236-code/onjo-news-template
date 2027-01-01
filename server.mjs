@@ -27,6 +27,9 @@ import * as indexnow from './src/indexnow.mjs';
 import { homeCacheKey, homeCacheGet, clearHomeCache } from './src/home-cache.mjs';
 import { checkHostAllowed } from './src/host-guard.mjs';
 import { sweepDueEmbargoImages } from './src/uploads.mjs';
+// v15.14: 보안 응답 헤더(HSTS·X-Frame-Options·nosniff·Referrer-Policy·CSP) · 영상·포토 서랍 준비 대기
+import { applySecurityHeaders } from './src/security.mjs';
+import { whenMediaDrawerReady } from './src/media-drawer.mjs';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -132,6 +135,8 @@ export function createNewsServer() {
 }
 
 async function handle(req, res) {
+  // v15.14: 모든 응답(정적 자산·리다이렉트·오류 포함)에 보안 헤더를 먼저 심는다.
+  applySecurityHeaders(req, res);
   const method = (req.method || 'GET').toUpperCase();
   const hostHeader = req.headers.host || '';
   let url;
@@ -475,6 +480,14 @@ function warmUpBoot(reg) {
     const ms = reader.warmHome(t);
     console.log(`[news-template] boot warm-up ${ms}ms`);
   } catch (e) { console.warn('[news-template] boot warm-up failed:', e && e.message ? e.message : e); }
+  // v15.14: 영상·포토 서랍 백필이 끝나면 인메모리 캐시(영상판·홈 영상/포토)를 예열한다 — 첫 요청부터 캐시 적중.
+  whenMediaDrawerReady(t.db, 120000).then((ok) => {
+    if (!ok) return;
+    try {
+      const ms2 = reader.warmMedia(t);
+      console.log(`[news-template] media warm-up ${ms2}ms`);
+    } catch (e) { console.warn('[news-template] media warm-up failed:', e && e.message ? e.message : e); }
+  }).catch(() => { /* ignore */ });
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

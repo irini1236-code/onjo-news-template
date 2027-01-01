@@ -35,6 +35,8 @@ import { ensureIndexNowKey } from '../indexnow.mjs';
 import { isProtectedAdBanner, adsenseProtectedPayload } from '../ad-guard.mjs'; // v14.87: 애드센스 수익광고 배너 삭제 보호 잠금
 import { liveView, parseLiveUrl, normalizeLiveAutoOffHours, normalizeLiveChannelId, resolveChannelIdFromHandle, resetLiveProbeState } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 원클릭 ON/OFF
 import { WATERMARK_POSITIONS, WATERMARK_SIZES, watermarkFromSettings, getArticleWatermark, saveArticleWatermark, deleteArticleWatermark, clampWatermarkOpacity, normalizeWatermarkPosition, normalizeWatermarkSize, normalizeWatermarkLogoTone } from '../watermark.mjs'; // v15.12: 사진 워터마크 · v15.13: 로고 색상 톤
+// v15.14: 관리자 로그인 무차별 대입 잠금(IP+계정 5회 연속 실패 → 15분 · 429)
+import { loginLockStatus, recordLoginFailure, clearLoginFailures, LOGIN_LOCK_MESSAGE } from '../security.mjs';
 
 function str(v, max = 500) {
   return String(v ?? '').trim().slice(0, max);
@@ -95,10 +97,23 @@ export async function loginPost(ctx) {
   const f = body.fields || {};
   const username = str(f.username, 60);
   const password = String(f.password || '');
+  // v15.14: IP+계정 기준 5회 연속 실패 → 15분 잠금(429 · Retry-After). 기존 정상 세션에는 영향 없음.
+  const ip = clientIp(ctx.req);
+  const lock = loginLockStatus(ip, username);
+  if (lock.locked) {
+    ctx.res.setHeader('Retry-After', String(lock.retryAfterSec));
+    return sendHtml(ctx.res, 429, loginPage({ settings: ctx.settings, error: LOGIN_LOCK_MESSAGE, username }));
+  }
   const row = ctx.db.prepare('SELECT * FROM users WHERE username = ?').get(username);
   if (!row || !verifyPassword(password, row.password_hash)) {
+    const failed = recordLoginFailure(ip, username);
+    if (failed.locked) {
+      ctx.res.setHeader('Retry-After', String(failed.retryAfterSec));
+      return sendHtml(ctx.res, 429, loginPage({ settings: ctx.settings, error: LOGIN_LOCK_MESSAGE, username }));
+    }
     return sendHtml(ctx.res, 401, loginPage({ settings: ctx.settings, error: '아이디 또는 비밀번호가 올바르지 않습니다.', username }));
   }
+  clearLoginFailures(ip, username);
   const token = createSession(ctx.db, row.id);
   setSessionCookie(ctx.req, ctx.res, token);
   // v14.55: 일반독자는 관리자 화면에 들어갈 수 없으므로 홈으로, 기자·관리자·본사는 관리자 화면으로 이동한다.

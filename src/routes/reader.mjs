@@ -20,6 +20,8 @@ import { signupPage } from '../views/admin.mjs';
 import { setThumbBrand, isVideoCategory, videoCategorySlug, normalizeAdsenseClientId, siteUrlOf } from '../views/layout.mjs';
 import { homeCacheKey, homeCacheGet, homeCacheSet, clearHomeCache, readHomeSnapshot, homeSnapshotUsable } from '../home-cache.mjs';
 import { triggerLiveEndedCheck, liveHomeCacheTtlMs } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 자동 OFF(종료 감지)
+// v15.14: 공개 /signup · /report 레이트리밋(IP당 슬라이딩 윈도우)
+import { signupLimiter, reportLimiter } from '../security.mjs';
 
 // v14.81: 스냅샷 응답 뒤 정상 렌더까지의 유예(15초)
 const HOME_SNAPSHOT_TTL_MS = 15_000;
@@ -143,6 +145,31 @@ export function warmHome(tenant) {
       home(ctx, res);
     } catch (e) { console.warn('[news-template] warmHome failed:', e && e.message ? e.message : e); }
   }
+  return Date.now() - t0;
+}
+
+// v15.14: 영상·포토 인메모리 캐시 예열 — 서랍 백필이 끝난 뒤 1회 호출(server.mjs warmUpBoot).
+//   · 영상판(/category/video)이 쓰는 범위(영상 카테고리 · 카테고리 없음)와 포토(/photos)를 미리 채운다.
+//   · 서랍이 아직 준비되지 않았으면 아무것도 하지 않는다(기존 SQL 경로 유지).
+export function warmMedia(tenant) {
+  if (!tenant || !tenant.db) return 0;
+  const t0 = Date.now();
+  try {
+    const db = tenant.db;
+    const settings = getAllSettings(db);
+    const cats = listCategories(db);
+    const vcat = videoCategoryOf(settings, cats);
+    const now = nowIso();
+    const scopes = [];
+    if (vcat) scopes.push(categoryScopeIds(cats, vcat));
+    scopes.push(null);
+    for (const categoryIds of scopes) {
+      try { store.mediaShapeCounts(db, now, { flag: 'is_main_video', categoryIds }); } catch { /* ignore */ }
+      try { store.mediaArticles(db, now, { flag: 'is_main_video', categoryIds, shape: 'wide', limit: 24 }); } catch { /* ignore */ }
+      try { store.mediaArticles(db, now, { flag: 'is_main_video', categoryIds, shape: 'shorts', limit: 5 }); } catch { /* ignore */ }
+    }
+    try { store.mediaArticles(db, now, { flag: 'is_main_photo', limit: 12 }); } catch { /* ignore */ }
+  } catch { /* ignore */ }
   return Date.now() - t0;
 }
 
@@ -454,6 +481,8 @@ function renderVideoTemplate(ctx, res, { vcat = null, page = 1, query = null } =
   const scope = vcat ? { categoryIds: categoryScopeIds(ctx.categories, vcat) } : {};
   const pageSize = 12;
   const { mode, tab } = videoListQuery(ctx.settings, query);
+  // v15.14: 이번 요청에서 영상·포토 캐시를 새로 만들었는지(MISS) 아니면 캐시 히트인지(HIT) 응답 헤더로 알린다.
+  const mediaStoresBefore = (store.mediaCacheStats(ctx.db) || {}).stores || 0;
   // 건수 — 전체 · 롱폼(16:9) · 쇼츠(9:16) (한 번의 집계 쿼리 · mediaArticles 와 같은 범위)
   const sc = store.mediaShapeCounts(ctx.db, ctx.now, { flag: 'is_main_video', ...scope });
   const counts = { all: sc.total, wide: sc.wide, shorts: sc.shorts };
@@ -511,6 +540,7 @@ function renderVideoTemplate(ctx, res, { vcat = null, page = 1, query = null } =
     p = { ...view, wideFeatured: null, wideArticles: [], shortsArticles, total, page, totalPages };
   }
   const html = renderVideoListPage(p);
+  res.setHeader('X-Media-Cache', ((store.mediaCacheStats(ctx.db) || {}).stores || 0) > mediaStoresBefore ? 'MISS' : 'HIT');
   sendHtml(res, 200, html);
 }
 
@@ -631,6 +661,13 @@ export async function reportGet(ctx, res, query) {
 }
 
 export async function reportPost(ctx, res) {
+  // v15.14: IP당 제보 제출 레이트리밋(10회/10분) — 과도한 연속 제출만 막는다(정상 사용자 영향 없음).
+  const rl = reportLimiter.take(`${(ctx.tenant && ctx.tenant.slug) || ''}|${clientIp(ctx.req)}`);
+  if (!rl.allowed) {
+    res.setHeader('Retry-After', String(rl.retryAfterSec));
+    const html = renderReportPage({ ...docProps(ctx), activeSlug: '', error: '제보 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' });
+    return sendHtml(res, 429, html);
+  }
   let body = { fields: {} };
   try { body = await parseRequest(ctx.req, 200 * 1024); } catch { body = { fields: {} }; }
   const f = body.fields || {};
@@ -722,6 +759,12 @@ export function signupGet(ctx, res) {
 /** POST /signup — 기본 역할 reader·permissions '{}' 로 생성 후 로그인 세션을 만든다 */
 export async function signupPost(ctx, res) {
   if (!isSameOrigin(ctx.req)) return sendHtml(res, 403, 'Forbidden');
+  // v15.14: IP당 가입 요청 레이트리밋(5회/10분) — 과도한 연속 제출만 막는다.
+  const rl = signupLimiter.take(`${(ctx.tenant && ctx.tenant.slug) || ''}|${clientIp(ctx.req)}`);
+  if (!rl.allowed) {
+    res.setHeader('Retry-After', String(rl.retryAfterSec));
+    return sendHtml(res, 429, signupPage({ settings: ctx.settings, error: '가입 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' }));
+  }
   let body = { fields: {} };
   try { body = await parseRequest(ctx.req, 64 * 1024); } catch { body = { fields: {} }; }
   const f = body.fields || {};

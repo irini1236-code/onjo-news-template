@@ -206,13 +206,15 @@ export function createSession(db, userId) {
 
 export function setSessionCookie(req, res, token) {
   const secure = isSecureRequest(req);
-  res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, token, { maxAge: SESSION_DAYS * 86400, secure }));
+  // v15.14: 세션 쿠키 SameSite=Strict — 외부 사이트발 교차 요청에 세션 쿠키가 실리지 않는다.
+  //   (같은 사이트 안의 로그인 리다이렉트·관리자 폼 제출·fetch 는 그대로 동작. API 는 X-API-Key/Bearer 라 무영향)
+  res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, token, { maxAge: SESSION_DAYS * 86400, secure, sameSite: 'Strict' }));
 }
 
 export function clearSessionCookie(req, res) {
   // v14.34: 로그아웃 쿠키 완전 삭제 — Max-Age=0 + 만료일(1970)을 함께 내려 어떤 브라우저에서도 즉시 지워진다.
   const secure = isSecureRequest(req);
-  res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', { maxAge: 0, expires: 'Thu, 01 Jan 1970 00:00:00 GMT', secure }));
+  res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', { maxAge: 0, expires: 'Thu, 01 Jan 1970 00:00:00 GMT', secure, sameSite: 'Strict' }));
 }
 
 export function getSessionUser(db, req) {

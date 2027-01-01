@@ -181,14 +181,25 @@ export async function parseRequest(req, maxBytes = 20 * 1024 * 1024) {
 /** Basic same-origin check for cookie-authenticated admin POSTs. */
 export function isSameOrigin(req) {
   const host = String(req.headers.host || '').toLowerCase();
-  const origin = req.headers.origin;
-  if (origin) {
-    try { return new URL(origin).host.toLowerCase() === host; } catch { return false; }
+  // v15.14: Origin 헤더가 '있으면' 반드시 같은 출처여야 한다 — 빈 문자열(Origin: )·'null'·잘못된 값도 거부.
+  //   (헤더가 아예 없는 비브라우저 클라이언트·기존 fetch 시험은 기존처럼 Referer 검사로 넘어간다)
+  if (req.headers.origin !== undefined) {
+    try {
+      const o = new URL(String(req.headers.origin));
+      if (o.protocol !== 'http:' && o.protocol !== 'https:') return false;
+      return o.host.toLowerCase() === host;
+    } catch { return false; }
   }
-  const referer = req.headers.referer;
-  if (referer) {
-    try { return new URL(referer).host.toLowerCase() === host; } catch { return false; }
+  if (req.headers.referer !== undefined) {
+    try {
+      const r = new URL(String(req.headers.referer));
+      if (r.protocol !== 'http:' && r.protocol !== 'https:') return false;
+      return r.host.toLowerCase() === host;
+    } catch { return false; }
   }
+  // v15.14: Origin·Referer 가 모두 없을 때도 브라우저가 cross-site 로 표시하면 거부한다.
+  const site = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+  if (site === 'cross-site') return false;
   return true;
 }
 

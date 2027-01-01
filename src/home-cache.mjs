@@ -12,6 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseCookies } from './http.mjs';
 import { isMobileUa } from './util.mjs';
+// v15.14: 기사 쓰기 시 영상·포토 인메모리 캐시도 함께 비운다.
+import { clearMediaCache } from './media-cache.mjs';
 
 const DEFAULT_TTL_MS = 60_000;
 const MAX_ENTRIES = 32;
@@ -227,6 +229,7 @@ export function attachHomeCacheInvalidation(db, tenantSlug) {
           return (...args) => {
             const result = target.run(...args);
             clearHomeCache(slug);
+            clearMediaCache(db); // v15.14: 영상·포토 서랍 캐시 즉시 무효화(다음 조회에서 재구성)
             return result;
           };
         }

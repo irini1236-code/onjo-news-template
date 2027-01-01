@@ -286,6 +286,27 @@ CREATE TABLE IF NOT EXISTS articles (
 CREATE INDEX IF NOT EXISTS idx_articles_status ON articles(status, published_at);
 CREATE INDEX IF NOT EXISTS idx_articles_category ON articles(category_id);
 CREATE INDEX IF NOT EXISTS idx_articles_external ON articles(external_id);
+-- v15.14: 영상·포토 전용 서랍(media_drawer) — 28만 건 본문 테이블을 매번 훑지 않도록
+--   '영상/포토 범위'와 비율(롱폼·쇼츠)을 기사 저장 시점에 1회만 판별해 여기에 적어 둔다.
+--   기존 articles 레코드 값은 읽기만 하며 수정·삭제하지 않는다(트리거가 복사만 함).
+CREATE TABLE IF NOT EXISTS media_drawer (
+  article_id INTEGER PRIMARY KEY,
+  is_video INTEGER NOT NULL DEFAULT 0,
+  is_photo INTEGER NOT NULL DEFAULT 0,
+  shape TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '',
+  embargo_at TEXT,
+  published_at TEXT,
+  created_at TEXT NOT NULL DEFAULT '',
+  category_id INTEGER,
+  secondary_category_id INTEGER,
+  sort_time TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS media_drawer_state (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL DEFAULT ''
+);
+${mediaDrawerTriggersSql()}
 CREATE TABLE IF NOT EXISTS banners (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL DEFAULT '',
@@ -501,6 +522,50 @@ export function initSchema(db) {
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_created_at ON articles(created_at)'); } catch { /* ignore */ }
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_articles_updated_at ON articles(updated_at)'); } catch { /* ignore */ }
   initFts(db);
+}
+
+/**
+ * v15.14: 영상·포토 전용 서랍(media_drawer) SQL 조각 — 트리거·백필이 같은 식을 쓴다.
+ *   · 서랍 대상 = 영상 범위(article_type='video' · is_main_video=1 · video_url 있음) ∪ 포토 범위(article_type='photo' · is_main_photo=1).
+ *   · shape = 'shorts' | 'wide' — store.mjs 의 VIDEO_SHORTS_SQL(명시적 쇼츠 신호)과 같은 규칙.
+ *   · sort_time = EFFECTIVE_TIME_SQL 과 같은 식(엠바고면 embargo_at, 아니면 published_at → created_at).
+ *   · is_video/is_photo 는 각 범위 해당 여부 — 한 기사가 둘 다 해당될 수 있다.
+ */
+export function mediaDrawerShortsExpr(p = 'a') {
+  return `(LOWER(TRIM(COALESCE(${p}.video_orientation,''))) IN ('shorts','9:16','9/16','vertical') OR (NOT (LOWER(TRIM(COALESCE(${p}.video_orientation,''))) IN ('wide','16:9','16/9','horizontal')) AND (LOWER(COALESCE(${p}.video_url,'')) LIKE '%/shorts/%' OR LOWER(COALESCE(${p}.video_url,'')) LIKE '%youtube.com/shorts%' OR LOWER(COALESCE(${p}.video_url,'')) LIKE '%#shorts%' OR LOWER(COALESCE(${p}.title,'')) LIKE '%#shorts%' OR LOWER(COALESCE(${p}.title,'')) LIKE '%#쇼츠%')))`;
+}
+
+export function mediaDrawerScopeExpr(p = 'a') {
+  return `(${p}.article_type = 'video' OR ${p}.is_main_video = 1 OR TRIM(COALESCE(${p}.video_url,'')) <> '' OR ${p}.article_type = 'photo' OR ${p}.is_main_photo = 1)`;
+}
+
+/** INSERT OR REPLACE INTO media_drawer ... SELECT — prefix 는 별칭(a · new), source 는 FROM 절('articles a' 등). */
+export function mediaDrawerCopySql(prefix = 'a', source = 'articles a', whereSql = '') {
+  const p = prefix;
+  return `INSERT OR REPLACE INTO media_drawer (article_id, is_video, is_photo, shape, status, embargo_at, published_at, created_at, category_id, secondary_category_id, sort_time)
+    SELECT ${p}.id,
+      CASE WHEN ${p}.article_type = 'video' OR ${p}.is_main_video = 1 OR TRIM(COALESCE(${p}.video_url,'')) <> '' THEN 1 ELSE 0 END,
+      CASE WHEN ${p}.article_type = 'photo' OR ${p}.is_main_photo = 1 THEN 1 ELSE 0 END,
+      CASE WHEN ${mediaDrawerShortsExpr(p)} THEN 'shorts' ELSE 'wide' END,
+      ${p}.status, ${p}.embargo_at, ${p}.published_at, ${p}.created_at, ${p}.category_id, ${p}.secondary_category_id,
+      COALESCE(CASE WHEN ${p}.status = 'embargo' THEN ${p}.embargo_at ELSE ${p}.published_at END, ${p}.published_at, ${p}.created_at)
+    FROM ${source}${whereSql ? ` WHERE ${whereSql}` : ''}`;
+}
+
+function mediaDrawerTriggersSql() {
+  return `
+-- v15.14: 기사 저장·수정·삭제 시 영상·포토 서랍을 자동으로 맞춘다.
+--   · UPDATE 트리거는 영상·포토 판별에 쓰는 컬럼이 실제로 바뀔 때만 돈다(조회수 views 증가에는 안 돈다).
+CREATE TRIGGER IF NOT EXISTS articles_media_drawer_ai AFTER INSERT ON articles BEGIN
+  ${mediaDrawerCopySql('new', 'articles', `id = new.id AND ${mediaDrawerScopeExpr('new')}`)};
+END;
+CREATE TRIGGER IF NOT EXISTS articles_media_drawer_au AFTER UPDATE OF status, embargo_at, published_at, created_at, category_id, secondary_category_id, article_type, video_url, video_orientation, title, is_main_video, is_main_photo ON articles BEGIN
+  DELETE FROM media_drawer WHERE article_id = old.id;
+  ${mediaDrawerCopySql('new', 'articles', `id = new.id AND ${mediaDrawerScopeExpr('new')}`)};
+END;
+CREATE TRIGGER IF NOT EXISTS articles_media_drawer_ad AFTER DELETE ON articles BEGIN
+  DELETE FROM media_drawer WHERE article_id = old.id;
+END;`;
 }
 
 /**

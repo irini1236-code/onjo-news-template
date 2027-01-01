@@ -2,6 +2,11 @@
 
 import { EFFECTIVE_TIME_SQL, VISIBLE_SQL, listCategories } from './db.mjs';
 import { firstBodyImage } from './util.mjs';
+import { mediaCacheGet, mediaCacheSet, clearMediaCache, mediaCacheStats, mediaCacheTtl, setMediaCacheTtl, resetMediaCache } from './media-cache.mjs';
+import { drawerReady, drawerMediaEntries } from './media-drawer.mjs';
+
+// v15.14: 영상·포토 캐시 통계/제어 재수출 — 라우터·테스트가 media-cache 를 직접 import 하지 않아도 되게.
+export { clearMediaCache, mediaCacheStats, mediaCacheTtl, setMediaCacheTtl, resetMediaCache };
 
 const BASE_SELECT = `SELECT a.*, c.name AS category_name, c.slug AS category_slug, c.parent_id AS category_parent_id,
   cp.name AS parent_category_name, cp.slug AS parent_category_slug, sc.name AS secondary_category_name, sc.slug AS secondary_category_slug, ${EFFECTIVE_TIME_SQL} AS effective_at
@@ -180,11 +185,51 @@ function videoShapeSql(shape) {
   return '';
 }
 
-// v14.19: 메인 ‘영상’·‘포토’ 템플릿 목록 — 범위 안의 모든 기사를 언제나 최신 발행순(published_at DESC, id DESC)으로 보여 준다.
-//         (이전에는 노출 위치 [✓] 영상·포토를 체크한 기사를 main_rank 로 맨 위에 고정했으나,
-//          최신 자료가 뒤로 밀리므로 체크 기사도 자기 발행 시각 자리에 그대로 둔다 — 기사 목록은 최신순 하나뿐.)
-// v15.00: shape='wide'|'shorts' 를 주면 그 비율 영상만 돌려준다(안 주면 기존과 동일).
-export function mediaArticles(db, now, { flag = 'is_main_video', categoryIds = null, limit = 12, offset = 0, excludeId = null, shape = null } = {}) {
+// v15.14: 영상·포토 목록/건수 — '전용 서랍(media_drawer)' 인덱스(메모리 캐시 TTL 60초)에서 바로 뽑는다.
+//   · 서랍이 준비(ready)되면 280,594건 articles 를 다시 훑지 않고 서랍(영상·포토 소수 행) + 영상 카테고리 인덱스만 읽는다.
+//   · 건수(전체·롱폼·쇼츠)도 같은 서랍 스냅샷에서 JS 로 세므로 평시 COUNT(*) 전수 스캔 0회.
+//   · 기사 INSERT/UPDATE/DELETE/일괄 변경 시 home-cache 훅이 clearMediaCache(db) 로 즉시 무효화한다.
+//   · 서랍이 아직 준비되지 않았으면(최초 기동 백필 중·직접 만든 단위시험 DB) 기존 SQL 경로를 그대로 쓴다(결과 100% 동일).
+function mediaCatKey(categoryIds) {
+  return Array.isArray(categoryIds) && categoryIds.length ? categoryIds.map(Number).sort((a, b) => a - b).join(',') : '-';
+}
+function mediaIndex(db, flag, categoryIds) {
+  const key = `idx|${flag}|${mediaCatKey(categoryIds)}`;
+  const hit = mediaCacheGet(db, key);
+  if (hit !== undefined) return hit;
+  if (!drawerReady(db)) return null;
+  let entries = null;
+  try { entries = drawerMediaEntries(db, flag, categoryIds); } catch { entries = null; }
+  if (!entries) return null;
+  mediaCacheSet(db, key, entries);
+  return entries;
+}
+function mediaEntryVisibleAt(e, now) {
+  // VISIBLE_SQL 과 같은 규칙: published 이거나, embargo 이고 embargo_at(문자열) <= now.
+  if (e.status === 'published') return true;
+  if (e.status === 'embargo') return e.embargoAt !== null && e.embargoAt <= String(now);
+  return false;
+}
+function mediaShapeFilterOf(flag, shape) {
+  if (flag === 'is_main_photo') return ''; // 포토 범위는 비율 구분 없음(기존과 동일)
+  return shape === 'wide' || shape === 'shorts' ? shape : '';
+}
+function mediaEntryMatchesShape(e, shapeFilter) {
+  if (shapeFilter === 'wide') return !e.shorts;
+  if (shapeFilter === 'shorts') return e.shorts;
+  return true;
+}
+function mediaRowsByIds(db, ids) {
+  if (!ids.length) return [];
+  const marks = ids.map(() => '?').join(',');
+  const rows = db.prepare(`${BASE_SELECT} WHERE a.id IN (${marks})`).all(...ids);
+  const byId = new Map(rows.map((r) => [Number(r.id), r]));
+  const out = ids.map((id) => byId.get(Number(id))).filter(Boolean);
+  return fillBodyImages(out);
+}
+
+// v15.14 이전 SQL 경로(서랍 준비 전 폴백 · 결과 검증 기준) — 조건·정렬·결과가 이전과 100% 같다.
+function mediaArticlesSql(db, now, { flag = 'is_main_video', categoryIds = null, limit = 12, offset = 0, excludeId = null, shape = null } = {}) {
   const scope = mediaScopeSql(flag, categoryIds);
   const shapeSql = flag === 'is_main_photo' ? '' : videoShapeSql(shape);
   const exclude = excludeId != null ? ' AND a.id != ?' : '';
@@ -193,8 +238,29 @@ export function mediaArticles(db, now, { flag = 'is_main_video', categoryIds = n
     .all(now, ...scope.params, ...exParams, limit, offset));
 }
 
-/** v14.19: mediaArticles 와 같은 범위의 공개 기사 수 (published + 공개된 embargo). */
-export function countMediaArticles(db, now, { flag = 'is_main_video', categoryIds = null, shape = null } = {}) {
+export function mediaArticles(db, now, { flag = 'is_main_video', categoryIds = null, limit = 12, offset = 0, excludeId = null, shape = null } = {}) {
+  const idx = mediaIndex(db, flag, categoryIds);
+  if (!idx) return mediaArticlesSql(db, now, { flag, categoryIds, limit, offset, excludeId, shape });
+  const lim = Number(limit);
+  const off = Number(offset) > 0 ? Math.floor(Number(offset)) : 0;
+  if (!Number.isFinite(lim) || lim <= 0) return [];
+  const shapeFilter = mediaShapeFilterOf(flag, shape);
+  const ex = excludeId != null ? Number(excludeId) : null;
+  const ids = [];
+  let skipped = 0;
+  for (const e of idx) {
+    if (!mediaEntryVisibleAt(e, now)) continue;
+    if (!mediaEntryMatchesShape(e, shapeFilter)) continue;
+    if (ex !== null && e.id === ex) continue;
+    if (skipped < off) { skipped += 1; continue; }
+    ids.push(e.id);
+    if (ids.length >= lim) break;
+  }
+  return mediaRowsByIds(db, ids);
+}
+
+// v15.14 이전 SQL 경로(서랍 준비 전 폴백 · 결과 검증 기준).
+function countMediaArticlesSql(db, now, { flag = 'is_main_video', categoryIds = null, shape = null } = {}) {
   const scope = mediaScopeSql(flag, categoryIds);
   const shapeSql = flag === 'is_main_photo' ? '' : videoShapeSql(shape);
   const pub = db.prepare(`SELECT COUNT(*) AS n FROM articles a WHERE a.status = 'published' AND ${scope.sql}${shapeSql}`).get(...scope.params);
@@ -206,17 +272,44 @@ export function countMediaArticles(db, now, { flag = 'is_main_video', categoryId
   return n;
 }
 
-/**
- * v15.00: 영상 범위 공개 기사 수를 비율별로 한 번에 — { total, wide, shorts }.
- *   mediaArticles·countMediaArticles 와 같은 범위(VIDEO scope ∪ 영상 카테고리 · published + 공개된 embargo)를
- *   한 번만 훑어 SUM 으로 나눈다(영상판 탭 건수 배지 · 전체 보기용).
- */
-export function mediaShapeCounts(db, now, { flag = 'is_main_video', categoryIds = null } = {}) {
+/** v14.19: mediaArticles 와 같은 범위의 공개 기사 수 (published + 공개된 embargo). */
+export function countMediaArticles(db, now, { flag = 'is_main_video', categoryIds = null, shape = null } = {}) {
+  const idx = mediaIndex(db, flag, categoryIds);
+  if (!idx) return countMediaArticlesSql(db, now, { flag, categoryIds, shape });
+  const shapeFilter = mediaShapeFilterOf(flag, shape);
+  let n = 0;
+  for (const e of idx) {
+    if (mediaEntryVisibleAt(e, now) && mediaEntryMatchesShape(e, shapeFilter)) n += 1;
+  }
+  return n;
+}
+
+// v15.14 이전 SQL 경로(서랍 준비 전 폴백 · 결과 검증 기준).
+function mediaShapeCountsSql(db, now, { flag = 'is_main_video', categoryIds = null } = {}) {
   const scope = mediaScopeSql(flag, categoryIds);
   const row = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN ${VIDEO_WIDE_SQL} THEN 1 ELSE 0 END), 0) AS w
     FROM articles a WHERE ${VISIBLE_SQL} AND ${scope.sql}`).get(now, ...scope.params);
   const total = Number(row && row.n) || 0;
   const wide = Math.max(0, Math.min(total, Number(row && row.w) || 0));
+  return { total, wide, shorts: total - wide };
+}
+
+/**
+ * v15.00: 영상 범위 공개 기사 수를 비율별로 한 번에 — { total, wide, shorts }.
+ *   mediaArticles·countMediaArticles 와 같은 범위(VIDEO scope ∪ 영상 카테고리 · published + 공개된 embargo)를
+ *   한 번만 훑어 SUM 으로 나눈다(영상판 탭 건수 배지 · 전체 보기용).
+ * v15.14: 서랍 스냅샷에서 JS 로 센다(평시 articles COUNT(*) 0회 · 서랍은 쓰기 시 무효화).
+ */
+export function mediaShapeCounts(db, now, { flag = 'is_main_video', categoryIds = null } = {}) {
+  const idx = mediaIndex(db, flag, categoryIds);
+  if (!idx) return mediaShapeCountsSql(db, now, { flag, categoryIds });
+  let total = 0;
+  let wide = 0;
+  for (const e of idx) {
+    if (!mediaEntryVisibleAt(e, now)) continue;
+    total += 1;
+    if (!e.shorts) wide += 1;
+  }
   return { total, wide, shorts: total - wide };
 }
 

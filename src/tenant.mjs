@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { initSchema } from './db.mjs';
 import { hashPassword } from './auth.mjs';
 import { attachHomeCacheInvalidation } from './home-cache.mjs';
+import { drawerReady, startMediaDrawerBackfill } from './media-drawer.mjs';
 
 export const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT_DIR, 'data'));
@@ -107,6 +108,8 @@ export function getTenant(slug) {
   initSchema(db);
   // v14.51: 홈 데이터(articles·banners·settings·categories) 쓰기가 일어나면 그 테넌트의 홈 캐시를 즉시 비운다.
   attachHomeCacheInvalidation(db, slug);
+  // v15.14: 영상·포토 전용 서랍(media_drawer)이 아직 안 채워졌으면 배치(5,000건)로 나눠 비동기 백필한다(기동 블로킹 없음).
+  if (!drawerReady(db)) setImmediate(() => { startMediaDrawerBackfill(db).catch((e) => console.warn('[media-drawer] backfill error:', e && e.message ? e.message : e)); });
   const hqBootstrap=bootstrapHq(db,slug);if(hqBootstrap==='created')console.log('[news-template] HQ account initialized');
   const uploadsDir = tenantUploadsDir(slug);
   fs.mkdirSync(uploadsDir, { recursive: true });
