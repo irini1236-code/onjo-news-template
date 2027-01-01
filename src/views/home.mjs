@@ -1130,16 +1130,19 @@ function renderFeedModule(m, d) {
       if (!showHomeVideoSection(settings)) return null;
       const count = Math.max(3, Math.min(6, Number(opts.count) || 3));
       const pool = Array.isArray(d.videosWide) ? d.videosWide : (d.videos || []);
-      const list = (pool || []).filter((a) => a && videoShapeOf(a) === 'wide').slice(0, count);
+      // v15.08: video_theater 와 분리되며 빠졌던 ‹ / › 3장씩 넘기기(data-vb-nav) 복원 — 최대 12개(기본 3장 × 4쪽)까지 넘겨 본다.
+      //   routes/reader.mjs 가 videosWide 를 limit 12 로 이미 불러온다. 화면엔 count 장씩, 나머지는 hidden 으로 대기.
+      const list = (pool || []).filter((a) => a && videoShapeOf(a) === 'wide').slice(0, Math.min(12, count * 4));
       if (!list.length) return null;
       const title = String(opts.title || '').trim() || videoSectionTitle(d, '영상');
-      const cards = list.map((a) => `<article class="fv3-card" data-article-id="${a.id}">
+      const cards = list.map((a, i) => `<article class="fv3-card" data-article-id="${a.id}" data-vb-card${i >= count ? ' hidden' : ''}>
         <a class="fv3-thumb" href="/article/${a.id}" aria-label="${esc(truncate(a.title, 40))}" draggable="false">${videoThumbHtml(a)}<span class="shorts-play">${ICON.play}</span></a>
         <h3 class="fv3-title"><a href="/article/${a.id}">${esc(a.title)}</a></h3>
       </article>`).join('');
+      const boardNav = list.length > count ? `<div class="vb-nav" data-vb-nav><button type="button" class="vb-btn" data-vb-prev aria-label="이전 영상 3개"><span class="vb-ico" aria-hidden="true">‹</span></button><button type="button" class="vb-btn" data-vb-next aria-label="다음 영상 3개"><span class="vb-ico" aria-hidden="true">›</span></button></div>` : '';
       const html = `<section class="feed-section feed-media video-section video-theater video-wide" data-media-section="video" data-video-module="video_wide" data-video-category="${esc((d.videoCat && d.videoCat.slug) || '')}" style="--vt-cols:${Math.min(3, list.length)}">
-      <header class="feed-head"><div><h2>${esc(title)}</h2></div><div class="feed-tools"><a class="feed-more" href="${esc(videoModuleHref(settings, d, 'wide'))}">더보기 ${ICON.chevron}</a></div></header>
-      <div class="feed-video-grid3 is-fixed video-wide-grid">${cards}</div>
+      <header class="feed-head"><div><h2>${esc(title)}</h2></div><div class="feed-tools">${boardNav}<a class="feed-more" href="${esc(videoModuleHref(settings, d, 'wide'))}">더보기 ${ICON.chevron}</a></div></header>
+      <div class="feed-video-grid3 is-fixed video-wide-grid" data-video-board data-vb-per="${count}">${cards}</div>
     </section>`;
       return { kind, html };
     }

@@ -4,7 +4,7 @@
 //   ③ 메인 카드·목록·오피니언·기획·특집·사이드바 글씨 확대 (#475569 요약)
 //   ④ 시사픽 포토 슬라이드 풀 와이드(840→100%) · 영상 서브면(/category/video) 양사 1,440px 통일
 //   ⑤ video_wide + video_shorts 인접 시 margin-top 0 · 한 판(다크 극장판)으로 연결 (독립 모듈·빼기/끼우기 유지)
-//   ⑥ style.css?v=80
+//   ⑥ style.css?v=81
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -25,7 +25,7 @@ const hasModules = fs.existsSync(new URL('../src/home-modules.mjs', import.meta.
  * 1) 소스 · CSS 가드 — v15.05 확대 수치와 선택자
  * ============================================================ */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=80'), 'layout: style.css?v=80');
+assert.ok(layoutSrc.includes('/assets/style.css?v=81'), 'layout: style.css?v=81');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=78'), 'layout: v78 제거');
 const css = read('src/public/style.css');
 assert.ok(css.includes('v15.05 — 양사(굿뉴스365 · 시사픽) 가독성 폰트 전면 확대'), 'CSS: v15.05 블록');
@@ -168,7 +168,7 @@ try {
   let r = await getPage('/');
   assert.equal(r.status, 200, 'home 200');
   let html = r.html;
-  assert.ok(html.includes('/assets/style.css?v=80'), 'home: style.css?v=80');
+  assert.ok(html.includes('/assets/style.css?v=81'), 'home: style.css?v=81');
 
   // 홈 모듈 순서 — 래퍼를 닫는 태그 바로 다음에 오는 모듈이 CSS 인접 형제(+) 대상이다
   const moduleSeq = (h) => [...h.matchAll(/<div class="home-module[^"]*" data-home-module="([^"]+)"/g)].map((m) => m[1]);
@@ -223,4 +223,4 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-console.log('PASS: v15.05 양사 가독성 폰트 확대(GNB·티커·헤드라인·카드·목록·사이드바) · 시사픽 히어로 4칸 · 포토 풀 와이드 · 영상 서브면 1,440px · video_wide+shorts 인접 한 판 · style.css?v=80');
+console.log('PASS: v15.05 양사 가독성 폰트 확대(GNB·티커·헤드라인·카드·목록·사이드바) · 시사픽 히어로 4칸 · 포토 풀 와이드 · 영상 서브면 1,440px · video_wide+shorts 인접 한 판 · style.css?v=81');

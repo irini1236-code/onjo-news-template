@@ -464,13 +464,31 @@ function renderVideoTemplate(ctx, res, { vcat = null, page = 1, query = null } =
   };
   let p;
   if (mode === 'both' && tab === 'all') {
-    // 전체 — 롱폼(16:9) 섹션과 쇼츠(9:16) 섹션을 나눠 보여 준다. 각 섹션 앞부분(대표 1 + 가로 카드 · 세로 카드 12)을 보여 주고 ‘전체보기’(?type=)로 더 본다.
-    const wideProbe = counts.wide > 0 ? store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, shape: 'wide', limit: pageSize + 6 }) : [];
-    const wideFeatured = wideProbe.find(isPlayableVideo) || null;
-    const wideSlots = Math.max(0, pageSize - (wideFeatured ? 1 : 0));
-    const wideArticles = wideProbe.filter((a) => !wideFeatured || Number(a.id) !== Number(wideFeatured.id)).slice(0, wideSlots);
-    const shortsArticles = counts.shorts > 0 ? store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, shape: 'shorts', limit: pageSize }) : [];
-    p = { ...view, wideFeatured, wideArticles, shortsArticles, total: counts.all, page: 1, totalPages: 1 };
+    // 전체 — 롱폼(16:9) 섹션과 쇼츠(9:16) 섹션을 나눠 보여 준다.
+    // v15.08(확정): ① 1쪽 = 대표 롱폼 1 + 롱폼 4열 × 2줄(8개, wideSlots = 8 → 빈 칸 0) + 쇼츠 큰 1줄 5칸(최대 5개) + 맨 아래 1, 2, 3 … 페이지 넘김.
+    //        ② 페이지 넘김 링크는 롱폼 탭(?type=wide&page=N)으로 이어져 페이지당 12개(4×3)씩 전체를 끝까지 넘겨 본다.
+    //        · 이전(v15.06까지)엔 wideSlots = pageSize-1(11개)이라 4열 마지막 줄 오른쪽이 비었고 totalPages: 1 로 페이지 넘김이 없었다.
+    const wideTotal = counts.wide;
+    const wideSlots = 8;
+    const wideFeaturedCandidate = wideTotal > 0 ? (store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, shape: 'wide', limit: pageSize + 6 }).find(isPlayableVideo) || null) : null;
+    const gridTotal = Math.max(0, wideTotal - (wideFeaturedCandidate ? 1 : 0));
+    const totalPages = Math.max(1, Math.ceil(gridTotal / pageSize));
+    const onFirst = page <= 1;
+    let wideFeatured = null;
+    let wideArticles;
+    if (onFirst) {
+      wideFeatured = wideFeaturedCandidate;
+      wideArticles = wideFeaturedCandidate
+        ? store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, shape: 'wide', limit: wideSlots, excludeId: wideFeaturedCandidate.id })
+        : store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, shape: 'wide', limit: wideSlots });
+    } else {
+      // 2쪽 이상(주소로 직접 온 경우) — 롱폼 그리드의 그 쪽을 그대로 보여 준다.
+      wideArticles = gridTotal > 0 ? store.mediaArticles(ctx.db, ctx.now, {
+        flag: 'is_main_video', ...scope, shape: 'wide', limit: pageSize, offset: (page - 1) * pageSize, excludeId: wideFeaturedCandidate ? wideFeaturedCandidate.id : null,
+      }) : [];
+    }
+    const shortsArticles = (onFirst && counts.shorts > 0) ? store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, shape: 'shorts', limit: 5 }) : [];
+    p = { ...view, wideFeatured, wideArticles, shortsArticles, total: counts.all, page, totalPages };
   } else if (tab === 'wide') {
     // 롱폼(16:9)만 — 기존과 같은 구성(대표 플레이어 1 + 16:9 카드 그리드 페이지당 12건), 범위만 롱폼으로 좁힌다.
     const total = counts.wide;

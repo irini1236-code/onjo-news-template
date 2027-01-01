@@ -3,7 +3,7 @@
 //   ② 굿뉴스365 섹션 제목(h2) · 4열 뉴스 판(열 제목·대표 제목·불릿) 같은 리듬 (40px 헤드라인·4열 칼각·다크 영상판 유지)
 //   ③ 통합 다크 영상판(롱폼+쇼츠 인접): '| 쇼츠' 헤더줄 숨김 + 쇼츠 7열 초슬림 카드(4:5 · 12.5px 제목)
 //   ④ 제목의 #shorts 태그도 쇼츠로 감지(videoShapeOf · VIDEO_SHORTS_SQL)
-//   ⑤ style.css?v=80
+//   ⑤ style.css?v=81
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -23,7 +23,7 @@ const hasModules = fs.existsSync(new URL('../src/home-modules.mjs', import.meta.
  * 1) 소스 · CSS 가드
  * ============================================================ */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=80'), 'layout: style.css?v=80');
+assert.ok(layoutSrc.includes('/assets/style.css?v=81'), 'layout: style.css?v=81');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=79'), 'layout: v79 제거');
 const css = read('src/public/style.css');
 assert.ok(css.includes('v15.06 — 시사픽 전 섹션 글씨 크기 \'기획·특집\' 기준 통일'), 'CSS: v15.06 블록');
@@ -49,9 +49,9 @@ assert.ok(css.includes('.home-feed .feed-local-lead .feed-card-title { min-heigh
 assert.ok(css.includes('.home-feed .feed-local-list li a { font-size: 17px; line-height: 1.45; }'), 'CSS: 굿뉴스365 4열 불릿 17px/1.45');
 // ③ 통합 다크 영상판 — 헤더 숨김 + 7열 초슬림
 assert.ok(css.includes('> .feed-shorts .feed-head { display: none; }'), 'CSS: 통합 영상판 쇼츠 헤더줄 숨김');
-assert.ok(css.includes('> .feed-shorts .shorts-row { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }'), 'CSS: 통합 영상판 쇼츠 7열');
-assert.ok(css.includes('> .feed-shorts .shorts-thumb { aspect-ratio: 4 / 5; border-radius: 11px; }'), 'CSS: 통합 영상판 쇼츠 썸네일 4:5 슬림');
-assert.ok(css.includes('> .feed-shorts .shorts-title { font-size: 12.5px; line-height: 1.3; }'), 'CSS: 통합 영상판 쇼츠 제목 12.5px/1.3');
+assert.ok(css.includes('> .feed-shorts .shorts-row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }'), 'CSS: 통합 영상판 쇼츠 5열 (v15.08 확장)');
+assert.ok(css.includes('> .feed-shorts .shorts-thumb { aspect-ratio: 4 / 5; border-radius: 14px; }'), 'CSS: 통합 영상판 쇼츠 썸네일 4:5');
+assert.ok(css.includes('> .feed-shorts .shorts-title { font-size: 13.5px; line-height: 1.35; }'), 'CSS: 통합 영상판 쇼츠 제목 13.5px/1.35 (v15.08)');
 assert.ok(css.includes('> .feed-shorts .shorts-tag { display: none; }'), 'CSS: 통합 영상판 쇼츠 배지 숨김');
 // 독립 쇼츠 모듈 기본 스타일은 그대로 남아 있다
 assert.ok(css.includes('.feed-shorts .shorts-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }'), 'CSS: 독립 쇼츠 5열 기본 유지');
@@ -146,7 +146,7 @@ const getPage = async (urlPath) => {
 try {
   let r = await getPage('/');
   assert.equal(r.status, 200, 'home 200');
-  assert.ok(r.html.includes('/assets/style.css?v=80'), 'home: style.css?v=80');
+  assert.ok(r.html.includes('/assets/style.css?v=81'), 'home: style.css?v=81');
   if (hasModules) {
     const wideHtml = r.html.slice(r.html.indexOf('data-video-module="video_wide"'), r.html.indexOf('data-video-module="video_shorts"'));
     const shortsHtml = r.html.slice(r.html.indexOf('data-video-module="video_shorts"'), r.html.indexOf('data-home-module="top_news"'));
@@ -171,4 +171,4 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-console.log('PASS: v15.06 시사픽 전 섹션 기획·특집 기준 통일 · 굿뉴스365 섹션 리듬 · 통합 영상판 7열 초슬림 쇼츠 · #shorts 제목 감지 · style.css?v=80');
+console.log('PASS: v15.06 시사픽 전 섹션 기획·특집 기준 통일 · 굿뉴스365 섹션 리듬 · 통합 영상판 7열 초슬림 쇼츠 · #shorts 제목 감지 · style.css?v=81');

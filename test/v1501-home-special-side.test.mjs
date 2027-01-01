@@ -3,7 +3,7 @@
 //      썸네일 없이 제목 위주 2~3건(1~2줄 말줄임) · 큰 카드 판(feed-cat-grid)은 그 자리에서 사라진다
 //   ② 카테고리 피드 compact 는 side 모듈로 묶여 home-band-side 안에 렌더 · 뒤따르는 main 모듈(탑뉴스·현장n이슈)과 2단 밴드
 //   ③ 피드 히어로 오른쪽 롤링 카드의 1,2,3(01/02/03) 번호 제거 · 제목 살짝 위로(패딩 20→32px · 모바일 12→22px) · 그라데이션 30→32%
-//   ④ style.css?v=80 · 관리자 /admin/layout 저장 경로에서도 compact 옵션 보존
+//   ④ style.css?v=81 · 관리자 /admin/layout 저장 경로에서도 compact 옵션 보존
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -52,7 +52,7 @@ assert.ok(homeSrc.includes("kind === 'side'") || homeSrc.includes("? 'side' :"),
 assert.ok(homeSrc.includes("m.type === 'cat_feed' && opts.compact"), 'home: compact 판정');
 assert.ok(!homeSrc.includes('fh-item-no') && !homeSrc.includes('fh-item-meta'), 'home: 히어로 오른쪽 번호(01/02/03) 제거');
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=80'), 'layout: style.css?v=80');
+assert.ok(layoutSrc.includes('/assets/style.css?v=81'), 'layout: style.css?v=81');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=74'), 'layout: v74 제거');
 const css = read('src/public/style.css');
 assert.ok(/\.fh-copy \{[^}]*padding: 0 28px 32px;/.test(css), '.fh-copy 데스크톱 — 제목 12px 위로(20→32px)');
@@ -192,7 +192,7 @@ try {
   assert.equal(r.status, 200, 'feed home 200');
   let html = r.html;
   assert.ok(html.includes('class="home home-feed"'), 'D타입 피드 홈');
-  assert.ok(html.includes('/assets/style.css?v=80'), 'style.css?v=80');
+  assert.ok(html.includes('/assets/style.css?v=81'), 'style.css?v=81');
   // 2단 밴드: 사이드 = 기관 배너 → 기획·특집(컴팩트) → 많이 본 뉴스(+제보)
   const sideStart = html.indexOf('<aside class="home-band-side');
   assert.ok(sideStart > 0, 'home-band-side 존재');
@@ -315,4 +315,4 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-console.log('PASS: v15.01 기획·특집 우측 컴팩트(많이 본 뉴스 위) · 뉴스 판 위로 · 히어로 번호 제거 · 제목 12px 위로 · style.css?v=80');
+console.log('PASS: v15.01 기획·특집 우측 컴팩트(많이 본 뉴스 위) · 뉴스 판 위로 · 히어로 번호 제거 · 제목 12px 위로 · style.css?v=81');

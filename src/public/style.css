@@ -3513,7 +3513,8 @@ body.page-search main.listing-page { background: #fff; padding: 24px 0 72px; } /
   .home-feed .feed-dot { margin-top: 10px; }
 }
 
-/* ---------------------------------- ③ 통합 다크 영상판 — 롱폼 바로 아래 초슬림 7열 쇼츠 (헤더줄·쇼츠 배지 제거) ---------------------------------- */
+/* ---------------------------------- ③ 통합 다크 영상판 — 롱폼 바로 아래 쇼츠 5열 확장 (v15.08 · 헤더줄·쇼츠 배지 제거) ---------------------------------- */
+/* v15.08: 7열 초슬림(147×184) → 5열 확장(약 210×263) · 4:5 썸네일 유지 · 재생 버튼 44px · 제목 13.5px/1.35 · 메타 11.5px/1.3 */
 /* video_wide + video_shorts 인접 시에만 적용 — 따로 떨어져 배치하면 기존 독립 쇼츠 카드 그대로 */
 .home-feed .home-modules > .home-module[data-home-module="video_wide"]:has(+ .home-module[data-home-module="video_shorts"]) > .video-wide {
   padding-bottom: 10px;
@@ -3522,21 +3523,38 @@ body.page-search main.listing-page { background: #fff; padding: 24px 0 72px; } /
   padding: 4px 26px 16px;
 }
 .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .feed-head { display: none; }
-.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-row { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
-.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-card { gap: 3px; }
-.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-thumb { aspect-ratio: 4 / 5; border-radius: 11px; }
-.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-play { width: 38px; height: 38px; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-card { gap: 5px; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-thumb { aspect-ratio: 4 / 5; border-radius: 14px; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-play { width: 44px; height: 44px; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-play svg { width: 24px; height: 24px; }
 .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-tag { display: none; }
-.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-title { font-size: 12.5px; line-height: 1.3; }
-.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-meta { font-size: 10.5px; line-height: 1.3; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-title { font-size: 13.5px; line-height: 1.35; }
+.home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-meta { font-size: 11.5px; line-height: 1.3; }
 @media (max-width: 1120px) {
   .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts { padding: 6px 20px 16px; }
-  .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-title { font-size: 13px; }
+  .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-title { font-size: 13.5px; }
 }
 @media (max-width: 680px) {
   .home-feed .home-modules > .home-module[data-home-module="video_wide"]:has(+ .home-module[data-home-module="video_shorts"]) > .video-wide { padding-bottom: 8px; }
   .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts { padding: 6px 14px 14px; }
   .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .home-feed .home-modules > .home-module[data-home-module="video_wide"] + .home-module[data-home-module="video_shorts"] > .feed-shorts .shorts-title { font-size: 12px; }
+}
+
+/* ==========================================================================
+   v15.08 — 통합 다크 영상판 쇼츠 5칸 확장 + /category/video 전체 탭 서브면
+   · 홈 video_wide: video_theater 의 ‹ / › 3장씩 넘기기(data-vb-nav) 복원(최대 12개 = 4쪽)
+   · /category/video 전체 탭 1쪽: 롱폼 4열 × 2줄(8개) + 쇼츠 큰 1줄 5칸(최대 5개) + 1, 2, 3 … 페이지 넘김
+   ========================================================================== */
+
+/* ---------------------------------- ① /category/video 전체 탭 — 쇼츠 섹션 크게 1줄 5칸 ---------------------------------- */
+/* 9:16 세로 비율 유지 · 쇼츠가 2개면 2장이 크게, 5개까지는 한 줄을 꽉 채운다 */
+.video-tab-all .vt-grid.vt-grid-shorts { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 1120px) {
+  .video-tab-all .vt-grid.vt-grid-shorts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .video-tab-all .vt-grid.vt-grid-shorts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
 }

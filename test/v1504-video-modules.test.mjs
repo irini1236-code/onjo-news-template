@@ -4,7 +4,7 @@
 //   ③ 기존 video_theater(구 video_gallery) 모듈은 하위 호환 100% 유지
 //   ④ 기획·특집(.feed-side-mini) 브랜드 틴트 복구(흰 카드 규칙에서 제외) · 헤더 글씨 18px/700·높이·목록 14px 통일 · overflow:hidden 클립
 //   ⑤ 서브면(기사 상세·목록·전체기사·검색) 흰 바탕 복귀 + 목록 행 호버(#F4F7FB · 제목 브랜드 컬러)
-//   ⑥ style.css?v=80 · admin.css?v=38 · admin.js?v=25
+//   ⑥ style.css?v=81 · admin.css?v=38 · admin.js?v=25
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -61,7 +61,7 @@ assert.ok(defaults.some((m) => m.type === 'video_theater'), '기본 배치(defau
  * 2) 소스 · CSS 가드
  * ============================================================ */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=80'), 'layout: style.css?v=80');
+assert.ok(layoutSrc.includes('/assets/style.css?v=81'), 'layout: style.css?v=81');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=77'), 'layout: v77 제거');
 assert.ok(layoutSrc.includes('export function videoShapeOf'), 'layout: videoShapeOf (SQL 규칙과 같은 비율 판별)');
 const css = read('src/public/style.css');
@@ -216,7 +216,7 @@ try {
   assert.equal(r.status, 200, 'feed home 200');
   let html = r.html;
   assert.ok(html.includes('class="home home-feed"'), 'D타입 피드 홈');
-  assert.ok(html.includes('/assets/style.css?v=80'), 'style.css?v=80');
+  assert.ok(html.includes('/assets/style.css?v=81'), 'style.css?v=81');
   const atWide = html.indexOf('data-home-module="video_wide"');
   const atShorts = html.indexOf('data-home-module="video_shorts"');
   assert.ok(atWide > 0 && atShorts > atWide, `모듈 순서: 롱폼(${atWide}) → 쇼츠(${atShorts})`);
@@ -226,9 +226,13 @@ try {
   assert.ok(wide.includes('<h2>굿뉴스TV</h2>'), '롱폼 모듈 제목(수정값)');
   assert.ok(wide.includes('href="/category/video?type=wide"'), '롱폼 더보기 → 영상판 롱폼 탭');
   assert.ok(wide.includes('v1504 롱폼 기자회견 넷') && wide.includes('v1504 롱폼 기자회견 둘'), '롱폼 최신 3장 노출(204·203·202)');
-  assert.ok(!wide.includes('v1504 롱폼 기자회견 하나'), '롱폼은 기본 3장까지만(201 제외)');
+  // v15.08: video_theater 의 ‹ › 3장씩 넘기기 복원 — 기본 3장 노출 + 나머지는 hidden 으로 대기(최대 12개)
+  assert.ok(/<article class="fv3-card" data-article-id="201" data-vb-card hidden>/.test(wide), '롱폼 4번째(201)는 다음 쪽 대기(hidden)');
   assert.ok(!wide.includes('쇼츠'), '롱폼 모듈에는 쇼츠가 섞이지 않음');
-  assert.equal([...wide.matchAll(/class="fv3-card"/g)].length, 3, '롱폼 카드 3장');
+  assert.equal([...wide.matchAll(/class="fv3-card"/g)].length, 4, '롱폼 카드 4장(3장 노출 + 1장 대기)');
+  assert.equal((wide.match(/data-vb-card hidden/g) || []).length, 1, '첫 쪽 뒤 1장 hidden');
+  assert.ok(wide.includes('data-video-board') && wide.includes('data-vb-per="3"'), '롱폼 — 3장씩 넘기기 보드');
+  assert.ok(wide.includes('data-vb-nav') && wide.includes('data-vb-prev') && wide.includes('data-vb-next'), '롱폼 — ‹ › 넘기기 단추');
   assert.ok(wide.includes('data-youtube-id="AAAAAAAAA04"') || wide.includes('i.ytimg.com/vi/AAAAAAAAA04/'), '롱폼 유튜브 썸네일');
   assert.ok(shorts.includes('class="feed-section feed-shorts"') && shorts.includes('data-video-module="video_shorts"'), '쇼츠 모듈');
   assert.ok(shorts.includes('<h2>쇼츠</h2>'), '쇼츠 모듈 제목');
@@ -237,7 +241,7 @@ try {
   assert.equal([...shorts.matchAll(/class="shorts-card"/g)].length, 2, '쇼츠 기사 2건');
   assert.ok(shorts.includes('v1504 탑정호 첫 태양 쇼츠') && shorts.includes('v1504 아침 안개 쇼츠'), '쇼츠 제목');
   assert.ok(!shorts.includes(v1504WideTitle()), '쇼츠 모듈에 롱폼이 섞이지 않음');
-  assert.ok(!html.includes('data-video-board'), '새 독립 모듈은 기존 페이지 넘김 보드(data-video-board)를 쓰지 않음');
+  assert.ok(html.includes('data-video-board'), 'v15.08 — 롱폼 모듈도 페이지 넘김 보드(data-video-board) 사용');
   assert.ok(!/TypeError|ReferenceError|Failed to/.test(childLog), '서버 오류 없음: ' + childLog.slice(-300));
 
   /* (b) 순서 교체(쇼츠 → 롱폼) · ON/OFF(쇼츠 끄기) — 저장 즉시 반영 */
@@ -374,4 +378,4 @@ try {
 
 function v1504WideTitle() { return 'v1504 롱폼 기자회견 하나'; }
 
-console.log('PASS: v15.04 홈 롱폼·쇼츠 독립 모듈(빼기/끼우기·순서·ON/OFF·자동 숨김·기존 video_theater 호환) · 기획·특집 틴트 복구/헤더 통일 · 서브면 흰 바탕 · style.css?v=80');
+console.log('PASS: v15.04 홈 롱폼·쇼츠 독립 모듈(빼기/끼우기·순서·ON/OFF·자동 숨김·기존 video_theater 호환) · 기획·특집 틴트 복구/헤더 통일 · 서브면 흰 바탕 · style.css?v=81');
