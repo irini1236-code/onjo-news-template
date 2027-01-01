@@ -20,7 +20,7 @@ const storeSrc = read('src/store.mjs');
 const reader = read('src/routes/reader.mjs');
 
 /* ---------------------------------- 0) 캐시 버스터 ---------------------------------- */
-assert.ok(layout.includes('/assets/style.css?v=76'), 'style.css?v=69');
+assert.ok(layout.includes('/assets/style.css?v=77'), 'style.css?v=69');
 assert.ok(!layout.includes('/assets/style.css?v=64'), 'old style v64 removed');
 
 /* ---------------------------------- 공통 픽스처 ---------------------------------- */

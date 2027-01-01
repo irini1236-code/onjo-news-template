@@ -2965,7 +2965,7 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .vt-card-sum, .bf-sum, .tn-card-cat { color: var(--v15-meta); }
 
 /* ---------------------------------- ② D타입(굿뉴스365) 메인 — 옅은 회색 판 ↔ 흰 판 교차 ---------------------------------- */
-.home-feed .home-modules > .home-band,
+/* v15.03: 2단 밴드(탑뉴스+현장n이슈+사이드바, .home-band)는 옅은 회색 판에서 제외 — 흰 바탕 전체 폭(배경·테두리·라운드·패딩 없음). 뉴스 4열·포토 등 다른 판은 회색 판 유지 */
 .home-feed .home-modules > .home-module[data-module-id="top_news"],
 .home-feed .home-modules > .home-module[data-module-id="region_grid"],
 .home-feed .home-modules > .home-module[data-module-id="opinion_cols"],
@@ -3176,7 +3176,6 @@ body.page-search main.listing-page { background: var(--v15-band); padding: 24px 
 
 /* ---------------------------------- 반응형 — 모바일 390px 가로 넘침 0 ---------------------------------- */
 @media (max-width: 1120px) {
-  .home-feed .home-modules > .home-band,
   .home-feed .home-modules > .home-module[data-module-id="top_news"],
   .home-feed .home-modules > .home-module[data-module-id="region_grid"],
   .home-feed .home-modules > .home-module[data-module-id="opinion_cols"],
@@ -3186,7 +3185,6 @@ body.page-search main.listing-page { background: var(--v15-band); padding: 24px 
   .listing-page .list-cards { padding: 4px 16px 6px; }
 }
 @media (max-width: 680px) {
-  .home-feed .home-modules > .home-band,
   .home-feed .home-modules > .home-module[data-module-id="top_news"],
   .home-feed .home-modules > .home-module[data-module-id="region_grid"],
   .home-feed .home-modules > .home-module[data-module-id="opinion_cols"],

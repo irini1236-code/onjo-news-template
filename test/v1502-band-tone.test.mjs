@@ -5,7 +5,7 @@
 //   ④ 홈 섹션 판 사이 공통 간격 변수(--home-band-gap 48px / 모바일 30px) — 4스킨·굿뉴스365·시사픽 동일 리듬
 //   ⑤ 서브면 통일 — 기사 상세 흰 카드 · 목록·검색·영상 옅은 회색 바탕 + 흰 카드 + 포인트 바
 //   ⑥ '뉴스' 4열 판 칼각 정렬 — 대표 사진 16/10 + 1px #E5E7EB 테두리 · 제목 2줄 고정 · 목록 행 min-height
-//   ⑦ style.css?v=76
+//   ⑦ style.css?v=77
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
@@ -13,7 +13,7 @@ const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'ut
 
 /* 1) 캐시 버스터 */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=76'), 'layout: style.css?v=76');
+assert.ok(layoutSrc.includes('/assets/style.css?v=77'), 'layout: style.css?v=77');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=75'), 'layout: v75 제거');
 
 /* 2) CSS — 토큰 · 판 분리 · 포인트 바 */
@@ -26,7 +26,8 @@ assert.ok(/\.side-box-head h3::before \{ width: 3px; height: 15px; border-radius
 assert.ok(css.includes('.feed-head h2::before,') && css.includes('.mag-head h2::before,') && css.includes("content: ''; flex: none; width: 3px;"), 'feed/mag 섹션 머리 3px 포인트 바');
 
 /* 3) 홈 판 분리 · 간격 통일 */
-assert.ok(css.includes('.home-feed .home-modules > .home-band,'), 'D타입 홈 밴드 회색 판');
+assert.ok(!css.includes('.home-feed .home-modules > .home-band,'), 'v15.03: 2단 밴드는 회색 판 제외(흰 바탕 전체 폭)');
+assert.ok(css.includes('.home-feed .home-modules > .home-module[data-module-id="top_news"],') && css.includes('.home-feed .home-modules > .home-module[data-module-id="region_grid"],'), 'v15.03: 뉴스 4열 등 다른 판은 회색 판 유지');
 assert.ok(css.includes('padding: 34px 28px 36px;') && css.includes('border-radius: 28px;') && css.includes('background: var(--v15-band);'), '판 공통 여백·둥근 모서리·회색 바탕');
 assert.ok(css.includes('.home-feed .home-modules { gap: var(--home-band-gap); }'), 'D타입 홈 모듈 간격 = 공통 변수');
 assert.ok(css.includes('.home-feed .home-band-main { gap: var(--home-band-gap); }'), 'D타입 밴드 본문 간격 = 공통 변수');
@@ -86,4 +87,4 @@ if (homeSrc.includes('export function feedSideCatBox')) {
   assert.ok(!html.includes('feed-card-thumb'), '큰 카드 판 아님');
 }
 
-console.log('PASS: v15.02 옅은 회색 판 분리 · 3px 포인트 바 · 시그니처 기획·특집(SPECIAL+16:9) · 판 간격 통일 · 서브면 통일 · 뉴스 4열 칼각 · style.css?v=76');
+console.log('PASS: v15.02 옅은 회색 판 분리 · 3px 포인트 바 · 시그니처 기획·특집(SPECIAL+16:9) · 판 간격 통일 · 서브면 통일 · 뉴스 4열 칼각 · style.css?v=77');
