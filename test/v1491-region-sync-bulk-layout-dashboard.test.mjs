@@ -161,7 +161,7 @@ try {
   // ③ 표 폭 축소 CSS — 제목 칸 clamp + 표 폭 고정(출력 여부 이하 왼쪽으로 당김)
   assert.ok(css.includes('@media (min-width: 1361px) {\n  .articles-table { width: calc(clamp(420px, 30vw, 480px) + 600px); max-width: 100%; }\n  .articles-table th.th-article { width: clamp(420px, 30vw, 480px); }\n}'), '데스크톱 표 폭 축소 규칙');
   assert.ok(css.includes('@media (min-width: 1240px) and (max-width: 1360px) {\n  .articles-table { width: calc(clamp(380px, 30vw, 420px) + 580px); max-width: 100%; }\n  .articles-table th.th-article { width: clamp(380px, 30vw, 420px); }\n}'), '좁은 데스크톱 표 폭 축소 규칙');
-  assert.ok(adminViews.includes('/assets/admin.css?v=42') && adminViews.includes('/assets/admin.js?v=27'), '캐시 버스터 admin.css v34 · admin.js v23');
+  assert.ok(adminViews.includes('/assets/admin.css?v=43') && adminViews.includes('/assets/admin.js?v=27'), '캐시 버스터 admin.css v34 · admin.js v23');
   // 카테고리 관리 ‘상위 메뉴’ select 글씨 잘림 수정 — .cat-in(36px) × .adm-field select(padding 10px) 겹침 해소
   assert.ok(css.includes('.adm-field select.cat-in { height: auto; min-height: 42px; padding: 9px 12px; line-height: 1.4; font-size: 14px; }'), '카테고리 상위 메뉴 select 높이·패딩 수정');
 

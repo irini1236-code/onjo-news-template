@@ -32,7 +32,7 @@ const NOW = '2026-12-31T06:00:00.000Z';
 /* ============================================================
  * 0) 소스 가드 — 라우트·권한 정규식·캐시 버스터·CSS/JS
  * ============================================================ */
-assert.ok(adminViews.includes('/assets/admin.css?v=42') && adminViews.includes('/assets/admin.js?v=27'), '캐시 버스터: admin.css v31 · admin.js v21');
+assert.ok(adminViews.includes('/assets/admin.css?v=43') && adminViews.includes('/assets/admin.js?v=27'), '캐시 버스터: admin.css v31 · admin.js v21');
 assert.ok(serverSrc.includes('m = /^\\/admin\\/articles\\/(\\d+)\\/preview$/.exec(decoded);') && serverSrc.includes('admin.articlePreview(ctx, Number(m[1]))'), '미리보기 라우트 연결');
 assert.ok(serverSrc.includes('articles(?:\\/(?:new|save|\\d+\\/(?:edit|preview)))?'), '기자 역할 정규식에 preview 허용');
 assert.ok(serverSrc.includes('articles(?:\\/(?:new|save|bulk|\\d+\\/(?:edit|delete|preview)))?'), '관리자 역할 정규식에 preview 허용');

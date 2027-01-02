@@ -380,7 +380,7 @@ async function handle(req, res) {
       // v14.32: role=admin 고객사 관리자도 표준 관리자 메뉴(기사·배너·카테고리·제보·네티즌 의견·설정·비밀번호)와
       //   본사 전용 잠금 화면(/admin/layout)까지 모두 접근한다. 레이아웃 타입 전환(/admin/type)·플랜(/admin/plan)·
       //   API 키 재발급은 온조 본사(hq) 전용으로 계속 잠근다.
-      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete|preview)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|desk|banner-studio|cut-studio|users(?:\/\d+\/save)?|api(?:\/articles\/search|\/articles\/related-suggest|\/related-recent|\/ai-extract-text|\/body-image|\/live)|settings|password|layout(?:\/(?:unlock|lock))?|private-media\/[A-Za-z0-9.-]+))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
+      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete|preview)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|desk|banner-studio|cut-studio|users(?:\/new|\/\d+\/(?:save|password|delete))?|api(?:\/articles\/search|\/articles\/related-suggest|\/related-recent|\/ai-extract-text|\/body-image|\/live)|settings|password|layout(?:\/(?:unlock|lock))?|private-media\/[A-Za-z0-9.-]+))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
     }
 
     if (method === 'GET') {
@@ -444,6 +444,11 @@ async function handle(req, res) {
       m = /^\/admin\/reports\/(\d+)\/delete$/.exec(decoded);
       if (m) return admin.reportDelete(ctx, Number(m[1]));
       if (decoded === '/admin/settings') return admin.settingsPost(ctx);
+      if (decoded === '/admin/users/new') return admin.userCreate(ctx); // v15.32 새 계정 등록(admin/hq)
+      m = /^\/admin\/users\/(\d+)\/password$/.exec(decoded);
+      if (m) return admin.userPasswordReset(ctx, Number(m[1])); // v15.32 비밀번호 재설정(admin/hq · 기존 세션 정리)
+      m = /^\/admin\/users\/(\d+)\/delete$/.exec(decoded);
+      if (m) return admin.userDelete(ctx, Number(m[1])); // v15.32 계정 삭제(자기 자신·마지막 admin·hq 차단)
       m = /^\/admin\/users\/(\d+)\/save$/.exec(decoded);
       if (m) return admin.userSave(ctx, Number(m[1])); // v14.55 회원 역할·권한 저장(admin/hq)
       if (decoded === '/admin/layout') return admin.hqLayoutPost(ctx);

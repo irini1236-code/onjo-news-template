@@ -97,7 +97,7 @@ assert.ok(adminViewSrc.includes('📸 커서 위치에 사진 넣기'), '본문 
 assert.ok(adminViewSrc.includes('id="bodyPhotoBtn"') && adminViewSrc.includes('id="bodyPhotoInput"'), '버튼·파일 입력');
 assert.ok(/id="bodyPhotoInput"[^>]*accept="image\/jpeg,image\/png,image\/gif,image\/webp"[^>]*multiple/.test(adminViewSrc), '이미지 5종 · multiple 다중 선택');
 assert.ok(adminViewSrc.includes('id="bodyPhotoPanel"') && adminViewSrc.includes('id="bodyPhotoList"') && adminViewSrc.includes('id="bodyPhotoCount"'), '본문 사진(캡션) 목록 패널');
-assert.ok(adminViewSrc.includes('/assets/admin.js?v=27') && adminViewSrc.includes('/assets/admin.css?v=42'), 'admin.js/admin.css 캐시 버스터 증가');
+assert.ok(adminViewSrc.includes('/assets/admin.js?v=27') && adminViewSrc.includes('/assets/admin.css?v=43'), 'admin.js/admin.css 캐시 버스터 증가');
 
 const adminJs = read('src/public/admin.js');
 assert.ok(adminJs.includes('initBodyInlinePhoto') && adminJs.includes("'/admin/api/body-image'"), '본문 사진 업로드 호출');
@@ -286,7 +286,7 @@ try {
     assert.ok(editorHtml.includes('📸 커서 위치에 사진 넣기') && editorHtml.includes('id="bodyPhotoBtn"'), '편집기 버튼 노출');
     assert.ok(editorHtml.includes('id="bodyPhotoInput"') && editorHtml.includes('multiple'), '다중 파일 선택');
     assert.ok(editorHtml.includes('id="bodyPhotoPanel"') && editorHtml.includes('id="bodyPhotoList"'), '본문 사진 캡션 패널');
-    assert.ok(editorHtml.includes('/assets/admin.js?v=27') && editorHtml.includes('/assets/admin.css?v=42'), '에셋 캐시 버스터');
+    assert.ok(editorHtml.includes('/assets/admin.js?v=27') && editorHtml.includes('/assets/admin.css?v=43'), '에셋 캐시 버스터');
     assert.ok(editorHtml.includes('📷 사진방에서 고르기'), '기존 사진방 버튼 100% 보존');
   }
 
@@ -355,7 +355,7 @@ try {
   const ajs = await r.text();
   assert.equal(r.status, 200, 'admin.js 200');
   assert.ok(ajs.includes('initBodyInlinePhoto') && ajs.includes('/admin/api/body-image'));
-  r = await fetch(`${base}/assets/admin.css?v=42`);
+  r = await fetch(`${base}/assets/admin.css?v=43`);
   const acss = await r.text();
   assert.equal(r.status, 200, 'admin.css 200');
   assert.ok(acss.includes('.body-photo-panel'));

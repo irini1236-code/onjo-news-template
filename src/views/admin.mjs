@@ -185,7 +185,7 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=42">
+<link rel="stylesheet" href="/assets/admin.css?v=43">
 </head>
 <body class="adm-body" data-type="${type}">
 <div class="adm-shell">
@@ -278,7 +278,7 @@ export function suspendedPage({ settings, user, csrf }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>이용 일시정지 · ${esc(siteName)} 관리자</title>
-<link rel="stylesheet" href="/assets/admin.css?v=42">
+<link rel="stylesheet" href="/assets/admin.css?v=43">
 <style>
   .adm-susp-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 28px 16px; background: #f1f5f9; }
   .adm-susp-card { width: 100%; max-width: 460px; background: #fff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 34px 28px; text-align: center; box-shadow: 0 18px 40px rgba(15,23,42,.10); }
@@ -324,7 +324,7 @@ export function loginPage({ settings, error = '', username = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=42">
+<link rel="stylesheet" href="/assets/admin.css?v=43">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -365,7 +365,7 @@ export function signupPage({ settings, error = '', values = {} }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/admin.css?v=42">
+<link rel="stylesheet" href="/assets/admin.css?v=43">
 </head>
 <body class="adm-login-body" data-type="${type}">
 <div class="adm-login-wrap">
@@ -1707,43 +1707,74 @@ export function usersPage({ settings, user, csrf, users = [], query }) {
   const ROLE_KEYS_UI = ['reader', 'reporter', 'admin']; // hq 옵션은 어떤 경우에도 노출하지 않는다
   const labelOf = (r) => ({ reader: '일반독자', reporter: '기자', admin: '관리자', hq: '온조 본사' }[r] || r);
   const list = Array.isArray(users) ? users : [];
+  const adminCount = list.filter((u) => normalizeRole(u.role) === 'admin').length;
   const rowHtml = (u) => {
     const role = normalizeRole(u.role);
     const isSelf = !!u.isSelf;
     const locked = isSelf || role === 'hq' || (role === 'admin' && !actorIsHq);
     const perms = parsePermissions(u.permissions || {});
+    const uid = Number(u.id) || 0;
     const roleCell = locked
       ? `<span class="role-pill role-${role}">${esc(labelOf(role))}</span><input type="hidden" name="role" value="${role}">`
       : `<select name="role" class="adm-role-select" aria-label="${esc(u.username)} 역할">${ROLE_KEYS_UI.map((r) => `<option value="${r}" ${role === r ? 'selected' : ''}>${esc(labelOf(r))}</option>`).join('')}</select>`;
     const disabled = locked ? ' disabled' : '';
     const note = isSelf ? '<span class="adm-user-note">본인 계정</span>' : (locked ? `<span class="adm-user-note">보호 계정</span>` : '');
-    return `<tr data-user-id="${Number(u.id) || 0}" data-username="${esc(u.username || '')}" data-role="${esc(role)}">
+    // v15.32: 관리 열 — [비밀번호 재설정](행별 인라인 폼) + [삭제](확인 후 DELETE · 자기 자신·마지막 admin·hq 차단)
+    const lastAdminBlock = role === 'admin' && adminCount <= 1;
+    const manageCell = locked
+      ? `<span class="adm-user-note">${isSelf ? '본인 — 설정에서 변경' : '—'}</span>`
+      : `<details class="user-reset-details"><summary class="btn-adm btn-adm-xs btn-adm-ghost">비밀번호 재설정</summary>
+          <form method="post" action="/admin/users/${uid}/password" class="user-reset-form" autocomplete="off">
+            <input type="hidden" name="_csrf" value="${esc(csrf)}">
+            ${pwWrap('<input type="password" name="password" minlength="6" maxlength="200" placeholder="새 비밀번호 (6자 이상)" autocomplete="new-password" required aria-label="' + esc(u.username) + ' 새 비밀번호">')}
+            <button type="submit" class="btn-adm btn-adm-xs btn-adm-primary">재설정</button>
+          </form>
+        </details>
+        ${lastAdminBlock ? '<span class="adm-user-note user-del-block">마지막 관리자는 삭제할 수 없습니다</span>' : `<form method="post" action="/admin/users/${uid}/delete" class="user-del-form" onsubmit="return confirm('이 계정을 삭제할까요? 되돌릴 수 없습니다.');"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-xs btn-adm-danger">삭제</button></form>`}`;
+    return `<tr data-user-id="${uid}" data-username="${esc(u.username || '')}" data-role="${esc(role)}">
       <td class="td-users-id"><strong>${esc(u.username || '')}</strong>${note}</td>
       <td>${esc(role === 'reporter' ? formatReporterName(u.displayName) : (u.displayName || ''))}</td>
       <td class="td-users-email">${esc(u.email || '—')}</td>
       <td class="td-users-role">
-        <form method="post" action="/admin/users/${Number(u.id) || 0}/save" class="user-perm-form" id="userForm${Number(u.id) || 0}">
+        <form method="post" action="/admin/users/${uid}/save" class="user-perm-form" id="userForm${uid}">
           <input type="hidden" name="_csrf" value="${esc(csrf)}">
           ${roleCell}
         </form>
       </td>
       <td class="td-users-perms">
-        <label class="adm-check user-perm-check${disabled ? ' is-locked' : ''}"><input type="checkbox" name="perm_edit_published" value="1" form="userForm${Number(u.id) || 0}" ${perms.edit_published ? 'checked' : ''}${disabled}><span>출력된 기사 편집 <small>본인 기사 중 출력된 기사도 수정 저장</small></span></label>
-        <label class="adm-check user-perm-check${disabled ? ' is-locked' : ''}"><input type="checkbox" name="perm_manage_banners" value="1" form="userForm${Number(u.id) || 0}" ${perms.manage_banners ? 'checked' : ''}${disabled}><span>배너 등록·수정·삭제 <small>배너 관리 메뉴 표시 · 배너 API 허용</small></span></label>
+        <label class="adm-check user-perm-check${disabled ? ' is-locked' : ''}"><input type="checkbox" name="perm_edit_published" value="1" form="userForm${uid}" ${perms.edit_published ? 'checked' : ''}${disabled}><span>출력된 기사 편집 <small>본인 기사 중 출력된 기사도 수정 저장</small></span></label>
+        <label class="adm-check user-perm-check${disabled ? ' is-locked' : ''}"><input type="checkbox" name="perm_manage_banners" value="1" form="userForm${uid}" ${perms.manage_banners ? 'checked' : ''}${disabled}><span>배너 등록·수정·삭제 <small>배너 관리 메뉴 표시 · 배너 API 허용</small></span></label>
       </td>
-      <td class="td-users-save">${locked ? '<span class="adm-user-note">—</span>' : `<button type="submit" form="userForm${Number(u.id) || 0}" class="btn-adm btn-adm-xs btn-adm-primary">저장</button>`}</td>
+      <td class="td-users-save">${locked ? '<span class="adm-user-note">—</span>' : `<button type="submit" form="userForm${uid}" class="btn-adm btn-adm-xs btn-adm-primary">저장</button>`}</td>
+      <td class="td-users-manage">${manageCell}</td>
     </tr>`;
   };
   const body = `
   <div class="adm-toolbar">
     <p class="adm-toolbar-note">회원 ${nfmt(list.length)}명 · 일반독자는 회원가입 시 기본 역할입니다. 역할 분류(일반독자 ↔ 기자 ↔ 관리자)와 <strong>기자에게만 적용되는 추가 권한</strong> 2종(출력된 기사 편집 · 배너 등록·수정·삭제)을 회원별로 켜고 끌 수 있습니다. 출력·기사 삭제·설정·카테고리·제보·회원 관리는 관리자 전용입니다.</p>
+    <details class="user-new-details">
+      <summary class="btn-adm btn-adm-primary user-new-summary">+ 새 계정 등록</summary>
+      <form method="post" action="/admin/users/new" class="user-new-form" autocomplete="off">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <h3>새 계정 등록</h3>
+        <div class="user-new-grid">
+          <label class="adm-field"><span>아이디 <em>*</em> <small>영문 소문자·숫자·._- 3~30자</small></span><input type="text" name="username" required maxlength="30" pattern="[a-z0-9][a-z0-9._\-]{2,29}" placeholder="예: honggd" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <label class="adm-field"><span>이름</span><input type="text" name="display_name" maxlength="40" placeholder="예: 홍길동"></label>
+          <label class="adm-field"><span>이메일 <small>(선택)</small></span><input type="email" name="email" maxlength="120" placeholder="name@example.com"></label>
+          <label class="adm-field"><span>역할</span><select name="role">${ROLE_KEYS_UI.map((r) => `<option value="${r}">${esc(labelOf(r))}</option>`).join('')}</select></label>
+          <label class="adm-field"><span>초기 비밀번호 <em>*</em> <small>6자 이상</small></span>${pwWrap('<input type="password" name="password" required minlength="6" maxlength="200" placeholder="초기 비밀번호" autocomplete="new-password">')}</label>
+        </div>
+        <p class="adm-hint">등록한 계정은 본인이 로그인한 뒤 설정 화면에서 비밀번호를 바꿀 수 있습니다. 비밀번호는 scrypt 해시로만 저장합니다.</p>
+        <div class="user-new-actions"><button type="submit" class="btn-adm btn-adm-primary">계정 등록</button></div>
+      </form>
+    </details>
   </div>
   <section class="adm-card">
     ${list.length ? `<div class="adm-table-wrap"><table class="adm-table users-table">
-      <thead><tr><th>아이디</th><th>이름</th><th>이메일</th><th>역할</th><th>기자 추가 권한 (ON/OFF)</th><th>저장</th></tr></thead>
+      <thead><tr><th>아이디</th><th>이름</th><th>이메일</th><th>역할</th><th>기자 추가 권한 (ON/OFF)</th><th>저장</th><th>관리</th></tr></thead>
       <tbody>${list.map(rowHtml).join('')}</tbody>
     </table></div>` : '<div class="adm-empty">등록된 회원이 없습니다.</div>'}
-    <p class="adm-hint">· 비밀번호는 이 화면에서 바뀌지 않습니다. · ${actorIsHq ? '관리자·온조 본사 계정과 본인 계정은' : '관리자·본인 계정은'} 보호되어 역할을 바꿀 수 없습니다.</p>
+    <p class="adm-hint">· <strong>[비밀번호 재설정]</strong>으로 새 비밀번호를 지정하면 scrypt 해시로 다시 저장되고, 그 계정의 기존 로그인 세션은 모두 로그아웃됩니다. · 본인 비밀번호는 설정 화면에서 바꿉니다. · ${actorIsHq ? '관리자·온조 본사 계정과 본인 계정은' : '관리자·본인 계정은'} 보호되어 역할을 바꿀 수 없고, 삭제할 수 없습니다.</p>
     <p class="adm-hint" data-reporter-name-hint>· 기자명 통일 — 이름만 등록해도(“박우숙”) 화면에는 <strong>‘박우숙 기자’</strong>로 자동으로 보입니다. 이미 ‘기자’·‘특파원’·‘편집국’·‘편집장’·‘대표’·‘발행인’ 같은 직함·부서로 끝나는 이름에는 ‘기자’를 또 붙이지 않습니다.</p>
   </section>`;
   return adminShell({ settings, user, csrf, title: '회원 · 권한 관리', active: 'users', body, query });

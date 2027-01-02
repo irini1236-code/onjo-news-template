@@ -1569,6 +1569,94 @@ export async function userSave(ctx, id) {
   return back(res, '/admin/users', `${nm} 회원을 ‘${roleLabel(nextRole)}’(으)로 저장했습니다.`);
 }
 
+/* ---------------------------------- v15.32 회원 계정 등록 · 비밀번호 재설정 · 삭제 (admin/hq 전용) ---------------------------------- */
+
+/**
+ * POST /admin/users/new — 새 계정 등록(아이디·이름·이메일·역할 reader/reporter/admin·초기 비밀번호).
+ *  · admin / hq 전용 · sameOrigin + CSRF · hq 역할은 만들 수 없다.
+ *  · 비밀번호는 scrypt$salt$hash(hashPassword)로만 저장하고 응답·로그에 원문을 남기지 않는다.
+ */
+export async function userCreate(ctx) {
+  const { req, res, db, user } = ctx;
+  if (!canManageUsers(user)) return forbidden(res);
+  if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(user, f)) return back(res, '/admin/users', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  const username = String(f.username || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)) return back(res, '/admin/users', '아이디는 영문 소문자·숫자·._- 로 3~30자여야 합니다.', true);
+  const exists = db.prepare('SELECT id FROM users WHERE lower(username) = ?').get(username);
+  if (exists) return back(res, '/admin/users', '이미 사용 중인 아이디입니다.', true);
+  const role = String(f.role || 'reader').trim().toLowerCase();
+  if (!['reader', 'reporter', 'admin'].includes(role)) return back(res, '/admin/users', '선택할 수 없는 역할입니다.', true);
+  const password = String(f.password || '');
+  if (password.length < 6) return back(res, '/admin/users', '초기 비밀번호는 6자 이상이어야 합니다.', true);
+  if (password.length > 200) return back(res, '/admin/users', '초기 비밀번호는 200자 이하로 입력해 주세요.', true);
+  const email = String(f.email || '').trim().slice(0, 120);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return back(res, '/admin/users', '이메일 형식이 올바르지 않습니다.', true);
+  const rawName = String(f.display_name || '').trim().slice(0, 40) || username;
+  const displayName = role === 'reporter' ? formatReporterName(rawName) : rawName;
+  db.prepare('INSERT INTO users (username, password_hash, display_name, email, role, permissions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(username, hashPassword(password), displayName, email || null, role, '{}', nowIso());
+  return back(res, '/admin/users', `${displayName} 계정을 ‘${roleLabel(role)}’(으)로 등록했습니다.`);
+}
+
+/**
+ * POST /admin/users/:id/password — 비밀번호 재설정(관리자가 새 비밀번호 지정 → scrypt$ 재해시).
+ *  · 재설정 즉시 그 계정의 sessions 행을 모두 지워 기존 로그인 세션을 정리한다.
+ *  · 자기 자신·hq 계정·(고객사 admin 에게는) admin 계정은 보호한다.
+ */
+export async function userPasswordReset(ctx, id) {
+  const { req, res, db, user } = ctx;
+  if (!canManageUsers(user)) return forbidden(res);
+  if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(user, f)) return back(res, '/admin/users', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  const actor = normalizeRole(user.role);
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(id) || 0);
+  if (!target) return back(res, '/admin/users', '회원을 찾을 수 없습니다.', true);
+  const curRole = normalizeRole(target.role);
+  if (Number(target.id) === Number(user.id)) return back(res, '/admin/users', '본인 비밀번호는 설정 화면에서 바꿔 주세요.', true);
+  if (curRole === 'hq') return back(res, '/admin/users', '온조 본사(hq) 계정의 비밀번호는 재설정할 수 없습니다.', true);
+  if (actor !== 'hq' && curRole === 'admin') return back(res, '/admin/users', '관리자 계정의 비밀번호는 온조 본사만 재설정할 수 있습니다.', true);
+  const password = String(f.password || '');
+  if (password.length < 6) return back(res, '/admin/users', '새 비밀번호는 6자 이상이어야 합니다.', true);
+  if (password.length > 200) return back(res, '/admin/users', '새 비밀번호는 200자 이하로 입력해 주세요.', true);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), target.id);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+  const nm = String(target.display_name || target.username || '').trim();
+  return back(res, '/admin/users', `${nm} 계정의 비밀번호를 재설정했습니다. 기존 로그인 세션은 모두 로그아웃되었습니다.`);
+}
+
+/**
+ * POST /admin/users/:id/delete — 계정 삭제(확인 후 · sessions 먼저 정리).
+ *  · 자기 자신·hq 계정·마지막 admin 계정·(고객사 admin 에게는) admin 계정 삭제 차단.
+ */
+export async function userDelete(ctx, id) {
+  const { req, res, db, user } = ctx;
+  if (!canManageUsers(user)) return forbidden(res);
+  if (!isSameOrigin(req)) return sendHtml(res, 403, 'Forbidden');
+  const body = await readForm(ctx, 64 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(user, f)) return back(res, '/admin/users', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  const actor = normalizeRole(user.role);
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(id) || 0);
+  if (!target) return back(res, '/admin/users', '회원을 찾을 수 없습니다.', true);
+  const curRole = normalizeRole(target.role);
+  if (Number(target.id) === Number(user.id)) return back(res, '/admin/users', '본인 계정은 삭제할 수 없습니다.', true);
+  if (curRole === 'hq') return back(res, '/admin/users', '온조 본사(hq) 계정은 삭제할 수 없습니다.', true);
+  if (actor !== 'hq' && curRole === 'admin') return back(res, '/admin/users', '관리자 계정은 온조 본사만 삭제할 수 있습니다.', true);
+  if (curRole === 'admin') {
+    const others = Number(db.prepare("SELECT COUNT(*) AS c FROM users WHERE lower(role) = 'admin' AND id != ?").get(target.id).c || 0);
+    if (others < 1) return back(res, '/admin/users', '마지막 관리자 계정은 삭제할 수 없습니다.', true);
+  }
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+  db.prepare('DELETE FROM users WHERE id = ?').run(target.id);
+  const nm = String(target.display_name || target.username || '').trim();
+  return back(res, '/admin/users', `${nm} 계정을 삭제했습니다.`);
+}
+
 /* ---------------------------------- settings ---------------------------------- */
 
 export function settingsGet(ctx) {
