@@ -242,6 +242,179 @@ function plainBodyOf(article) {
   return text;
 }
 
+/* ------------------------------ v15.40: 허브 원문 자동 문단 나누기 · 각주 정리 ------------------------------ */
+
+// 인라인 각주 목록의 기관/공관 이름(예: 주사우디대사관, 주젯다총영사관, 주두바이총영사관(두바이))
+const HUB_FOOTNOTE_ORG_RE = /^(?:주|재)?[가-힣A-Za-z]{1,12}(?:대사관|총영사관|영사관|대표부|분관|공관)(?:\s*\([^)]{0,40}\))?/;
+// 문단을 새로 여는 담화·전환 표지(이어서 · 한편 · 특히 · 이에 …)
+const HUB_DISCOURSE_RE = /^(?:이어서|한편|특히|이에|또한|다만|그러면서|아울러|그러나|하지만|이와\s*함께|이와\s*관련|이를\s*위해|이날|앞서|반면|그밖에|향후|앞으로|다음으로|끝으로|나아가|덧붙여|무엇보다|우선|예를\s*들어|이에\s*따라|이를\s*계기로|이를\s*통해|따라서|그런데|그래서|같은\s*날|이\s*자리에서)/;
+// 새 주체(기관·공관·직함)가 문장을 여는 경우(외교부는 · 주이란대사관과 · 임 장관은 …)
+const HUB_SUBJECT_ORG_RE = /^(?:[가-힣A-Za-z]{1,16}(?:대사관|총영사관|공관|정부|청와대|대통령실|부|청|처|위원회|교육청|의회|법원|국회|도|시|군|구|공사|공단|재단|협회|연구원|대학교|병원|본부|센터)|[가-힣]{2,10}\s?(?:장관|차관|대통령|국무총리|총리|의원|대변인|시장|도지사|군수|구청장|교육감|위원장|사장|본부장|팀장|과장|연구원|교수|대표|관계자|기자|수석|비서관|국장|실장|처장|청장|원장|이사장))(?:은|는|이|가|과|와|도|측)/;
+// 첨부·사진·참고 안내 같은 꼬리 문단 표지
+const HUB_TAIL_NOTE_RE = /^(?:붙임|첨부|※|사진\s*[:：]|자료\s*[:：]|위\s*사진|사진\s*제공)/;
+
+/**
+ * v15.40: 허브 원문의 인라인 `*` 각주 목록을 본문에서 떼어 `※` 참고 줄로 모은다.
+ *   예) "…논의했다.* 주사우디대사관, 주젯다총영사관, … 주두바이총영사관 임 장관은 …"
+ *       → 본문 "…논의했다. 임 장관은 …" + 각주 "※ 주사우디대사관, 주젯다총영사관, … 주두바이총영사관"
+ *   · 단어에 붙은 참조 별표(예: "15개 공관*")는 건드리지 않는다.
+ *   · 각주 항목(기관·공관 이름)은 원문 그대로 보존한다.
+ */
+function extractHubFootnotes(text) {
+  const notes = [];
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch !== '*') { out += ch; i += 1; continue; }
+    // 별표 바로 앞(공백 건너뛰고)이 문장 끝 부호·줄 시작이어야 각주 시작으로 본다.
+    let j = i - 1;
+    while (j >= 0 && (text[j] === ' ' || text[j] === '\t')) j -= 1;
+    const prev = j >= 0 ? text[j] : '';
+    const atBoundary = j < 0 || prev === '\n' || /[.!?…"')\]]/.test(prev);
+    if (!atBoundary) { out += ch; i += 1; continue; }
+    let p = i + 1;
+    while (p < text.length && (text[p] === ' ' || text[p] === '\t')) p += 1;
+    const first = HUB_FOOTNOTE_ORG_RE.exec(text.slice(p));
+    if (!first) { out += ch; i += 1; continue; }
+    // 쉼표(·, 및, 등 포함)로 이어지는 기관 목록 끝까지 소비한다.
+    const items = [first[0].trim()];
+    let end = p + first[0].length;
+    for (;;) {
+      const sep = /^\s*(?:,|·|및|등)\s*/.exec(text.slice(end));
+      if (!sep) break;
+      const nextPos = end + sep[0].length;
+      const nm = HUB_FOOTNOTE_ORG_RE.exec(text.slice(nextPos));
+      if (!nm) break;
+      items.push(nm[0].trim());
+      end = nextPos + nm[0].length;
+    }
+    // 각주 목록 끝에 붙은 마침표(예: "…주두바이총영사관. 임 장관은")는 각주에 포함해 떼어 낸다.
+    if (text[end] === '.' && (end + 1 >= text.length || /\s/.test(text[end + 1]))) end += 1;
+    notes.push('※ ' + items.join(', '));
+    // 앞선 공백 정리 — 각주가 문장 끝 바로 뒤에 붙어 있으면 떼어 낸 자리에 공백 하나를 둔다.
+    if (out && !/[\s\n]$/.test(out)) out += ' ';
+    i = end;
+  }
+  return { text: out, notes };
+}
+
+/** 허브 원문을 문장 단위로 나눈다 — 따옴표 안·괄호 안·소수점(1.2)은 자르지 않는다. */
+function splitHubSentences(text) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s) return [];
+  const out = [];
+  let start = 0;
+  let inQuote = false;
+  let paren = 0;
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    if (ch === '"') { inQuote = !inQuote; continue; }
+    if (ch === '(' || ch === '[') { paren += 1; continue; }
+    if (ch === ')' || ch === ']') { if (paren > 0) paren -= 1; continue; }
+    if (inQuote || paren > 0) continue;
+    if (ch !== '.' && ch !== '!' && ch !== '?') continue;
+    const prev = i > 0 ? s[i - 1] : '';
+    const next = i + 1 < s.length ? s[i + 1] : '';
+    if (ch === '.' && /\d/.test(prev) && /\d/.test(next)) continue; // 1.2 · 2027.01 같은 수치
+    let j = i + 1;
+    while (j < s.length && /["')]/.test(s[j])) j += 1;
+    const after = j < s.length ? s[j] : '';
+    // 다음이 공백·끝·한글(붙여 쓴 새 문장: "…예정이다.붙임")일 때만 문장 경계로 본다.
+    if (after && after !== ' ' && !/[가-힣]/.test(after)) { i = j - 1; continue; }
+    out.push(s.slice(start, j).trim());
+    start = j;
+    i = j - 1;
+  }
+  const tail = s.slice(start).trim();
+  if (tail) out.push(tail);
+  return out.filter(Boolean);
+}
+
+/** 문장 목록을 언론사 기사체 문단(1~2문장)으로 묶는다 — 새 화자·인용문·주제 전환 앞에서 문단을 연다. */
+function groupHubSentences(sentences) {
+  const paras = [];
+  let cur = [];
+  const flush = () => {
+    const t = cur.join(' ').trim();
+    if (t) paras.push(t);
+    cur = [];
+  };
+  for (let i = 0; i < sentences.length; i += 1) {
+    const sent = String(sentences[i] || '').trim();
+    if (!sent) continue;
+    if (cur.length) {
+      const curText = cur.join(' ');
+      const prev = cur[cur.length - 1];
+      const prevQuote = prev.includes('"');
+      const strong = HUB_DISCOURSE_RE.test(sent) || HUB_TAIL_NOTE_RE.test(sent) || sent.startsWith('"') || sent.startsWith("'");
+      const quoteSentence = sent.includes('"');
+      const afterQuote = prevQuote;
+      const subjectShift = HUB_SUBJECT_ORG_RE.test(sent) && curText.length >= 40;
+      const maxed = cur.length >= 2;
+      if (strong || quoteSentence || afterQuote || subjectShift || maxed) flush();
+    }
+    // "끝." 같은 아주 짧은 꼬리 조각은 앞 문단에 붙인다.
+    if (!cur.length && paras.length && sent.length <= 12 && !HUB_DISCOURSE_RE.test(sent) && !HUB_TAIL_NOTE_RE.test(sent) && !sent.includes('"')) {
+      paras[paras.length - 1] += ' ' + sent;
+      continue;
+    }
+    cur.push(sent);
+  }
+  flush();
+  return paras;
+}
+
+/**
+ * v15.40: 허브에서 한 덩어리로 온 원문을 읽기 좋은 기사체 문단으로 나눈다(순수 함수 · 원문 팩트·수치 무손실).
+ *   ① 이미 `\n\n`으로 나뉜 문단은 최대한 그대로 두고, 한 덩어리 장문·단일 `\n` 줄바꿈만 정리한다.
+ *   ② 인라인 `*` 기관·공관 각주 목록은 본문 맨 아래 `※ …` 참고 줄로 분리한다.
+ *   ③ 새 화자·인용문(`"…"`)·주제 전환(`이어서`·`한편`·`특히`·`이에` …)·새 주체(외교부는 …) 앞에서 `\n\n`로 문단을 연다.
+ *   ④ 굽은따옴표는 직선따옴표로 통일하고, `[제호]` 말머리는 중복되지 않게 첫 문단에 그대로 둔다.
+ * @param {string} rawText
+ * @returns {string}
+ */
+export function formatHubBodyParagraphs(rawText) {
+  let s = String(rawText ?? '').replace(/\r\n?/g, '\n').replace(/[\u00a0\u3000]/g, ' ');
+  s = normalizeQuotes(s);
+  if (!s.trim()) return '';
+  // 말머리 중복 정리 — "[굿뉴스365] [굿뉴스365] …" → "[굿뉴스365] …" (새 말머리를 더하지는 않는다)
+  s = s.replace(/^(\[[^\]\r\n]{1,30}\])(?:[ \t]*\1)+/, '$1');
+  const extracted = extractHubFootnotes(s);
+  s = extracted.text
+    .split('\n')
+    .map((line) => line.replace(/[ \t]{2,}/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  let blocks = s.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  // 말머리만 홀로 있는 첫 블록은 다음 블록 첫 문단에 붙인다.
+  if (blocks.length > 1 && /^\[[^\]\r\n]{1,30}\]$/.test(blocks[0])) {
+    blocks[1] = blocks[0] + ' ' + blocks[1];
+    blocks = blocks.slice(1);
+  }
+  const paragraphs = [];
+  for (const block of blocks) {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    const chunks = [];
+    for (const line of lines) {
+      if (!chunks.length) { chunks.push(line); continue; }
+      const prevLine = chunks[chunks.length - 1];
+      const prevEnds = /[.!?…"']$/.test(prevLine);
+      const startsSpecial = /^(?:[※*·•○◎□■▶▷◆◇\-–—]|\d+[.)]\s|붙임|첨부|사진\s*[:：]|자료\s*[:：])/.test(line);
+      if (prevEnds || startsSpecial) chunks.push(line);
+      else chunks[chunks.length - 1] = prevLine + ' ' + line;
+    }
+    for (const chunk of chunks) {
+      const sentences = splitHubSentences(chunk);
+      if (!sentences.length) continue;
+      for (const p of groupHubSentences(sentences)) paragraphs.push(p);
+    }
+  }
+  for (const note of extracted.notes) paragraphs.push(note);
+  return paragraphs.join('\n\n');
+}
+
 /** 매칭된 허브 기사를 고객사 등록대기(draft) 기사로 저장한다. 절대 published 로 저장하지 않는다. */
 export function createDraftArticleFromHub(db, tenant, article, rule, { now, settings } = {}) {
   const ts = nowIso(now);
@@ -267,7 +440,8 @@ export function createDraftArticleFromHub(db, tenant, article, rule, { now, sett
   const title = normalizeQuotes(str(article.title, 200));
   const subtitle = normalizeQuotes(str(article.subtitle, 300));
   const rawBody = normalizeArticleBody(plainBodyOf(article));
-  const body = normalizeQuotes(normalizeArticleBody(sanitizeArticleBody(rawBody)).trim());
+  // v15.40: 등록대기 저장 전 자동 문단 나누기 · 인라인 각주 분리(순수 함수 · 원문 팩트·수치 보존)
+  const body = formatHubBodyParagraphs(normalizeQuotes(normalizeArticleBody(sanitizeArticleBody(rawBody)).trim()));
   if (!title || !body) throw new Error('허브 기사에 제목 또는 본문이 없어 등록대기로 저장할 수 없습니다.');
   // 지역은 템플릿 표준(17개 시·도 + 시·군·구)에 맞는 값만 저장한다(중앙·전남광주 등은 빈 값 유지).
   const vr = validateRegion(str(article.region_primary, 20), str(article.region_secondary, 80));
