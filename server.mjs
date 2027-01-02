@@ -33,6 +33,8 @@ import { whenMediaDrawerReady } from './src/media-drawer.mjs';
 // v15.18: 온조 마스터 스위치(구독 모듈 권한) — onjo.kr /api/tenants/:slug/entitlements 실시간 연동(30초 캐시)
 import { getEntitlements, attachEntitlements } from './src/entitlements.mjs';
 import { suspendedPage } from './src/views/admin.mjs';
+// v15.27: 매일 새벽 04:00 KST R2 비공개 자동 백업(BACKUP_R2_* 설정 시에만 동작 · 워커 자식 프로세스)
+import { startBackupScheduler, defaultTenantDbFiles } from './src/backup.mjs';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -543,6 +545,14 @@ if (isMain) {
     console.log(`[news-template] default tenant: ${def} · tenants: ${reg.tenants.map((t) => `${t.slug}(${t.domain})`).join(', ') || 'none'}`);
     // v14.81: 첫 사용자 요청이 아니라 여기서 테넌트 DB 를 열고 홈 캐시·스냅샷을 채운다.
     setImmediate(() => { try { warmUpBoot(reg); } catch (e) { console.warn('[news-template] boot warm-up failed:', e && e.message ? e.message : e); } });
+    // v15.27: 매일 04:00 KST R2 비공개 자동 백업 시작(BACKUP_R2_* 없으면 조용히 꺼짐)
+    try {
+      startBackupScheduler({
+        dataDir: DATA_DIR,
+        site: process.env.BACKUP_SITE || process.env.TENANT || reg.default || 'site',
+        dbFiles: () => defaultTenantDbFiles(DATA_DIR),
+      });
+    } catch (e) { console.warn('[backup] scheduler start failed:', e && e.message ? e.message : e); }
   });
   const shutdown = (sig) => {
     console.log(`[news-template] ${sig} received, shutting down…`);
