@@ -130,7 +130,7 @@ assert.ok(plainShorts.includes('data-video-card') && plainShorts.includes('<span
 const dbSrc = read('src/db.mjs');
 assert.ok(dbSrc.includes('VIDEO_PAGE_MODES') && dbSrc.includes('export function videoPageMode') && dbSrc.includes("video_page_mode: 'both'"), 'db: 표시 방식 설정 키·헬퍼');
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=89'), 'style.css?v=88');
+assert.ok(layoutSrc.includes('/assets/style.css?v=90'), 'style.css?v=88');
 assert.ok(layoutSrc.includes("shape = ''") && layoutSrc.includes('data-shorts-card') && layoutSrc.includes('vt-card-shorts'), 'layout: 카드 shape');
 const pagesSrc = read('src/views/pages.mjs');
 for (const m of ['data-video-tabs', '롱폼 (16:9)', '쇼츠 (9:16)', 'vt-grid-shorts', 'data-vt-section-head', 'video-mode-', 'data-vt-grid="wide"', 'data-vt-grid="shorts"']) assert.ok(pagesSrc.includes(m), 'pages: ' + m);
@@ -448,7 +448,7 @@ try {
   assert.equal(home.status, 200);
   assert.ok(home.html.includes('data-media-section="video"'), '홈 영상 섹션');
   assert.ok(home.html.includes('video-card is-wide') && !home.html.includes('class="shorts-card"'), 'wide 모드 홈 — 롱폼 카드만');
-  assert.ok(home.html.includes('/assets/style.css?v=89'), 'style.css?v=88');
+  assert.ok(home.html.includes('/assets/style.css?v=90'), 'style.css?v=88');
   // 홈에 쇼츠 기사 제목(S1)은 영상 카드로 나오지 않는다(다른 섹션 일반 기사로는 나올 수 있어 카드 클래스로만 확인)
   assert.ok(!home.html.includes(`data-video-shape="9:16"`), 'wide 모드 홈 — 9:16 쇼츠 카드 0');
 
@@ -501,7 +501,7 @@ try {
   }
 
   /* (i) CSS 제공 */
-  r = await fetch(`${base}/assets/style.css?v=89`);
+  r = await fetch(`${base}/assets/style.css?v=90`);
   const css = await r.text();
   assert.equal(r.status, 200, 'style.css?v=88 200');
   assert.ok(css.includes('.vt-tabs') && css.includes('.vt-grid.vt-grid-shorts') && css.includes('aspect-ratio: 9 / 16') && css.includes('.vt-theater .vt-tabs'), 'v15.00 CSS 제공');

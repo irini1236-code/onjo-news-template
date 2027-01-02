@@ -3718,3 +3718,8 @@ body.page-search main.listing-page { background: #fff; padding: 24px 0 72px; } /
   .video-list-page .vt-sec-pager { margin-top: 20px; }
   .video-list-page .vt-sec-pager + .vt-sec-head { margin-top: 28px; }
 }
+
+/* 띠배너 3개 둥근 모서리 6px 통일 */
+.ad-strip .ad-item,
+.ad-strip .ad-link,
+.ad-strip img { border-radius: 6px; overflow: hidden; }

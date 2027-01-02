@@ -118,7 +118,7 @@ assert.ok(styleCss.includes('max-width: 100%') && styleCss.includes('margin: 26p
 assert.ok(styleCss.includes('background: #f3f4f6') && styleCss.includes('font-size: 12.5px'), '회색 소형 캡션');
 
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=89'), 'style.css 캐시 버스터 v=72');
+assert.ok(layoutSrc.includes('/assets/style.css?v=90'), 'style.css 캐시 버스터 v=72');
 
 const serverSrc = read('server.mjs');
 assert.ok(serverSrc.includes("decoded === '/admin/api/body-image'") && serverSrc.includes('admin.bodyImageUpload(ctx)'), 'POST 라우트 등록');
@@ -315,7 +315,7 @@ try {
   r = await fetch(`${base}/article/${savedId}`);
   const artHtml = await r.text();
   assert.equal(r.status, 200, '독자 기사 200');
-  assert.ok(artHtml.includes('/assets/style.css?v=89'), 'style.css?v=88');
+  assert.ok(artHtml.includes('/assets/style.css?v=90'), 'style.css?v=88');
   const artBody = artHtml.slice(artHtml.indexOf('class="art-body'));
   assert.ok(artBody.length > 0, '본문 영역 존재');
   assert.ok(artBody.includes(`<figure class="art-inline-photo"><img src="${photoA.url}" alt="${caption}" loading="lazy"><figcaption>${caption}</figcaption></figure>`), '캡션 있는 인라인 사진 렌더');
@@ -347,7 +347,7 @@ try {
   assert.ok(rss.includes('첫 문단입니다'), 'RSS 본문 글자 포함');
 
   // (k) CSS 제공 — 인라인 사진 규칙 · 캡션 없는 사진의 회색 칸 없음
-  r = await fetch(`${base}/assets/style.css?v=89`);
+  r = await fetch(`${base}/assets/style.css?v=90`);
   const css = await r.text();
   assert.equal(r.status, 200, 'style.css 200');
   assert.ok(css.includes('.art-body figure.art-inline-photo') && css.includes('figure.art-inline-photo:not(:has(> figcaption)) figcaption { display: none; }') && css.includes('border-radius: 6px'), 'style.css 새 규칙 반영');

@@ -23,7 +23,7 @@ const hasModules = fs.existsSync(new URL('../src/home-modules.mjs', import.meta.
  * 1) 소스 · CSS 가드
  * ============================================================ */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=89'), 'layout: style.css?v=88');
+assert.ok(layoutSrc.includes('/assets/style.css?v=90'), 'layout: style.css?v=88');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=79'), 'layout: v79 제거');
 const css = read('src/public/style.css');
 assert.ok(css.includes('v15.06 — 시사픽 전 섹션 글씨 크기 \'기획·특집\' 기준 통일'), 'CSS: v15.06 블록');
@@ -146,7 +146,7 @@ const getPage = async (urlPath) => {
 try {
   let r = await getPage('/');
   assert.equal(r.status, 200, 'home 200');
-  assert.ok(r.html.includes('/assets/style.css?v=89'), 'home: style.css?v=88');
+  assert.ok(r.html.includes('/assets/style.css?v=90'), 'home: style.css?v=88');
   if (hasModules) {
     const wideHtml = r.html.slice(r.html.indexOf('data-video-module="video_wide"'), r.html.indexOf('data-video-module="video_shorts"'));
     const shortsHtml = r.html.slice(r.html.indexOf('data-video-module="video_shorts"'), r.html.indexOf('data-home-module="top_news"'));

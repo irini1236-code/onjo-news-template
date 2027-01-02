@@ -24,7 +24,7 @@ const hasModules = fs.existsSync(new URL('../src/home-modules.mjs', import.meta.
  * 1) 소스 · CSS 가드
  * ============================================================ */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=89'), 'layout: style.css?v=88');
+assert.ok(layoutSrc.includes('/assets/style.css?v=90'), 'layout: style.css?v=88');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=80'), 'layout: v80 제거');
 const css = read('src/public/style.css');
 assert.ok(css.includes('통합 다크 영상판 — 롱폼 바로 아래 쇼츠 5열 확장 (v15.08'), 'CSS: v15.08 블록 표시');
@@ -150,9 +150,9 @@ const getPage = async (urlPath) => {
 try {
   let r = await getPage('/');
   assert.equal(r.status, 200, 'home 200');
-  assert.ok(r.html.includes('/assets/style.css?v=89'), 'home: style.css?v=88');
+  assert.ok(r.html.includes('/assets/style.css?v=90'), 'home: style.css?v=88');
   // 서버가 내보내는 style.css 에도 5칸 확장 규칙이 그대로 실린다
-  r = await fetch(`${base}/assets/style.css?v=89`);
+  r = await fetch(`${base}/assets/style.css?v=90`);
   assert.equal(r.status, 200, 'style.css 200');
   const served = await r.text();
   assert.ok(served.includes('> .feed-shorts .shorts-row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }'), '서빙 CSS: 5칸 확장 규칙');

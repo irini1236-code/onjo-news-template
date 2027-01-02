@@ -52,7 +52,7 @@ assert.ok(homeSrc.includes("kind === 'side'") || homeSrc.includes("? 'side' :"),
 assert.ok(homeSrc.includes("m.type === 'cat_feed' && opts.compact"), 'home: compact 판정');
 assert.ok(!homeSrc.includes('fh-item-no') && !homeSrc.includes('fh-item-meta'), 'home: 히어로 오른쪽 번호(01/02/03) 제거');
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=89'), 'layout: style.css?v=88');
+assert.ok(layoutSrc.includes('/assets/style.css?v=90'), 'layout: style.css?v=88');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=74'), 'layout: v74 제거');
 const css = read('src/public/style.css');
 assert.ok(/\.fh-copy \{[^}]*padding: 0 28px 32px;/.test(css), '.fh-copy 데스크톱 — 제목 12px 위로(20→32px)');
@@ -192,7 +192,7 @@ try {
   assert.equal(r.status, 200, 'feed home 200');
   let html = r.html;
   assert.ok(html.includes('class="home home-feed"'), 'D타입 피드 홈');
-  assert.ok(html.includes('/assets/style.css?v=89'), 'style.css?v=88');
+  assert.ok(html.includes('/assets/style.css?v=90'), 'style.css?v=88');
   // 2단 밴드: 사이드 = 기관 배너 → 기획·특집(컴팩트) → 많이 본 뉴스(+제보)
   const sideStart = html.indexOf('<aside class="home-band-side');
   assert.ok(sideStart > 0, 'home-band-side 존재');

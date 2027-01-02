@@ -13,7 +13,7 @@ const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'ut
 
 /* 1) 캐시 버스터 */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=89'), 'layout: style.css?v=88');
+assert.ok(layoutSrc.includes('/assets/style.css?v=90'), 'layout: style.css?v=88');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=75'), 'layout: v75 제거');
 
 /* 2) CSS — 토큰 · 판 분리 · 포인트 바 */
