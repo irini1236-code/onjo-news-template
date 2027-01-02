@@ -237,8 +237,90 @@ export const ENTITLEMENT_MODULE_PAGES = {
   },
 };
 
+// v15.35: 중앙 허브 자동 수신(기본 OFF) — 실연동 토글 · [미리보기 시험 (1회 조회, 저장 0건)] · 마지막 실행/미리보기 결과
+const DESK_FEED_ACTION_LABEL = {
+  deliver: '저장 예정 (등록대기 예정)',
+  delivered: '등록대기 저장 완료',
+  skipped_dup: '중복 차단 (확정)',
+  title_dup_candidate: '⚠ 중복 후보 (제목 유사) — 수동 확인',
+  skipped_hold: '보류 제외',
+  unmatched: '규칙 매칭 없음',
+  failed: '실패 — 수동 확인',
+  failed_pending_review: '실패 — 수동 확인 대기',
+  invalid: '잘못된 기사',
+};
+
+function deskFeedSummaryLine(r) {
+  if (!r || typeof r !== 'object') return '';
+  const when = String(r.ran_at || '').replace('T', ' ').slice(0, 19);
+  const bits = [
+    `조회 ${nfmt(r.fetched || 0)}건`,
+    `규칙 매칭 ${nfmt(r.matched || 0)}건`,
+    r.mode === 'live' ? `등록대기 저장 ${nfmt(r.delivered || 0)}건` : `저장 예정 ${nfmt(r.would_deliver || 0)}건`,
+    `확정 중복 ${nfmt(r.skipped_dup || 0)}건`,
+    `중복 후보 ${nfmt(r.title_dup_candidates || 0)}건`,
+    `보류 제외 ${nfmt(r.skipped_hold || 0)}건`,
+    `규칙 없음 ${nfmt(r.unmatched || 0)}건`,
+    `실패 ${nfmt(r.failed || 0)}건`,
+  ];
+  if (r.mode === 'preview') bits.push('저장 0건');
+  if (r.ack_failed) bits.push(`ack 실패 ${nfmt(r.ack_failed)}건(자동 재전송 안 함 · 수동 확인)`);
+  return `<div class="desk-feed-summary"><b>${esc(when)}</b> · ${esc(bits.join(' · '))}</div>`;
+}
+
+function deskFeedItemsTable(r) {
+  const items = (r && Array.isArray(r.items) ? r.items : []).filter((x) => x && x.action && x.action !== 'unmatched');
+  if (!items.length) return '';
+  const rows = items.slice(0, 20).map((it) => {
+    const label = DESK_FEED_ACTION_LABEL[it.action] || it.action;
+    const isWarn = it.action === 'title_dup_candidate' || String(it.action).startsWith('failed');
+    const meta = [it.dedupe ? '사유: ' + it.dedupe : '', it.score !== undefined ? '유사도 ' + it.score : '', it.existing_article_id ? '기존 기사 #' + it.existing_article_id : '', it.article_id ? '저장 기사 #' + it.article_id : ''].filter(Boolean).join(' · ');
+    return `<tr data-feed-action="${esc(it.action)}"><td>${esc(String(it.title || '').slice(0, 80))}</td><td><span class="desk-feed-act${isWarn ? ' is-warn' : ''}">${esc(label)}</span>${meta ? `<div class="desk-feed-meta">${esc(meta)}</div>` : ''}</td></tr>`;
+  }).join('');
+  return `<table class="desk-feed-table" aria-label="자동 수신 미리보기 결과"><thead><tr><th scope="col">기사 제목</th><th scope="col">판정</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function deskFeedPanel({ csrf, feed }) {
+  const f = feed || { enabled: false, dryRun: true, configured: false, slug: '', last: null, preview: null, counts: {} };
+  const on = !!f.enabled;
+  const c = f.counts || {};
+  const linkLine = f.configured
+    ? `온조 중앙 허브 연결 설정 확인됨${f.slug ? ` (${esc(f.slug)})` : ''}`
+    : '온조 중앙 허브 연결 설정(ONJO_HUB_URL · ONJO_ENTITLEMENTS_TOKEN · ONJO_TENANT_SLUG)이 아직 없습니다.';
+  const toggleLabel = on ? '자동 수신 실연동 끄기 (OFF)' : '자동 수신 실연동 켜기 (ON)';
+  const toggleConfirm = on ? '' : ' onsubmit="return confirm(\'자동 수신 실연동을 ON으로 켭니다. 매핑 규칙에 맞는 새 기사가 등록대기(draft)로 저장됩니다. 계속할까요?\')"';
+  const previewBlock = f.preview ? `
+      <div class="desk-feed-result" id="deskFeedPreviewResult">
+        <div class="desk-feed-reshead">최근 미리보기 시험 결과 <span class="desk-feed-dry">dry-run · 저장 0건 · ack 0건</span></div>
+        ${deskFeedSummaryLine(f.preview)}
+        ${Number(f.preview.title_dup_candidates || 0) > 0 ? `<div class="desk-feed-warn">⚠ 중복 후보 ${nfmt(f.preview.title_dup_candidates)}건은 제목만 유사한 건이라 확정 중복이 아닙니다. 자동 저장하지 않았으니 수동으로 확인해 주세요.</div>` : ''}
+        ${deskFeedItemsTable(f.preview)}
+      </div>` : '';
+  const lastBlock = f.last ? `
+      <div class="desk-feed-result" id="deskFeedLastResult">
+        <div class="desk-feed-reshead">마지막 자동 수신 실행 기록</div>
+        ${deskFeedSummaryLine(f.last)}
+        ${f.last.ack_failed ? `<div class="desk-feed-warn">⚠ 허브 보고(ack) ${nfmt(f.last.ack_failed)}건이 실패해 확인 대기 상태입니다. 자동으로 다시 보내지 않습니다.</div>` : ''}
+      </div>` : '';
+  return `
+  <div class="desk-feed" id="deskFeed" data-enabled="${on ? '1' : '0'}" data-dry-run="${on ? '0' : '1'}">
+    <div class="desk-feed-head">
+      <strong>중앙 허브 자동 수신 <span class="desk-feed-state ${on ? 'is-on' : 'is-off'}">${on ? 'ON — 실연동 (등록대기 저장)' : 'OFF — 미리보기 전용 (기본값)'}</span></strong>
+      <p>기본값은 <b>OFF</b>입니다. OFF에서는 아래 <b>[미리보기 시험 (1회 조회, 저장 0건)]</b>만 동작하며 기사를 저장하지 않습니다. ON으로 켜면 onjo.kr 중앙 기사방에서 조건에 맞는 기사를 주기적으로 받아 매칭 규칙의 카테고리·담당 기자로 <b>등록대기(draft)</b>에만 저장합니다(즉시 공개 금지 · 사이트별 개별 스위치).</p>
+      <p class="desk-feed-conn">${linkLine}</p>
+      <div class="desk-feed-btns">
+        <form method="post" action="/admin/desk/feed/preview"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-primary btn-adm-sm" id="deskFeedPreview">미리보기 시험 (1회 조회, 저장 0건)</button></form>
+        <form method="post" action="/admin/desk/feed/toggle"${toggleConfirm}><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-ghost btn-adm-sm" id="deskFeedToggle">${esc(toggleLabel)}</button></form>
+      </div>
+      <div class="desk-feed-counts">누적 기록 — 등록대기 저장 <b>${nfmt(c.delivered || 0)}</b> · 확정 중복 <b>${nfmt(c.skipped_dup || 0)}</b> · 중복 후보 <b>${nfmt(c.candidate || 0)}</b> · 보류 제외 <b>${nfmt(c.skipped_hold || 0)}</b> · 실패 <b>${nfmt(c.failed || 0)}</b> · 허브 보고 완료 <b>${nfmt(c.acked || 0)}</b></div>
+      ${lastBlock}
+      ${previewBlock}
+    </div>
+  </div>`;
+}
+
 // v15.33: ‘기사 자동 수신 설정’ 매핑 UI — 왼쪽(받을 조건) → 오른쪽(내 신문사 카테고리·담당 기자)
-function deskSubscriptionsPanel({ csrf, desk }) {
+function deskSubscriptionsPanel({ csrf, desk, feed }) {
   const d = desk || { rules: [], count: 0, activeCount: 0, categories: [], reporters: [], regions: [], orgTypes: [], topics: [] };
   const rules = d.rules || [];
   const regionOpts = ['<option value="">전 지역</option>'].concat((d.regions || []).map((r) => `<option value="${esc(r)}">${esc(r)}</option>`)).join('');
@@ -308,13 +390,35 @@ function deskSubscriptionsPanel({ csrf, desk }) {
     .desk-subs-check small{font-weight:500;color:#64748b}
     .desk-subs-check input{accent-color:#10214b;width:15px;height:15px}
     .desk-subs-form-foot{display:flex;justify-content:flex-end;gap:8px}
-    @media(max-width:760px){.desk-subs-grid{grid-template-columns:1fr}.desk-subs-table{display:block;overflow-x:auto}}
+    .desk-feed{border:1px solid #e2e8f0;border-radius:12px;background:#fff;padding:14px 16px}
+    .desk-feed-head strong{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14.5px;color:#0f172a}
+    .desk-feed-state{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:800;white-space:nowrap}
+    .desk-feed-state.is-off{background:#fff7ed;color:#9a3412}.desk-feed-state.is-on{background:#dcfce7;color:#166534}
+    .desk-feed-head p{margin:6px 0 0;font-size:12.5px;line-height:1.7;color:#475569;word-break:keep-all}
+    .desk-feed-conn{margin-top:4px !important;font-size:12px;color:#64748b}
+    .desk-feed-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+    .desk-feed-btns form{display:inline-block;margin:0}
+    .desk-feed-counts{margin-top:10px;font-size:12.5px;color:#334155}.desk-feed-counts b{color:#0f172a}
+    .desk-feed-result{margin-top:10px;border-top:1px dashed #e2e8f0;padding-top:10px}
+    .desk-feed-reshead{font-size:12.5px;font-weight:800;color:#0f172a;margin-bottom:4px}
+    .desk-feed-dry{font-weight:700;color:#9a3412;margin-left:4px}
+    .desk-feed-summary{font-size:12.5px;color:#334155;line-height:1.6;word-break:keep-all}
+    .desk-feed-summary b{color:#0f172a}
+    .desk-feed-warn{margin-top:6px;padding:7px 10px;border-radius:8px;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;font-size:12px;line-height:1.6}
+    .desk-feed-table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+    .desk-feed-table th{text-align:left;padding:6px 8px;background:#f1f5f9;color:#475569;border-bottom:1px solid #e2e8f0}
+    .desk-feed-table td{padding:6px 8px;border-bottom:1px solid #eef2f6;vertical-align:top}
+    .desk-feed-act{display:inline-block;padding:1px 7px;border-radius:999px;background:#eaf0fb;color:#1e3a8a;font-size:11.5px;font-weight:700}
+    .desk-feed-act.is-warn{background:#fef3c7;color:#92400e}
+    .desk-feed-meta{font-size:11px;color:#64748b;margin-top:2px}
+    @media(max-width:760px){.desk-subs-grid{grid-template-columns:1fr}.desk-subs-table{display:block;overflow-x:auto}.desk-feed-table{display:block;overflow-x:auto}}
   </style>
-  <div class="desk-subs" id="deskSubscriptions" data-dry-run="1">
+  <div class="desk-subs" id="deskSubscriptions" data-dry-run="${feed && feed.enabled ? '0' : '1'}">
+    ${deskFeedPanel({ csrf, feed })}
     <div class="desk-subs-note">
       <strong>기사 자동 수신 매핑</strong>
       <p>왼쪽 <b>받을 조건</b>(지역 광역→하위 · 기관 유형 5종 · 분야 태그 · 산하기관 포함)과 오른쪽 <b>내 신문사 꽂을 자리</b>(우리 카테고리 · 담당 기자)를 짝지어 저장해 두면, 조건에 맞는 온조 기사방 기사가 이 신문사 메뉴와 담당 기자로 이어집니다.</p>
-      <p class="desk-subs-dry">현재 단계: 매핑 저장 · 조회 · 미리보기(dry-run)까지 완성되었습니다. 실제 자동 수신(송고)은 아직 연결 전이라 기존 온조 데스크 자동 송고와 이중으로 겹치지 않습니다.</p>
+      <p class="desk-subs-dry">현재 단계: 매핑 저장 · 조회 · 미리보기(dry-run) 완성. 자동 수신 실연동은 기본 OFF이며, OFF인 동안에는 기존 온조 데스크 자동 송고와 이중으로 겹치지 않습니다. ON으로 켜면 새 기사는 등록대기(draft)로만 저장됩니다.</p>
     </div>
     <div class="desk-subs-summary">저장된 수신 규칙 <b>${nfmt(d.count || rules.length)}</b>개 · 활성 <b>${nfmt(d.activeCount || 0)}</b>개</div>
     <table class="desk-subs-table" aria-label="기사 자동 수신 규칙">
@@ -355,7 +459,7 @@ function deskSubscriptionsPanel({ csrf, desk }) {
   </div>`;
 }
 
-export function modulePage({ settings, user, csrf, query, entitlements, moduleKey, deskSubscriptions }) {
+export function modulePage({ settings, user, csrf, query, entitlements, moduleKey, deskSubscriptions, hubFeed }) {
   const info = ENTITLEMENT_MODULE_PAGES[moduleKey];
   if (!info) return '';
   const ent = entitlements || entitlementsOf(user);
@@ -366,7 +470,7 @@ export function modulePage({ settings, user, csrf, query, entitlements, moduleKe
   const entName = ent && ent.name ? String(ent.name) : '';
   const entSlug = ent && ent.slug ? String(ent.slug) : '';
   const isDesk = moduleKey === 'desk';
-  const deskHtml = isDesk ? deskSubscriptionsPanel({ csrf, desk: deskSubscriptions }) : `
+  const deskHtml = isDesk ? deskSubscriptionsPanel({ csrf, desk: deskSubscriptions, feed: hubFeed }) : `
     <div style="margin:0 0 12px;padding:14px 16px;border:1px dashed #cbd5e1;border-radius:12px;background:#f8fafc">
       <strong style="display:block;font-size:14px;color:#0f172a">연동 준비 중</strong>
       <p class="adm-hint" style="margin:6px 0 0">아직 실행 화면은 연결되지 않았습니다. 추후 온조 엔진·3축 분류와 연결되면 이곳에서 바로 사용할 수 있습니다.</p>

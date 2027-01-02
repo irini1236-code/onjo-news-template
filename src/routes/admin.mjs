@@ -24,6 +24,8 @@ import { loginPage, signupPage, dashboardPage, articlesPage, editorPage, banners
 import { isModuleOn, entitlementsOf } from '../entitlements.mjs';
 // v15.33: 고객사 ‘기사 자동 수신 설정’ — 수신 조건 ↔ 우리 카테고리·담당 기자 매핑 규칙 저장소
 import { hubSubscriptionPageData, saveHubSubscription, toggleHubSubscription, deleteHubSubscription } from '../subscriptions.mjs';
+// v15.35: 중앙 허브 자동 수신 워커(기본 OFF) — 상태·미리보기 시험·실연동 토글
+import { hubFeedPageData, runHubFeed, isHubFeedEnabled, setHubFeedEnabled } from '../hub-feed.mjs';
 // v14.84: 출력대기·엠바고 기사 미리보기 — 실제 독자 기사 화면(renderArticlePage)을 관리자 세션에서 그대로 렌더한다.
 import { renderArticlePage } from '../views/pages.mjs';
 import { docProps as readerDocProps, sideSectionsFor } from './reader.mjs';
@@ -151,7 +153,9 @@ export function moduleGet(ctx, key) {
   if (!isModuleOn(ent, key)) return forbidden(ctx.res);
   // v15.33: ‘기사 자동 수신 설정’(/admin/desk) — 매핑 규칙 목록 · 우리 카테고리 · 담당 기자 후보를 서버에서 그린다
   const deskSubscriptions = key === 'desk' ? hubSubscriptionPageData(ctx.db) : null;
-  const html = modulePage({ settings: ctx.settings, user: ctx.user, csrf: ctx.user.token, query: ctx.query, entitlements: ent, moduleKey: key, deskSubscriptions });
+  // v15.35: 자동 수신 실연동 상태(기본 OFF) · 마지막 실행 · 미리보기 결과
+  const hubFeed = key === 'desk' ? hubFeedPageData(ctx.db) : null;
+  const html = modulePage({ settings: ctx.settings, user: ctx.user, csrf: ctx.user.token, query: ctx.query, entitlements: ent, moduleKey: key, deskSubscriptions, hubFeed });
   sendHtml(ctx.res, 200, html);
 }
 
@@ -215,6 +219,45 @@ export async function deskSubscriptionDelete(ctx, id) {
   const ok = deleteHubSubscription(ctx.db, id);
   if (!ok) return back(ctx.res, '/admin/desk', '수신 규칙을 찾을 수 없습니다.', true);
   return back(ctx.res, '/admin/desk', '수신 규칙을 삭제했습니다.');
+}
+
+// v15.35: 자동 수신 실연동 토글(기본 OFF) — admin/hq 전용 · sameOrigin + _csrf
+//   OFF(기본) = 미리보기(dry-run)만. ON 일 때만 주기 조회 → 매칭 규칙으로 등록대기(draft) 저장.
+export async function deskFeedToggle(ctx) {
+  if (!deskSubsGate(ctx)) return;
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 16 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/desk', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  const next = !isHubFeedEnabled(ctx.db);
+  setHubFeedEnabled(ctx.db, next);
+  if (next) {
+    const active = hubSubscriptionPageData(ctx.db).activeCount || 0;
+    return back(ctx.res, '/admin/desk', `자동 수신 실연동을 ON으로 바꿨습니다. 활성 매핑 규칙 ${active}개 기준으로 주기 조회해 새 기사를 등록대기(draft)로만 저장합니다. (즉시 공개 0건)`);
+  }
+  return back(ctx.res, '/admin/desk', '자동 수신 실연동을 OFF로 바꿨습니다. 이제 미리보기(dry-run)만 동작하며 기사를 저장하지 않습니다.');
+}
+
+// v15.35: [미리보기 시험 (1회 조회, 저장 0건)] — 실연동 토글과 무관하게 1회 조회만 하고 기사·배달 기록·ack 0건
+export async function deskFeedPreview(ctx) {
+  if (!deskSubsGate(ctx)) return;
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 16 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/desk', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  try {
+    const res = await runHubFeed({ db: ctx.db, tenant: ctx.tenant, mode: 'preview', now: ctx.now });
+    if (!res || res.ok === false) {
+      return back(ctx.res, '/admin/desk', `미리보기 실패 — ${res && res.message ? res.message : '허브 피드를 불러오지 못했습니다.'}`, true);
+    }
+    return back(
+      ctx.res,
+      '/admin/desk',
+      `미리보기 완료 — 조회 ${res.fetched}건 · 규칙 매칭 ${res.matched}건 · 저장 예정 ${res.would_deliver}건 · 확정 중복 ${res.skipped_dup}건 · 중복 후보 ${res.title_dup_candidates || 0}건 · 보류 ${res.skipped_hold}건 · 저장 0건`,
+    );
+  } catch (err) {
+    return back(ctx.res, '/admin/desk', `미리보기 오류 — ${err && err.message ? err.message : '알 수 없는 오류'}`, true);
+  }
 }
 
 /* ---------------------------------- dashboard ---------------------------------- */

@@ -35,6 +35,8 @@ import { getEntitlements, attachEntitlements } from './src/entitlements.mjs';
 import { suspendedPage } from './src/views/admin.mjs';
 // v15.27: 매일 새벽 04:00 KST R2 비공개 자동 백업(BACKUP_R2_* 설정 시에만 동작 · 워커 자식 프로세스)
 import { startBackupScheduler, defaultTenantDbFiles } from './src/backup.mjs';
+// v15.35: 중앙 허브 자동 수신 워커(기본 OFF) — 설정이 ON 인 테넌트만 주기 조회 · 매칭 규칙 → 등록대기(draft)
+import { startHubFeedWorker } from './src/hub-feed.mjs';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -380,7 +382,7 @@ async function handle(req, res) {
       // v14.32: role=admin 고객사 관리자도 표준 관리자 메뉴(기사·배너·카테고리·제보·네티즌 의견·설정·비밀번호)와
       //   본사 전용 잠금 화면(/admin/layout)까지 모두 접근한다. 레이아웃 타입 전환(/admin/type)·플랜(/admin/plan)·
       //   API 키 재발급은 온조 본사(hq) 전용으로 계속 잠근다.
-      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete|preview)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|desk(?:\/subscriptions\/(?:save|\d+\/(?:toggle|delete)))?|banner-studio|cut-studio|users(?:\/new|\/\d+\/(?:save|password|delete))?|api(?:\/articles\/search|\/articles\/related-suggest|\/related-recent|\/ai-extract-text|\/body-image|\/live)|settings|password|layout(?:\/(?:unlock|lock))?|private-media\/[A-Za-z0-9.-]+))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
+      if (!/^\/admin(?:$|\/(?:articles(?:\/(?:new|save|bulk|\d+\/(?:edit|delete|preview)))?|image-crop|image-proxy|media(?:\/upload|\/\d+\/(?:delete|update))?|banners(?:\/(?:new|save|\d+\/(?:edit|delete|toggle)))?|categories(?:\/(?:save|\d+\/delete))?|reports(?:\/\d+\/(?:status|delete))?|comments(?:\/\d+\/delete)?|desk(?:\/(?:subscriptions\/(?:save|\d+\/(?:toggle|delete))|feed\/(?:toggle|preview)))?|banner-studio|cut-studio|users(?:\/new|\/\d+\/(?:save|password|delete))?|api(?:\/articles\/search|\/articles\/related-suggest|\/related-recent|\/ai-extract-text|\/body-image|\/live)|settings|password|layout(?:\/(?:unlock|lock))?|private-media\/[A-Za-z0-9.-]+))$/.test(decoded)) return sendHtml(res, 403, 'Forbidden');
     }
 
     if (method === 'GET') {
@@ -445,6 +447,8 @@ async function handle(req, res) {
       if (m) return admin.reportDelete(ctx, Number(m[1]));
       if (decoded === '/admin/settings') return admin.settingsPost(ctx);
       if (decoded === '/admin/desk/subscriptions/save') return admin.deskSubscriptionSave(ctx); // v15.33 기사 자동 수신 규칙 저장(admin/hq · _csrf)
+      if (decoded === '/admin/desk/feed/toggle') return admin.deskFeedToggle(ctx); // v15.35 자동 수신 실연동 토글(기본 OFF)
+      if (decoded === '/admin/desk/feed/preview') return admin.deskFeedPreview(ctx); // v15.35 미리보기 시험(1회 조회 · 저장 0건)
       m = /^\/admin\/desk\/subscriptions\/(\d+)\/(toggle|delete)$/.exec(decoded);
       if (m) return m[2] === 'toggle' ? admin.deskSubscriptionToggle(ctx, Number(m[1])) : admin.deskSubscriptionDelete(ctx, Number(m[1])); // v15.33 활성 토글·삭제
       if (decoded === '/admin/users/new') return admin.userCreate(ctx); // v15.32 새 계정 등록(admin/hq)
@@ -561,6 +565,14 @@ if (isMain) {
         dbFiles: () => defaultTenantDbFiles(DATA_DIR),
       });
     } catch (e) { console.warn('[backup] scheduler start failed:', e && e.message ? e.message : e); }
+    // v15.35: 중앙 허브 자동 수신 워커 — 기본 OFF(설정 hub_feed_enabled='1' 인 테넌트만 주기 조회)
+    try {
+      const worker = startHubFeedWorker({
+        tenants: (reg.tenants || []).map((t) => t.slug),
+        getDb: (slug) => { const t = getTenant(slug); return t ? t.db : null; },
+      });
+      if (worker) console.log(`[hub-feed] worker started · every ${worker.intervalMs} ms · first in ${worker.firstDelayMs} ms (per-tenant OFF until toggled ON)`);
+    } catch (e) { console.warn('[hub-feed] worker start failed:', e && e.message ? e.message : e); }
   });
   const shutdown = (sig) => {
     console.log(`[news-template] ${sig} received, shutting down…`);
