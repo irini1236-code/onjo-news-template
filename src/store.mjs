@@ -8,9 +8,75 @@ import { drawerReady, drawerMediaEntries } from './media-drawer.mjs';
 // v15.14: 영상·포토 캐시 통계/제어 재수출 — 라우터·테스트가 media-cache 를 직접 import 하지 않아도 되게.
 export { clearMediaCache, mediaCacheStats, mediaCacheTtl, setMediaCacheTtl, resetMediaCache };
 
-const BASE_SELECT = `SELECT a.*, c.name AS category_name, c.slug AS category_slug, c.parent_id AS category_parent_id,
+function baseSelectSql(hint = '') {
+  return `SELECT a.*, c.name AS category_name, c.slug AS category_slug, c.parent_id AS category_parent_id,
   cp.name AS parent_category_name, cp.slug AS parent_category_slug, sc.name AS secondary_category_name, sc.slug AS secondary_category_slug, ${EFFECTIVE_TIME_SQL} AS effective_at
-  FROM articles a LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id LEFT JOIN categories sc ON sc.id=a.secondary_category_id`;
+  FROM articles a${hint ? ` INDEXED BY ${hint}` : ''} LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id LEFT JOIN categories sc ON sc.id=a.secondary_category_id`;
+}
+const BASE_SELECT = baseSelectSql();
+
+// v15.22: 홈 콜드 6.89초(15초 타임아웃)의 근본 원인 — 공개 기사 정렬 `ORDER BY COALESCE(CASE ...)` 이
+//   idx_articles_status(status, published_at) 를 쓰지 못해 280,595건을 매 쿼리 TEMP B-TREE 로 통째 정렬했다.
+//   공개 기사는 ① published_at 있는 published ② published_at 없는 published ③ 해제된 embargo 세 갈래뿐이므로,
+//   갈래마다 idx_articles_status 를 순서대로 LIMIT 만큼만 읽고 JS 에서 같은 기준(effective_at DESC, id DESC)으로 합친다(기존 SQL 과 결과 100% 동일).
+//   카테고리 필터는 후보 수(인덱스만으로 세는 값, 최대 1501)가 적으면 idx_articles_category/idx_articles_secondary_category 로 후보만 읽어 정렬하고,
+//   많으면(또는 필터 없음) 위 세 갈래 순서 스캔을 쓴다.
+const VISIBLE_CATEGORY_SMALL_MAX = 1500;
+
+function compareEffectiveDesc(a, b) {
+  const ta = String(a.effective_at || '');
+  const tb = String(b.effective_at || '');
+  if (ta !== tb) return ta < tb ? 1 : -1;
+  return Number(b.id) - Number(a.id);
+}
+
+function mergeVisibleRows(lists, limit, offset) {
+  const seen = new Set();
+  const merged = [];
+  for (const rows of lists) {
+    for (const r of rows || []) {
+      const id = Number(r.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      merged.push(r);
+    }
+  }
+  merged.sort(compareEffectiveDesc);
+  const off = Math.max(0, Math.floor(Number(offset) || 0));
+  const lim = Math.max(0, Math.floor(Number(limit) || 0));
+  return merged.slice(off, off + lim);
+}
+
+function selectVisibleByBranches(db, now, makeSelect, { extraWhere = [], extraParams = [], limit = 60, offset = 0 } = {}) {
+  const cap = Math.max(1, Math.floor(Number(limit) || 0) + Math.max(0, Math.floor(Number(offset) || 0)));
+  const sel = makeSelect('idx_articles_status');
+  const extra = extraWhere.length ? ` AND ${extraWhere.join(' AND ')}` : '';
+  const rowsA = db.prepare(`${sel} WHERE a.status = 'published' AND a.published_at IS NOT NULL${extra} ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(...extraParams, cap);
+  const rowsB = db.prepare(`${sel} WHERE a.status = 'published' AND a.published_at IS NULL${extra} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`).all(...extraParams, cap);
+  const rowsC = db.prepare(`${sel} WHERE a.status = 'embargo' AND a.embargo_at IS NOT NULL AND a.embargo_at <= ?${extra} ORDER BY a.embargo_at DESC, a.id DESC LIMIT ?`).all(now, ...extraParams, cap);
+  return mergeVisibleRows([rowsA, rowsB, rowsC], limit, offset);
+}
+
+function countCategoryCandidates(db, cats) {
+  const marks = cats.map(() => '?').join(',');
+  const probe = (idx, col) => Number(db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM articles INDEXED BY ${idx} WHERE ${col} IN (${marks}) LIMIT ?)`).get(...cats, VISIBLE_CATEGORY_SMALL_MAX + 1).n) || 0;
+  try {
+    const a = probe('idx_articles_category', 'category_id');
+    if (a > VISIBLE_CATEGORY_SMALL_MAX) return a;
+    return a + probe('idx_articles_secondary_category', 'secondary_category_id');
+  } catch { return Infinity; }
+}
+
+function selectVisibleByCategoryIndex(db, now, cats, makeSelect, { extraWhere = [], extraParams = [], limit = 60, offset = 0 } = {}) {
+  const cap = Math.max(1, Math.floor(Number(limit) || 0) + Math.max(0, Math.floor(Number(offset) || 0)));
+  const marks = cats.map(() => '?').join(',');
+  const extra = extraWhere.length ? ` AND ${extraWhere.join(' AND ')}` : '';
+  const sel1 = makeSelect('idx_articles_category');
+  const rows1 = db.prepare(`${sel1} WHERE a.category_id IN (${marks}) AND ${VISIBLE_SQL}${extra} ORDER BY ${EFFECTIVE_TIME_SQL} DESC, a.id DESC LIMIT ?`).all(...cats, now, ...extraParams, cap);
+  const sel2 = makeSelect('idx_articles_secondary_category');
+  const rows2 = db.prepare(`${sel2} WHERE a.secondary_category_id IN (${marks}) AND (a.category_id IS NULL OR a.category_id NOT IN (${marks})) AND ${VISIBLE_SQL}${extra} ORDER BY ${EFFECTIVE_TIME_SQL} DESC, a.id DESC LIMIT ?`).all(...cats, ...cats, now, ...extraParams, cap);
+  return mergeVisibleRows([rows1, rows2], limit, offset);
+}
 
 function articleOrder(prefix = 'a') {
   return `COALESCE(CASE WHEN ${prefix}.status = 'embargo' THEN ${prefix}.embargo_at ELSE ${prefix}.published_at END, ${prefix}.published_at, ${prefix}.created_at) DESC, ${prefix}.id DESC`;
@@ -42,20 +108,40 @@ function shortSearchSql() {
 }
 
 export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = null, categoryIds = null, articleType = null, excludeId = null, mainPhoto = false, mainVideo = false } = {}) {
-  const where = [VISIBLE_SQL];
-  const params = [now];
-  if (categoryId != null) { where.push('(a.category_id = ? OR a.secondary_category_id = ?)'); params.push(categoryId,categoryId); }
+  const extraWhere = [];
+  const extraParams = [];
+  let cats = null;
+  let bothCats = false;
+  if (categoryId != null) cats = [Number(categoryId)];
   if (Array.isArray(categoryIds) && categoryIds.length) {
-    where.push(`(a.category_id IN (${categoryIds.map(() => '?').join(',')}) OR a.secondary_category_id IN (${categoryIds.map(() => '?').join(',')}))`);
-    params.push(...categoryIds,...categoryIds);
+    const ids = categoryIds.map(Number);
+    if (cats) bothCats = true; else cats = ids;
   }
-  if (articleType) { where.push('a.article_type = ?'); params.push(articleType); }
-  if (excludeId != null) { where.push('a.id != ?'); params.push(excludeId); }
+  if (articleType) { extraWhere.push('a.article_type = ?'); extraParams.push(articleType); }
+  if (excludeId != null) { extraWhere.push('a.id != ?'); extraParams.push(excludeId); }
   // v14.14: 관리자 ‘노출 위치’에서 포토·영상 각각 체크한 기사(is_main_photo · is_main_video)
-  if (mainPhoto) where.push('a.is_main_photo = 1');
-  if (mainVideo) where.push('a.is_main_video = 1');
-  params.push(limit, offset);
-  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(...params));
+  if (mainPhoto) extraWhere.push('a.is_main_photo = 1');
+  if (mainVideo) extraWhere.push('a.is_main_video = 1');
+  if (bothCats) {
+    // categoryId 와 categoryIds 가 함께 온 드문 경우 — 기존 조건(AND) 그대로.
+    const where = [VISIBLE_SQL, '(a.category_id = ? OR a.secondary_category_id = ?)', `(a.category_id IN (${categoryIds.map(() => '?').join(',')}) OR a.secondary_category_id IN (${categoryIds.map(() => '?').join(',')}))`, ...extraWhere];
+    const params = [now, categoryId, categoryId, ...categoryIds.map(Number), ...categoryIds.map(Number), ...extraParams, limit, offset];
+    return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(...params));
+  }
+  const opts = { extraWhere, extraParams, limit, offset };
+  if (cats) {
+    if (countCategoryCandidates(db, cats) <= VISIBLE_CATEGORY_SMALL_MAX) {
+      return fillBodyImages(selectVisibleByCategoryIndex(db, now, cats, (h) => baseSelectSql(h), opts));
+    }
+    if (categoryId != null) {
+      extraWhere.unshift('(a.category_id = ? OR a.secondary_category_id = ?)');
+      extraParams.unshift(categoryId, categoryId);
+    } else {
+      extraWhere.unshift(`(a.category_id IN (${categoryIds.map(() => '?').join(',')}) OR a.secondary_category_id IN (${categoryIds.map(() => '?').join(',')}))`);
+      extraParams.unshift(...categoryIds.map(Number), ...categoryIds.map(Number));
+    }
+  }
+  return fillBodyImages(selectVisibleByBranches(db, now, (h) => baseSelectSql(h), opts));
 }
 
 // v14.81: 사이트맵 전용 경량 조회 — 본문(body)을 읽지 않는다.
@@ -70,13 +156,16 @@ export function sitemapArticles(db, now, { limit = 1000, offset = 0 } = {}) {
 // v14.71: 서브면 목록(전체기사·카테고리·지역 보도자료·검색) 카드 전용 조회 — 28만 건 아카이브에서도 가볍게.
 //  · 카드에 필요한 컬럼만 고르고 본문은 앞 900자(substr)만 읽는다(전체 본문 로드 안 함).
 //  · 조건·정렬·인덱스 사용은 visibleArticles 와 같고, 홈·API·관리자는 기존 visibleArticles 를 그대로 쓴다.
-const LIST_SELECT = `SELECT a.id, a.title, a.subtitle, substr(a.body, 1, 900) AS body, a.image, a.image_caption, a.image_alt,
+function listSelectSql(hint = '') {
+  return `SELECT a.id, a.title, a.subtitle, substr(a.body, 1, 900) AS body, a.image, a.image_caption, a.image_alt,
   CASE WHEN instr(lower(a.body), '<img') > 0 THEN substr(a.body, instr(lower(a.body), '<img'), 1200) ELSE '' END AS body_img_tag,
   a.article_type, a.video_url, a.video_orientation, a.status, a.embargo_at, a.published_at, a.created_at,
   c.name AS category_name, c.slug AS category_slug, c.parent_id AS category_parent_id,
   cp.name AS parent_category_name, cp.slug AS parent_category_slug, sc.name AS secondary_category_name, sc.slug AS secondary_category_slug,
   ${EFFECTIVE_TIME_SQL} AS effective_at
-  FROM articles a LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id LEFT JOIN categories sc ON sc.id=a.secondary_category_id`;
+  FROM articles a${hint ? ` INDEXED BY ${hint}` : ''} LEFT JOIN categories c ON c.id = a.category_id LEFT JOIN categories cp ON cp.id = c.parent_id LEFT JOIN categories sc ON sc.id=a.secondary_category_id`;
+}
+const LIST_SELECT = listSelectSql();
 
 // v14.72: 목록 전용 행의 첫 사진 폴백(지니 12:02 리뷰 회귀) — 대표 사진(image)이 비어 있는 기사는
 //   substr(body,1,900) 밖(900자 뒤)에 첫 <img> 가 있어도 앞 1200자(body_img_tag)에서 첫 사진을 찾아 채운다.
@@ -92,14 +181,19 @@ function fillListImages(rows) {
 }
 
 export function listVisibleArticles(db, now, { limit = 15, offset = 0, categoryIds = null } = {}) {
-  const where = [VISIBLE_SQL];
-  const params = [now];
-  if (Array.isArray(categoryIds) && categoryIds.length) {
-    where.push(`(a.category_id IN (${categoryIds.map(() => '?').join(',')}) OR a.secondary_category_id IN (${categoryIds.map(() => '?').join(',')}))`);
-    params.push(...categoryIds, ...categoryIds);
+  const extraWhere = [];
+  const extraParams = [];
+  let cats = null;
+  if (Array.isArray(categoryIds) && categoryIds.length) cats = categoryIds.map(Number);
+  const opts = { extraWhere, extraParams, limit, offset };
+  if (cats) {
+    if (countCategoryCandidates(db, cats) <= VISIBLE_CATEGORY_SMALL_MAX) {
+      return fillListImages(selectVisibleByCategoryIndex(db, now, cats, (h) => listSelectSql(h), opts));
+    }
+    extraWhere.unshift(`(a.category_id IN (${categoryIds.map(() => '?').join(',')}) OR a.secondary_category_id IN (${categoryIds.map(() => '?').join(',')}))`);
+    extraParams.unshift(...categoryIds.map(Number), ...categoryIds.map(Number));
   }
-  params.push(limit, offset);
-  return fillListImages(db.prepare(`${LIST_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(...params));
+  return fillListImages(selectVisibleByBranches(db, now, (h) => listSelectSql(h), opts));
 }
 
 export function listSearchVisible(db, q, now, { limit = 12, offset = 0 } = {}) {
@@ -234,8 +328,9 @@ function mediaArticlesSql(db, now, { flag = 'is_main_video', categoryIds = null,
   const shapeSql = flag === 'is_main_photo' ? '' : videoShapeSql(shape);
   const exclude = excludeId != null ? ' AND a.id != ?' : '';
   const exParams = excludeId != null ? [excludeId] : [];
-  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND ${scope.sql}${shapeSql}${exclude} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`)
-    .all(now, ...scope.params, ...exParams, limit, offset));
+  const extraWhere = [`${scope.sql}${shapeSql}${exclude}`];
+  const rows = selectVisibleByBranches(db, now, (h) => baseSelectSql(h), { extraWhere, extraParams: [...scope.params, ...exParams], limit, offset });
+  return fillBodyImages(rows);
 }
 
 export function mediaArticles(db, now, { flag = 'is_main_video', categoryIds = null, limit = 12, offset = 0, excludeId = null, shape = null } = {}) {
@@ -334,7 +429,24 @@ export function ranking(db, now, limit = 7, days = 15) {
   const n = Number(days);
   const windowDays = Number.isFinite(n) && n > 0 ? n : 15;
   const cutoff = new Date(Date.parse(now) - windowDays * 86400000).toISOString();
-  const out = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND ${EFFECTIVE_TIME_SQL} >= ? ORDER BY a.views DESC, ${articleOrder()} LIMIT ?`).all(now, cutoff, limit);
+  // v15.22: 최근 N일 공개 기사만 발행순 인덱스로 훑어(보통 수백~수천 건) views 순으로 고른다 — 280,595건 전수 정렬 제거.
+  //   최근 후보가 상한(8000)을 넘거나 부족분 폴백이 필요할 때만 기존 전수 쿼리를 그대로 쓴다.
+  const RECENT_CAP = 8000;
+  let out = [];
+  try {
+    const sel = baseSelectSql('idx_articles_status');
+    const rA = db.prepare(`${sel} WHERE a.status = 'published' AND a.published_at IS NOT NULL AND a.published_at >= ? ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(cutoff, RECENT_CAP + 1);
+    const rB = db.prepare(`${sel} WHERE a.status = 'published' AND a.published_at IS NULL AND a.created_at >= ? ORDER BY a.created_at DESC, a.id DESC LIMIT ?`).all(cutoff, RECENT_CAP + 1);
+    const rC = db.prepare(`${sel} WHERE a.status = 'embargo' AND a.embargo_at IS NOT NULL AND a.embargo_at <= ? AND a.embargo_at >= ? ORDER BY a.embargo_at DESC, a.id DESC LIMIT ?`).all(now, cutoff, RECENT_CAP + 1);
+    if (rA.length <= RECENT_CAP && rB.length <= RECENT_CAP && rC.length <= RECENT_CAP) {
+      const seen = new Set();
+      const recent = [];
+      for (const rows of [rA, rB, rC]) for (const r of rows) { const id = Number(r.id); if (!seen.has(id)) { seen.add(id); recent.push(r); } }
+      recent.sort((x, y) => (Number(y.views) - Number(x.views)) || compareEffectiveDesc(x, y));
+      out = recent.slice(0, limit);
+    }
+  } catch { out = []; }
+  if (!out.length) out = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND ${EFFECTIVE_TIME_SQL} >= ? ORDER BY a.views DESC, ${articleOrder()} LIMIT ?`).all(now, cutoff, limit);
   if (out.length >= limit) return out;
   const seen = new Set(out.map((a) => a.id));
   const fill = db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY a.views DESC, ${articleOrder()} LIMIT ?`).all(now, limit + out.length);
@@ -359,7 +471,7 @@ export function breakingItems(db, now, limit = 6) {
     }
   };
   try { add(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.is_breaking = 1 ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit)); } catch { /* ignore */ }
-  if (out.length < limit) add(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit + out.length));
+  if (out.length < limit) add(visibleArticles(db, now, { limit: limit + out.length }));
   return fillBodyImages(out);
 }
 
@@ -376,10 +488,15 @@ export function headlineStories(db, now, limit = 4) {
   //   지정 기사가 하나도 없을 때만 최신 공개 기사로 폴백한다. ‘최신 뉴스’·‘탑뉴스’는 전체 기사 최신순(visibleArticles) 그대로.
   const designated = fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} AND a.is_top = 1 ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
   if (designated.length) return designated;
-  return fillBodyImages(db.prepare(`${BASE_SELECT} WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ?`).all(now, limit));
+  return visibleArticles(db, now, { limit });
 }
 
 export function lastEdited(db, now) {
+  // v15.22: 전체 28만 행 MAX(updated_at) 스캔 제거 — updated_at 인덱스를 거꾸로 훑어 첫 공개 기사 1건만 읽는다.
+  try {
+    const row = db.prepare(`SELECT updated_at AS t FROM articles a INDEXED BY idx_articles_updated_at WHERE ${VISIBLE_SQL} ORDER BY updated_at DESC LIMIT 1`).get(now);
+    return (row && row.t) || '';
+  } catch { /* 인덱스가 없는 아주 오래된 DB → 기존 쿼리 */ }
   const row = db.prepare(`SELECT MAX(a.updated_at) AS t FROM articles a WHERE ${VISIBLE_SQL}`).get(now);
   return (row && row.t) || '';
 }

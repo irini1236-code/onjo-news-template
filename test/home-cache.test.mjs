@@ -221,16 +221,26 @@ try {
     assert.equal((await home()).cache, 'HIT', 'view counter update must not invalidate the home cache');
   }
 
-  // 13) TTL 만료 — 짧은 TTL 로 새 엔트리를 채운 뒤 만료되면 다시 MISS
+  // 13) TTL 만료 — v15.22 SWR: 만료된 엔트리는 첫 요청에 STALE(기존 HTML 즉시) → 뒤에서 1회 재빌드 → 다음 요청 HIT
   const beforeReset = homeCacheStats();
   assert.ok(beforeReset.hits > 5 && beforeReset.misses > 5 && beforeReset.stores > 5 && beforeReset.invalidations > 5, JSON.stringify(beforeReset));
-  resetHomeCache({ ttl: 80 });
+  resetHomeCache({ ttl: 400 });
+  assert.equal((await home()).cache, 'MISS');
+  const freshHome = await home();
+  assert.equal(freshHome.cache, 'HIT');
+  await new Promise((r) => setTimeout(r, 500));
+  const revalBefore = homeCacheStats().revalidations;
+  const staleHome = await home();
+  assert.equal(staleHome.cache, 'STALE', 'expired entry must be served immediately as STALE');
+  assert.equal(staleHome.body, freshHome.body, 'STALE must return the previous HTML');
+  for (let i = 0; i < 100 && homeCacheStats().revalidations <= revalBefore; i += 1) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(homeCacheStats().revalidations, revalBefore + 1, 'STALE must trigger exactly one background rebuild');
+  const afterRebuild = await home();
+  assert.equal(afterRebuild.cache, 'HIT', 'after background rebuild the next request is HIT');
+  resetHomeCache({ ttl: 60_000 });
   assert.equal((await home()).cache, 'MISS');
   assert.equal((await home()).cache, 'HIT');
-  await new Promise((r) => setTimeout(r, 130));
-  assert.equal((await home()).cache, 'MISS', 'expired entry must be a MISS');
   assert.equal((await home()).cache, 'HIT');
-  setHomeCacheTtl(60_000);
 
   // 14) 단위 검증: affectsHomeData / homeCacheKey / 통계
   assert.equal(affectsHomeData('UPDATE articles SET views = views + 1 WHERE id = ?'), false);
@@ -245,7 +255,7 @@ try {
   assert.equal(homeCacheKey({ req: { headers: { cookie: 'foo=1; ns_sid=abc' } }, tenant: { slug: 'x' }, method: 'GET', path: '/', url: new URL('http://h/') }), null);
   assert.equal(homeCacheKey({ req: { headers: {} }, tenant: { slug: 'x' }, method: 'GET', path: '/', url: new URL('http://h/?preview=1') }), null);
   const stats = homeCacheStats();
-  assert.ok(stats.hits >= 2 && stats.misses >= 2 && stats.stores >= 2, JSON.stringify(stats));
+  assert.ok(stats.hits >= 2 && stats.misses >= 1 && stats.stores >= 1, JSON.stringify(stats));
 
   // 15) clearHomeCache(slug) 는 그 테넌트 엔트리만 비운다
   clearHomeCache('other');

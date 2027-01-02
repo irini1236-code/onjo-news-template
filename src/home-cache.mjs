@@ -1,4 +1,6 @@
 // v14.51: 공개 홈(/) 인메모리 캐시 — TTL 60초 + 콘텐츠·배너·설정 변경 시 즉시 무효화.
+// v15.22: stale-while-revalidate(SWR) — TTL 이 지난 엔트리는 최대 10분까지 STALE 로 즉시 응답하고,
+//         뒤에서 단일(single-flight) 비동기 재빌드가 새 HTML 로 조용히 교체한다(첫 방문자도 0초 대기).
 //
 //  · 대상: GET/HEAD `/` 의 공개 HTML 만. 쿼리스트링이 없거나 안전 파라미터(utm_*·fbclid·gclid·_ga)만 있을 때.
 //  · 제외: 관리자 세션 쿠키(ns_sid)·미리보기/드래프트 쿠키·그 밖의 쿼리스트링(?preview= 등)·GET/HEAD 외 메서드.
@@ -19,6 +21,14 @@ const DEFAULT_TTL_MS = 60_000;
 const MAX_ENTRIES = 32;
 const MAX_ENTRY_BYTES = 4 * 1024 * 1024;
 const MAX_TTL_MS = 10 * 60_000;
+// v15.22: TTL 만료 뒤에도 이 시간까지는 STALE HTML 로 즉시 응답(뒤에서 1회 재빌드). 0 이면 SWR 끔.
+const DEFAULT_STALE_MS = 10 * 60_000;
+function initialStaleMs() {
+  const env = Number(process.env.HOME_CACHE_STALE_MS);
+  if (Number.isFinite(env) && env >= 0) return Math.min(env, MAX_TTL_MS);
+  return DEFAULT_STALE_MS;
+}
+let staleMs = initialStaleMs();
 
 // 홈 HTML 이 아닌 다른 것을 그리는 쿼리 파라미터가 붙으면 캐시하지 않는다 — 안전한 추적 파라미터만 통과.
 const SAFE_PARAMS = new Set([
@@ -40,11 +50,14 @@ function initialTtl() {
 let ttlMs = initialTtl();
 let hits = 0;
 let misses = 0;
+let staleHits = 0;
 let stores = 0;
 let evictions = 0;
 let invalidations = 0;
+let revalidations = 0;
+let generation = 0;
 
-/** key -> { html, bytes, expiresAt } (Map 순서 = LRU 순서, 오래된 것이 앞) */
+/** key -> { html, bytes, expiresAt, staleUntil } (Map 순서 = LRU 순서, 오래된 것이 앞) */
 const entries = new Map();
 
 export function homeCacheTtl() {
@@ -57,6 +70,23 @@ export function setHomeCacheTtl(ms) {
   if (!Number.isFinite(n) || n <= 0) return ttlMs;
   ttlMs = Math.min(Math.max(1, Math.floor(n)), MAX_TTL_MS);
   return ttlMs;
+}
+
+export function homeCacheStaleMs() {
+  return staleMs;
+}
+
+/** 테스트·운영 튜닝용 STALE 허용 시간 주입(ms). 0 이면 SWR 비활성. */
+export function setHomeCacheStaleMs(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n < 0) return staleMs;
+  staleMs = Math.min(Math.max(0, Math.floor(n)), MAX_TTL_MS);
+  return staleMs;
+}
+
+/** 캐시 무효화 세대 — 백그라운드 재빌드가 시작 시점 세대와 다르면 결과를 저장하지 않는다(무효화 유실 방지). */
+export function homeCacheGeneration() {
+  return generation;
 }
 
 /** 캐시 키 계산 — 캐시 대상이 아니면 null. */
@@ -97,11 +127,7 @@ export function homeCacheGet(key) {
   if (!key) return null;
   const e = entries.get(key);
   if (!e) { misses += 1; return null; }
-  if (Date.now() >= e.expiresAt) {
-    entries.delete(key);
-    misses += 1;
-    return null;
-  }
+  if (Date.now() >= e.expiresAt) { misses += 1; return null; }
   // LRU: 최근 사용한 키를 맨 뒤로 옮긴다.
   entries.delete(key);
   entries.set(key, e);
@@ -109,19 +135,44 @@ export function homeCacheGet(key) {
   return e.html;
 }
 
-export function homeCacheSet(key, html, tenant = null, ttlOverrideMs = 0) {
+/**
+ * v15.22: 캐시 상태 조회 — fresh({state:'fresh'}) 또는 stale({state:'stale'}) HTML 을 돌려준다.
+ *   stale 이면 만료된 기존 HTML 을 즉시 응답하고, 호출자가 single-flight 재빌드를 걸어야 한다.
+ *   staleUntil 까지 지난 엔트리·없는 엔트리는 null.
+ */
+export function homeCachePeek(key) {
+  if (!key) return null;
+  const e = entries.get(key);
+  if (!e) { misses += 1; return null; }
+  const now = Date.now();
+  if (now >= e.staleUntil) { entries.delete(key); misses += 1; return null; }
+  // LRU
+  entries.delete(key);
+  entries.set(key, e);
+  if (now < e.expiresAt) { hits += 1; return { html: e.html, state: 'fresh' }; }
+  staleHits += 1;
+  return { html: e.html, state: 'stale' };
+}
+
+export function homeCacheSet(key, html, tenant = null, ttlOverrideMs = 0, expectedGen = null) {
   if (!key || typeof html !== 'string' || !html) return false;
+  // v15.22: 백그라운드 재빌드 도중 콘텐츠 무효화가 일어났으면(세대 불일치) 옛 HTML 을 되살리지 않는다.
+  if (expectedGen !== null && expectedGen !== undefined && expectedGen !== generation) return false;
   const bytes = Buffer.byteLength(html, 'utf8');
   if (bytes > MAX_ENTRY_BYTES) return false;
   const now = Date.now();
-  const ttl = Number(ttlOverrideMs) > 0 ? Math.min(Number(ttlOverrideMs), MAX_TTL_MS) : ttlMs;
+  const ttlOverride = Number(ttlOverrideMs) > 0 ? Math.min(Number(ttlOverrideMs), MAX_TTL_MS) : 0;
+  const ttl = ttlOverride > 0 ? ttlOverride : ttlMs;
+  // 생중계(LIVE) TTL 보정·스냅샷처럼 짧은 TTL 을 직접 준 엔트리는 STALE 로 내보내지 않는다(상태가 바뀌면 clearHomeCache 로 즉시 비움).
+  const staleWindow = ttlOverride > 0 ? 0 : staleMs;
   entries.delete(key);
-  entries.set(key, { html, bytes, expiresAt: now + ttl });
+  entries.set(key, { html, bytes, expiresAt: now + ttl, staleUntil: now + ttl + staleWindow });
   snapshotEligible = false;
+  if (expectedGen !== null && expectedGen !== undefined) revalidations += 1;
   if (tenant) writeHomeSnapshot(tenant, key, html);
-  // 만료된 엔트리 정리
+  // staleUntil 까지 지난 엔트리 정리
   for (const [k, v] of entries) {
-    if (now >= v.expiresAt) entries.delete(k);
+    if (now >= v.staleUntil) entries.delete(k);
   }
   // 상한 초과 시 가장 오래된 것부터 LRU 제거
   while (entries.size > MAX_ENTRIES) {
@@ -135,6 +186,7 @@ export function homeCacheSet(key, html, tenant = null, ttlOverrideMs = 0) {
 
 /** 테넌트( slug )의 홈 캐시를 비운다. 인자 없으면 전체. */
 export function clearHomeCache(tenantSlug) {
+  generation += 1;
   if (!tenantSlug) {
     const n = entries.size;
     entries.clear();
@@ -187,14 +239,15 @@ export function writeHomeSnapshot(tenant, key, html) {
 }
 
 export function homeCacheStats() {
-  return { size: entries.size, hits, misses, stores, evictions, invalidations, ttlMs, maxEntries: MAX_ENTRIES, maxEntryBytes: MAX_ENTRY_BYTES };
+  return { size: entries.size, hits, misses, staleHits, stores, evictions, invalidations, revalidations, ttlMs, staleMs, maxEntries: MAX_ENTRIES, maxEntryBytes: MAX_ENTRY_BYTES };
 }
 
 /** 테스트용 초기화 — 엔트리·통계를 모두 비운다. */
-export function resetHomeCache({ ttl } = {}) {
+export function resetHomeCache({ ttl, stale } = {}) {
   entries.clear();
-  hits = 0; misses = 0; stores = 0; evictions = 0; invalidations = 0;
+  hits = 0; misses = 0; staleHits = 0; stores = 0; evictions = 0; invalidations = 0; revalidations = 0;
   if (ttl != null) setHomeCacheTtl(ttl);
+  if (stale != null) setHomeCacheStaleMs(stale);
 }
 
 /** SQL 이 홈 렌더 데이터(articles·banners·settings·categories)를 바꾸는 쓰기인가. */

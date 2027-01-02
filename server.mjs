@@ -24,7 +24,7 @@ import * as pwa from './src/pwa.mjs';
 import * as syndication from './src/syndication.mjs';
 // v14.86: IndexNow 실시간 검색엔진 색인 알림 — 키 검증 파일(/{key}.txt) · 공개/수정/삭제 통보 · 엠바고 해제 스윕
 import * as indexnow from './src/indexnow.mjs';
-import { homeCacheKey, homeCacheGet, clearHomeCache } from './src/home-cache.mjs';
+import { homeCacheKey, homeCacheGet, homeCachePeek, clearHomeCache } from './src/home-cache.mjs';
 import { checkHostAllowed } from './src/host-guard.mjs';
 import { sweepDueEmbargoImages } from './src/uploads.mjs';
 // v15.14: 보안 응답 헤더(HSTS·X-Frame-Options·nosniff·Referrer-Policy·CSP) · 영상·포토 서랍 준비 대기
@@ -200,12 +200,18 @@ async function handle(req, res) {
 
   // v14.51: 공개 홈 메모리 캐시 — 적중하면 DB 조회·렌더를 건너뛰고 즉시 응답한다.
   //        관리자 세션·미리보기·임의 쿼리스트링·GET/HEAD 외 메서드는 homeCacheKey 가 null 을 돌려줘 바이패스된다.
+  // v15.22: TTL 이 지난 엔트리는 STALE 로 즉시 응답하고 single-flight 백그라운드 재빌드(1회)로 교체한다.
   let homeKey = null;
   if ((method === 'GET' || method === 'HEAD') && decoded === '/') {
     homeKey = homeCacheKey({ req, tenant, method, path: decoded, url });
     if (homeKey) {
-      const cachedHome = homeCacheGet(homeKey);
-      if (cachedHome != null) return sendHtml(res, 200, cachedHome, { 'X-Home-Cache': 'HIT' });
+      const peek = homeCachePeek(homeKey);
+      if (peek && peek.state === 'fresh') return sendHtml(res, 200, peek.html, { 'X-Home-Cache': 'HIT' });
+      if (peek && peek.state === 'stale') {
+        sendHtml(res, 200, peek.html, { 'X-Home-Cache': 'STALE' });
+        try { reader.scheduleHomeRebuild(tenant, homeKey); } catch { /* ignore */ }
+        return;
+      }
     }
   }
 

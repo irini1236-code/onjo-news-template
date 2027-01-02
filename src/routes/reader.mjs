@@ -18,7 +18,7 @@ import { robotsTxt, sitemapXml, sitemapPagesXml, sitemapChunkXml, rssXml, favico
 import { sendHtml, sendText, redirect, parseRequest, clientIp, isSameOrigin } from '../http.mjs';
 import { signupPage } from '../views/admin.mjs';
 import { setThumbBrand, isVideoCategory, videoCategorySlug, normalizeAdsenseClientId, siteUrlOf } from '../views/layout.mjs';
-import { homeCacheKey, homeCacheGet, homeCacheSet, clearHomeCache, readHomeSnapshot, homeSnapshotUsable } from '../home-cache.mjs';
+import { homeCacheKey, homeCacheGet, homeCachePeek, homeCacheSet, clearHomeCache, readHomeSnapshot, homeSnapshotUsable, homeCacheGeneration } from '../home-cache.mjs';
 import { triggerLiveEndedCheck, liveHomeCacheTtlMs } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 자동 OFF(종료 감지)
 // v15.14: 공개 /signup · /report 레이트리밋(IP당 슬라이딩 윈도우)
 import { signupLimiter, reportLimiter } from '../security.mjs';
@@ -133,6 +133,7 @@ export function warmHome(tenant) {
   for (const mobile of [false, true]) {
     try {
       const ctx = baseCtx(tenant);
+      ctx.banners.__mobile = mobile; // v15.22: 모바일 워밍 렌더에도 기기별 배너 분기 반영
       ctx.query = new URLSearchParams('_warm=1');
       ctx.method = 'GET';
       ctx.path = '/';
@@ -173,6 +174,63 @@ export function warmMedia(tenant) {
   return Date.now() - t0;
 }
 
+// v15.22: 홈 SWR(single-flight) 재빌더 — STALE 응답을 보낸 뒤 이 함수가 키당 딱 1개만 백그라운드로 홈을 다시 렌더해 캐시를 교체한다.
+//   · 같은 키로 재빌드가 진행 중이면 새로 시작하지 않는다(한꺼번에 몰린 요청도 재빌드 1회).
+//   · 재빌드 도중 콘텐츠 무효화(세대 증가)가 일어나면 결과를 저장하지 않고 한 번 더 시도한다.
+const HOME_REBUILDING = new Map();
+const HOME_REBUILD_PC_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const HOME_REBUILD_MOBILE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+
+export function homeRebuildInFlight(cacheKey) {
+  return cacheKey ? HOME_REBUILDING.has(cacheKey) : HOME_REBUILDING.size > 0;
+}
+
+export function scheduleHomeRebuild(tenant, cacheKey) {
+  if (!tenant || !cacheKey) return false;
+  if (HOME_REBUILDING.has(cacheKey)) return false;
+  const mobile = /\|m$/.test(cacheKey);
+  const token = { startedAt: Date.now(), attempts: 0 };
+  HOME_REBUILDING.set(cacheKey, token);
+  setImmediate(() => {
+    let retry = false;
+    let retryDelay = 0;
+    try {
+      token.attempts += 1;
+      const gen = homeCacheGeneration();
+      const ctx = baseCtx(tenant);
+      ctx.banners.__mobile = mobile;
+      ctx.query = new URLSearchParams('');
+      ctx.method = 'GET';
+      ctx.path = '/';
+      ctx.url = new URL('http://localhost/');
+      ctx.req = { method: 'GET', url: '/', headers: { host: (tenant.meta && tenant.meta.domain) || 'localhost', 'user-agent': mobile ? HOME_REBUILD_MOBILE_UA : HOME_REBUILD_PC_UA } };
+      ctx.user = null;
+      ctx.homeCacheKey = cacheKey;
+      ctx.homeRebuildGen = gen;
+      const res = { headersSent: false, writableEnded: false, writeHead() { this.headersSent = true; return this; }, setHeader() {}, getHeader() { return undefined; }, end() { this.writableEnded = true; }, write() {} };
+      const t0 = Date.now();
+      home(ctx, res);
+      const ms = Date.now() - t0;
+      if (homeCacheGeneration() !== gen) {
+        console.warn(`[news-template] home SWR rebuild ${cacheKey} discarded (invalidated during rebuild, ${ms}ms)`);
+        if (token.attempts < 2) { retry = true; retryDelay = 20; }
+      } else {
+        console.log(`[news-template] home SWR rebuild ${cacheKey} ${ms}ms`);
+      }
+    } catch (e) {
+      console.warn('[news-template] home SWR rebuild failed:', e && e.message ? e.message : e);
+      if (token.attempts < 2) { retry = true; retryDelay = 1000; }
+    } finally {
+      HOME_REBUILDING.delete(cacheKey);
+      if (retry) {
+        const t = setTimeout(() => { try { scheduleHomeRebuild(tenant, cacheKey); } catch { /* ignore */ } }, retryDelay);
+        if (t && typeof t.unref === 'function') t.unref();
+      }
+    }
+  });
+  return true;
+}
+
 export function home(ctx, res) {
   // v14.51: 공개 홈 메모리 캐시(TTL 60초) — 쓰기 시 즉시 무효화. 캐시 대상이 아니면(관리자·미리보기 등) BYPASS.
   // v14.81: 부팅 워밍업(/?_warm=1)은 캐시를 건너뛰고 새로 렌더해 캐시·디스크 스냅샷을 채운다.
@@ -183,12 +241,18 @@ export function home(ctx, res) {
     cacheKey = `${ctx.tenant.slug || 'default'}|${isMobileUa(ua) ? 'm' : 'd'}`;
   }
   if (!warm && ctx.homeCacheKey === undefined && cacheKey) {
-    const cached = homeCacheGet(cacheKey);
-    if (cached != null) { sendHtml(res, 200, cached, { 'X-Home-Cache': 'HIT' }); return; }
+    const peek = homeCachePeek(cacheKey);
+    if (peek && peek.state === 'fresh') { sendHtml(res, 200, peek.html, { 'X-Home-Cache': 'HIT' }); return; }
+    if (peek && peek.state === 'stale') {
+      // v15.22: TTL 이 지났어도 기존 HTML 을 즉시 응답(STALE)하고 뒤에서 1회만 비동기 재빌드한다.
+      sendHtml(res, 200, peek.html, { 'X-Home-Cache': 'STALE' });
+      try { scheduleHomeRebuild(ctx.tenant, cacheKey); } catch { /* ignore */ }
+      return;
+    }
   }
   // v14.81: 컨테이너 재시작 직후(cold DB)에는 홈 렌더가 5~12초 이벤트 루프를 막는다 — 마지막 정상 홈 스냅샷을 즉시 응답하고
   //   15초 뒤 정상 렌더로 넘긴다. 스냅샷이 없으면 그냥 렌더한다.
-  if (!warm && cacheKey && homeSnapshotUsable()) {
+  if (!warm && ctx.homeRebuildGen === undefined && cacheKey && homeSnapshotUsable()) {
     const snap = readHomeSnapshot(ctx.tenant, cacheKey);
     if (snap) { homeCacheSet(cacheKey, snap, null, HOME_SNAPSHOT_TTL_MS); sendHtml(res, 200, snap, { 'X-Home-Cache': 'SNAPSHOT' }); return; }
   }
@@ -416,8 +480,8 @@ export function home(ctx, res) {
   // v14.99: 🔴 LIVE 생중계 — 켜져 있을 때만 유튜브 종료 여부를 가법게 확인(60초 캐시·2초 타임아웃·비동기·비차단)
   //        꺼져 있으면 유튜브 요청 0건. 자동 종료 시각이 가까우면 홈 캐시 TTL 도 그 시각에 맞춘다.
   try { triggerLiveEndedCheck({ db, settings: ctx.settings, tenantSlug: (ctx.tenant && ctx.tenant.slug) || '' }); } catch { /* ignore */ }
-  if (cacheKey) homeCacheSet(cacheKey, html, ctx.tenant, liveHomeCacheTtlMs(ctx.settings));
-  sendHtml(res, 200, html, { 'X-Home-Cache': cacheKey ? 'MISS' : 'BYPASS' });
+  if (cacheKey) homeCacheSet(cacheKey, html, ctx.tenant, liveHomeCacheTtlMs(ctx.settings), ctx.homeRebuildGen !== undefined ? ctx.homeRebuildGen : null);
+  sendHtml(res, 200, html, { 'X-Home-Cache': cacheKey ? (ctx.homeRebuildGen !== undefined ? 'REBUILT' : 'MISS') : 'BYPASS' });
 }
 
 export function category(ctx, res, slug, query) {
