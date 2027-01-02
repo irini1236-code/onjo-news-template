@@ -25,7 +25,7 @@ import { isModuleOn, entitlementsOf } from '../entitlements.mjs';
 // v15.33: 고객사 ‘기사 자동 수신 설정’ — 수신 조건 ↔ 우리 카테고리·담당 기자 매핑 규칙 저장소
 import { hubSubscriptionPageData, saveHubSubscription, toggleHubSubscription, deleteHubSubscription } from '../subscriptions.mjs';
 // v15.35: 중앙 허브 자동 수신 워커(기본 OFF) — 상태·미리보기 시험·실연동 토글
-import { hubFeedPageData, runHubFeed, isHubFeedEnabled, setHubFeedEnabled } from '../hub-feed.mjs';
+import { hubFeedPageData, runHubFeed, runHubFeedTestOne, isHubFeedEnabled, setHubFeedEnabled } from '../hub-feed.mjs';
 // v14.84: 출력대기·엠바고 기사 미리보기 — 실제 독자 기사 화면(renderArticlePage)을 관리자 세션에서 그대로 렌더한다.
 import { renderArticlePage } from '../views/pages.mjs';
 import { docProps as readerDocProps, sideSectionsFor } from './reader.mjs';
@@ -253,10 +253,43 @@ export async function deskFeedPreview(ctx) {
     return back(
       ctx.res,
       '/admin/desk',
-      `미리보기 완료 — 조회 ${res.fetched}건 · 규칙 매칭 ${res.matched}건 · 저장 예정 ${res.would_deliver}건 · 확정 중복 ${res.skipped_dup}건 · 중복 후보 ${res.title_dup_candidates || 0}건 · 보류 ${res.skipped_hold}건 · 저장 0건`,
+      `미리보기 완료 — 조회 ${res.fetched}건 · 규칙 매칭 ${res.matched}건 · 저장 예정 ${res.would_deliver}건 · 확정 중복 ${res.skipped_dup}건 · 중복 후보 ${res.title_dup_candidates || 0}건 · 보류 ${res.skipped_hold}건 · 첨부·백신 차단 ${res.skipped_scan || 0}건 · 저장 0건`,
     );
   } catch (err) {
     return back(ctx.res, '/admin/desk', `미리보기 오류 — ${err && err.message ? err.message : '알 수 없는 오류'}`, true);
+  }
+}
+
+// v15.39: [1건 등록대기 시험] — 미리보기의 source_uid 딱 1건만 검증·저장(비공개 draft).
+//   · admin/hq 전용 · sameOrigin + _csrf · 자동 수신 스위치(hub_feed_enabled)는 OFF 그대로(변경하지 않는다)
+//   · runHubFeed 와 같은 가드(보류 · 첨부·백신 fail-closed · 규칙 매칭 · 중복)를 그대로 통과한 1건만 저장한다.
+export async function deskFeedTestOne(ctx) {
+  if (!deskSubsGate(ctx)) return;
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 16 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/desk', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  const sourceUid = str(Array.isArray(f.source_uid) ? f.source_uid[0] : f.source_uid, 300);
+  if (!sourceUid) return back(ctx.res, '/admin/desk', '시험할 기사(source_uid)가 없습니다.', true);
+  try {
+    const res = await runHubFeedTestOne({ db: ctx.db, tenant: ctx.tenant, sourceUid, now: ctx.now });
+    const label = `「${String(res.title || sourceUid).slice(0, 60)}」`;
+    if (res.action === 'delivered') {
+      const ack = res.acked ? '허브 보고 완료(시험 플래그)' : res.ack_failed ? '허브 보고 실패(자동 재전송 안 함 · 수동 확인)' : '허브 보고 없음';
+      return back(ctx.res, '/admin/desk', `1건 등록대기 시험 완료 — ${label} → 등록대기(비공개) 기사 #${res.article_id} 저장 · ${ack} · 자동 수신 스위치는 OFF 그대로입니다.`);
+    }
+    const tag =
+      res.action === 'duplicate' ? '중복 차단' :
+      res.action === 'title_dup_candidate' ? '중복 후보 차단' :
+      res.action === 'skipped_scan' ? '백신 검증 미통과 차단(fail-closed)' :
+      res.action === 'skipped_hold' ? '보류 제외' :
+      res.action === 'unmatched' ? '규칙 매칭 없음' :
+      res.action === 'not_in_feed' ? '허브 피드에 없음' :
+      res.action === 'failed_pending_review' ? '이전 실패 기록 — 수동 확인' :
+      '시험 실패';
+    return back(ctx.res, '/admin/desk', `1건 등록대기 시험 — ${label} ${tag}: ${res.message || ''} (저장 0건)`, true);
+  } catch (err) {
+    return back(ctx.res, '/admin/desk', `1건 등록대기 시험 오류 — ${err && err.message ? err.message : '알 수 없는 오류'}`, true);
   }
 }
 

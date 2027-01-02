@@ -160,7 +160,13 @@ export async function parseRequest(req, maxBytes = 20 * 1024 * 1024) {
   }
   if (contentType.includes('application/x-www-form-urlencoded')) {
     const sp = new URLSearchParams(raw.toString('utf8'));
-    for (const [k, v] of sp.entries()) result.fields[k] = v;
+    // v15.39: 같은 키가 여러 번 오면(체크박스 다중 선택 org_types·topic_tags 등) 배열로 모두 보존한다.
+    //   · 한 번만 온 키는 예전과 똑같이 문자열 그대로다(기존 단일 키 호출부 호환 100%).
+    for (const [k, v] of sp.entries()) {
+      if (!Object.prototype.hasOwnProperty.call(result.fields, k)) result.fields[k] = v;
+      else if (Array.isArray(result.fields[k])) result.fields[k].push(v);
+      else result.fields[k] = [result.fields[k], v];
+    }
     return result;
   }
   if (contentType.includes('multipart/form-data')) {

@@ -21,6 +21,12 @@ import { validateRegion } from './regions.mjs';
 export const HUB_FEED_ENABLED_KEY = 'hub_feed_enabled';
 export const HUB_FEED_LAST_KEY = 'hub_feed_last';
 export const HUB_FEED_PREVIEW_KEY = 'hub_feed_preview';
+// v15.39: [1건 등록대기 시험] 마지막 결과 — 자동 수신 스위치(hub_feed_enabled)와 별개로 기록한다.
+export const HUB_FEED_TEST_ONE_KEY = 'hub_feed_test_one';
+// v15.39: 첨부·백신 fail-closed 상태 — 이 값들은 절대 피드로 내보내지 않는다(빈 값 포함).
+export const HUB_FEED_SCAN_BLOCKED = ['infected', 'unscanned', 'unverified', 'blocked'];
+export const HUB_FEED_SCAN_OK_NO_ATTACHMENT = 'not_applicable';
+export const HUB_FEED_SCAN_OK_ATTACHMENT = 'clean';
 export const HUB_FEED_FETCH_TIMEOUT_MS = 8000;
 export const HUB_FEED_RECENT_TITLES_MAX = 2000;
 export const HUB_FEED_TITLE_SIMILARITY_THRESHOLD = 0.75;
@@ -113,6 +119,7 @@ export function hubFeedPageData(db) {
     slug: cfg.slug,
     last: parseJsonSafe(settingGet(db, HUB_FEED_LAST_KEY)),
     preview: parseJsonSafe(settingGet(db, HUB_FEED_PREVIEW_KEY)),
+    testOne: parseJsonSafe(settingGet(db, HUB_FEED_TEST_ONE_KEY)),
     counts,
     intervalMs: hubFeedIntervalMs(process.env),
   };
@@ -353,6 +360,21 @@ function isHoldOrBlockedArticle(article, nowMs) {
   return false;
 }
 
+/**
+ * v15.39: 피드 기사 첨부·백신(fail-closed) 검증 — 허브 서버 필터와 같은 규칙을 고객사에서도 다시 확인한다.
+ *   · 첨부(attachment_count>0 또는 source_file_name) 있음 → scan_status='clean' 만 통과(실제 ClamAV 통과)
+ *   · 첨부 없음(RSS·korea.kr) → scan_status='not_applicable' 만 통과
+ *   · 빈 값·미검증·미스캔·감염·차단은 모두 거부
+ */
+export function isFeedScanAllowed(article) {
+  if (!article || typeof article !== 'object') return false;
+  const scan = str(article.scan_status).toLowerCase();
+  if (!scan || HUB_FEED_SCAN_BLOCKED.includes(scan)) return false;
+  const hasAttachment = Number(article.attachment_count || 0) > 0 || str(article.source_file_name, 300) !== '';
+  if (hasAttachment) return scan === HUB_FEED_SCAN_OK_ATTACHMENT;
+  return scan === HUB_FEED_SCAN_OK_NO_ATTACHMENT;
+}
+
 /* ------------------------------ 실행(미리보기 · 실수신) ------------------------------ */
 
 /**
@@ -373,6 +395,7 @@ export async function runHubFeed({ db, tenant = null, mode = 'preview', now = nu
     skipped_dup: 0,
     title_dup_candidates: 0,
     skipped_hold: 0,
+    skipped_scan: 0,
     unmatched: 0,
     failed: 0,
     acked: 0,
@@ -416,6 +439,15 @@ export async function runHubFeed({ db, tenant = null, mode = 'preview', now = nu
       entry.action = 'skipped_hold';
       base.skipped_hold += 1;
       if (live) recordSkipped(db, cfg, article, 'skipped_hold', ts, pendingAcks);
+      base.items.push(entry);
+      continue;
+    }
+
+    // 0-1) v15.39: 첨부·백신 상태 fail-closed — clean(실제 통과) 또는 not_applicable(첨부 없음)만 통과.
+    //      보안 검증 탈락은 기록·ack 없이 건너뛴다(허브가 검증 상태를 고치면 다시 받을 수 있어야 하므로).
+    if (!isFeedScanAllowed(article)) {
+      entry.action = 'skipped_scan';
+      base.skipped_scan += 1;
       base.items.push(entry);
       continue;
     }
@@ -569,6 +601,172 @@ export async function runHubFeed({ db, tenant = null, mode = 'preview', now = nu
   if (live) settingSet(db, HUB_FEED_LAST_KEY, JSON.stringify(base));
   else settingSet(db, HUB_FEED_PREVIEW_KEY, JSON.stringify(base));
   return base;
+}
+
+/**
+ * v15.39: [1건 등록대기 시험] — 선택한 source_uid 딱 1건만 검증·저장한다.
+ *   · 전체 자동 수신 스위치(hub_feed_enabled)와 무관하게 동작하며, 스위치를 바꾸지 않는다(OFF 유지).
+ *   · runHubFeed 와 같은 가드(보류 · 첨부·백신 fail-closed · 규칙 매칭 · 중복 source_uid/external_id/제목 유사)를 그대로 통과한 1건만
+ *     매칭된 카테고리·담당 기자로 등록대기(draft)에 저장한다(즉시 공개 금지).
+ *   · 통과한 1건은 hub/feed/ack 에 test:true 플래그로 보고한다(허브 배달 기록에 시험 배달로 남는다).
+ *   · 이미 처리한 source_uid 는 허브를 조회하기 전에 로컬 배달 기록(hub_feed_deliveries)에서 duplicate 로 차단한다.
+ */
+export async function runHubFeedTestOne({ db, tenant = null, sourceUid, now = null, fetchImpl = fetch, env = process.env, settings = null } = {}) {
+  const ts = nowIso(now);
+  ensureHubFeedSchema(db);
+  const cfg = hubFeedConfig(env, tenant);
+  const uid = str(sourceUid, 300);
+  const done = (out) => {
+    try { settingSet(db, HUB_FEED_TEST_ONE_KEY, JSON.stringify(out)); } catch { /* ignore */ }
+    return out;
+  };
+  const out = {
+    ok: false,
+    mode: 'test_one',
+    ran_at: ts,
+    source_uid: uid,
+    hub_article_id: null,
+    title: '',
+    action: '',
+    rule_id: null,
+    article_id: null,
+    delivered: 0,
+    acked: 0,
+  };
+  if (!uid) return done({ ...out, action: 'invalid', error: 'source_uid_required', message: '시험할 기사(source_uid)가 없습니다.' });
+  if (!cfg.configured) {
+    return done({ ...out, action: 'invalid', error: 'hub_not_configured', message: '온조 중앙 허브 연결 설정(ONJO_HUB_URL · ONJO_ENTITLEMENTS_TOKEN · ONJO_TENANT_SLUG)이 없습니다.' });
+  }
+
+  // 1) 로컬 중복 가드 — 이미 처리한 source_uid 는 허브를 조회하지 않고 duplicate 로 차단
+  const prior = db.prepare('SELECT * FROM hub_feed_deliveries WHERE source_uid = ?').get(uid);
+  if (prior) {
+    const priorOut = { ...out, title: prior.title || '', hub_article_id: prior.hub_article_id || null };
+    if (prior.status === 'delivered') {
+      return done({ ...priorOut, action: 'duplicate', dedupe: 'source_uid', existing_article_id: prior.article_id || null, message: `이미 등록대기로 저장한 기사입니다(저장 기사 #${prior.article_id || '?'}) — 중복 저장하지 않았습니다.` });
+    }
+    if (prior.status === 'candidate') {
+      return done({ ...priorOut, action: 'title_dup_candidate', dedupe: 'title_similar', note: prior.remote_article_id || 'manual_review', message: '제목이 유사한 기존 기사가 있어 중복 후보로 차단했습니다(자동 저장 안 함).' });
+    }
+    if (prior.status === 'skipped_dup') {
+      return done({ ...priorOut, action: 'duplicate', dedupe: prior.remote_article_id || 'skipped_dup', message: '이미 중복으로 기록된 기사입니다 — 저장하지 않았습니다.' });
+    }
+    if (prior.status === 'skipped_hold') {
+      return done({ ...priorOut, action: 'skipped_hold', message: '보류 기록이 있는 기사라 저장하지 않았습니다.' });
+    }
+    return done({ ...priorOut, action: 'failed_pending_review', message: '이전 처리 실패 기록이 있어 자동으로 다시 저장하지 않습니다(수동 확인).' });
+  }
+
+  // 2) 허브 피드에서 이 기사 1건만 찾는다
+  let feed;
+  try {
+    feed = await fetchHubFeed(cfg, { fetchImpl });
+  } catch (err) {
+    const message =
+      err && err.status === 401 ? '허브 토큰 인증에 실패했습니다.' : err && err.status === 403 ? '허브 피드 접근 권한이 없습니다.' : '허브 피드를 불러오지 못했습니다.';
+    return done({ ...out, action: 'failed', error: str(err && err.message ? err.message : err, 120), message });
+  }
+  const list = Array.isArray(feed.articles) ? feed.articles : [];
+  const article = list.find((a) => str(a && a.source_uid, 300) === uid);
+  if (!article) {
+    return done({ ...out, action: 'not_in_feed', error: 'not_in_feed', message: '허브 피드에 이 기사가 없습니다(이미 처리·보류 제외 또는 피드 조건 밖).' });
+  }
+  const articleId = Number(article.id) || null;
+  const title = str(article.title, 200);
+  Object.assign(out, { hub_article_id: articleId, title });
+
+  const nowMs = Date.parse(ts) || Date.now();
+  // 3) 보류 · 차단(blocked_*) · archived · 엠바고 미해제
+  if (isHoldOrBlockedArticle(article, nowMs)) {
+    return done({ ...out, action: 'skipped_hold', message: '보류·차단·엠바고 미해제 기사라 저장하지 않았습니다.' });
+  }
+  // 4) 첨부·백신 상태 fail-closed — 빈 값 · 미검증 · 미스캔 · 바이러스는 차단
+  if (!isFeedScanAllowed(article)) {
+    return done({ ...out, action: 'skipped_scan', error: 'scan_not_verified', message: '첨부·백신 검증(clean 또는 not_applicable)을 통과하지 못해 차단했습니다(fail-closed).' });
+  }
+  // 5) 활성 매핑 규칙 매칭
+  const rules = listHubSubscriptions(db).filter((r) => r.active);
+  const rule = findMatchingRule(rules, article);
+  if (!rule) return done({ ...out, action: 'unmatched', message: '이 기사에 맞는 활성 수신 규칙이 없어 저장하지 않았습니다.' });
+  out.rule_id = rule.id;
+
+  // 6) 중복 가드 ② external_id(hub:<source_uid>) · ③ 제목 유사(확정 아님 — 중복 후보로 차단)
+  if (db.prepare('SELECT 1 AS x FROM articles WHERE external_id = ? LIMIT 1').get('hub:' + uid)) {
+    return done({ ...out, action: 'duplicate', dedupe: 'external_id', message: '같은 source_uid(external_id)로 저장된 기사가 이미 있어 중복 저장하지 않았습니다.' });
+  }
+  let similar = null;
+  let simScore = 0;
+  for (const r of loadRecentTitles(db)) {
+    const s = titleSimilarityScore(title, r.title);
+    if (s > simScore) { simScore = s; similar = r; }
+  }
+  if (similar && simScore >= HUB_FEED_TITLE_SIMILARITY_THRESHOLD) {
+    try {
+      db.prepare(
+        `INSERT INTO hub_feed_deliveries (tenant_slug, source_uid, hub_article_id, status, article_id, remote_article_id, title, acked, created_at, updated_at)
+         VALUES (?, ?, ?, 'candidate', NULL, ?, ?, 0, ?, ?)`,
+      ).run(cfg.slug, uid, articleId, `title_similar:${similar.id}:${simScore.toFixed(3)}`, title, ts, ts);
+    } catch { /* 이미 있으면 무시 */ }
+    return done({
+      ...out,
+      action: 'title_dup_candidate',
+      dedupe: 'title_similar',
+      existing_article_id: Number(similar.id) || null,
+      score: Number(simScore.toFixed(3)),
+      message: `제목이 유사한 기존 기사 #${similar.id} 가 있어 중복 후보로 차단했습니다(자동 저장 안 함).`,
+    });
+  }
+
+  // 7) 통과 — 등록대기(draft) 1건만 저장 + 시험 플래그 ack
+  try {
+    const draft = createDraftArticleFromHub(db, tenant, article, rule, { now: ts, settings: settings || {} });
+    const res = db
+      .prepare(
+        `INSERT INTO hub_feed_deliveries (tenant_slug, source_uid, hub_article_id, status, article_id, remote_article_id, title, acked, created_at, updated_at)
+         VALUES (?, ?, ?, 'delivered', ?, ?, ?, 0, ?, ?)`,
+      )
+      .run(cfg.slug, uid, articleId, draft.id, String(draft.id), title, ts, ts);
+    const ledgerId = Number(res.lastInsertRowid);
+    out.action = 'delivered';
+    out.delivered = 1;
+    out.ok = true;
+    out.article_id = draft.id;
+    out.message = `등록대기(비공개)로 1건 저장했습니다 — 기사 #${draft.id}`;
+    try {
+      await ackHubFeedRemote(
+        cfg,
+        [
+          {
+            source_uid: uid,
+            hub_article_id: articleId,
+            status: 'delivered',
+            remote_article_id: String(draft.id),
+            ...(str(article.source_sha256, 64).toLowerCase() ? { source_sha256: str(article.source_sha256, 64).toLowerCase() } : {}),
+            ...(str(article.message_id, 512) ? { message_id: str(article.message_id, 512) } : {}),
+            // v15.39: 단건 등록대기 시험 플래그 — 허브 배달 기록에 시험 배달(test_run=1)로 남는다.
+            test: true,
+          },
+        ],
+        { fetchImpl },
+      );
+      db.prepare('UPDATE hub_feed_deliveries SET acked = 1, updated_at = ? WHERE id = ?').run(ts, ledgerId);
+      out.acked = 1;
+    } catch (err) {
+      // 자동 재POST 금지 — acked=0 그대로 두고 기록만 남긴다.
+      out.ack_failed = 1;
+      out.ack_error = str(err && err.message ? err.message : err, 120);
+    }
+    return done(out);
+  } catch (err) {
+    try {
+      db.prepare(
+        `INSERT OR IGNORE INTO hub_feed_deliveries (tenant_slug, source_uid, hub_article_id, status, article_id, remote_article_id, title, acked, created_at, updated_at)
+         VALUES (?, ?, ?, 'failed', NULL, '', ?, 0, ?, ?)`,
+      ).run(cfg.slug, uid, articleId, title, ts, ts);
+    } catch { /* ignore */ }
+    const msg = str(err && err.message ? err.message : err, 160);
+    return done({ ...out, ok: false, action: 'failed', error: msg, message: msg });
+  }
 }
 
 function recordSkipped(db, cfg, article, status, ts, pendingAcks, note = '', ledger = null) {

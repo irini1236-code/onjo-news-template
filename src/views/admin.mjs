@@ -242,8 +242,11 @@ const DESK_FEED_ACTION_LABEL = {
   deliver: '저장 예정 (등록대기 예정)',
   delivered: '등록대기 저장 완료',
   skipped_dup: '중복 차단 (확정)',
+  duplicate: '중복 차단 (확정)',
   title_dup_candidate: '⚠ 중복 후보 (제목 유사) — 수동 확인',
   skipped_hold: '보류 제외',
+  skipped_scan: '첨부·백신 검증 미통과 — 차단 (fail-closed)',
+  not_in_feed: '허브 피드에 없음',
   unmatched: '규칙 매칭 없음',
   failed: '실패 — 수동 확인',
   failed_pending_review: '실패 — 수동 확인 대기',
@@ -260,6 +263,7 @@ function deskFeedSummaryLine(r) {
     `확정 중복 ${nfmt(r.skipped_dup || 0)}건`,
     `중복 후보 ${nfmt(r.title_dup_candidates || 0)}건`,
     `보류 제외 ${nfmt(r.skipped_hold || 0)}건`,
+    `첨부·백신 차단 ${nfmt(r.skipped_scan || 0)}건`,
     `규칙 없음 ${nfmt(r.unmatched || 0)}건`,
     `실패 ${nfmt(r.failed || 0)}건`,
   ];
@@ -268,16 +272,36 @@ function deskFeedSummaryLine(r) {
   return `<div class="desk-feed-summary"><b>${esc(when)}</b> · ${esc(bits.join(' · '))}</div>`;
 }
 
-function deskFeedItemsTable(r) {
+function deskFeedItemsTable(r, csrf = '') {
   const items = (r && Array.isArray(r.items) ? r.items : []).filter((x) => x && x.action && x.action !== 'unmatched');
   if (!items.length) return '';
   const rows = items.slice(0, 20).map((it) => {
     const label = DESK_FEED_ACTION_LABEL[it.action] || it.action;
-    const isWarn = it.action === 'title_dup_candidate' || String(it.action).startsWith('failed');
+    const isWarn = it.action === 'title_dup_candidate' || String(it.action).startsWith('failed') || it.action === 'skipped_scan';
     const meta = [it.dedupe ? '사유: ' + it.dedupe : '', it.score !== undefined ? '유사도 ' + it.score : '', it.existing_article_id ? '기존 기사 #' + it.existing_article_id : '', it.article_id ? '저장 기사 #' + it.article_id : ''].filter(Boolean).join(' · ');
-    return `<tr data-feed-action="${esc(it.action)}"><td>${esc(String(it.title || '').slice(0, 80))}</td><td><span class="desk-feed-act${isWarn ? ' is-warn' : ''}">${esc(label)}</span>${meta ? `<div class="desk-feed-meta">${esc(meta)}</div>` : ''}</td></tr>`;
+    // v15.39: 저장 예정 행마다 [1건 등록대기 시험] — 선택한 source_uid 딱 1건만 비공개 draft 로 저장(스위치 OFF 유지 · CSRF)
+    const testBtn = it.action === 'deliver' && it.source_uid && csrf
+      ? `<form method="post" action="/admin/desk/feed/test-one" class="desk-feed-one" onsubmit="return confirm('이 기사 1건만 등록대기(비공개)로 저장할까요?\\n자동 수신 스위치는 OFF 그대로이며 공개되지 않습니다.')"><input type="hidden" name="_csrf" value="${esc(csrf)}"><input type="hidden" name="source_uid" value="${esc(it.source_uid)}"><button type="submit" class="btn-adm btn-adm-ghost btn-adm-sm desk-feed-one-btn" data-test-one="${esc(it.source_uid)}">1건 등록대기 시험</button></form>`
+      : '';
+    return `<tr data-feed-action="${esc(it.action)}"${it.source_uid ? ` data-source-uid="${esc(it.source_uid)}"` : ''}><td>${esc(String(it.title || '').slice(0, 80))}</td><td><span class="desk-feed-act${isWarn ? ' is-warn' : ''}">${esc(label)}</span>${meta ? `<div class="desk-feed-meta">${esc(meta)}</div>` : ''}${testBtn}</td></tr>`;
   }).join('');
   return `<table class="desk-feed-table" aria-label="자동 수신 미리보기 결과"><thead><tr><th scope="col">기사 제목</th><th scope="col">판정</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+// v15.39: 마지막 [1건 등록대기 시험] 결과 한 줄 — 저장 기사 번호·중복 차단·백신 차단 등
+function deskFeedTestOneLine(t) {
+  if (!t || typeof t !== 'object') return '';
+  const when = String(t.ran_at || '').replace('T', ' ').slice(0, 19);
+  const label = DESK_FEED_ACTION_LABEL[t.action] || t.action || '-';
+  const bits = [];
+  if (t.title) bits.push(String(t.title).slice(0, 80));
+  bits.push(label);
+  if (t.article_id) bits.push('저장 기사 #' + t.article_id + ' (등록대기 · 비공개)');
+  if (t.existing_article_id) bits.push('기존 기사 #' + t.existing_article_id);
+  if (t.source_uid) bits.push('source_uid ' + t.source_uid);
+  if (t.acked) bits.push('허브 보고 완료(시험 플래그)');
+  if (t.ack_failed) bits.push('허브 보고 실패(자동 재전송 안 함 · 수동 확인)');
+  return `<div class="desk-feed-summary"><b>${esc(when)}</b> · ${esc(bits.join(' · '))}${t.message ? `<div class="desk-feed-meta">${esc(t.message)}</div>` : ''}</div>`;
 }
 
 function deskFeedPanel({ csrf, feed }) {
@@ -294,7 +318,12 @@ function deskFeedPanel({ csrf, feed }) {
         <div class="desk-feed-reshead">최근 미리보기 시험 결과 <span class="desk-feed-dry">dry-run · 저장 0건 · ack 0건</span></div>
         ${deskFeedSummaryLine(f.preview)}
         ${Number(f.preview.title_dup_candidates || 0) > 0 ? `<div class="desk-feed-warn">⚠ 중복 후보 ${nfmt(f.preview.title_dup_candidates)}건은 제목만 유사한 건이라 확정 중복이 아닙니다. 자동 저장하지 않았으니 수동으로 확인해 주세요.</div>` : ''}
-        ${deskFeedItemsTable(f.preview)}
+        ${deskFeedItemsTable(f.preview, csrf)}
+      </div>` : '';
+  const testOneBlock = f.testOne ? `
+      <div class="desk-feed-result" id="deskFeedTestOneResult">
+        <div class="desk-feed-reshead">마지막 1건 등록대기 시험 <span class="desk-feed-dry">단건 · 비공개 draft · 자동 수신 스위치 OFF 유지</span></div>
+        ${deskFeedTestOneLine(f.testOne)}
       </div>` : '';
   const lastBlock = f.last ? `
       <div class="desk-feed-result" id="deskFeedLastResult">
@@ -314,6 +343,7 @@ function deskFeedPanel({ csrf, feed }) {
       </div>
       <div class="desk-feed-counts">누적 기록 — 등록대기 저장 <b>${nfmt(c.delivered || 0)}</b> · 확정 중복 <b>${nfmt(c.skipped_dup || 0)}</b> · 중복 후보 <b>${nfmt(c.candidate || 0)}</b> · 보류 제외 <b>${nfmt(c.skipped_hold || 0)}</b> · 실패 <b>${nfmt(c.failed || 0)}</b> · 허브 보고 완료 <b>${nfmt(c.acked || 0)}</b></div>
       ${lastBlock}
+      ${testOneBlock}
       ${previewBlock}
     </div>
   </div>`;
@@ -411,6 +441,8 @@ function deskSubscriptionsPanel({ csrf, desk, feed }) {
     .desk-feed-act{display:inline-block;padding:1px 7px;border-radius:999px;background:#eaf0fb;color:#1e3a8a;font-size:11.5px;font-weight:700}
     .desk-feed-act.is-warn{background:#fef3c7;color:#92400e}
     .desk-feed-meta{font-size:11px;color:#64748b;margin-top:2px}
+    .desk-feed-one{margin:6px 0 0}
+    .desk-feed-one-btn{font-size:12px !important;padding:5px 10px !important}
     @media(max-width:760px){.desk-subs-grid{grid-template-columns:1fr}.desk-subs-table{display:block;overflow-x:auto}.desk-feed-table{display:block;overflow-x:auto}}
   </style>
   <div class="desk-subs" id="deskSubscriptions" data-dry-run="${feed && feed.enabled ? '0' : '1'}">

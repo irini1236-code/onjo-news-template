@@ -137,6 +137,10 @@ function hubArticle(over = {}) {
     photos: [],
     source_sha256: 'a'.repeat(64),
     message_id: '<hub-msg-11@onjo.kr>',
+    // v15.39: 첨부 없는 허브 기사는 scan_status='not_applicable' 로 온다(빈 값은 fail-closed 차단).
+    attachment_count: 0,
+    source_file_name: '',
+    scan_status: 'not_applicable',
     ...over,
   };
 }
