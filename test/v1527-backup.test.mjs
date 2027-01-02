@@ -23,7 +23,9 @@ const workerSrc = read('src/backup-worker.mjs');
 /* ------------------------------ ① 소스 가드 ------------------------------ */
 assert.ok(serverSrc.includes("from './src/backup.mjs'"), 'server.mjs: backup 모듈 import');
 assert.ok(serverSrc.includes('startBackupScheduler('), 'server.mjs: 스케줄러 시작');
-assert.ok(backupSrc.includes('await sqliteBackup(src, tmp)'), 'backup.mjs: node:sqlite backup() 온라인 스냅샷');
+assert.ok(backupSrc.includes('await sqliteBackup(src, tmp, { rate: SNAPSHOT_RATE_PAGES })'), 'backup.mjs: node:sqlite backup() 온라인 스냅샷(rate 4000)');
+assert.ok(backupSrc.includes('Promise.race(inflight)') && backupSrc.includes('uploadConcurrency'), 'backup.mjs: 파트 병렬 업로드');
+assert.ok(backupSrc.includes("'nice', ['-n', '10'"), 'backup.mjs: 워커 nice 우선순위');
 assert.ok(backupSrc.includes("PRAGMA integrity_check"), 'backup.mjs: integrity_check');
 assert.ok(backupSrc.includes('createGzip'), 'backup.mjs: gzip 스트림');
 assert.ok(backupSrc.includes('AWS4-HMAC-SHA256'), 'backup.mjs: SigV4');

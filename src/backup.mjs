@@ -24,6 +24,8 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync, backup as sqliteBackup } from 'node:sqlite';
 
 export const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+// 온라인 스냅샷 1스텝당 복사 페이지 수(SQLite 페이지 4KB → 4000페이지 ≈ 16MB). 클수록 스텝 오버헤드가 적다.
+export const SNAPSHOT_RATE_PAGES = 4000;
 export const BACKUP_DEFAULT_HOUR_KST = 4;
 export const BACKUP_DEFAULT_KEEP_DAYS = 14;
 export const BACKUP_DEFAULT_MIN_KEEP = 3;
@@ -87,9 +89,10 @@ export function backupConfigFromEnv(env = process.env) {
   const bootDelayMs = Math.max(1000, intEnv(env, 'BACKUP_BOOT_DELAY_MS', 60_000));
   const retryMinutes = Math.max(1, intEnv(env, 'BACKUP_RETRY_MINUTES', 15));
   const retryMax = Math.max(0, Number.parseInt(String(env.BACKUP_RETRY_MAX ?? '3'), 10) || 0);
-  const gzipLevel = Math.min(9, Math.max(1, intEnv(env, 'BACKUP_GZIP_LEVEL', 6)));
+  const gzipLevel = Math.min(9, Math.max(1, intEnv(env, 'BACKUP_GZIP_LEVEL', 4)));
   const partBytes = Math.max(64 * 1024, intEnv(env, 'BACKUP_PART_BYTES', BACKUP_DEFAULT_PART_BYTES));
-  return { endpoint, bucket, accessKeyId, secretAccessKey, prefix, keepDays, minKeep, hourKst, bootDelayMs, retryMinutes, retryMax, gzipLevel, partBytes };
+  const uploadConcurrency = Math.min(8, Math.max(1, intEnv(env, 'BACKUP_UPLOAD_CONCURRENCY', 4)));
+  return { endpoint, bucket, accessKeyId, secretAccessKey, prefix, keepDays, minKeep, hourKst, bootDelayMs, retryMinutes, retryMax, gzipLevel, partBytes, uploadConcurrency };
 }
 
 export function backupKey(prefix, site, date, name) {
@@ -249,10 +252,11 @@ async function abortMultipart(cfg, key, uploadId) {
   await s3Fetch(cfg, 'DELETE', key, { query: [['uploadId', uploadId]], timeoutMs: 60_000 });
 }
 
-/** 파일을 gzip 스트림으로 읽어 멀티파트 업로드 — 메모리는 파트 크기(기본 8MB)만 쓴다. sha256 은 압축 스트림 기준. */
-export async function uploadGzFile(cfg, key, filePath, { partBytes = BACKUP_DEFAULT_PART_BYTES, level = 6 } = {}) {
+/** 파일을 gzip 스트림으로 읽어 멀티파트 업로드 — 메모리는 파트 크기(기본 8MB)×동시성(기본 4)만 쓴다. sha256 은 압축 스트림 기준. */
+export async function uploadGzFile(cfg, key, filePath, { partBytes = BACKUP_DEFAULT_PART_BYTES, level = 4, concurrency = 4 } = {}) {
   const uploadId = await createMultipart(cfg, key);
   const parts = [];
+  const inflight = new Set();
   let bufs = [];
   let bufLen = 0;
   let total = 0;
@@ -262,6 +266,12 @@ export async function uploadGzFile(cfg, key, filePath, { partBytes = BACKUP_DEFA
   const gz = zlib.createGzip({ level });
   rs.on('error', (e) => gz.destroy(e));
   rs.pipe(gz);
+  const sendPart = (body) => {
+    partNumber += 1;
+    const n = partNumber;
+    const p = uploadPart(cfg, key, uploadId, n, body).then((etag) => { parts.push({ partNumber: n, etag }); inflight.delete(p); });
+    inflight.add(p);
+  };
   try {
     for await (const chunk of gz) {
       hash.update(chunk);
@@ -269,25 +279,26 @@ export async function uploadGzFile(cfg, key, filePath, { partBytes = BACKUP_DEFA
       bufs.push(chunk);
       bufLen += chunk.length;
       if (bufLen >= partBytes) {
-        partNumber += 1;
         const body = bufs.length === 1 ? bufs[0] : Buffer.concat(bufs, bufLen);
-        parts.push({ partNumber, etag: await uploadPart(cfg, key, uploadId, partNumber, body) });
         bufs = [];
         bufLen = 0;
+        sendPart(body);
+        if (inflight.size >= Math.max(1, concurrency)) await Promise.race(inflight);
       }
     }
     if (bufLen > 0) {
-      partNumber += 1;
       const body = bufs.length === 1 ? bufs[0] : Buffer.concat(bufs, bufLen);
-      parts.push({ partNumber, etag: await uploadPart(cfg, key, uploadId, partNumber, body) });
       bufs = [];
       bufLen = 0;
+      sendPart(body);
     }
-    if (!parts.length) throw new Error('gzip 스트림이 비어 있습니다');
+    if (!partNumber) throw new Error('gzip 스트림이 비어 있습니다');
+    await Promise.all(inflight);
+    parts.sort((a, b) => a.partNumber - b.partNumber);
     await completeMultipart(cfg, key, uploadId, parts);
     return { gzBytes: total, sha256: hash.digest('hex'), parts: parts.length };
   } catch (e) {
-    try { await abortMultipart(cfg, key, uploadId); } catch { /* abort 실패는 원래 오류를 가리지 않는다 */ }
+    try { await Promise.allSettled([...inflight]); await abortMultipart(cfg, key, uploadId); } catch { /* abort 실패는 원래 오류를 가리지 않는다 */ }
     throw e;
   } finally {
     try { rs.destroy(); gz.destroy(); } catch { /* ignore */ }
@@ -379,11 +390,13 @@ export async function runBackupJob({ site, dataDir, dbFiles, cfg, now = new Date
       tmpFiles.push(tmp);
 
       // 1) 온라인 일관 스냅샷 (읽기 전용 연결 → SQLite Online Backup API, 잠금·쓰기 차단 없음)
+      //    rate=4000 페이지(≈16MB)/스텝 — 기본 100 페이지보다 스텝 오버헤드가 40배 적어 2.2GB DB 도 수십 초에 끝난다(스텝 사이 비동기 양보 유지).
       const s0 = Date.now();
       const src = new DatabaseSync(srcPath, { readOnly: true });
-      try { await sqliteBackup(src, tmp); } finally { try { src.close(); } catch { /* ignore */ } }
+      try { await sqliteBackup(src, tmp, { rate: SNAPSHOT_RATE_PAGES }); } finally { try { src.close(); } catch { /* ignore */ } }
       const snapshotMs = Date.now() - s0;
       const snapshotBytes = fs.statSync(tmp).size;
+      log(`[backup] site=${site} ${base} snapshot done ${fmtBytes(snapshotBytes)} in ${(snapshotMs / 1000).toFixed(1)}s`);
 
       // 2) 스냅샷 무결성 검사 + 표별 건수 (라이브 DB 가 아닌 스냅샷 파일을 읽는다)
       const v0 = Date.now();
@@ -401,11 +414,12 @@ export async function runBackupJob({ site, dataDir, dbFiles, cfg, now = new Date
         }
       } finally { try { vdb.close(); } catch { /* ignore */ } }
       const verifyMs = Date.now() - v0;
+      log(`[backup] site=${site} ${base} verify integrity=ok tables=${Object.keys(rowCounts).length} in ${(verifyMs / 1000).toFixed(1)}s`);
 
-      // 3) gzip 스트림 → 비공개 R2 멀티파트 업로드
+      // 3) gzip 스트림 → 비공개 R2 멀티파트 업로드(파트 병렬)
       const gzKey = backupKey(cfg.prefix, site, date, `${base}.gz`);
       const u0 = Date.now();
-      const up = await uploadGzFile(cfg, gzKey, tmp, { partBytes: cfg.partBytes || BACKUP_DEFAULT_PART_BYTES, level: cfg.gzipLevel || 6 });
+      const up = await uploadGzFile(cfg, gzKey, tmp, { partBytes: cfg.partBytes || BACKUP_DEFAULT_PART_BYTES, level: cfg.gzipLevel || 4, concurrency: cfg.uploadConcurrency || 4 });
       const uploadMs = Date.now() - u0;
 
       try { fs.unlinkSync(tmp); } catch { /* ignore */ }
@@ -414,7 +428,7 @@ export async function runBackupJob({ site, dataDir, dbFiles, cfg, now = new Date
         integrity: 'ok', tableCount: Object.keys(rowCounts).length, rowCounts,
         snapshotMs, verifyMs, uploadMs,
       });
-      log(`[backup] site=${site} ${base} snapshot=${snapshotBytes}B integrity=ok ${verifyMs}ms → gz ${fmtBytes(up.gzBytes)} sha256=${up.sha256.slice(0, 12)}… parts=${up.parts} upload=${uploadMs}ms`);
+      log(`[backup] site=${site} upload ${base}.gz ${fmtBytes(up.gzBytes)} sha256=${up.sha256.slice(0, 12)}… parts=${up.parts} in ${(uploadMs / 1000).toFixed(1)}s`);
     }
 
     // 4) manifest (integrity·sha256·건수·소요시간)
@@ -530,14 +544,22 @@ export function startBackupScheduler({ dataDir, site, dbFiles, env = process.env
       }
     };
     if (typeof spawnWorker === 'function') { spawnWorker({ env: childEnv, site: siteName, dataDir, dbFiles: files, onExit }); return; }
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', workerFile], { env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
-    const relay = (buf) => {
-      String(buf).split(/\r?\n/).filter(Boolean).forEach((line) => log(line));
+    // nice -n 10 으로 낮은 우선순위 실행 — 백업 중에도 웹 서버가 먼저 CPU 를 잡는다. nice 가 없는 환경이면 node 직접 실행.
+    const nodeArgs = ['--disable-warning=ExperimentalWarning', workerFile];
+    const launch = (cmd, args, viaNice) => {
+      let settled = false;
+      const child = spawn(cmd, args, { env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+      const relay = (buf) => { String(buf).split(/\r?\n/).filter(Boolean).forEach((line) => log(line)); };
+      if (child.stdout) child.stdout.on('data', relay);
+      if (child.stderr) child.stderr.on('data', relay);
+      child.on('error', (e) => {
+        if (settled) return;
+        if (viaNice && e && e.code === 'ENOENT') { settled = true; log('[backup] nice 없음 → 우선순위 조정 없이 실행'); launch(process.execPath, nodeArgs, false); return; }
+        settled = true; log(`[backup] worker spawn error: ${e && e.message ? e.message : e}`); onExit(1);
+      });
+      child.on('close', (code) => { if (settled) return; settled = true; onExit(code == null ? 1 : code); });
     };
-    if (child.stdout) child.stdout.on('data', relay);
-    if (child.stderr) child.stderr.on('data', relay);
-    child.on('error', (e) => { log(`[backup] worker spawn error: ${e && e.message ? e.message : e}`); onExit(1); });
-    child.on('close', (code) => onExit(code == null ? 1 : code));
+    launch('nice', ['-n', '10', process.execPath, ...nodeArgs], true);
   };
 
   const tick = () => {
