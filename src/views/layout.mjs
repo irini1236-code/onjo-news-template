@@ -168,7 +168,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   const fontsHref = 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap';
   parts.push(`<link rel="stylesheet" href="${fontsHref}" media="print" onload="this.media='all'">`);
   parts.push(`<noscript><link rel="stylesheet" href="${fontsHref}"></noscript>`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=88">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=89">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }

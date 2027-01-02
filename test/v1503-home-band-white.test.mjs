@@ -11,7 +11,7 @@ const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'ut
 
 /* 1) 캐시 버스터 */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=88'), 'layout: style.css?v=88');
+assert.ok(layoutSrc.includes('/assets/style.css?v=89'), 'layout: style.css?v=88');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=76'), 'layout: v76 제거');
 
 const css = read('src/public/style.css');

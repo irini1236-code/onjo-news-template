@@ -130,7 +130,7 @@ assert.ok(plainShorts.includes('data-video-card') && plainShorts.includes('<span
 const dbSrc = read('src/db.mjs');
 assert.ok(dbSrc.includes('VIDEO_PAGE_MODES') && dbSrc.includes('export function videoPageMode') && dbSrc.includes("video_page_mode: 'both'"), 'db: 표시 방식 설정 키·헬퍼');
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=88'), 'style.css?v=88');
+assert.ok(layoutSrc.includes('/assets/style.css?v=89'), 'style.css?v=88');
 assert.ok(layoutSrc.includes("shape = ''") && layoutSrc.includes('data-shorts-card') && layoutSrc.includes('vt-card-shorts'), 'layout: 카드 shape');
 const pagesSrc = read('src/views/pages.mjs');
 for (const m of ['data-video-tabs', '롱폼 (16:9)', '쇼츠 (9:16)', 'vt-grid-shorts', 'data-vt-section-head', 'video-mode-', 'data-vt-grid="wide"', 'data-vt-grid="shorts"']) assert.ok(pagesSrc.includes(m), 'pages: ' + m);
@@ -320,7 +320,12 @@ try {
   assert.equal(shortsCardIds[0], IDS.S1, '쇼츠 섹션 맨 앞 = 최신 쇼츠(S1)');
   assert.ok(shortsCardIds.includes(202) && shortsCardIds.includes(206) && !shortsCardIds.includes(205), '쇼츠 섹션 = 명시 쇼츠 신호 기사만(옛 video 기사 205 제외)');
   assert.ok(shortsGridHtml.includes('vt-card-shorts') && shortsGridHtml.includes('data-video-shape="9:16"'), '쇼츠 = 9:16 세로 카드');
-  assert.ok(!r.html.includes('<nav class="pagination"'), '전체 탭은 페이지 넘김 없이 섹션 앞부분만');
+  // v15.26: 전체 탭도 섹션별 독립 넘김 — 이 픽스처는 롱폼 9건(대표 1 + 그리드 8 → 1쪽뿐, 넘김 없음) · 쇼츠 14건(2쪽, 넘김 있음)
+  assert.ok(!r.html.includes('data-vt-pager="wide"'), 'v15.26: 롱폼이 1쪽뿐이면 전체 탭에 롱폼 넘김 없음');
+  const allShortsPager = (r.html.match(/<div class="vt-sec-pager" data-vt-pager="shorts">[\s\S]*?<\/div>/) || [''])[0];
+  assert.ok(allShortsPager.includes('<nav class="pagination"') && allShortsPager.includes('type=shorts&amp;page=2'), 'v15.26: 전체 탭 쇼츠 섹션 아래 ?type=shorts&page=2 전용 넘김');
+  assert.ok(/pg-num is-active[^>]*>1</.test(allShortsPager), 'v15.26: 쇼츠 넘김 현재 1 활성');
+  assert.equal((r.html.match(/<nav class="pagination"/g) || []).length, 1, 'v15.26: 전체 탭 넘김은 쇼츠 1개만');
   assert.ok(!r.html.includes('class="vt-theater"'), 'classic 스킨에는 시어터 없음(대표 플레이어 vt-feature)');
 
   /* (b) ?type=wide — 롱폼만 · 탭 활성 · 대표 플레이어 + 16:9 그리드 */
@@ -443,7 +448,7 @@ try {
   assert.equal(home.status, 200);
   assert.ok(home.html.includes('data-media-section="video"'), '홈 영상 섹션');
   assert.ok(home.html.includes('video-card is-wide') && !home.html.includes('class="shorts-card"'), 'wide 모드 홈 — 롱폼 카드만');
-  assert.ok(home.html.includes('/assets/style.css?v=88'), 'style.css?v=88');
+  assert.ok(home.html.includes('/assets/style.css?v=89'), 'style.css?v=88');
   // 홈에 쇼츠 기사 제목(S1)은 영상 카드로 나오지 않는다(다른 섹션 일반 기사로는 나올 수 있어 카드 클래스로만 확인)
   assert.ok(!home.html.includes(`data-video-shape="9:16"`), 'wide 모드 홈 — 9:16 쇼츠 카드 0');
 
@@ -496,7 +501,7 @@ try {
   }
 
   /* (i) CSS 제공 */
-  r = await fetch(`${base}/assets/style.css?v=88`);
+  r = await fetch(`${base}/assets/style.css?v=89`);
   const css = await r.text();
   assert.equal(r.status, 200, 'style.css?v=88 200');
   assert.ok(css.includes('.vt-tabs') && css.includes('.vt-grid.vt-grid-shorts') && css.includes('aspect-ratio: 9 / 16') && css.includes('.vt-theater .vt-tabs'), 'v15.00 CSS 제공');

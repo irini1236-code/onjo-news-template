@@ -625,9 +625,9 @@ function renderVideoTemplate(ctx, res, { vcat = null, page = 1, query = null } =
   let p;
   if (mode === 'both' && tab === 'all') {
     // 전체 — 롱폼(16:9) 섹션과 쇼츠(9:16) 섹션을 나눠 보여 준다.
-    // v15.08(확정): ① 1쪽 = 대표 롱폼 1 + 롱폼 4열 × 2줄(8개, wideSlots = 8 → 빈 칸 0) + 쇼츠 큰 1줄 5칸(최대 5개) + 맨 아래 1, 2, 3 … 페이지 넘김.
-    //        ② 페이지 넘김 링크는 롱폼 탭(?type=wide&page=N)으로 이어져 페이지당 12개(4×3)씩 전체를 끝까지 넘겨 본다.
-    //        · 이전(v15.06까지)엔 wideSlots = pageSize-1(11개)이라 4열 마지막 줄 오른쪽이 비었고 totalPages: 1 로 페이지 넘김이 없었다.
+    // v15.08(확정): ① 1쪽 = 대표 롱폼 1 + 롱폼 4열 × 2줄(8개, wideSlots = 8 → 빈 칸 0) + 쇼츠 큰 1줄 5칸(최대 5개).
+    // v15.26: ② 섹션마다 독립 페이지 넘김 — 롱폼 그리드 아래 ?type=wide&page=N · 쇼츠 그리드 아래 ?type=shorts&page=N.
+    //        · wideTotalPages(대표 1 제외 그리드 12건/쪽) · shortsTotalPages(쇼츠 12건/쪽)를 각 섹션 넘김에 넘긴다(2쪽 이상일 때만 표시).
     const wideTotal = counts.wide;
     const wideSlots = 8;
     const wideFeaturedCandidate = wideTotal > 0 ? (store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, shape: 'wide', limit: pageSize + 6 }).find(isPlayableVideo) || null) : null;
@@ -648,7 +648,8 @@ function renderVideoTemplate(ctx, res, { vcat = null, page = 1, query = null } =
       }) : [];
     }
     const shortsArticles = (onFirst && counts.shorts > 0) ? store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_video', ...scope, shape: 'shorts', limit: 5 }) : [];
-    p = { ...view, wideFeatured, wideArticles, shortsArticles, total: counts.all, page, totalPages };
+    const shortsTotalPages = Math.max(1, Math.ceil(counts.shorts / pageSize));
+    p = { ...view, wideFeatured, wideArticles, shortsArticles, total: counts.all, page, totalPages, wideTotalPages: totalPages, shortsTotalPages };
   } else if (tab === 'wide') {
     // 롱폼(16:9)만 — 기존과 같은 구성(대표 플레이어 1 + 16:9 카드 그리드 페이지당 12건), 범위만 롱폼으로 좁힌다.
     const total = counts.wide;

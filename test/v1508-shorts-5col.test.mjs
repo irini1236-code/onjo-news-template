@@ -24,7 +24,7 @@ const hasModules = fs.existsSync(new URL('../src/home-modules.mjs', import.meta.
  * 1) 소스 · CSS 가드
  * ============================================================ */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=88'), 'layout: style.css?v=88');
+assert.ok(layoutSrc.includes('/assets/style.css?v=89'), 'layout: style.css?v=88');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=80'), 'layout: v80 제거');
 const css = read('src/public/style.css');
 assert.ok(css.includes('통합 다크 영상판 — 롱폼 바로 아래 쇼츠 5열 확장 (v15.08'), 'CSS: v15.08 블록 표시');
@@ -150,9 +150,9 @@ const getPage = async (urlPath) => {
 try {
   let r = await getPage('/');
   assert.equal(r.status, 200, 'home 200');
-  assert.ok(r.html.includes('/assets/style.css?v=88'), 'home: style.css?v=88');
+  assert.ok(r.html.includes('/assets/style.css?v=89'), 'home: style.css?v=88');
   // 서버가 내보내는 style.css 에도 5칸 확장 규칙이 그대로 실린다
-  r = await fetch(`${base}/assets/style.css?v=88`);
+  r = await fetch(`${base}/assets/style.css?v=89`);
   assert.equal(r.status, 200, 'style.css 200');
   const served = await r.text();
   assert.ok(served.includes('> .feed-shorts .shorts-row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }'), '서빙 CSS: 5칸 확장 규칙');
@@ -192,7 +192,19 @@ try {
   const s1Cards = [...shortsGridP1.matchAll(/data-shorts-card data-video-shape="9:16" data-article-id="(\d+)"/g)].map((m) => Number(m[1]));
   assert.equal(s1Cards.length, 5, '전체 탭 1쪽 쇼츠 섹션 = 최신 5건(큰 1줄 5칸)');
   assert.ok(r.html.includes('class="vt-grid vt-grid-shorts"'), '쇼츠 그리드 클래스');
-  assert.ok(!r.html.includes('<nav class="pagination"'), 'v15.24: 전체 탭 하단 페이지 넘김 없음');
+  // v15.26: 전체 탭 — 롱폼 섹션 바로 아래 롱폼 전용 넘김(?type=wide) · 쇼츠 섹션 바로 아래 쇼츠 전용 넘김(?type=shorts)
+  const wideSecStart = r.html.indexOf('data-vt-section-head="wide"');
+  const shortsSecStart = r.html.indexOf('data-vt-section-head="shorts"');
+  const widePagerPos = r.html.indexOf('data-vt-pager="wide"');
+  const shortsPagerPos = r.html.indexOf('data-vt-pager="shorts"');
+  assert.ok(wideSecStart >= 0 && wideSecStart < widePagerPos && widePagerPos < shortsSecStart, 'v15.26: 롱폼 섹션 안 그리드 아래에 롱폼 넘김');
+  assert.ok(shortsSecStart < shortsPagerPos, 'v15.26: 쇼츠 섹션 아래에 쇼츠 넘김');
+  const widePagerHtml = r.html.slice(widePagerPos, r.html.indexOf('</div>', widePagerPos));
+  const shortsPagerHtml = r.html.slice(shortsPagerPos, r.html.indexOf('</div>', shortsPagerPos));
+  assert.ok(widePagerHtml.includes('<nav class="pagination"') && widePagerHtml.includes('type=wide&amp;page=2'), 'v15.26: 롱폼 넘김 → ?type=wide&page=2');
+  assert.ok(shortsPagerHtml.includes('<nav class="pagination"') && shortsPagerHtml.includes('type=shorts&amp;page=2'), 'v15.26: 쇼츠 넘김 → ?type=shorts&page=2');
+  assert.ok(/pg-num is-active[^>]*>1</.test(widePagerHtml) && /pg-num is-active[^>]*>1</.test(shortsPagerHtml), 'v15.26: 두 넘김 모두 현재 1 활성');
+  assert.equal((r.html.match(/<nav class="pagination"/g) || []).length, 2, 'v15.26: 전체 탭에 독립 넘김 2개(롱폼 2쪽 · 쇼츠 2쪽)');
   assert.ok(r.html.includes('href="/category/video?type=wide"') && r.html.includes('href="/category/video?type=shorts"'), '전체 탭: 섹션 전체 보기 링크');
   assert.ok(r.html.includes('롱폼 전체 보기') && r.html.includes('쇼츠 전체 보기'), '전체 탭: 롱폼/쇼츠 전체 보기 단추 라벨');
   r = await getPage('/category/video?type=wide&page=2');
@@ -205,7 +217,8 @@ try {
   assert.equal(r.status, 200, '/category/video?page=2 200');
   assert.equal([...r.html.matchAll(/data-video-card data-video-shape="16:9" data-article-id="(\d+)"/g)].length, 1, '전체 탭 2쪽(직접 주소)도 롱폼 이어서 1건');
   assert.ok(!r.html.includes('data-vt-grid="shorts"'), '전체 탭 2쪽에는 쇼츠 섹션 없음');
-  assert.ok(!r.html.includes('<nav class="pagination"'), 'v15.24: 전체 탭 2쪽(직접 주소)에도 페이지 넘김 없음');
+  assert.ok(r.html.includes('data-vt-pager="wide"') && !r.html.includes('data-vt-pager="shorts"'), 'v15.26: 전체 탭 2쪽(직접 주소)은 롱폼 넘김만(쇼츠 섹션 없음)');
+  assert.ok(/pg-num is-active[^>]*>2</.test(r.html), 'v15.26: 전체 탭 2쪽 롱폼 넘김 현재 2 표시');
   r = await getPage('/category/video?type=wide');
   assert.equal([...r.html.matchAll(/data-video-card data-video-shape="16:9" data-article-id="(\d+)"/g)].length, 12, 'wide 탭 1쪽 = 12개(4×3)');
   assert.ok(r.html.includes('href="/category/video?type=wide&amp;page=2"') || r.html.includes('href="/category/video?type=wide&page=2"'), 'wide 탭 1쪽 → 2쪽 링크');

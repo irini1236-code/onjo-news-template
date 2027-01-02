@@ -31,8 +31,9 @@ assert.ok(pagesSrc.includes("moreLabel: '쇼츠 전체 보기'"), 'pages: 쇼츠
 assert.ok(pagesSrc.includes('videoSectionHead({ key, title, count, href, moreLabel ='), 'pages: 섹션 머리글 moreLabel 인자');
 assert.ok(pagesSrc.includes("const pagQuery = (mode === 'both' && (tab === 'wide' || tab === 'shorts')) ? { type: tab } : {};"), 'pages: 페이지 넘김은 wide/shorts 탭만 · 각 탭 type 유지');
 const allBranch = pagesSrc.slice(pagesSrc.indexOf('const listBody = (theaterGridClass, withSummary) => (isAll'), pagesSrc.indexOf(": tab === 'wide'"));
-assert.ok(allBranch.includes("${emptyAll ? emptyBox : ''}`.trim()"), 'pages: 전체 탭 분기에 pager 없음');
-assert.ok(!allBranch.includes('${pager}'), 'pages: 전체 탭 분기에 ${pager} 없음');
+assert.ok(allBranch.includes("${emptyAll ? emptyBox : ''}`.trim()"), 'pages: 전체 탭 분리 종결 유지');
+assert.ok(!allBranch.includes('${pager}'), 'pages: 전체 탭은 공용 ${pager} 대신 섹션별 넘김 사용');
+assert.ok(allBranch.includes('${wideGrid(theaterGridClass, withSummary)}${widePager}') && allBranch.includes('${shortsGrid()}${shortsPager}'), 'pages: v15.26 섹션 그리드 바로 아래 각 전용 넘김');
 const wideBranch = pagesSrc.slice(pagesSrc.indexOf(": tab === 'wide'"), pagesSrc.indexOf('const wideFeature ='));
 assert.equal((wideBranch.match(/\$\{pager\}/g) || []).length, 2, 'pages: wide·shorts 탭 분기에는 ${pager} 유지');
 const css = read('src/public/style.css');
@@ -130,7 +131,9 @@ try {
   r = await getPage('/category/video');
   assert.equal(r.status, 200, '/category/video 200');
   assert.ok(r.html.includes('video-tab-all'), 'body: video-tab-all');
-  assert.ok(!r.html.includes('<nav class="pagination"'), 'v15.24: 전체 탭 하단 페이지 넘김 없음');
+  // v15.26: 전체 탭 — 섹션별 독립 페이지 넘김 2개(롱폼 ?type=wide&page=N · 쇼츠 ?type=shorts&page=N)
+  assert.equal((r.html.match(/<nav class="pagination"/g) || []).length, 2, 'v15.26: 전체 탭에 롱폼·쇼츠 독립 넘김 2개');
+  assert.ok(r.html.includes('data-vt-pager="wide"') && r.html.includes('data-vt-pager="shorts"'), 'v15.26: data-vt-pager wide·shorts');
   const wideHeadStart = r.html.indexOf('data-vt-section-head="wide"');
   const wideHeadHtml = r.html.slice(wideHeadStart, r.html.indexOf('</header>', wideHeadStart));
   assert.ok(wideHeadHtml.includes('롱폼 전체 보기') && !wideHeadHtml.includes('쇼츠 전체 보기'), '롱폼 섹션 머리글: 롱폼 전체 보기');
@@ -140,8 +143,9 @@ try {
   assert.ok(shortsHeadHtml.includes('쇼츠 전체 보기') && !shortsHeadHtml.includes('롱폼 전체 보기'), '쇼츠 섹션 머리글: 쇼츠 전체 보기');
   assert.ok(shortsHeadHtml.includes(`href="/category/video?type=shorts"`), '쇼츠 전체 보기 → ?type=shorts');
   assert.ok(r.html.includes('data-vt-grid="wide"') && r.html.includes('data-vt-grid="shorts"'), '전체 탭: 롱폼·쇼츠 두 섹션');
-  // 전체 탭에는 예전의 ?type=wide&page=N 넘김 링크가 없다
-  assert.ok(!r.html.includes('type=wide&amp;page=2') && !r.html.includes('type=wide&page=2'), '전체 탭에 ?type=wide&page=2 링크 없음');
+  // v15.26: 전체 탭에도 각 섹션 전용 ?type=wide&page=2 · ?type=shorts&page=2 링크가 붙는다
+  assert.ok(r.html.includes('type=wide&amp;page=2') || r.html.includes('type=wide&page=2'), '전체 탭: 롱폼 전용 ?type=wide&page=2 링크');
+  assert.ok(r.html.includes('type=shorts&amp;page=2') || r.html.includes('type=shorts&page=2'), '전체 탭: 쇼츠 전용 ?type=shorts&page=2 링크');
 
   // 롱폼 탭 — 전용 페이지 넘김 유지 · 2쪽 넘겨도 쇼츠 없음
   r = await getPage('/category/video?type=wide');

@@ -397,7 +397,7 @@ function videoSectionHead({ key, title, count, href, moreLabel = '전체보기' 
 
 export function renderVideoListPage(p) {
   const { settings, categories, category = null, wideFeatured = null, wideArticles = [], shortsArticles = [],
-    counts: rawCounts = null, total = 0, page = 1, totalPages = 1, mode = 'both', tab = 'all',
+    counts: rawCounts = null, total = 0, page = 1, totalPages = 1, wideTotalPages = null, shortsTotalPages = null, mode = 'both', tab = 'all',
     rankingList, sideSections = [], banners, tickerItems, lastEdited, viewer = null } = p;
   const label = category ? category.name : '영상';
   // 영상 카테고리(굿뉴스TV 등) 화면은 /category/{slug}, 카테고리 미지정이면 /videos 가 자기 주소다.
@@ -440,13 +440,24 @@ export function renderVideoListPage(p) {
   const wideHead = videoSectionHead({ key: 'wide', title: '롱폼 (16:9)', count: counts.wide, href: `${basePath}?type=wide`, moreLabel: '롱폼 전체 보기' });
   const shortsHead = videoSectionHead({ key: 'shorts', title: '쇼츠 (9:16)', count: counts.shorts, href: `${basePath}?type=shorts`, moreLabel: '쇼츠 전체 보기' });
   const pager = pagination({ basePath, query: pagQuery, page, totalPages });
+  // v15.26: 전체 탭 — 롱폼·쇼츠 섹션 각각의 독립 페이지 넘김.
+  //   롱폼 그리드 바로 아래 1 2 3 … (→ ?type=wide&page=N) · 쇼츠 그리드 바로 아래 1 2 3 … (→ ?type=shorts&page=N).
+  //   각 비율의 페이지 수가 2 이상일 때만 붙이고(한 쪽뿐이면 감춤), 섹션 머리글의 '롱폼/쇼츠 전체 보기 ›' 단추는 그대로 둔다.
+  const widePagerTotal = Number(wideTotalPages) || (isAll ? totalPages : 1);
+  const shortsPagerTotal = Number(shortsTotalPages) || Math.max(1, Math.ceil(counts.shorts / 12));
+  const widePager = (isAll && widePagerTotal > 1)
+    ? `<div class="vt-sec-pager" data-vt-pager="wide">${pagination({ basePath, query: { type: 'wide' }, page, totalPages: widePagerTotal })}</div>`
+    : '';
+  const shortsPager = (isAll && shortsPagerTotal > 1)
+    ? `<div class="vt-sec-pager" data-vt-pager="shorts">${pagination({ basePath, query: { type: 'shorts' }, page: 1, totalPages: shortsPagerTotal })}</div>`
+    : '';
   // 목록 본문 — 전체 탭이면 비율별 섹션(롱폼 → 쇼츠)으로 나눠 보여 주고, wide/shorts 탭이면 그 비율 기사만 + 페이지 넘김.
-  // v15.24: 전체 탭에는 페이지 넘김을 붙이지 않는다 — 비율별 '전체 보기 ›' 단추로 각 탭에 들어간 뒤 넘긴다.
+  // v15.26: 전체 탭은 섹션마다 제자리 페이지 넘김(widePager · shortsPager)을 쓰고, wide/shorts 탭은 기존 pager 그대로.
   const listBody = (theaterGridClass, withSummary) => (isAll
     ? `${showWide ? `${wideHead}
-          ${wideGrid(theaterGridClass, withSummary)}` : ''}
+          ${wideGrid(theaterGridClass, withSummary)}${widePager}` : ''}
           ${showShorts ? `${shortsHead}
-          ${shortsGrid()}` : ''}
+          ${shortsGrid()}${shortsPager}` : ''}
           ${emptyAll ? emptyBox : ''}`.trim()
     : tab === 'wide'
       ? `${wideGrid(theaterGridClass, withSummary)}${(wideArticles.length || wideFeatured) ? '' : emptyBox}${pager}`

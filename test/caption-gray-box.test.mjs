@@ -9,7 +9,7 @@ const css = read('src/public/style.css');
 const layout = read('src/views/layout.mjs');
 
 /* 1) 캐시 버스터 1 올림 */
-assert.ok(layout.includes('/assets/style.css?v=88'));
+assert.ok(layout.includes('/assets/style.css?v=89'));
 assert.ok(!layout.includes('/assets/style.css?v=62'));
 
 /* 2) v14.65 블록 — 연회색 바탕 · 작은 글씨 · 사진 폭에 맞춘 캡션 바 */

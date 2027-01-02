@@ -16,7 +16,7 @@ const appJs = read('src/public/app.js');
 /* ============================================================
  * 1) 버전 · CSS 가드
  * ============================================================ */
-assert.ok(layoutSrc.includes('/assets/style.css?v=88'), 'layout: style.css?v=88');
+assert.ok(layoutSrc.includes('/assets/style.css?v=89'), 'layout: style.css?v=88');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=81'), 'layout: v81 제거');
 assert.ok(css.includes('v15.10 — ① 홈 히어로 세로·정사각형 사진 자동 감지'), 'CSS: v15.10 블록');
 

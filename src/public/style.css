@@ -3705,3 +3705,16 @@ body.page-search main.listing-page { background: #fff; padding: 24px 0 72px; } /
 /* ② 굿뉴스365(D타입) 홈 '| 현장n이슈' — 2단 밴드 왼쪽 대표 큰 카드: 16:9 사진 + 제목 한 줄 */
 .home-feed .home-band-main .feed-cat-grid .feed-card.is-lead .feed-card-thumb { aspect-ratio: 16 / 9; }
 .home-feed .home-band-main .feed-cat-grid .feed-card.is-lead .feed-card-title { display: block; -webkit-line-clamp: unset; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ==========================================================================
+   v15.26 — /category/video '전체' 탭: 롱폼·쇼츠 섹션 각각의 독립 페이지 넘김
+   · 롱폼 그리드 바로 아래 1 2 3 … (→ ?type=wide&page=N) · 쇼츠 그리드 바로 아래 1 2 3 … (→ ?type=shorts&page=N)
+   · 섹션 '롱폼 전체 보기 ›' · '쇼츠 전체 보기 ›' 단추와 wide/shorts 탭의 전용 넘김은 그대로
+   ========================================================================== */
+.video-list-page .vt-sec-pager { margin-top: 28px; }
+.video-list-page .vt-sec-pager .pagination { margin-top: 0; }
+.video-list-page .vt-sec-pager + .vt-sec-head { margin-top: 40px; }
+@media (max-width: 680px) {
+  .video-list-page .vt-sec-pager { margin-top: 20px; }
+  .video-list-page .vt-sec-pager + .vt-sec-head { margin-top: 28px; }
+}

@@ -61,7 +61,7 @@ assert.ok(defaults.some((m) => m.type === 'video_theater'), '기본 배치(defau
  * 2) 소스 · CSS 가드
  * ============================================================ */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=88'), 'layout: style.css?v=88');
+assert.ok(layoutSrc.includes('/assets/style.css?v=89'), 'layout: style.css?v=88');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=77'), 'layout: v77 제거');
 assert.ok(layoutSrc.includes('export function videoShapeOf'), 'layout: videoShapeOf (SQL 규칙과 같은 비율 판별)');
 const css = read('src/public/style.css');
@@ -216,7 +216,7 @@ try {
   assert.equal(r.status, 200, 'feed home 200');
   let html = r.html;
   assert.ok(html.includes('class="home home-feed"'), 'D타입 피드 홈');
-  assert.ok(html.includes('/assets/style.css?v=88'), 'style.css?v=88');
+  assert.ok(html.includes('/assets/style.css?v=89'), 'style.css?v=88');
   const atWide = html.indexOf('data-home-module="video_wide"');
   const atShorts = html.indexOf('data-home-module="video_shorts"');
   assert.ok(atWide > 0 && atShorts > atWide, `모듈 순서: 롱폼(${atWide}) → 쇼츠(${atShorts})`);
