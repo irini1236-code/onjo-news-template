@@ -191,7 +191,8 @@ export function scheduleHomeRebuild(tenant, cacheKey) {
   const mobile = /\|m$/.test(cacheKey);
   const token = { startedAt: Date.now(), attempts: 0 };
   HOME_REBUILDING.set(cacheKey, token);
-  setImmediate(() => {
+  // STALE 응답 본문이 소켓으로 빠져나간 뒤에 재빌드를 시작한다(재빌드 동기 쿼리가 응답 전송을 붙잡지 않게 25ms 양보).
+  const kick = setTimeout(() => {
     let retry = false;
     let retryDelay = 0;
     try {
@@ -227,7 +228,8 @@ export function scheduleHomeRebuild(tenant, cacheKey) {
         if (t && typeof t.unref === 'function') t.unref();
       }
     }
-  });
+  }, 25);
+  if (kick && typeof kick.unref === 'function') kick.unref();
   return true;
 }
 
