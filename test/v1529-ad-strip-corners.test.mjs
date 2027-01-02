@@ -15,7 +15,7 @@ assert.ok(css.lastIndexOf(corners) > css.indexOf('.ad-strip.is-3col .ad-item { w
 assert.ok(css.includes('.ad-strip.is-3col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; align-items: center; justify-items: stretch; }'), 'is-3col 3열 그리드 유지');
 assert.ok(css.includes('.ad-strip.is-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; align-items: center; justify-items: stretch; }'), 'is-2col 2열 그리드 유지');
 
-assert.ok(layoutSrc.includes('/assets/style.css?v=90'), 'layout: style.css?v=90');
+assert.ok(layoutSrc.includes('/assets/style.css?v=91'), 'layout: style.css?v=91');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=89'), 'layout: v89 제거');
 
-console.log('PASS v15.29 템플릿 공통 ad-strip 둥근 모서리 6px 통일 · style.css?v=90');
+console.log('PASS v15.29 템플릿 공통 ad-strip 둥근 모서리 6px 통일 · style.css?v=91');

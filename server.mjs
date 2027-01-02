@@ -275,6 +275,12 @@ async function handle(req, res) {
     if (method === 'GET') return api.listBanners(ctx, res);
     return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
   }
+  // v15.38: 애드센스 표준 배치 규격 — 고객사 pub-id·슬롯 ID만으로 표준 6종 자동 배치
+  if (decoded === '/api/onjo/adsense-standard') {
+    if (method === 'POST') return api.applyAdsenseStandard(ctx, res);
+    if (method === 'GET') return api.getAdsenseStandard(ctx, res);
+    return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+  }
   // v14.56: 온조 본사 동기화 — 현직 기자·관리자 계정 목록(X-API-Key 필수)
   if (decoded === '/api/onjo/reporters') {
     if (method === 'GET' || method === 'HEAD') return api.listReporters(ctx, res);

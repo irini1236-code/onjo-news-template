@@ -14,6 +14,7 @@ import { MEDIA_CATEGORIES, MEDIA_AUTO_PRIORITY, normalizeMediaCategory, normaliz
 import { BANNER_POSITIONS, EFFECTIVE_TIME_SQL, VISIBLE_SQL, isPhantomRoot, getAllSettings, initialViews } from '../db.mjs'; // v14.89: initialViews(신규 기사 초기 조회수)
 import * as store from '../store.mjs';
 import { clearHomeCache } from '../home-cache.mjs';
+import { ADSENSE_STANDARD_VERSION, ADSENSE_STANDARD_RULES, ADSENSE_STANDARD_SLOTS, syncStandardAdsenseBanners } from '../adsense-standard.mjs'; // v15.38: 애드센스 표준 배치 규격
 import { liveView, triggerLiveEndedCheck } from '../live.mjs'; // v14.99: 🔴 LIVE 생중계 상태 API
 // v14.85: 포털 제휴 — 기사 공개·수정·삭제 뒤 뉴스랭키 전송(환경변수 NEWSRANKEY_KEY 있을 때만 · 응답은 막지 않음)
 import { notifyArticleChanged } from '../syndication.mjs';
@@ -1015,6 +1016,7 @@ function normPosition(v) {
     home_bottom: 'home_bottom', main_bottom: 'home_bottom', '메인하단': 'home_bottom', // v14.44
     article_mid: 'article_mid', mid: 'article_mid', '본문중간': 'article_mid',
     article_bottom: 'article_bottom', bottom: 'article_bottom', '기사하단': 'article_bottom',
+    list_bottom: 'list_bottom', listbottom: 'list_bottom', '목록하단': 'list_bottom',
     popup: 'popup', '팝업': 'popup', '메인팝업': 'popup', '메인 팝업': 'popup', modal: 'popup',
     wing_left: 'wing_left', left_wing: 'wing_left', '좌측날개': 'wing_left', '좌측 날개': 'wing_left',
     wing_right: 'wing_right', right_wing: 'wing_right', '우측날개': 'wing_right', '우측 날개': 'wing_right',
@@ -1113,6 +1115,33 @@ export function listBanners(ctx, res) {
   if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
   const rows = store.allBanners(ctx.db);
   sendJson(res, 200, { ok: true, banners: rows.map((b) => ({ id: b.id, title: b.title, position: b.position, media_type: b.media_type, ad_type: b.ad_type || 'image', ad_slot: b.ad_slot || '', ad_width: Number(b.ad_width) || 0, ad_height: Number(b.ad_height) || 0, ad_format: b.ad_format || '', device: b.device || 'all', image: b.image, link_url: b.link_url, notice_body: b.notice_body || '', notice_image: b.notice_image || '', notice_url: (!b.link_url && (String(b.notice_body || '').trim() || b.notice_image)) ? `/banner/${b.id}` : null, starts_at: b.starts_at, ends_at: b.ends_at, active: !!b.active, sort: b.sort })) });
+}
+
+/* ---------------------------------- v15.38: 애드센스 표준 배치 규격 ---------------------------------- */
+
+/** GET /api/onjo/adsense-standard — 표준 슬롯 6종 규격과 이 사이트에 적용된 표준 배치 현황 */
+export function getAdsenseStandard(ctx, res) {
+  if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
+  const applied = store.allBanners(ctx.db).filter((b) => String(b.title || '').startsWith('[온조 표준] '));
+  sendJson(res, 200, {
+    ok: true, version: ADSENSE_STANDARD_VERSION, rules: ADSENSE_STANDARD_RULES, slots: ADSENSE_STANDARD_SLOTS,
+    applied: applied.map((b) => ({ id: b.id, title: b.title, position: b.position, ad_slot: b.ad_slot, ad_width: Number(b.ad_width) || 0, ad_height: Number(b.ad_height) || 0, device: b.device || 'all', active: !!b.active, sort: b.sort })),
+  });
+}
+
+/** POST /api/onjo/adsense-standard — { slots: { home_mid_wide:{pc,mobile}, … } } 로 표준 배치 자동 반영(멱등) */
+export async function applyAdsenseStandard(ctx, res) {
+  if (!authorized(ctx)) return apiError(res, 401, 'unauthorized', 'API 키가 필요합니다.');
+  let body;
+  try { body = await parseRequest(ctx.req, 64 * 1024); } catch (e) { return apiError(res, e.status || 400, 'bad_request', '요청 본문을 읽을 수 없습니다.'); }
+  let slots = null;
+  if (body.json && body.json.slots && typeof body.json.slots === 'object') slots = body.json.slots;
+  else if (body.fields && body.fields.slots) { try { slots = JSON.parse(body.fields.slots); } catch { slots = null; } }
+  if (!slots || typeof slots !== 'object' || Array.isArray(slots)) return apiError(res, 400, 'invalid_slots', 'slots(JSON 객체)가 필요합니다. 예: {"slots":{"article_mid":{"pc":"1111111111","mobile":"2222222222"}}}');
+  let r;
+  try { r = syncStandardAdsenseBanners(ctx.db, slots); } catch (e) { return apiError(res, 400, 'invalid_adsense_standard', e.message); }
+  clearHomeCache(ctx.tenant && ctx.tenant.slug);
+  sendJson(res, 200, { ok: true, version: r.version, count: r.count, created: r.created, updated: r.updated, unchanged: r.unchanged });
 }
 
 /* ---------------------------------- 네티즌 의견 (article comments) ---------------------------------- */

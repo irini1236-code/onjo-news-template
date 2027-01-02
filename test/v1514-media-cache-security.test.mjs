@@ -360,7 +360,7 @@ try {
   assert.equal(loginPageRes.status, 200, '/admin/login 200');
   assert.ok(loginPageRes.headers.get('content-security-policy')?.includes("frame-ancestors 'self'"), '/admin/login 에도 CSP');
   assert.equal(loginPageRes.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains', '/admin/login HSTS');
-  const assetRes = await fetch(`${base}/assets/style.css?v=90`, { headers: { 'x-forwarded-proto': 'https' } });
+  const assetRes = await fetch(`${base}/assets/style.css?v=91`, { headers: { 'x-forwarded-proto': 'https' } });
   await assetRes.text();
   assert.equal(assetRes.headers.get('x-content-type-options'), 'nosniff', '정적 자산에도 nosniff');
   assert.equal(assetRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin', '정적 자산에도 Referrer-Policy');

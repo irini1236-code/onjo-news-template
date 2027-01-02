@@ -23,7 +23,7 @@ const repoRoot = fileURLToPath(new URL('../', import.meta.url));
  * ============================================================ */
 const layout = read('src/views/layout.mjs');
 const sv = Number((/\/assets\/style\.css\?v=(\d+)/.exec(layout) || [])[1] || 0);
-assert.ok(sv >= 89, 'layout: style.css?v=90 이상 (현재 ' + sv + ')');
+assert.ok(sv >= 89, 'layout: style.css?v=91 이상 (현재 ' + sv + ')');
 const pagesSrc = read('src/views/pages.mjs');
 const readerSrc = read('src/routes/reader.mjs');
 assert.ok(pagesSrc.includes('data-vt-pager="wide"') && pagesSrc.includes('data-vt-pager="shorts"'), 'pages: 섹션별 넘김 래퍼 data-vt-pager');

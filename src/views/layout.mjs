@@ -168,7 +168,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   const fontsHref = 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap';
   parts.push(`<link rel="stylesheet" href="${fontsHref}" media="print" onload="this.media='all'">`);
   parts.push(`<noscript><link rel="stylesheet" href="${fontsHref}"></noscript>`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=90">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=91">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -624,6 +624,15 @@ export function adsenseExactSizeClass(b) {
   return `onjo_ad_${id || ('s' + slot)}`;
 }
 
+/** v15.38: 728px 을 넘는 큰 고정 크기(예 970×90) 광고 — 컨테이너 폭(광고폭 + 좌우 24px 여백)이 넉넉한 화면에서만 노출한다. */
+export function adsenseWideUnit(b) {
+  const fmt = String((b && b.ad_format) || '').trim().toLowerCase();
+  if (fmt === 'auto' || fmt === 'fluid') return false;
+  const w = Math.max(0, Math.min(2000, parseInt(b && b.ad_width, 10) || 0));
+  const h = Math.max(0, Math.min(2000, parseInt(b && b.ad_height, 10) || 0));
+  return w > 728 && h > 0;
+}
+
 /**
  * v14.44: AdSense 수동 단위 <ins> + push 스크립트.
  *  · 게시자 ID(banners.__client ← 설정 adsense_client_id)와 data-ad-slot(숫자 6~20자리)이 모두 있어야 그린다.
@@ -658,6 +667,15 @@ export function adsenseUnitHtml(b, client) {
       + `@media (min-width:800px){.${cls}{width:728px;height:90px}}`;
     return `<style>${css}</style><ins class="adsbygoogle ${cls}" style="display:block" data-ad-client="${esc(c)}" data-ad-slot="${slot}"></ins>${push}`;
   }
+  // v15.38: 970×90 같은 큰 PC 리더보드 — .container 좌우 여백 24px×2 를 뺀 컨테이너 폭이 광고폭 이상인 화면에서만 보인다.
+  //   좁은 PC 창·태블릿에서 970px 광고가 가로로 넘치지 않게 그 화면 폭부터만 display 를 켠다.
+  if (adsenseWideUnit(b)) {
+    const cls = adsenseExactSizeClass(b);
+    const box = `${cls}_box`;
+    const bp = w + 48;
+    const css = `.ad-item.${box}{display:none}@media (min-width:${bp}px){.ad-item.${box}{display:flex}.${cls}{display:inline-block;width:${w}px;height:${h}px}}`;
+    return `<style>${css}</style><ins class="adsbygoogle ${cls}" data-ad-client="${esc(c)}" data-ad-slot="${slot}"></ins>${push}`;
+  }
   return `<ins class="adsbygoogle" style="display:inline-block;width:${w}px;height:${h}px" data-ad-client="${esc(c)}" data-ad-slot="${slot}"></ins>${push}`;
 }
 
@@ -683,8 +701,9 @@ function bannerItemHtml(b, banners) {
   const dv = bannerDeviceOf(b);
   const dev = dv === 'all' ? '' : ` ad-dev-${dv}`;
   const link = ad ? null : bannerLink(b);
+  const wideBox = ad && adsenseWideUnit(b) ? ` ${adsenseExactSizeClass(b)}_box` : '';
   const cls = ad
-    ? `ad-item ad-adsense${dev}${b.ad_format === 'auto' ? ' ad-adsense-auto' : ''}`
+    ? `ad-item ad-adsense${dev}${b.ad_format === 'auto' ? ' ad-adsense-auto' : ''}${wideBox}`
     : `ad-item${dev}${b.media_type === 'video' ? ' ad-video' : ''}${link && link.notice ? ' ad-notice' : ''}`;
   return `<div class="${cls}" data-banner-id="${Number(b.id) || 0}" data-device="${dv}"${ad ? ' data-ad-type="adsense"' : ''}>${bannerInner(b, banners)}</div>`;
 }
@@ -1016,14 +1035,25 @@ export function donationCard(settings) {
     </div>` : ''}
   </section>`;
 }
-/** Insert a mid-article banner after the 2nd paragraph. */
+/**
+ * v15.38: Insert a mid-article banner after the 3rd paragraph — only for articles with 4+ paragraphs.
+ *  · 문단 수는 본문 HTML 의 </p> 개수로 센다(bodyToHtml 이 문단마다 <p>…</p> 하나를 만든다).
+ *  · 짧은 단신(1~3문단)은 본문 중간에 광고를 넣지 않는다(읽기 방해 최소화).
+ *  · 서버 렌더 사본에만 끼워 넣는다 — DB 에 저장된 본문(a.body)은 그대로 둔다.
+ */
 export function spliceMidBanner(bodyHtml, midBannerHtml) {
   if (!midBannerHtml) return bodyHtml;
-  const parts = bodyHtml.split('</p>');
-  if (parts.length <= 2) return bodyHtml + midBannerHtml;
-  const head = parts.slice(0, 2).join('</p>') + '</p>';
-  const tail = parts.slice(2).join('</p>');
-  return `${head}${midBannerHtml}${tail}`;
+  const html = String(bodyHtml ?? '');
+  if ((html.match(/<\/p>/g) || []).length < 4) return html;
+  let pos = -1;
+  for (let n = 0; n < 3; n += 1) {
+    pos = html.indexOf('</p>', pos + 1);
+    if (pos < 0) return html;
+  }
+  const at = pos + '</p>'.length;
+  const head = html.slice(0, at);
+  const tail = html.slice(at).replace(/^\s+/, '');
+  return `${head}\n${midBannerHtml}${tail ? `\n${tail}` : ''}`;
 }
 
 export { composeCaption };

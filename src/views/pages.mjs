@@ -220,6 +220,7 @@ export function renderCategoryPage(p) {
         </div>
         ${sideRail(settings, banners, rankingList, sideSections)}
       </div>
+      ${bannerSlot('list_bottom', banners, 'ad-bottom')}
     </div>
   </main>`;
   return listingFrame({
@@ -255,6 +256,7 @@ export function renderAllArticlesPage(p) {
         </div>
         ${sideRail(settings, banners, rankingList, sideSections)}
       </div>
+      ${bannerSlot('list_bottom', banners, 'ad-bottom')}
     </div>
   </main>`;
   return listingFrame({
@@ -293,6 +295,7 @@ export function renderMediaListPage(p) {
         </div>
         ${sideRail(settings, banners, rankingList, sideSections)}
       </div>
+      ${bannerSlot('list_bottom', banners, 'ad-bottom')}
     </div>
   </main>`;
   return listingFrame({
@@ -474,6 +477,7 @@ export function renderVideoListPage(p) {
     ${wideFeature ? videoTheaterFeature(wideFeature, settings, pageHead, 1 + wideArticles.length) : `<div class="container wide vt-head-plain">${pageHead}</div>`}
     <div class="container wide vt-theater-body">
       ${listBody('vt-grid-theater', false)}
+      ${bannerSlot('list_bottom', banners, 'ad-bottom')}
     </div>
   </main>`
     // v14.14 A·C 타입 — 기존 정돈된 영상 템플릿(콤팩트 대표 플레이어 + 3열 카드 + 우측 사이드바).
@@ -488,6 +492,7 @@ export function renderVideoListPage(p) {
         </div>
         ${sideRail(settings, banners, rankingList, sideSections)}
       </div>
+      ${bannerSlot('list_bottom', banners, 'ad-bottom')}
     </div>
   </main>`;
   return listingFrame({
@@ -532,7 +537,8 @@ export function renderSearchPage(p) {
           ${pagination({ basePath: '/search', query: { q }, page, totalPages })}
         </div>
         ${sideRail(settings, banners, rankingList, sideSections)}
-      </div>`) : `<div class="empty-box"><h3>찾으시는 기사의 키워드를 입력해 주세요.</h3><p>제목·부제·본문·기자명을 기준으로 검색합니다.</p></div>`}
+      </div>
+      ${bannerSlot('list_bottom', banners, 'ad-bottom')}`) : `<div class="empty-box"><h3>찾으시는 기사의 키워드를 입력해 주세요.</h3><p>제목·부제·본문·기자명을 기준으로 검색합니다.</p></div>`}
     </div>
   </main>`;
   return listingFrame({

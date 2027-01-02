@@ -25,7 +25,7 @@ const hasModules = fs.existsSync(new URL('../src/home-modules.mjs', import.meta.
  * 1) 소스 · CSS 가드 — v15.05 확대 수치와 선택자
  * ============================================================ */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=90'), 'layout: style.css?v=88');
+assert.ok(layoutSrc.includes('/assets/style.css?v=91'), 'layout: style.css?v=88');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=78'), 'layout: v78 제거');
 const css = read('src/public/style.css');
 assert.ok(css.includes('v15.05 — 양사(굿뉴스365 · 시사픽) 가독성 폰트 전면 확대'), 'CSS: v15.05 블록');
@@ -168,7 +168,7 @@ try {
   let r = await getPage('/');
   assert.equal(r.status, 200, 'home 200');
   let html = r.html;
-  assert.ok(html.includes('/assets/style.css?v=90'), 'home: style.css?v=88');
+  assert.ok(html.includes('/assets/style.css?v=91'), 'home: style.css?v=88');
 
   // 홈 모듈 순서 — 래퍼를 닫는 태그 바로 다음에 오는 모듈이 CSS 인접 형제(+) 대상이다
   const moduleSeq = (h) => [...h.matchAll(/<div class="home-module[^"]*" data-home-module="([^"]+)"/g)].map((m) => m[1]);

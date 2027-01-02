@@ -2591,7 +2591,7 @@ html.lb-open, html.lb-open body { overflow: hidden; }
    자르던 규칙을 없앴다(광고 잘림 방지는 크기 지정으로만 하고 클리핑은 하지 않는다 — 애드센스 정책 준수). */
 .ad-item.ad-adsense { display: flex; justify-content: center; width: auto; max-width: 100%; box-sizing: border-box; overflow: visible; border-radius: 0; background: transparent; margin: 0 auto; text-align: center; }
 .ad-item.ad-adsense .adsbygoogle { margin: 0 auto; flex: none; }
-.ad-side .ad-item.ad-adsense { display: flex; justify-content: center; width: 100%; }
+.ad-side .ad-item.ad-adsense { display: flex; justify-content: center; width: 100%; max-width: 100%; overflow: hidden; } /* v15.38: 사이드바 폭 안에 깔끔히 가둠(폭 초과·잘림 0) */
 .wing-banner .ad-item.ad-adsense { display: flex; justify-content: center; width: 100%; }
 .ad-adsense-auto { width: 100%; }
 @media (max-width: 680px) {
