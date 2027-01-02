@@ -508,8 +508,16 @@ function warmUpBoot(reg) {
   // v14.81: HTTP 왕복 대신 같은 프로세스에서 홈 HTML(데스크톱·모바일)을 미리 렌더해 캐시·스냅샷을 채운다.
   //   (운영 host-guard 는 loopback 호스트를 /api/health 에서만 허용해 http 워밍은 403 이었다)
   try {
-    const ms = reader.warmHome(t);
-    console.log(`[news-template] boot warm-up ${ms}ms`);
+    const ms = reader.warmHome(t, { devices: [false] });
+    console.log(`[news-template] boot warm-up desktop ${ms}ms`);
+    // v15.22: 모바일 워밍은 다음 틱으로 분리 — 기동 직후 한 번에 10초 이상 이벤트 루프가 막히지 않게 한다.
+    const mobileWarmTimer = setTimeout(() => {
+      try {
+        const msM = reader.warmHome(t, { devices: [true] });
+        console.log(`[news-template] boot warm-up mobile ${msM}ms`);
+      } catch (e) { console.warn('[news-template] boot warm-up mobile failed:', e && e.message ? e.message : e); }
+    }, 200);
+    if (mobileWarmTimer && typeof mobileWarmTimer.unref === 'function') mobileWarmTimer.unref();
   } catch (e) { console.warn('[news-template] boot warm-up failed:', e && e.message ? e.message : e); }
   // v15.14: 영상·포토 서랍 백필이 끝나면 인메모리 캐시(영상판·홈 영상/포토)를 예열한다 — 첫 요청부터 캐시 적중.
   whenMediaDrawerReady(t.db, 120000).then((ok) => {

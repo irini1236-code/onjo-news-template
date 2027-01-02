@@ -127,10 +127,10 @@ export function notFound(ctx, res, message = '') {
 
 // v14.81: 부팅 워밍업 — HTTP 왕복 없이(운영 host-guard 가 loopback 을 /api/health 에서만 허용) 같은 프로세스에서
 //   홈 HTML(데스크톱·모바일)을 미리 렌더해 메모리 캐시·디스크 스냅샷을 채운다. server.listen 직후 1회 호출.
-export function warmHome(tenant) {
+export function warmHome(tenant, { devices = [false, true] } = {}) {
   if (!tenant) return 0;
   const t0 = Date.now();
-  for (const mobile of [false, true]) {
+  for (const mobile of devices) {
     try {
       const ctx = baseCtx(tenant);
       ctx.banners.__mobile = mobile; // v15.22: 모바일 워밍 렌더에도 기기별 배너 분기 반영

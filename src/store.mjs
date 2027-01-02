@@ -22,6 +22,11 @@ const BASE_SELECT = baseSelectSql();
 //   카테고리 필터는 후보 수(인덱스만으로 세는 값, 최대 1501)가 적으면 idx_articles_category/idx_articles_secondary_category 로 후보만 읽어 정렬하고,
 //   많으면(또는 필터 없음) 위 세 갈래 순서 스캔을 쓴다.
 const VISIBLE_CATEGORY_SMALL_MAX = 1500;
+// v15.22: 페이지 offset 이 깊으면(카테고리 안에서 뒤쪽 페이지) 순서 스캔이 아카이브 전체를 훑게 되므로 후보 수 3만 이하까지 후보 인덱스 경로를 쓴다.
+const VISIBLE_CATEGORY_DEEP_MAX = 30000;
+function useCategoryCandidatePath(n, offset) {
+  return n <= VISIBLE_CATEGORY_SMALL_MAX || (Number(offset) > 0 && n <= VISIBLE_CATEGORY_DEEP_MAX);
+}
 
 function compareEffectiveDesc(a, b) {
   const ta = String(a.effective_at || '');
@@ -30,7 +35,7 @@ function compareEffectiveDesc(a, b) {
   return Number(b.id) - Number(a.id);
 }
 
-function mergeVisibleRows(lists, limit, offset) {
+function pickOrderedEntries(lists, limit, offset) {
   const seen = new Set();
   const merged = [];
   for (const rows of lists) {
@@ -38,23 +43,33 @@ function mergeVisibleRows(lists, limit, offset) {
       const id = Number(r.id);
       if (seen.has(id)) continue;
       seen.add(id);
-      merged.push(r);
+      merged.push({ id, effective_at: String(r.effective_at || '') });
     }
   }
   merged.sort(compareEffectiveDesc);
   const off = Math.max(0, Math.floor(Number(offset) || 0));
   const lim = Math.max(0, Math.floor(Number(limit) || 0));
-  return merged.slice(off, off + lim);
+  return merged.slice(off, off + lim).map((e) => e.id);
+}
+
+// 선택된 순서(id 배열)대로 본문 행을 한 번씩만 읽는다(깊은 페이지에서도 조인·정렬을 반복하지 않는다).
+function fetchVisibleRowsByIds(db, makeSelect, ids) {
+  if (!ids.length) return [];
+  const marks = ids.map(() => '?').join(',');
+  const rows = db.prepare(`${makeSelect('')} WHERE a.id IN (${marks})`).all(...ids);
+  const byId = new Map(rows.map((r) => [Number(r.id), r]));
+  return ids.map((id) => byId.get(Number(id))).filter(Boolean);
 }
 
 function selectVisibleByBranches(db, now, makeSelect, { extraWhere = [], extraParams = [], limit = 60, offset = 0 } = {}) {
   const cap = Math.max(1, Math.floor(Number(limit) || 0) + Math.max(0, Math.floor(Number(offset) || 0)));
-  const sel = makeSelect('idx_articles_status');
   const extra = extraWhere.length ? ` AND ${extraWhere.join(' AND ')}` : '';
-  const rowsA = db.prepare(`${sel} WHERE a.status = 'published' AND a.published_at IS NOT NULL${extra} ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(...extraParams, cap);
-  const rowsB = db.prepare(`${sel} WHERE a.status = 'published' AND a.published_at IS NULL${extra} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`).all(...extraParams, cap);
-  const rowsC = db.prepare(`${sel} WHERE a.status = 'embargo' AND a.embargo_at IS NOT NULL AND a.embargo_at <= ?${extra} ORDER BY a.embargo_at DESC, a.id DESC LIMIT ?`).all(now, ...extraParams, cap);
-  return mergeVisibleRows([rowsA, rowsB, rowsC], limit, offset);
+  // 1단계: 조인 없이 정렬 인덱스(idx_articles_status)만으로 id + 정렬시각 만 읽는다(깊은 offset 도 조인 없이).
+  const idA = db.prepare(`SELECT a.id AS id, a.published_at AS effective_at FROM articles a INDEXED BY idx_articles_status WHERE a.status = 'published' AND a.published_at IS NOT NULL${extra} ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(...extraParams, cap);
+  const idB = db.prepare(`SELECT a.id AS id, a.created_at AS effective_at FROM articles a INDEXED BY idx_articles_status WHERE a.status = 'published' AND a.published_at IS NULL${extra} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`).all(...extraParams, cap);
+  const idC = db.prepare(`SELECT a.id AS id, a.embargo_at AS effective_at FROM articles a INDEXED BY idx_articles_status WHERE a.status = 'embargo' AND a.embargo_at IS NOT NULL AND a.embargo_at <= ?${extra} ORDER BY a.embargo_at DESC, a.id DESC LIMIT ?`).all(now, ...extraParams, cap);
+  const ids = pickOrderedEntries([idA, idB, idC], limit, offset);
+  return fetchVisibleRowsByIds(db, makeSelect, ids);
 }
 
 function countCategoryCandidates(db, cats) {
@@ -71,11 +86,11 @@ function selectVisibleByCategoryIndex(db, now, cats, makeSelect, { extraWhere = 
   const cap = Math.max(1, Math.floor(Number(limit) || 0) + Math.max(0, Math.floor(Number(offset) || 0)));
   const marks = cats.map(() => '?').join(',');
   const extra = extraWhere.length ? ` AND ${extraWhere.join(' AND ')}` : '';
-  const sel1 = makeSelect('idx_articles_category');
-  const rows1 = db.prepare(`${sel1} WHERE a.category_id IN (${marks}) AND ${VISIBLE_SQL}${extra} ORDER BY ${EFFECTIVE_TIME_SQL} DESC, a.id DESC LIMIT ?`).all(...cats, now, ...extraParams, cap);
-  const sel2 = makeSelect('idx_articles_secondary_category');
-  const rows2 = db.prepare(`${sel2} WHERE a.secondary_category_id IN (${marks}) AND (a.category_id IS NULL OR a.category_id NOT IN (${marks})) AND ${VISIBLE_SQL}${extra} ORDER BY ${EFFECTIVE_TIME_SQL} DESC, a.id DESC LIMIT ?`).all(...cats, ...cats, now, ...extraParams, cap);
-  return mergeVisibleRows([rows1, rows2], limit, offset);
+  // 1단계: 후보 카테고리 인덱스로 id + 정렬시각만 읽어 정렬(조인 없음).
+  const id1 = db.prepare(`SELECT a.id AS id, ${EFFECTIVE_TIME_SQL} AS effective_at FROM articles a INDEXED BY idx_articles_category WHERE a.category_id IN (${marks}) AND ${VISIBLE_SQL}${extra} ORDER BY ${EFFECTIVE_TIME_SQL} DESC, a.id DESC LIMIT ?`).all(...cats, now, ...extraParams, cap);
+  const id2 = db.prepare(`SELECT a.id AS id, ${EFFECTIVE_TIME_SQL} AS effective_at FROM articles a INDEXED BY idx_articles_secondary_category WHERE a.secondary_category_id IN (${marks}) AND (a.category_id IS NULL OR a.category_id NOT IN (${marks})) AND ${VISIBLE_SQL}${extra} ORDER BY ${EFFECTIVE_TIME_SQL} DESC, a.id DESC LIMIT ?`).all(...cats, ...cats, now, ...extraParams, cap);
+  const ids = pickOrderedEntries([id1, id2], limit, offset);
+  return fetchVisibleRowsByIds(db, makeSelect, ids);
 }
 
 function articleOrder(prefix = 'a') {
@@ -130,7 +145,7 @@ export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = 
   }
   const opts = { extraWhere, extraParams, limit, offset };
   if (cats) {
-    if (countCategoryCandidates(db, cats) <= VISIBLE_CATEGORY_SMALL_MAX) {
+    if (useCategoryCandidatePath(countCategoryCandidates(db, cats), offset)) {
       return fillBodyImages(selectVisibleByCategoryIndex(db, now, cats, (h) => baseSelectSql(h), opts));
     }
     if (categoryId != null) {
@@ -187,7 +202,7 @@ export function listVisibleArticles(db, now, { limit = 15, offset = 0, categoryI
   if (Array.isArray(categoryIds) && categoryIds.length) cats = categoryIds.map(Number);
   const opts = { extraWhere, extraParams, limit, offset };
   if (cats) {
-    if (countCategoryCandidates(db, cats) <= VISIBLE_CATEGORY_SMALL_MAX) {
+    if (useCategoryCandidatePath(countCategoryCandidates(db, cats), offset)) {
       return fillListImages(selectVisibleByCategoryIndex(db, now, cats, (h) => listSelectSql(h), opts));
     }
     extraWhere.unshift(`(a.category_id IN (${categoryIds.map(() => '?').join(',')}) OR a.secondary_category_id IN (${categoryIds.map(() => '?').join(',')}))`);
