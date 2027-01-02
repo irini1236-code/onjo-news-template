@@ -126,7 +126,7 @@ async function get(p, cookie) {
   return { status: r.status, location: r.headers.get('location') || '', body: await r.text() };
 }
 const MODULE_PATHS = ['/admin/desk', '/admin/banner-studio', '/admin/cut-studio'];
-const MODULE_TRACES = ['/admin/desk', '/admin/banner-studio', '/admin/cut-studio', '출입처 수신', '배너 제작', '영상(컷) 제작', '자물쇠', 'data-module'];
+const MODULE_TRACES = ['/admin/desk', '/admin/banner-studio', '/admin/cut-studio', '기사 자동 수신 설정', '배너 제작', '영상(컷) 제작', '자물쇠', 'data-module'];
 function assertNoModuleTrace(html, label) {
   for (const t of MODULE_TRACES) assert.ok(!html.includes(t), `${label}: '${t}' 흔적 0`);
 }
@@ -152,7 +152,7 @@ try {
     const r = await get('/admin?refresh=1', adminCookie);
     assert.equal(r.status, 200, 'ON: /admin 200');
     assert.equal(navCount(r.body), 13, 'ON: 사이드바 13개(기존 10 + 구독 모듈 3)');
-    for (const [href, label] of [['/admin/desk', '출입처 수신'], ['/admin/banner-studio', '배너 제작'], ['/admin/cut-studio', '영상(컷) 제작']]) {
+    for (const [href, label] of [['/admin/desk', '기사 자동 수신 설정'], ['/admin/banner-studio', '배너 제작'], ['/admin/cut-studio', '영상(컷) 제작']]) {
       assert.ok(r.body.includes(`class="adm-nav-item" href="${href}"`), `ON: 메뉴 ${href}`);
       assert.ok(r.body.includes(label + '</span>'), `ON: 메뉴명 ${label}`);
     }
@@ -163,18 +163,20 @@ try {
     assert.equal(hubCalls[0].url, '/api/tenants/fixture/entitlements', 'hub 경로');
     assert.equal(hubCalls[0].auth, `Bearer ${HUB_TOKEN}`, 'Bearer 인증');
 
-    // 세 페이지 200 + '연동 준비 중' 정직한 상태 화면 + limits 실제 값 + 가짜 실행 버튼 없음
+    // v15.33: /admin/desk = ‘기사 자동 수신 설정’ 매핑 UI(dry-run) — 권한 ON 배지·limits 실제 값
     const desk = await get('/admin/desk?refresh=1', adminCookie);
     assert.equal(desk.status, 200, 'ON: /admin/desk 200');
     assert.ok(desk.body.includes('id="moduleStudio"') && desk.body.includes('data-module="desk"') && desk.body.includes('data-module-state="on"'));
-    assert.ok(desk.body.includes('연동 준비 중'), '연동 준비 중 안내');
+    assert.ok(desk.body.includes('기사 자동 수신 설정'), '기사 자동 수신 설정 메뉴·제목');
+    assert.ok(desk.body.includes('id="deskSubscriptions"') && desk.body.includes('dry-run'), '수신 매핑 UI(dry-run)');
+    assert.ok(desk.body.includes('action="/admin/desk/subscriptions/save"'), '수신 규칙 저장 폼');
     assert.ok(desk.body.includes('권한 ON'), '권한 ON 확인 배지');
     assert.ok(desk.body.includes('300건'), 'limits.ai_monthly_limit 실제 값');
     assert.ok(desk.body.includes('25GB'), 'limits.storage_limit_gb 실제 값');
-    assert.ok(desk.body.includes('관리자 CMS') || desk.body.includes('출입처 수신'), 'adminShell 디자인');
+    assert.ok(desk.body.includes('관리자 CMS') || desk.body.includes('기사 자동 수신 설정'), 'adminShell 디자인');
     assert.ok(desk.body.includes('class="adm-nav-item is-active" href="/admin/desk"'), '현재 메뉴 활성');
     const deskSection = (desk.body.match(/<section class="adm-card" id="moduleStudio"[\s\S]*?<\/section>/) || [''])[0];
-    assert.ok(deskSection.length > 0 && !deskSection.includes('<button'), '가짜 실행 버튼 없음');
+    assert.ok(deskSection.length > 0 && !deskSection.includes('연동 준비 중'), '기사 수신 설정은 실제 매핑 화면(연동 준비 중 아님)');
     assert.ok(!desk.body.includes(HUB_TOKEN), '토큰 미출력(모듈 페이지)');
 
     const banner = await get('/admin/banner-studio?refresh=1', adminCookie);
@@ -222,7 +224,7 @@ try {
       const r = await get(p + '?refresh=1', adminCookie);
       assert.equal(r.status, 403, `OFF: ${p} 403`);
       assert.ok(r.body.includes('403'), '403 안내');
-      for (const t of ['출입처 수신', '배너 제작', '영상(컷) 제작', '연동 준비 중']) assert.ok(!r.body.includes(t), `OFF 403 본문에 '${t}' 없음`);
+      for (const t of ['기사 자동 수신 설정', '배너 제작', '영상(컷) 제작', '연동 준비 중']) assert.ok(!r.body.includes(t), `OFF 403 본문에 '${t}' 없음`);
     }
     // OFF 는 hq 에게도 동일
     for (const p of MODULE_PATHS) assert.equal((await get(p + '?refresh=1', hqCookie)).status, 403, `OFF hq ${p} 403`);
@@ -239,8 +241,8 @@ try {
     setHub({ status: 'active', modules: { home: true, desk: true, banner: false, cut: false }, limits: { ai_monthly_limit: 500, storage_limit_gb: 50 } });
     const partial = await get('/admin?refresh=1', adminCookie);
     assert.equal(partial.status, 200);
-    assert.equal(navCount(partial.body), 11, '부분 ON: 10 + 출입처 수신 1개');
-    assert.ok(partial.body.includes('href="/admin/desk"') && partial.body.includes('출입처 수신'));
+    assert.equal(navCount(partial.body), 11, '부분 ON: 10 + 기사 자동 수신 설정 1개');
+    assert.ok(partial.body.includes('href="/admin/desk"') && partial.body.includes('기사 자동 수신 설정'));
     assert.ok(!partial.body.includes('/admin/banner-studio') && !partial.body.includes('배너 제작'));
     assert.ok(!partial.body.includes('/admin/cut-studio') && !partial.body.includes('영상(컷) 제작'));
     assert.equal((await get('/admin/desk?refresh=1', adminCookie)).status, 200, '부분 ON: desk 200');

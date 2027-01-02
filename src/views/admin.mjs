@@ -129,7 +129,7 @@ const NAV = [
   { key: 'articles', href: '/admin/articles', label: '기사 관리' },
   { key: 'new', href: '/admin/articles/new', label: '새 기사 작성' },
   // v15.18: 구독 모듈 3종(관리자 admin·본사 hq 전용) — 온조 마스터 스위치 ON 일 때만 메뉴가 출력된다.
-  { key: 'desk', href: '/admin/desk', label: '출입처 수신', module: 'desk' },
+  { key: 'desk', href: '/admin/desk', label: '기사 자동 수신 설정', module: 'desk' },
   { key: 'bannerStudio', href: '/admin/banner-studio', label: '배너 제작', module: 'banner' },
   { key: 'cutStudio', href: '/admin/cut-studio', label: '영상(컷) 제작', module: 'cut' },
   { key: 'media', href: '/admin/media', label: '📷 사진방' },
@@ -224,8 +224,8 @@ function adminShell({ settings, user, csrf, title, active, body, query, reportsN
 //  · 권한 ON 확인 배지 · limits(ai_monthly_limit / storage_limit_gb) 실제 값을 그대로 보여 준다.
 export const ENTITLEMENT_MODULE_PAGES = {
   desk: {
-    key: 'desk', title: '출입처 수신', summary: '출입처(보도자료) 메일을 받아 기사 초안으로 정리하는 온조 데스크의 수신 모듈입니다.',
-    steps: ['출입처 메일 수신함 연결', '엔진·3축 분류 연결', '기사 초안 전달'],
+    key: 'desk', title: '기사 자동 수신 설정', summary: '온조 기사방에서 우리 신문사로 자동으로 받아올 기사 조건(지역 · 기관 유형 · 분야)과 내 신문사 메뉴 · 담당 기자를 짝지어 두는 설정입니다.',
+    steps: ['받을 조건 — 지역(광역→하위) · 기관 유형 5종 · 분야 태그 9종 · 산하기관 포함', '내 신문사 꽂을 자리 — 우리 카테고리 · 담당 기자 · 활성 ON/OFF', '매핑 저장 · 조회 · 미리보기(dry-run)'],
   },
   banner: {
     key: 'banner', title: '배너 제작', summary: '시안·로고·문구에서 배너 이미지를 만들어 주는 온조 배너 제작 모듈입니다.',
@@ -237,7 +237,125 @@ export const ENTITLEMENT_MODULE_PAGES = {
   },
 };
 
-export function modulePage({ settings, user, csrf, query, entitlements, moduleKey }) {
+// v15.33: ‘기사 자동 수신 설정’ 매핑 UI — 왼쪽(받을 조건) → 오른쪽(내 신문사 카테고리·담당 기자)
+function deskSubscriptionsPanel({ csrf, desk }) {
+  const d = desk || { rules: [], count: 0, activeCount: 0, categories: [], reporters: [], regions: [], orgTypes: [], topics: [] };
+  const rules = d.rules || [];
+  const regionOpts = ['<option value="">전 지역</option>'].concat((d.regions || []).map((r) => `<option value="${esc(r)}">${esc(r)}</option>`)).join('');
+  const catOpts = ['<option value="">선택 안 함</option>'].concat((d.categories || []).map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`)).join('');
+  const repOpts = ['<option value="">선택 안 함</option>'].concat((d.reporters || []).map((u) => `<option value="${esc(u.id)}">${esc(u.label)}</option>`)).join('');
+  const orgBoxes = (d.orgTypes || []).map((t) => `<label class="desk-subs-chip"><input type="checkbox" name="org_types" value="${esc(t)}"> <span>${esc(t)}</span></label>`).join('');
+  const topicBoxes = (d.topics || []).map((t) => `<label class="desk-subs-chip"><input type="checkbox" name="topic_tags" value="${esc(t)}"> <span>${esc(t)}</span></label>`).join('');
+
+  const rowsHtml = rules.length ? rules.map((r) => {
+    const cond = [
+      r.region_primary ? (r.region_secondary ? `${r.region_primary} · ${r.region_secondary}` : r.region_primary) : '전 지역',
+      (r.org_types && r.org_types.length) ? r.org_types.join(' · ') : '전체 기관 유형',
+      (r.topic_tags && r.topic_tags.length) ? r.topic_tags.join(' · ') : '전체 분야',
+      r.include_subsidiary ? '산하기관 포함' : '산하기관 제외',
+    ];
+    const chips = cond.map((c, i) => `<span class="desk-subs-tag${i === 0 ? ' is-region' : ''}">${esc(c)}</span>`).join('');
+    return `<tr data-sub-id="${esc(r.id)}">
+      <td class="desk-subs-cond"><div class="desk-subs-tags">${chips}</div>
+        <div class="desk-subs-preview"><b>미리보기(dry-run)</b> ${esc(r.summary)}</div></td>
+      <td>${r.category_label ? esc(r.category_label) : '<span class="desk-subs-none">미지정</span>'}</td>
+      <td>${r.reporter_label ? esc(r.reporter_label) : '<span class="desk-subs-none">미지정</span>'}</td>
+      <td><span class="desk-subs-state ${r.active ? 'is-on' : 'is-off'}">${r.active ? '활성 ON' : '꺼짐'}</span></td>
+      <td class="desk-subs-actions">
+        <form method="post" action="/admin/desk/subscriptions/${esc(r.id)}/toggle"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-ghost btn-adm-sm">${r.active ? '끄기' : '켜기'}</button></form>
+        <form method="post" action="/admin/desk/subscriptions/${esc(r.id)}/delete" onsubmit="return confirm('이 수신 규칙을 삭제할까요?')"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button type="submit" class="btn-adm btn-adm-ghost btn-adm-sm desk-subs-del">삭제</button></form>
+      </td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="5" class="desk-subs-empty">아직 저장된 수신 규칙이 없습니다. 아래 <b>+ 새 수신 규칙 만들기</b>에서 첫 규칙을 만들어 보세요.<br><small>예: 충남 · 정부·지자체 · 문화·관광 · 산하기관 포함 → 우리 카테고리 ‘문화 &gt; 여행’ · 담당 기자 선택</small></td></tr>`;
+
+  return `
+  <style>
+    .desk-subs{margin:0 0 14px;display:flex;flex-direction:column;gap:12px}
+    .desk-subs-note{padding:13px 16px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc}
+    .desk-subs-note strong{display:block;font-size:14.5px;color:#0f172a;margin-bottom:4px}
+    .desk-subs-note p{margin:4px 0 0;font-size:12.5px;line-height:1.7;color:#475569;word-break:keep-all}
+    .desk-subs-dry{margin-top:6px !important;padding:7px 10px;border-radius:8px;background:#fff7ed;color:#9a3412 !important;border:1px solid #fed7aa}
+    .desk-subs-summary{font-size:13px;color:#334155}.desk-subs-summary b{color:#0f172a}
+    .desk-subs-table{width:100%;border-collapse:collapse;font-size:13px}
+    .desk-subs-table th{text-align:left;padding:9px 10px;background:#f1f5f9;color:#475569;font-weight:700;border-bottom:1px solid #e2e8f0;white-space:nowrap}
+    .desk-subs-table td{padding:10px;border-bottom:1px solid #eef2f6;vertical-align:top}
+    .desk-subs-tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:5px}
+    .desk-subs-tag{display:inline-block;padding:2px 8px;border-radius:999px;background:#eaf0fb;color:#1e3a8a;font-size:11.5px;font-weight:700}
+    .desk-subs-tag.is-region{background:#10214b;color:#fff}
+    .desk-subs-preview{font-size:12px;color:#64748b;line-height:1.55;word-break:keep-all}
+    .desk-subs-preview b{color:#b45309;font-weight:700;margin-right:4px}
+    .desk-subs-none{color:#94a3b8;font-size:12px}
+    .desk-subs-state{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:800;white-space:nowrap}
+    .desk-subs-state.is-on{background:#dcfce7;color:#166534}.desk-subs-state.is-off{background:#f1f5f9;color:#64748b}
+    .desk-subs-actions{white-space:nowrap}.desk-subs-actions form{display:inline-block;margin:0 0 0 4px}
+    .desk-subs-del{color:#b91c1c !important;border-color:#fecaca !important}
+    .desk-subs-empty{text-align:center;color:#64748b;padding:22px 12px !important;line-height:1.7}
+    .desk-subs-add{border:1px solid #cbd5e1;border-radius:12px;background:#fff;overflow:hidden}
+    .desk-subs-add>summary{cursor:pointer;padding:12px 16px;font-size:14px;font-weight:800;color:#0f172a;background:#f8fafc;list-style:none}
+    .desk-subs-add>summary::-webkit-details-marker{display:none}
+    .desk-subs-form{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+    .desk-subs-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,0.85fr);gap:16px}
+    .desk-subs-col{border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;min-width:0}
+    .desk-subs-col h4{margin:0 0 2px;font-size:12.5px;letter-spacing:.04em;color:#64748b}
+    .desk-subs-col.is-left h4{color:#10214b}.desk-subs-col.is-right h4{color:#b45309}
+    .desk-subs-col label.desk-subs-field{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;color:#334155}
+    .desk-subs-col select,.desk-subs-col input[type=text]{width:100%;height:36px;padding:0 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:13.5px;color:#0f172a}
+    .desk-subs-col fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:5px}
+    .desk-subs-col legend{padding:0;margin-bottom:4px;font-size:12.5px;font-weight:700;color:#334155}
+    .desk-subs-chip{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 9px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;font-size:12px;font-weight:700;color:#334155;cursor:pointer;white-space:nowrap}
+    .desk-subs-chip input{accent-color:#10214b}
+    .desk-subs-check{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#334155;cursor:pointer}
+    .desk-subs-check small{font-weight:500;color:#64748b}
+    .desk-subs-check input{accent-color:#10214b;width:15px;height:15px}
+    .desk-subs-form-foot{display:flex;justify-content:flex-end;gap:8px}
+    @media(max-width:760px){.desk-subs-grid{grid-template-columns:1fr}.desk-subs-table{display:block;overflow-x:auto}}
+  </style>
+  <div class="desk-subs" id="deskSubscriptions" data-dry-run="1">
+    <div class="desk-subs-note">
+      <strong>기사 자동 수신 매핑</strong>
+      <p>왼쪽 <b>받을 조건</b>(지역 광역→하위 · 기관 유형 5종 · 분야 태그 · 산하기관 포함)과 오른쪽 <b>내 신문사 꽂을 자리</b>(우리 카테고리 · 담당 기자)를 짝지어 저장해 두면, 조건에 맞는 온조 기사방 기사가 이 신문사 메뉴와 담당 기자로 이어집니다.</p>
+      <p class="desk-subs-dry">현재 단계: 매핑 저장 · 조회 · 미리보기(dry-run)까지 완성되었습니다. 실제 자동 수신(송고)은 아직 연결 전이라 기존 온조 데스크 자동 송고와 이중으로 겹치지 않습니다.</p>
+    </div>
+    <div class="desk-subs-summary">저장된 수신 규칙 <b>${nfmt(d.count || rules.length)}</b>개 · 활성 <b>${nfmt(d.activeCount || 0)}</b>개</div>
+    <table class="desk-subs-table" aria-label="기사 자동 수신 규칙">
+      <thead><tr><th scope="col">받을 조건 (지역 · 기관 유형 · 분야)</th><th scope="col">우리 카테고리</th><th scope="col">담당 기자</th><th scope="col">상태</th><th scope="col">관리</th></tr></thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    <details class="desk-subs-add" open>
+      <summary>+ 새 수신 규칙 만들기</summary>
+      <form class="desk-subs-form" method="post" action="/admin/desk/subscriptions/save" id="deskSubscriptionForm">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <div class="desk-subs-grid">
+          <div class="desk-subs-col is-left">
+            <h4>왼쪽 · 받을 조건</h4>
+            <label class="desk-subs-field">지역 (광역)
+              <select name="region_primary" id="deskRegionPrimary">${regionOpts}</select>
+            </label>
+            <label class="desk-subs-field">하위 지역 (선택 · 시·군·구/부처명)
+              <input type="text" name="region_secondary" maxlength="80" placeholder="예: 천안시 · 문화체육관광부">
+            </label>
+            <fieldset><legend>기관 유형 5종 (선택 안 하면 전체)</legend>${orgBoxes}</fieldset>
+            <fieldset><legend>분야 태그 (선택 안 하면 전체)</legend>${topicBoxes}</fieldset>
+            <label class="desk-subs-check"><input type="checkbox" name="include_subsidiary" value="1" checked> 산하기관 포함 <small>충남도처럼 산하기관 자료까지 묶어 보내는 경우</small></label>
+          </div>
+          <div class="desk-subs-col is-right">
+            <h4>오른쪽 · 내 신문사 꽂을 자리</h4>
+            <label class="desk-subs-field">우리 카테고리
+              <select name="category_id" id="deskCategoryId">${catOpts}</select>
+            </label>
+            <label class="desk-subs-field">담당 기자
+              <select name="reporter_user_id" id="deskReporterId">${repOpts}</select>
+            </label>
+            <label class="desk-subs-check"><input type="checkbox" name="active" value="1" checked> 활성 (저장하자마자 켜 둠)</label>
+          </div>
+        </div>
+        <div class="desk-subs-form-foot"><button type="submit" class="btn-adm btn-adm-primary" id="deskSubscriptionSave">규칙 저장</button></div>
+      </form>
+    </details>
+  </div>`;
+}
+
+export function modulePage({ settings, user, csrf, query, entitlements, moduleKey, deskSubscriptions }) {
   const info = ENTITLEMENT_MODULE_PAGES[moduleKey];
   if (!info) return '';
   const ent = entitlements || entitlementsOf(user);
@@ -247,15 +365,18 @@ export function modulePage({ settings, user, csrf, query, entitlements, moduleKe
   const storageLimit = fmtLimit(lim.storage_limit_gb, 'GB');
   const entName = ent && ent.name ? String(ent.name) : '';
   const entSlug = ent && ent.slug ? String(ent.slug) : '';
-  const body = `
-  <section class="adm-card" id="moduleStudio" data-module="${esc(info.key)}" data-module-state="on">
-    <header class="adm-card-head"><h2>${esc(info.title)}</h2><span class="plan-badge">권한 ON</span></header>
-    <p class="adm-hint" style="font-size:13.5px;color:#334155;line-height:1.7;margin:0 0 12px">${esc(info.summary)}</p>
+  const isDesk = moduleKey === 'desk';
+  const deskHtml = isDesk ? deskSubscriptionsPanel({ csrf, desk: deskSubscriptions }) : `
     <div style="margin:0 0 12px;padding:14px 16px;border:1px dashed #cbd5e1;border-radius:12px;background:#f8fafc">
       <strong style="display:block;font-size:14px;color:#0f172a">연동 준비 중</strong>
       <p class="adm-hint" style="margin:6px 0 0">아직 실행 화면은 연결되지 않았습니다. 추후 온조 엔진·3축 분류와 연결되면 이곳에서 바로 사용할 수 있습니다.</p>
       <ul style="margin:8px 0 0;padding-left:18px;font-size:12.5px;color:#475569;line-height:1.8">${info.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
-    </div>
+    </div>`;
+  const body = `
+  <section class="adm-card" id="moduleStudio" data-module="${esc(info.key)}" data-module-state="on">
+    <header class="adm-card-head"><h2>${esc(info.title)}</h2><span class="plan-badge">권한 ON</span></header>
+    <p class="adm-hint" style="font-size:13.5px;color:#334155;line-height:1.7;margin:0 0 12px">${esc(info.summary)}</p>
+    ${deskHtml}
     <dl class="kv">
       <dt>구독 권한</dt><dd>ON — 온조 본사 마스터 스위치 확인됨</dd>
       <dt>AI 월 한도</dt><dd>${esc(aiLimit)}</dd>

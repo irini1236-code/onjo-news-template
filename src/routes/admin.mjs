@@ -22,6 +22,8 @@ import { MEDIA_CATEGORIES, normalizeMediaCategory, normalizeKeywords, listMedia,
 import { loginPage, signupPage, dashboardPage, articlesPage, editorPage, bannersPage, bannerFormPage, categoriesPage, reportsPage, commentsPage, settingsPage, hqLayoutPage, mediaPage, usersPage, modulePage } from '../views/admin.mjs';
 // v15.18: 온조 마스터 스위치(구독 모듈 권한) — 출입처 수신·배너 제작·영상(컷) 제작 게이팅
 import { isModuleOn, entitlementsOf } from '../entitlements.mjs';
+// v15.33: 고객사 ‘기사 자동 수신 설정’ — 수신 조건 ↔ 우리 카테고리·담당 기자 매핑 규칙 저장소
+import { hubSubscriptionPageData, saveHubSubscription, toggleHubSubscription, deleteHubSubscription } from '../subscriptions.mjs';
 // v14.84: 출력대기·엠바고 기사 미리보기 — 실제 독자 기사 화면(renderArticlePage)을 관리자 세션에서 그대로 렌더한다.
 import { renderArticlePage } from '../views/pages.mjs';
 import { docProps as readerDocProps, sideSectionsFor } from './reader.mjs';
@@ -147,8 +149,72 @@ export function moduleGet(ctx, key) {
   if (role !== 'admin' && role !== 'hq') return forbidden(ctx.res);
   const ent = ctx.entitlements || entitlementsOf(ctx.user);
   if (!isModuleOn(ent, key)) return forbidden(ctx.res);
-  const html = modulePage({ settings: ctx.settings, user: ctx.user, csrf: ctx.user.token, query: ctx.query, entitlements: ent, moduleKey: key });
+  // v15.33: ‘기사 자동 수신 설정’(/admin/desk) — 매핑 규칙 목록 · 우리 카테고리 · 담당 기자 후보를 서버에서 그린다
+  const deskSubscriptions = key === 'desk' ? hubSubscriptionPageData(ctx.db) : null;
+  const html = modulePage({ settings: ctx.settings, user: ctx.user, csrf: ctx.user.token, query: ctx.query, entitlements: ent, moduleKey: key, deskSubscriptions });
   sendHtml(ctx.res, 200, html);
+}
+
+// v15.33: 기사 자동 수신 설정 — admin·hq 전용 · 구독 모듈(desk) ON · sameOrigin + _csrf
+function deskSubsGate(ctx) {
+  if (!canAccessAdmin(ctx.user)) { forbidden(ctx.res); return false; }
+  const role = normalizeRole(ctx.user.role);
+  if (role !== 'admin' && role !== 'hq') { forbidden(ctx.res); return false; }
+  const ent = ctx.entitlements || entitlementsOf(ctx.user);
+  if (!isModuleOn(ent, 'desk')) { forbidden(ctx.res); return false; }
+  return true;
+}
+
+function formList(v) {
+  if (Array.isArray(v)) return v;
+  if (v === undefined || v === null || v === '') return [];
+  return [v];
+}
+
+export async function deskSubscriptionSave(ctx) {
+  if (!deskSubsGate(ctx)) return;
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 128 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/desk', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  try {
+    const res = saveHubSubscription(ctx.db, {
+      id: f.id,
+      region_primary: str(f.region_primary, 20),
+      region_secondary: str(f.region_secondary, 80),
+      org_types: formList(f.org_types),
+      topic_tags: formList(f.topic_tags),
+      include_subsidiary: f.include_subsidiary !== undefined,
+      category_id: f.category_id,
+      reporter_user_id: f.reporter_user_id,
+      active: f.active !== undefined,
+    }, { now: ctx.now });
+    return back(ctx.res, '/admin/desk', res.created ? '기사 자동 수신 규칙을 저장했습니다.' : '기사 자동 수신 규칙을 수정했습니다.');
+  } catch (err) {
+    return back(ctx.res, '/admin/desk', err && err.message ? err.message : '수신 규칙을 저장하지 못했습니다.', true);
+  }
+}
+
+export async function deskSubscriptionToggle(ctx, id) {
+  if (!deskSubsGate(ctx)) return;
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 16 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/desk', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  const updated = toggleHubSubscription(ctx.db, id, { now: ctx.now });
+  if (!updated) return back(ctx.res, '/admin/desk', '수신 규칙을 찾을 수 없습니다.', true);
+  return back(ctx.res, '/admin/desk', updated.active ? '수신 규칙을 활성(ON)으로 바꿨습니다.' : '수신 규칙을 꺼 두었습니다(OFF).');
+}
+
+export async function deskSubscriptionDelete(ctx, id) {
+  if (!deskSubsGate(ctx)) return;
+  if (!isSameOrigin(ctx.req)) return sendHtml(ctx.res, 403, 'Forbidden');
+  const body = await readForm(ctx, 16 * 1024);
+  const f = body.fields || {};
+  if (!checkCsrf(ctx.user, f)) return back(ctx.res, '/admin/desk', '보안 토큰이 확인되지 않았습니다. 다시 시도해 주세요.', true);
+  const ok = deleteHubSubscription(ctx.db, id);
+  if (!ok) return back(ctx.res, '/admin/desk', '수신 규칙을 찾을 수 없습니다.', true);
+  return back(ctx.res, '/admin/desk', '수신 규칙을 삭제했습니다.');
 }
 
 /* ---------------------------------- dashboard ---------------------------------- */
