@@ -2,10 +2,10 @@
 //   ① 데스크톱: repeat(5, minmax(0, 1fr)) · gap 14px · 4:5 썸네일(radius 14) · 재생 44px(아이콘 24) · 제목 13.5px/1.35 · 메타 11.5px/1.3 · 카드 gap 5
 //   ② 태블릿(≤1120px): 3칸 · 모바일(≤680px): 3칸 gap 10px 유지
 //   ③ 헤더줄 숨김 · 쇼츠 배지 숨김 · 다크 극장판 배경 연결 100% 유지 · 독립 video_shorts 기본 규칙(5열 gap 16 · 3:4) 무변경
-//   ④ style.css?v=87
-//   ⑤ 실서버 E2E — video_wide 바로 아래 video_shorts 인접 배치 · 쇼츠 카드 렌더 · 홈이 style.css?v=87 사용
+//   ④ style.css?v=88
+//   ⑤ 실서버 E2E — video_wide 바로 아래 video_shorts 인접 배치 · 쇼츠 카드 렌더 · 홈이 style.css?v=88 사용
 //   ⑥ v15.08 함께 — video_wide 에 video_theater 의 ‹ › 3장씩 넘기기(data-vb-nav · data-video-board · data-vb-per) 복원 · 최대 12개(4쪽)
-//   ⑦ v15.08 확정 — /category/video 전체 탭 1쪽: 대표 롱폼 1 + 롱폼 4열×2줄(8개) + 쇼츠 큰 1줄 5칸(최대 5개) + 1,2,3… 페이지 넘김(2쪽부터 ?type=wide&page=N · 12개씩)
+//   ⑦ v15.08 확정 — /category/video 전체 탭 1쪽: 대표 롱폼 1 + 롱폼 4열×2줄(8개) + 쇼츠 큰 1줄 5칸(최대 5개) · v15.24: 전체 탭 하단 페이지 넘김 제거(섹션 '롱폼/쇼츠 전체 보기 ›' 단추로 각 탭 이동 · wide 탭 2쪽부터 ?type=wide&page=N · 12개씩)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -24,7 +24,7 @@ const hasModules = fs.existsSync(new URL('../src/home-modules.mjs', import.meta.
  * 1) 소스 · CSS 가드
  * ============================================================ */
 const layoutSrc = read('src/views/layout.mjs');
-assert.ok(layoutSrc.includes('/assets/style.css?v=87'), 'layout: style.css?v=87');
+assert.ok(layoutSrc.includes('/assets/style.css?v=88'), 'layout: style.css?v=88');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=80'), 'layout: v80 제거');
 const css = read('src/public/style.css');
 assert.ok(css.includes('통합 다크 영상판 — 롱폼 바로 아래 쇼츠 5열 확장 (v15.08'), 'CSS: v15.08 블록 표시');
@@ -57,8 +57,9 @@ if (hasModules) {
   assert.ok(readerSrc.includes("const videosWide = feedModOn('video_wide')\n    ? store.mediaArticles(db, now, { flag: 'is_main_video', categoryIds: videoCatScope, limit: 12, shape: 'wide' })"), 'reader: videosWide limit 12');
   const pagesSrc = read('src/views/pages.mjs');
   assert.ok(pagesSrc.includes("const showShorts = tab === 'shorts' || (isAll && page === 1 && counts.shorts > 0);"), 'pages: 전체 탭 쇼츠 섹션은 1쪽만');
-  assert.ok(pagesSrc.includes("${emptyAll ? emptyBox : ''}\n          ${pager}`.trim()"), 'pages: 전체 탭에 페이지 넘김 출력');
-  assert.ok(pagesSrc.includes("const pagQuery = (mode === 'both') ? { type: tab === 'all' ? 'wide' : tab } : {};"), 'pages: 전체 탭 넘김 링크 = ?type=wide');
+  assert.ok(pagesSrc.includes("${emptyAll ? emptyBox : ''}`.trim()"), 'v15.24: 전체 탭에는 페이지 넘김 없음');
+  assert.ok(pagesSrc.includes("const pagQuery = (mode === 'both' && (tab === 'wide' || tab === 'shorts')) ? { type: tab } : {};"), 'pages: 롱폼·쇼츠 탭 넘김 링크 = 각 탭 type');
+  assert.ok(pagesSrc.includes("moreLabel: '롱폼 전체 보기'") && pagesSrc.includes("moreLabel: '쇼츠 전체 보기'"), 'pages: 섹션 전체 보기 단추 라벨');
   assert.ok(css.includes('.video-tab-all .vt-grid.vt-grid-shorts { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; }'), 'CSS: 전체 탭 쇼츠 큰 1줄 5칸 · gap 18px');
   assert.ok(css.includes('.vt-card-shorts .vt-thumb { aspect-ratio: 9 / 16; border-radius: 12px; }'), 'CSS: 쇼츠 9:16 세로 비율 유지');
   const appSrc = read('src/public/app.js');
@@ -149,9 +150,9 @@ const getPage = async (urlPath) => {
 try {
   let r = await getPage('/');
   assert.equal(r.status, 200, 'home 200');
-  assert.ok(r.html.includes('/assets/style.css?v=87'), 'home: style.css?v=87');
+  assert.ok(r.html.includes('/assets/style.css?v=88'), 'home: style.css?v=88');
   // 서버가 내보내는 style.css 에도 5칸 확장 규칙이 그대로 실린다
-  r = await fetch(`${base}/assets/style.css?v=87`);
+  r = await fetch(`${base}/assets/style.css?v=88`);
   assert.equal(r.status, 200, 'style.css 200');
   const served = await r.text();
   assert.ok(served.includes('> .feed-shorts .shorts-row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }'), '서빙 CSS: 5칸 확장 규칙');
@@ -179,7 +180,7 @@ try {
     assert.equal((wide6.match(/data-vb-card hidden/g) || []).length, 6, 'count 6 — 6장 노출 · 6장 대기');
     setDb('home_modules', JSON.stringify(MODULES));
   }
-  // ⑦ v15.08 확정 — /category/video 전체 탭 1쪽: 대표 1 + 롱폼 4열×2줄(8) + 쇼츠 큰 1줄(5) + 페이지 넘김 (모든 저장소 공통)
+  // ⑦ v15.08 확정 — /category/video 전체 탭 1쪽: 대표 1 + 롱폼 4열×2줄(8) + 쇼츠 큰 1줄(5) · v15.24: 전체 탭 하단 페이지 넘김 없음(모든 저장소 공통)
   r = await getPage('/category/video');
   assert.equal(r.status, 200, '/category/video 200');
   assert.ok(r.html.includes('video-tab-all'), 'body: video-tab-all');
@@ -191,8 +192,9 @@ try {
   const s1Cards = [...shortsGridP1.matchAll(/data-shorts-card data-video-shape="9:16" data-article-id="(\d+)"/g)].map((m) => Number(m[1]));
   assert.equal(s1Cards.length, 5, '전체 탭 1쪽 쇼츠 섹션 = 최신 5건(큰 1줄 5칸)');
   assert.ok(r.html.includes('class="vt-grid vt-grid-shorts"'), '쇼츠 그리드 클래스');
-  assert.ok(r.html.includes('<nav class="pagination"'), '전체 탭 페이지 넘김 노출');
-  assert.ok(r.html.includes('href="/category/video?type=wide&amp;page=2"') || r.html.includes('href="/category/video?type=wide&page=2"'), '전체 탭 페이지 2 링크 = ?type=wide&page=2');
+  assert.ok(!r.html.includes('<nav class="pagination"'), 'v15.24: 전체 탭 하단 페이지 넘김 없음');
+  assert.ok(r.html.includes('href="/category/video?type=wide"') && r.html.includes('href="/category/video?type=shorts"'), '전체 탭: 섹션 전체 보기 링크');
+  assert.ok(r.html.includes('롱폼 전체 보기') && r.html.includes('쇼츠 전체 보기'), '전체 탭: 롱폼/쇼츠 전체 보기 단추 라벨');
   r = await getPage('/category/video?type=wide&page=2');
   assert.equal(r.status, 200, '?type=wide&page=2 200');
   const p2Cards = [...r.html.slice(r.html.indexOf('data-vt-grid="wide"')).matchAll(/data-video-card data-video-shape="16:9" data-article-id="(\d+)"/g)].map((m) => Number(m[1]));
@@ -203,6 +205,7 @@ try {
   assert.equal(r.status, 200, '/category/video?page=2 200');
   assert.equal([...r.html.matchAll(/data-video-card data-video-shape="16:9" data-article-id="(\d+)"/g)].length, 1, '전체 탭 2쪽(직접 주소)도 롱폼 이어서 1건');
   assert.ok(!r.html.includes('data-vt-grid="shorts"'), '전체 탭 2쪽에는 쇼츠 섹션 없음');
+  assert.ok(!r.html.includes('<nav class="pagination"'), 'v15.24: 전체 탭 2쪽(직접 주소)에도 페이지 넘김 없음');
   r = await getPage('/category/video?type=wide');
   assert.equal([...r.html.matchAll(/data-video-card data-video-shape="16:9" data-article-id="(\d+)"/g)].length, 12, 'wide 탭 1쪽 = 12개(4×3)');
   assert.ok(r.html.includes('href="/category/video?type=wide&amp;page=2"') || r.html.includes('href="/category/video?type=wide&page=2"'), 'wide 탭 1쪽 → 2쪽 링크');
@@ -213,4 +216,4 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-console.log('PASS: v15.08 통합 다크 영상판 쇼츠 7칸→5칸 확장 · video_wide ‹ › 3장씩 넘기기 복원(최대 12개=4쪽) · /category/video 전체 탭 1쪽(롱폼 4×2=8 · 쇼츠 1줄 5칸 · 1,2,3… 넘김) · style.css?v=87');
+console.log('PASS: v15.08 통합 다크 영상판 쇼츠 7칸→5칸 확장 · video_wide ‹ › 3장씩 넘기기 복원(최대 12개=4쪽) · /category/video 전체 탭 1쪽(롱폼 4×2=8 · 쇼츠 1줄 5칸 · v15.24 전체 탭 넘김 없음) · style.css?v=88');

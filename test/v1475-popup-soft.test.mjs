@@ -10,7 +10,7 @@ const home = read('src/views/home.mjs');
 const pages = read('src/views/pages.mjs');
 
 /* 0) 캐시 버스터 — 스타일시트 변경분이 새로 받아지도록 v68 */
-assert.ok(layout.includes('/assets/style.css?v=87'), 'style.css?v=69');
+assert.ok(layout.includes('/assets/style.css?v=88'), 'style.css?v=69');
 assert.ok(!layout.includes('/assets/style.css?v=68'), 'old style v67 removed');
 
 /* 1) 카드 — 24px 둥근 모서리 · overflow hidden · 부드럽고 깊은 2겹 그림자 · 페이드/스케일 인 */

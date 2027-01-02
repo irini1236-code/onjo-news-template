@@ -13,7 +13,7 @@ const layout = read('src/views/layout.mjs');
 /* 1) 캐시 버스터 — style.css(?v=87 이상) · app.js ?v=23 (immutable 장기 캐시라 반드시 올린다) */
 assert.ok(layout.includes('/assets/app.js?v=23'), 'layout: app.js?v=23');
 const sv = /\/assets\/style\.css\?v=(\d+)/.exec(layout);
-assert.ok(sv && Number(sv[1]) >= 87, 'layout: style.css?v=87 이상 (현재 ' + (sv && sv[1]) + ')');
+assert.ok(sv && Number(sv[1]) >= 87, 'layout: style.css?v=88 이상 (현재 ' + (sv && sv[1]) + ')');
 assert.ok(!layout.includes('/assets/app.js?v=22'), 'layout: app.js?v=22 제거');
 
 /* 2) CSS ① 굿뉴스365(D타입) 홈 '| 오피니언' 칸 대표 사진 — 16:10 틀 유지 */

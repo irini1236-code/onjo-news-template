@@ -380,11 +380,13 @@ function videoTabsHtml({ mode, tab, counts, basePath }) {
 }
 
 // 전체 탭 — 롱폼·쇼츠를 비율별 섹션으로 나눠 보여 줄 때의 섹션 머리글(제목 + 건수 + ?type= 전체보기 링크)
-function videoSectionHead({ key, title, count, href }) {
+// v15.24: 전체 탭 하단의 페이지 번호(1 2 3 … 163)가 롱폼 탭(?type=wide&page=N)으로 이어져 2→1 하면 쇼츠가 사라지던 혼란 제거 —
+//   섹션 머리글 오른쪽의 '롱폼 전체 보기 ›' · '쇼츠 전체 보기 ›' 단추로 각 탭의 전체 목록으로 안내한다.
+function videoSectionHead({ key, title, count, href, moreLabel = '전체보기' }) {
   return `<header class="vt-sec-head" data-vt-section-head="${esc(key)}">
         <h2 class="vt-sec-title">${esc(title)}</h2>
         <span class="vt-sec-count">${Number(count) || 0}건</span>
-        <a class="vt-sec-more" href="${esc(href)}">전체보기 ${ICON.chevron}</a>
+        <a class="vt-sec-more" href="${esc(href)}">${esc(moreLabel)} ${ICON.chevron}</a>
       </header>`;
 }
 
@@ -406,8 +408,9 @@ export function renderVideoListPage(p) {
   // v15.08: 전체 탭도 페이지 넘김 — 쇼츠 섹션은 첫 쪽(1페이지)에만 보이고, 2쪽부터는 롱폼 그리드만 이어진다.
   const showShorts = tab === 'shorts' || (isAll && page === 1 && counts.shorts > 0);
   const theater = videoTheaterMode(settings);
-  // v15.08: 전체 탭의 페이지 넘김도 롱폼 탭(?type=wide&page=N)으로 이어진다.
-  const pagQuery = (mode === 'both') ? { type: tab === 'all' ? 'wide' : tab } : {};
+  // v15.24: 전체 탭은 페이지 넘김을 쓰지 않는다(롱폼·쇼츠 섹션 머리글의 '전체 보기 ›' 단추로 이동).
+  //   롱폼·쇼츠 탭의 페이지 넘김은 각 탭의 ?type= 을 그대로 유지한다.
+  const pagQuery = (mode === 'both' && (tab === 'wide' || tab === 'shorts')) ? { type: tab } : {};
   const qs = new URLSearchParams();
   if (mode === 'both' && tab !== 'all') qs.set('type', tab);
   if (page > 1) qs.set('page', String(page));
@@ -429,18 +432,17 @@ export function renderVideoListPage(p) {
   const shortsGrid = () => (shortsArticles.length
     ? `<div class="vt-grid vt-grid-shorts" data-vt-grid="shorts">${shortsArticles.map((a) => videoTemplateCard(a, { metaHtml: listMeta(a), shape: 'shorts' })).join('')}</div>`
     : '');
-  const wideHead = videoSectionHead({ key: 'wide', title: '롱폼 (16:9)', count: counts.wide, href: `${basePath}?type=wide` });
-  const shortsHead = videoSectionHead({ key: 'shorts', title: '쇼츠 (9:16)', count: counts.shorts, href: `${basePath}?type=shorts` });
+  const wideHead = videoSectionHead({ key: 'wide', title: '롱폼 (16:9)', count: counts.wide, href: `${basePath}?type=wide`, moreLabel: '롱폼 전체 보기' });
+  const shortsHead = videoSectionHead({ key: 'shorts', title: '쇼츠 (9:16)', count: counts.shorts, href: `${basePath}?type=shorts`, moreLabel: '쇼츠 전체 보기' });
   const pager = pagination({ basePath, query: pagQuery, page, totalPages });
   // 목록 본문 — 전체 탭이면 비율별 섹션(롱폼 → 쇼츠)으로 나눠 보여 주고, wide/shorts 탭이면 그 비율 기사만 + 페이지 넘김.
-  // v15.08: 전체 탭도 totalPages > 1 이면 1, 2, 3 … 페이지 넘김을 그대로 붙인다.
+  // v15.24: 전체 탭에는 페이지 넘김을 붙이지 않는다 — 비율별 '전체 보기 ›' 단추로 각 탭에 들어간 뒤 넘긴다.
   const listBody = (theaterGridClass, withSummary) => (isAll
     ? `${showWide ? `${wideHead}
           ${wideGrid(theaterGridClass, withSummary)}` : ''}
           ${showShorts ? `${shortsHead}
           ${shortsGrid()}` : ''}
-          ${emptyAll ? emptyBox : ''}
-          ${pager}`.trim()
+          ${emptyAll ? emptyBox : ''}`.trim()
     : tab === 'wide'
       ? `${wideGrid(theaterGridClass, withSummary)}${(wideArticles.length || wideFeatured) ? '' : emptyBox}${pager}`
       : `${shortsGrid()}${shortsArticles.length ? '' : emptyBox}${pager}`);

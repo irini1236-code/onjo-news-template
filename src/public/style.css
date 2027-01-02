@@ -3684,3 +3684,24 @@ body.page-search main.listing-page { background: #fff; padding: 24px 0 72px; } /
 .home-magazine .mag-side .opinion-panel .op-thumb { position: relative; overflow: hidden; background: #F1F5F9; }
 .home-magazine .mag-side .opinion-panel .op-thumb.is-portrait::before { content: ''; position: absolute; inset: 0; background-image: var(--op-bg, none); background-position: center; background-size: cover; background-repeat: no-repeat; filter: blur(20px) brightness(.72); transform: scale(1.14); pointer-events: none; }
 .home-magazine .mag-side .opinion-panel .op-thumb.is-portrait > img { position: relative; z-index: 1; object-fit: contain; object-position: center; }
+
+/* ==========================================================================
+   v15.24 — ① /category/video 전체 탭 정리(하단 페이지 번호 제거 · 섹션 '롱폼/쇼츠 전체 보기 ›' 단추)
+             ② 굿뉴스365(D타입) 홈 '| 현장n이슈' 대표 큰 카드 — 사진 높이 축소 · 제목 한 줄 말줄임
+   · 전체 탭 아래 1 2 3 … 163 넘김은 롱폼 탭(?type=wide&page=N) 링크라 2→1 하면 쇼츠가 사라지던 혼란 → 전체 탭에서 제거,
+     섹션 머리글 오른쪽의 '롱폼 전체 보기 ›'(?type=wide) · '쇼츠 전체 보기 ›'(?type=shorts) 단추로 나눠 안내
+   · 롱폼 탭(?type=wide) · 쇼츠 탭(?type=shorts)의 전용 페이지 넘김은 그대로
+   · 현장n이슈 대표 사진: 4:3(535×401) → 16:9(535×301) · 대표 제목: 2줄 → 한 줄(white-space: nowrap + …)
+   ========================================================================== */
+/* ① 섹션 머리글 전체 보기 — 눌러서 각 탭으로 간다는 것이 바로 보이는 둥근 단추 */
+.video-list-page .vt-sec-head { align-items: center; }
+.video-list-page .vt-sec-more { padding: 6px 12px 6px 15px; border: 1px solid var(--v15-card-line, var(--line)); border-radius: 999px; background: #fff; color: var(--brand); font-weight: 800; line-height: 1.2; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); transition: background .15s var(--ease), border-color .15s var(--ease); }
+.video-list-page .vt-sec-more:hover { background: var(--brand-tint, #EFF1F7); border-color: var(--brand-mid, var(--brand)); text-decoration: none; }
+.video-list-page .vt-sec-more svg { width: 14px; height: 14px; }
+@media (max-width: 680px) {
+  .video-list-page .vt-sec-more { padding: 5px 10px 5px 12px; }
+}
+
+/* ② 굿뉴스365(D타입) 홈 '| 현장n이슈' — 2단 밴드 왼쪽 대표 큰 카드: 16:9 사진 + 제목 한 줄 */
+.home-feed .home-band-main .feed-cat-grid .feed-card.is-lead .feed-card-thumb { aspect-ratio: 16 / 9; }
+.home-feed .home-band-main .feed-cat-grid .feed-card.is-lead .feed-card-title { display: block; -webkit-line-clamp: unset; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
