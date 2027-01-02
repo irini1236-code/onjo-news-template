@@ -171,10 +171,30 @@ export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = 
 // v14.81: 사이트맵 전용 경량 조회 — 본문(body)을 읽지 않는다.
 //   40,000건 청크가 SELECT a.* 로 본문까지 메모리에 올려 1GB·2초 블로킹을 만들었다.
 export function sitemapArticles(db, now, { limit = 1000, offset = 0 } = {}) {
-  return db.prepare(`SELECT a.id, a.title, a.image, a.status, a.embargo_at, a.published_at, a.created_at, a.updated_at,
-      c.name AS category_name, ${EFFECTIVE_TIME_SQL} AS effective_at
-    FROM articles a LEFT JOIN categories c ON c.id = a.category_id
-    WHERE ${VISIBLE_SQL} ORDER BY ${articleOrder()} LIMIT ? OFFSET ?`).all(now, limit, offset);
+  // v15.22: 40,000건 청크가 28만 건을 TEMP B-TREE 로 정렬하던 것을(실측 16초 이벤트 루프 블로킹)
+  //   idx_articles_status 순서 스캔(커버링, id+정렬시각) → 해당 구간만 본문 없는 경량 컬럼으로 읽도록 바꿨다.
+  const cap = Math.max(1, Math.floor(Number(limit) || 0) + Math.max(0, Math.floor(Number(offset) || 0)));
+  const idA = db.prepare(`SELECT a.id AS id, a.published_at AS effective_at FROM articles a INDEXED BY idx_articles_status WHERE a.status = 'published' AND a.published_at IS NOT NULL ORDER BY a.published_at DESC, a.id DESC LIMIT ?`).all(cap);
+  const idB = db.prepare(`SELECT a.id AS id, a.created_at AS effective_at FROM articles a INDEXED BY idx_articles_status WHERE a.status = 'published' AND a.published_at IS NULL ORDER BY a.created_at DESC, a.id DESC LIMIT ?`).all(cap);
+  const idC = db.prepare(`SELECT a.id AS id, a.embargo_at AS effective_at FROM articles a INDEXED BY idx_articles_status WHERE a.status = 'embargo' AND a.embargo_at IS NOT NULL AND a.embargo_at <= ? ORDER BY a.embargo_at DESC, a.id DESC LIMIT ?`).all(now, cap);
+  const ids = pickOrderedEntries([idA, idB, idC], limit, offset);
+  if (!ids.length) return [];
+  let catNames = null;
+  try { catNames = new Map(listCategories(db).map((c) => [Number(c.id), c.name])); } catch { catNames = null; }
+  const byId = new Map();
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500);
+    const marks = chunk.map(() => '?').join(',');
+    const rows = db.prepare(`SELECT a.id, a.title, a.image, a.status, a.embargo_at, a.published_at, a.created_at, a.updated_at, a.category_id,
+        ${EFFECTIVE_TIME_SQL} AS effective_at
+      FROM articles a WHERE a.id IN (${marks})`).all(...chunk);
+    for (const r of rows) {
+      r.category_name = catNames ? (catNames.get(Number(r.category_id)) ?? null) : null;
+      delete r.category_id;
+      byId.set(Number(r.id), r);
+    }
+  }
+  return ids.map((id) => byId.get(Number(id))).filter(Boolean);
 }
 
 // v14.71: 서브면 목록(전체기사·카테고리·지역 보도자료·검색) 카드 전용 조회 — 28만 건 아카이브에서도 가볍게.

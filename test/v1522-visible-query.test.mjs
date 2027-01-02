@@ -122,6 +122,12 @@ const legacyMedia = (flag, limit, shape = null) => {
 assert.deepEqual(idsOf(store.mediaArticles(db, now, { flag: 'is_main_video', limit: 5 })), legacyMedia('is_main_video', 5), 'mediaArticles video fallback equals legacy');
 assert.deepEqual(idsOf(store.mediaArticles(db, now, { flag: 'is_main_photo', limit: 5 })), legacyMedia('is_main_photo', 5), 'mediaArticles photo fallback equals legacy');
 
+// ⑥b sitemapArticles — 기존 정렬 SQL 과 id 순서 동일
+for (const [lim, off] of [[5, 0], [7, 4], [10, 1590]]) {
+  const got = store.sitemapArticles(db, now, { limit: lim, offset: off }).map((r) => r.id);
+  assert.deepEqual(got, legacyVisible(now, { limit: lim, offset: off }), `sitemapArticles ${lim}/${off}`);
+}
+
 // ⑦ countVisible 은 기존 결과 그대로
 const legacyCount = (extra = '', params = []) => db.prepare(`SELECT COUNT(*) AS n FROM articles a WHERE ${VISIBLE_SQL}${extra}`).get(now, ...params).n;
 assert.equal(store.countVisible(db, now), legacyCount(), 'countVisible all');
