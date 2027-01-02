@@ -24,8 +24,16 @@ const BASE_SELECT = baseSelectSql();
 const VISIBLE_CATEGORY_SMALL_MAX = 1500;
 // v15.22: 페이지 offset 이 깊으면(카테고리 안에서 뒤쪽 페이지) 순서 스캔이 아카이브 전체를 훑게 되므로 후보 수 3만 이하까지 후보 인덱스 경로를 쓴다.
 const VISIBLE_CATEGORY_DEEP_MAX = 30000;
-function useCategoryCandidatePath(n, offset) {
-  return n <= VISIBLE_CATEGORY_SMALL_MAX || (Number(offset) > 0 && n <= VISIBLE_CATEGORY_DEEP_MAX);
+function useCategoryCandidatePath(db, n, offset, limit = 60) {
+  if (n <= VISIBLE_CATEGORY_SMALL_MAX) return true;
+  if (!(Number(offset) > 0) || n > VISIBLE_CATEGORY_DEEP_MAX || !Number.isFinite(n)) return false;
+  // 깊은 offset: 순서 스캔이 훑을 행 수(≈ (offset+limit)·전체/후보수)보다 후보 수가 적을 때만 후보 인덱스 경로.
+  try {
+    const m = db.prepare('SELECT MAX(id) AS m FROM articles').get();
+    const maxId = Number(m && m.m) || 0;
+    if (maxId > 0 && n * n <= (Number(offset) + Number(limit)) * maxId) return true;
+  } catch { /* ignore */ }
+  return false;
 }
 
 function compareEffectiveDesc(a, b) {
@@ -72,12 +80,13 @@ function selectVisibleByBranches(db, now, makeSelect, { extraWhere = [], extraPa
   return fetchVisibleRowsByIds(db, makeSelect, ids);
 }
 
-function countCategoryCandidates(db, cats) {
+function countCategoryCandidates(db, cats, cap = VISIBLE_CATEGORY_SMALL_MAX) {
   const marks = cats.map(() => '?').join(',');
-  const probe = (idx, col) => Number(db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM articles INDEXED BY ${idx} WHERE ${col} IN (${marks}) LIMIT ?)`).get(...cats, VISIBLE_CATEGORY_SMALL_MAX + 1).n) || 0;
+  const lim = Math.max(1, Math.min(Number(cap) || VISIBLE_CATEGORY_SMALL_MAX, VISIBLE_CATEGORY_DEEP_MAX));
+  const probe = (idx, col) => Number(db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM articles INDEXED BY ${idx} WHERE ${col} IN (${marks}) LIMIT ?)`).get(...cats, lim + 1).n) || 0;
   try {
     const a = probe('idx_articles_category', 'category_id');
-    if (a > VISIBLE_CATEGORY_SMALL_MAX) return a;
+    if (a > lim) return a;
     return a + probe('idx_articles_secondary_category', 'secondary_category_id');
   } catch { return Infinity; }
 }
@@ -145,7 +154,7 @@ export function visibleArticles(db, now, { limit = 60, offset = 0, categoryId = 
   }
   const opts = { extraWhere, extraParams, limit, offset };
   if (cats) {
-    if (useCategoryCandidatePath(countCategoryCandidates(db, cats), offset)) {
+    if (useCategoryCandidatePath(db, countCategoryCandidates(db, cats, offset > 0 ? VISIBLE_CATEGORY_DEEP_MAX : VISIBLE_CATEGORY_SMALL_MAX), offset, limit)) {
       return fillBodyImages(selectVisibleByCategoryIndex(db, now, cats, (h) => baseSelectSql(h), opts));
     }
     if (categoryId != null) {
@@ -202,7 +211,7 @@ export function listVisibleArticles(db, now, { limit = 15, offset = 0, categoryI
   if (Array.isArray(categoryIds) && categoryIds.length) cats = categoryIds.map(Number);
   const opts = { extraWhere, extraParams, limit, offset };
   if (cats) {
-    if (useCategoryCandidatePath(countCategoryCandidates(db, cats), offset)) {
+    if (useCategoryCandidatePath(db, countCategoryCandidates(db, cats, offset > 0 ? VISIBLE_CATEGORY_DEEP_MAX : VISIBLE_CATEGORY_SMALL_MAX), offset, limit)) {
       return fillListImages(selectVisibleByCategoryIndex(db, now, cats, (h) => listSelectSql(h), opts));
     }
     extraWhere.unshift(`(a.category_id IN (${categoryIds.map(() => '?').join(',')}) OR a.secondary_category_id IN (${categoryIds.map(() => '?').join(',')}))`);
