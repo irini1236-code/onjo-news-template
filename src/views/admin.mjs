@@ -1720,8 +1720,10 @@ export function usersPage({ settings, user, csrf, users = [], query }) {
     const disabled = locked ? ' disabled' : '';
     const note = isSelf ? '<span class="adm-user-note">본인 계정</span>' : (locked ? `<span class="adm-user-note">보호 계정</span>` : '');
     // v15.32: 관리 열 — [비밀번호 재설정](행별 인라인 폼) + [삭제](확인 후 DELETE · 자기 자신·마지막 admin·hq 차단)
+    //   역할 변경 보호(locked)와 별개로, 다른 관리자 계정의 비밀번호 재설정·삭제는 관리자(admin)·본사(hq)가 할 수 있다.
+    const manageLocked = isSelf || role === 'hq';
     const lastAdminBlock = role === 'admin' && adminCount <= 1;
-    const manageCell = locked
+    const manageCell = manageLocked
       ? `<span class="adm-user-note">${isSelf ? '본인 — 설정에서 변경' : '—'}</span>`
       : `<details class="user-reset-details"><summary class="btn-adm btn-adm-xs btn-adm-ghost">비밀번호 재설정</summary>
           <form method="post" action="/admin/users/${uid}/password" class="user-reset-form" autocomplete="off">
@@ -1774,7 +1776,7 @@ export function usersPage({ settings, user, csrf, users = [], query }) {
       <thead><tr><th>아이디</th><th>이름</th><th>이메일</th><th>역할</th><th>기자 추가 권한 (ON/OFF)</th><th>저장</th><th>관리</th></tr></thead>
       <tbody>${list.map(rowHtml).join('')}</tbody>
     </table></div>` : '<div class="adm-empty">등록된 회원이 없습니다.</div>'}
-    <p class="adm-hint">· <strong>[비밀번호 재설정]</strong>으로 새 비밀번호를 지정하면 scrypt 해시로 다시 저장되고, 그 계정의 기존 로그인 세션은 모두 로그아웃됩니다. · 본인 비밀번호는 설정 화면에서 바꿉니다. · ${actorIsHq ? '관리자·온조 본사 계정과 본인 계정은' : '관리자·본인 계정은'} 보호되어 역할을 바꿀 수 없고, 삭제할 수 없습니다.</p>
+    <p class="adm-hint">· <strong>[비밀번호 재설정]</strong>으로 새 비밀번호를 지정하면 scrypt 해시로 다시 저장되고, 그 계정의 기존 로그인 세션은 모두 로그아웃됩니다. · 본인 비밀번호는 설정 화면에서 바꿉니다. · ${actorIsHq ? '관리자·온조 본사 계정과 본인 계정은' : '관리자·본인 계정은'} 역할을 바꿀 수 없고, 본인 계정과 온조 본사(hq) 계정은 삭제할 수 없습니다. 마지막 관리자 계정도 삭제할 수 없습니다.</p>
     <p class="adm-hint" data-reporter-name-hint>· 기자명 통일 — 이름만 등록해도(“박우숙”) 화면에는 <strong>‘박우숙 기자’</strong>로 자동으로 보입니다. 이미 ‘기자’·‘특파원’·‘편집국’·‘편집장’·‘대표’·‘발행인’ 같은 직함·부서로 끝나는 이름에는 ‘기자’를 또 붙이지 않습니다.</p>
   </section>`;
   return adminShell({ settings, user, csrf, title: '회원 · 권한 관리', active: 'users', body, query });

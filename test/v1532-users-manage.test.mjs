@@ -155,9 +155,11 @@ try {
   const selfReset = await postForm(`/admin/users/${adminId}/password`, { _csrf: admin.token, password: 'whatever123' }, admin.cookie);
   assert.ok(selfReset.location.includes('err=1'));
   assert.equal(hashOf(adminId), adminHashBefore, '본인 비밀번호 재설정 차단');
-  const otherAdmin = await postForm(`/admin/users/${admin2Id}/password`, { _csrf: admin.token, password: 'whatever123' }, admin.cookie);
-  assert.ok(otherAdmin.location.includes('err=1'));
-  assert.equal(hashOf(admin2Id), admin2HashBefore, '다른 admin 계정 재설정 차단');
+  // 다른 관리자 계정의 비밀번호 재설정은 관리자(admin)도 가능(역할 변경만 본사 전용 · 자기 자신·hq·마지막 admin 은 보호)
+  const otherAdmin = await postForm(`/admin/users/${admin2Id}/password`, { _csrf: admin.token, password: 'other-admin-pass-7' }, admin.cookie);
+  assert.ok(otherAdmin.location.includes('msg='), '다른 admin 계정 비밀번호 재설정 허용');
+  assert.ok(verifyPassword('other-admin-pass-7', hashOf(admin2Id)), '다른 admin 새 비밀번호 저장');
+  assert.notEqual(hashOf(admin2Id), admin2HashBefore);
   const hqHashBefore = hashOf(hqId);
   const hqReset = await postForm(`/admin/users/${adminId}/password`, { _csrf: hq.token, password: 'adminnewpass1' }, hq.cookie);
   assert.ok(hqReset.location.includes('msg='), '본사(hq)는 admin 비밀번호 재설정 가능');
@@ -183,9 +185,10 @@ try {
   const selfDel = await postForm(`/admin/users/${adminId}/delete`, { _csrf: aToken }, aCookie);
   assert.ok(selfDel.location.includes('err=1'));
   assert.ok(dbRow('SELECT id FROM users WHERE id=?', adminId), '본인 계정 삭제 차단');
+  // 다른 관리자 계정 삭제는 다른 관리자가 남아 있으면 가능(마지막 admin·본인·hq 는 차단)
   const otherAdminDel = await postForm(`/admin/users/${admin2Id}/delete`, { _csrf: aToken }, aCookie);
-  assert.ok(otherAdminDel.location.includes('err=1'));
-  assert.ok(dbRow('SELECT id FROM users WHERE id=?', admin2Id), '다른 admin 계정 삭제 차단(고객사 admin)');
+  assert.ok(otherAdminDel.location.includes('msg='), '다른 admin 계정 삭제 허용(관리자 남아 있음)');
+  assert.equal(dbRow('SELECT id FROM users WHERE id=?', admin2Id), undefined);
   const hqDel = await postForm(`/admin/users/${hqId}/delete`, { _csrf: hq.token }, hq.cookie);
   assert.ok(hqDel.location.includes('err=1'));
   assert.ok(dbRow('SELECT id FROM users WHERE id=?', hqId), 'hq 계정 삭제 차단');
@@ -196,14 +199,11 @@ try {
   assert.equal(dbRow('SELECT id FROM users WHERE id=?', newRepId), undefined, 'users 행 삭제');
   assert.equal(dbRow('SELECT COUNT(*) c FROM sessions WHERE user_id=?', newRepId).c, 0, '세션 정리');
   assert.ok((await getPage('/admin', relog.cookie)).status === 302, '삭제된 계정 세션 무효');
-  // hq가 admin2 삭제 → 남은 admin 1명(adminId)은 '마지막 admin' 으로 삭제 차단
-  const delAdmin2 = await postForm(`/admin/users/${admin2Id}/delete`, { _csrf: hq.token }, hq.cookie);
-  assert.ok(delAdmin2.location.includes('msg='), 'hq는 부관리자 삭제 가능');
-  assert.equal(dbRow('SELECT id FROM users WHERE id=?', admin2Id), undefined);
-  // 새관리자(newadmin, admin)도 hq가 삭제 → 남은 admin 은 gnadmin 1명뿐
+  // 새관리자(newadmin, admin)도 삭제 → 남은 admin 은 gnadmin 1명뿐 → '마지막 admin' 은 hq 도 삭제 차단
   const newAdminRow = dbRow("SELECT id FROM users WHERE username='newadmin'");
-  const delNewAdmin = await postForm(`/admin/users/${newAdminRow.id}/delete`, { _csrf: hq.token }, hq.cookie);
-  assert.ok(delNewAdmin.location.includes('msg='), 'hq는 새관리자 삭제 가능');
+  const delNewAdmin = await postForm(`/admin/users/${newAdminRow.id}/delete`, { _csrf: aToken }, aCookie);
+  assert.ok(delNewAdmin.location.includes('msg='), '남은 다른 관리자 삭제 가능');
+  assert.equal(dbRow('SELECT id FROM users WHERE id=?', newAdminRow.id), undefined);
   const delLastAdmin = await postForm(`/admin/users/${adminId}/delete`, { _csrf: hq.token }, hq.cookie);
   assert.ok(delLastAdmin.location.includes('err=1'), '마지막 admin 삭제 차단');
   assert.ok(dbRow('SELECT id FROM users WHERE id=?', adminId), '마지막 admin 유지');

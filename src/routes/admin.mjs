@@ -1619,7 +1619,6 @@ export async function userPasswordReset(ctx, id) {
   const curRole = normalizeRole(target.role);
   if (Number(target.id) === Number(user.id)) return back(res, '/admin/users', '본인 비밀번호는 설정 화면에서 바꿔 주세요.', true);
   if (curRole === 'hq') return back(res, '/admin/users', '온조 본사(hq) 계정의 비밀번호는 재설정할 수 없습니다.', true);
-  if (actor !== 'hq' && curRole === 'admin') return back(res, '/admin/users', '관리자 계정의 비밀번호는 온조 본사만 재설정할 수 있습니다.', true);
   const password = String(f.password || '');
   if (password.length < 6) return back(res, '/admin/users', '새 비밀번호는 6자 이상이어야 합니다.', true);
   if (password.length > 200) return back(res, '/admin/users', '새 비밀번호는 200자 이하로 입력해 주세요.', true);
@@ -1646,7 +1645,6 @@ export async function userDelete(ctx, id) {
   const curRole = normalizeRole(target.role);
   if (Number(target.id) === Number(user.id)) return back(res, '/admin/users', '본인 계정은 삭제할 수 없습니다.', true);
   if (curRole === 'hq') return back(res, '/admin/users', '온조 본사(hq) 계정은 삭제할 수 없습니다.', true);
-  if (actor !== 'hq' && curRole === 'admin') return back(res, '/admin/users', '관리자 계정은 온조 본사만 삭제할 수 있습니다.', true);
   if (curRole === 'admin') {
     const others = Number(db.prepare("SELECT COUNT(*) AS c FROM users WHERE lower(role) = 'admin' AND id != ?").get(target.id).c || 0);
     if (others < 1) return back(res, '/admin/users', '마지막 관리자 계정은 삭제할 수 없습니다.', true);
