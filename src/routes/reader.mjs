@@ -486,6 +486,54 @@ export function home(ctx, res) {
   sendHtml(res, 200, html, { 'X-Home-Cache': cacheKey ? (ctx.homeRebuildGen !== undefined ? 'REBUILT' : 'MISS') : 'BYPASS' });
 }
 
+// v15.25: 깊은 목록·검색 페이지 보호(크롤러·봇 부하 차단 · SEO 정석 · 3곳 공통)
+//   · /articles · /category/* · /photos · /videos(영상판) 에서 page > 50:
+//       <meta name="robots" content="noindex,follow">(pages.mjs) + Cache-Control: public, max-age=300
+//     — 기사는 sitemap.xml + 1~50쪽 목록으로 이미 모두 연결돼 있어 기존 기사 색인은 그대로다.
+//   · page > 10: HTML 인메모리 캐시(5분) — 크롤러가 같은 깊은 페이지를 반복 타격해도
+//     깊은 OFFSET 스캔을 다시 돌리지 않고 즉시 응답한다(X-List-Cache: MISS → HIT).
+//   · 1~50쪽 목록 · /article/* · /sitemap*.xml · /rss.xml · 홈은 절대 건드리지 않는다.
+export const LIST_PAGE_NOINDEX_MAX = 50;
+export const LIST_PAGE_CACHE_MIN = 10;
+const LIST_PAGE_CACHE_TTL_MS = 5 * 60_000;
+const listPageHtmlCache = new Map();
+export function clearListPageHtmlCache() { listPageHtmlCache.clear(); }
+// 깊은 검색 페이지 상한 — 이보다 깊은 page 는 DB 조회 없이 안내만(200) + 짧은 캐시. 1~20쪽 사용자 검색은 100% 정상.
+export const SEARCH_PAGE_MAX = 20;
+
+function isAnonymousVisitor(ctx) {
+  try { return !(ctx.req && getSessionUser(ctx.db, ctx.req)); } catch { return true; }
+}
+function listPageCacheKey(ctx, kind, page) {
+  const device = isMobileUa(ctx.req && ctx.req.headers && ctx.req.headers['user-agent']) ? 'm' : 'd';
+  return `${(ctx.tenant && ctx.tenant.slug) || ''}|${kind}|${device}|${page}`;
+}
+function listPageHeaders(page, anonymous, cacheHit) {
+  const headers = {};
+  if (page > LIST_PAGE_NOINDEX_MAX && anonymous) {
+    headers['Cache-Control'] = 'public, max-age=300';
+    headers['Vary'] = 'User-Agent'; // 배너 분기(모바일 UA)가 있으므로 공유 캐시는 UA 별로 나눈다
+  }
+  if (page > LIST_PAGE_CACHE_MIN) headers['X-List-Cache'] = anonymous ? (cacheHit ? 'HIT' : 'MISS') : 'BYPASS';
+  return headers;
+}
+// 깊은 목록 페이지(page > 10)는 5분 메모리 캐시로 즉시 응답한다. build() 는 캐시 MISS 일 때만 실행된다.
+function sendListPageHtml(ctx, res, kind, page, build) {
+  const anonymous = isAnonymousVisitor(ctx);
+  const useCache = anonymous && page > LIST_PAGE_CACHE_MIN;
+  const key = listPageCacheKey(ctx, kind, page);
+  if (useCache) {
+    const hit = listPageHtmlCache.get(key);
+    if (hit && Date.now() - hit.at < LIST_PAGE_CACHE_TTL_MS) return sendHtml(res, 200, hit.html, listPageHeaders(page, anonymous, true));
+  }
+  const html = build();
+  if (useCache) {
+    if (listPageHtmlCache.size >= 200) listPageHtmlCache.clear();
+    listPageHtmlCache.set(key, { at: Date.now(), html });
+  }
+  return sendHtml(res, 200, html, listPageHeaders(page, anonymous, false));
+}
+
 export function category(ctx, res, slug, query) {
   const cat = store.categoryBySlug(ctx.db, slug);
   if (!cat) return notFound(ctx, res, '요청하신 카테고리를 찾을 수 없습니다.');
@@ -493,39 +541,45 @@ export function category(ctx, res, slug, query) {
   // v14.14: 영상 카테고리(굿뉴스TV 등)는 일반 목록이 아니라 온조 영상 템플릿 화면으로 렌더링한다.
   // v15.00: 영상판 롱폼·쇼츠 분리 — ?type= 탭 필터(query)도 그대로 넘긴다.
   if (isVideoCategory(ctx.settings, cat.slug)) return renderVideoTemplate(ctx, res, { vcat: cat, page, query });
-  // v14.12 카테고리 목록도 전체기사와 같은 페이지당 15건 — 우측 사이드바 높이와 좌우 균형.
-  const pageSize = listPageSize(ctx.settings);
-  const children = childCategories(ctx.categories, cat.id);
-  const parent = cat.parent_id != null ? (ctx.categories.find((c) => Number(c.id) === Number(cat.parent_id)) || null) : null;
-  const siblings = parent ? childCategories(ctx.categories, parent.id) : [];
-  // 상위 카테고리(/category/local)는 하위 카테고리 기사까지 모두 모아 보여준다.
-  const scopeIds = categoryScopeIds(ctx.categories, cat);
-  const total = store.countVisible(ctx.db, ctx.now, { categoryIds: scopeIds });
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  // v14.71: 목록 카드 전용 가벼운 조회(본문 앞 900자 발췌) — 카테고리·지역 보도자료 목록
-  const articles = store.listVisibleArticles(ctx.db, ctx.now, { categoryIds: scopeIds, limit: pageSize, offset: (page - 1) * pageSize });
-  const html = renderCategoryPage({
-    ...docProps(ctx), activeSlug: cat.slug, category: cat, children, parent, siblings, articles, total, page, totalPages,
-    rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
-    sideSections: sideSectionsFor(ctx),
+  // v15.25: 깊은 목록 페이지 보호 — page > 10 HTML 5분 메모리 캐시 · page > 50 noindex + Cache-Control(5분)
+  return sendListPageHtml(ctx, res, `category:${cat.slug}`, page, () => {
+    // v14.12 카테고리 목록도 전체기사와 같은 페이지당 15건 — 우측 사이드바 높이와 좌우 균형.
+    const pageSize = listPageSize(ctx.settings);
+    const children = childCategories(ctx.categories, cat.id);
+    const parent = cat.parent_id != null ? (ctx.categories.find((c) => Number(c.id) === Number(cat.parent_id)) || null) : null;
+    const siblings = parent ? childCategories(ctx.categories, parent.id) : [];
+    // 상위 카테고리(/category/local)는 하위 카테고리 기사까지 모두 모아 보여준다.
+    const scopeIds = categoryScopeIds(ctx.categories, cat);
+    const total = store.countVisible(ctx.db, ctx.now, { categoryIds: scopeIds });
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    // v15.25: 범위 밖 페이지는 결과가 비어 있음이 이미 확정 — 깊은 OFFSET 스캔을 건너뛴다.
+    // v14.71: 목록 카드 전용 가벼운 조회(본문 앞 900자 발췌) — 카테고리·지역 보도자료 목록
+    const articles = page > totalPages ? [] : store.listVisibleArticles(ctx.db, ctx.now, { categoryIds: scopeIds, limit: pageSize, offset: (page - 1) * pageSize });
+    return renderCategoryPage({
+      ...docProps(ctx), activeSlug: cat.slug, category: cat, children, parent, siblings, articles, total, page, totalPages,
+      rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
+      sideSections: sideSectionsFor(ctx),
+    });
   });
-  sendHtml(res, 200, html);
 }
 
 // 전체기사 목록(/articles) — 상단 메뉴 ‘전체’. 최신 발행순 + 페이지네이션 + 사이드바.
 export function allArticles(ctx, res, query) {
   const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
-  const pageSize = listPageSize(ctx.settings);
-  const total = store.countVisible(ctx.db, ctx.now);
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  // v14.71: 목록 카드 전용 가벼운 조회(본문 앞 900자 발췌)
-  const articles = store.listVisibleArticles(ctx.db, ctx.now, { limit: pageSize, offset: (page - 1) * pageSize });
-  const html = renderAllArticlesPage({
-    ...docProps(ctx), activeSlug: 'articles', articles, total, page, totalPages,
-    rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
-    sideSections: sideSectionsFor(ctx),
+  // v15.25: 깊은 목록 페이지 보호 — page > 10 HTML 5분 메모리 캐시 · page > 50 noindex + Cache-Control(5분)
+  return sendListPageHtml(ctx, res, 'articles', page, () => {
+    const pageSize = listPageSize(ctx.settings);
+    const total = store.countVisible(ctx.db, ctx.now);
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    // v15.25: 범위 밖 페이지는 결과가 비어 있음이 이미 확정 — 깊은 OFFSET 스캔을 건너뛴다.
+    // v14.71: 목록 카드 전용 가벼운 조회(본문 앞 900자 발췌)
+    const articles = page > totalPages ? [] : store.listVisibleArticles(ctx.db, ctx.now, { limit: pageSize, offset: (page - 1) * pageSize });
+    return renderAllArticlesPage({
+      ...docProps(ctx), activeSlug: 'articles', articles, total, page, totalPages,
+      rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
+      sideSections: sideSectionsFor(ctx),
+    });
   });
-  sendHtml(res, 200, html);
 }
 
 // v14.14: 온조 영상 템플릿 화면 — 영상 카테고리(/category/{videoSlug}, 예: 굿뉴스TV 922건)와 /videos 가 함께 쓴다.
@@ -547,6 +601,17 @@ function renderVideoTemplate(ctx, res, { vcat = null, page = 1, query = null } =
   const scope = vcat ? { categoryIds: categoryScopeIds(ctx.categories, vcat) } : {};
   const pageSize = 12;
   const { mode, tab } = videoListQuery(ctx.settings, query);
+  // v15.25: 깊은 영상판 페이지(page > 10) HTML 5분 메모리 캐시 — 같은 깊은 페이지 반복 타격은 즉시 응답
+  const anonymous = isAnonymousVisitor(ctx);
+  const useVideoCache = anonymous && page > LIST_PAGE_CACHE_MIN;
+  const videoCacheKey = listPageCacheKey(ctx, `video:${vcat ? vcat.slug : '-'}:${mode}:${tab}`, page);
+  if (useVideoCache) {
+    const hit = listPageHtmlCache.get(videoCacheKey);
+    if (hit && Date.now() - hit.at < LIST_PAGE_CACHE_TTL_MS) {
+      res.setHeader('X-Media-Cache', 'HIT');
+      return sendHtml(res, 200, hit.html, listPageHeaders(page, anonymous, true));
+    }
+  }
   // v15.14: 이번 요청에서 영상·포토 캐시를 새로 만들었는지(MISS) 아니면 캐시 히트인지(HIT) 응답 헤더로 알린다.
   const mediaStoresBefore = (store.mediaCacheStats(ctx.db) || {}).stores || 0;
   // 건수 — 전체 · 롱폼(16:9) · 쇼츠(9:16) (한 번의 집계 쿼리 · mediaArticles 와 같은 범위)
@@ -607,7 +672,12 @@ function renderVideoTemplate(ctx, res, { vcat = null, page = 1, query = null } =
   }
   const html = renderVideoListPage(p);
   res.setHeader('X-Media-Cache', ((store.mediaCacheStats(ctx.db) || {}).stores || 0) > mediaStoresBefore ? 'MISS' : 'HIT');
-  sendHtml(res, 200, html);
+  // v15.25: 깊은 영상판 페이지(page > 10) — 5분 메모리 캐시 · page > 50 은 noindex + Cache-Control(public, max-age=300)
+  if (useVideoCache) {
+    if (listPageHtmlCache.size >= 200) listPageHtmlCache.clear();
+    listPageHtmlCache.set(videoCacheKey, { at: Date.now(), html });
+  }
+  sendHtml(res, 200, html, listPageHeaders(page, anonymous, false));
 }
 
 // 영상(/videos — 온조 영상 템플릿) · 포토(/photos) 전체 목록.
@@ -628,16 +698,18 @@ export function mediaList(ctx, res, type, query) {
     return renderVideoTemplate(ctx, res, { vcat: null, page, query });
   }
   // 포토(/photos) — 포토뉴스(article_type='photo')와 노출 위치 [✓] 포토 기사를 최신순으로 모아 보여 준다.
-  const pageSize = 12;
-  const total = store.countMediaArticles(ctx.db, ctx.now, { flag: 'is_main_photo', articleType: type });
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const articles = store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_photo', articleType: type, limit: pageSize, offset: (page - 1) * pageSize });
-  const html = renderMediaListPage({
-    ...docProps(ctx), type, articles, total, page, totalPages,
-    rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
-    sideSections: sideSectionsFor(ctx),
+  // v15.25: 깊은 목록 페이지 보호 — page > 10 HTML 5분 메모리 캐시 · page > 50 noindex + Cache-Control(5분)
+  return sendListPageHtml(ctx, res, 'photos', page, () => {
+    const pageSize = 12;
+    const total = store.countMediaArticles(ctx.db, ctx.now, { flag: 'is_main_photo', articleType: type });
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const articles = store.mediaArticles(ctx.db, ctx.now, { flag: 'is_main_photo', articleType: type, limit: pageSize, offset: (page - 1) * pageSize });
+    return renderMediaListPage({
+      ...docProps(ctx), type, articles, total, page, totalPages,
+      rankingList: store.ranking(ctx.db, ctx.now, 7, ctx.settings.ranking_days),
+      sideSections: sideSectionsFor(ctx),
+    });
   });
-  sendHtml(res, 200, html);
 }
 
 // v14.81: 검색 결과 HTML 메모리 캐시(5분) — 같은 검색어 반복 요청(크롤러·새로고침)이 FTS(수 초)를 다시 돌리지 않게.
@@ -648,6 +720,16 @@ export function clearSearchHtmlCache() { searchHtmlCache.clear(); }
 export function search(ctx, res, query) {
   const q = String(query.get('q') || '').trim().slice(0, 80);
   const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
+  // v15.25: 깊은 검색 페이지(page > 20) — 검색은 20쪽까지만 정상 제공하고, 그 이상은 DB 조회(FTS) 없이
+  //   깔끔한 안내(200) + 짧은 캐시로 즉시 응답한다(400·리다이렉트 아님 · 1~20쪽 실제 사용자 검색은 기존과 100% 동일).
+  if (page > SEARCH_PAGE_MAX) {
+    const anonymous = isAnonymousVisitor(ctx);
+    const html = renderSearchPage({
+      ...docProps(ctx), activeSlug: '', q, articles: [], total: 0, page: SEARCH_PAGE_MAX, totalPages: SEARCH_PAGE_MAX,
+      rankingList: [], sideSections: [], pageLimitNotice: true, pageLimit: SEARCH_PAGE_MAX,
+    });
+    return sendHtml(res, 200, html, anonymous ? { 'Cache-Control': 'public, max-age=300', 'Vary': 'User-Agent' } : {});
+  }
   const pageSize = 12;
   const cacheKey = q ? `${(ctx.tenant && ctx.tenant.slug) || ''}|${q}|${page}` : '';
   if (cacheKey) {

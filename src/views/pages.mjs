@@ -176,6 +176,11 @@ function listMetaDescription({ settings, categories = [], kind = 'all' }) {
 
 /* ---------------------------------- category ---------------------------------- */
 
+// v15.25: 깊은 목록 페이지(51쪽 이상)는 색인에서 제외한다(noindex,follow).
+//   기사는 sitemap.xml + 1~50쪽 목록으로 이미 모두 연결돼 있어 기존 기사 색인에는 영향이 없다.
+//   (홈 · /article/* · /sitemap*.xml · /rss.xml · 1~50쪽 목록은 그대로 index,follow)
+export const LIST_NOINDEX_PAGE = 50;
+
 export function renderCategoryPage(p) {
   const { settings, categories, category, children = [], parent = null, siblings = [], articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited , viewer = null } = p;
   const canonicalPath = `/category/${encodeURIComponent(category.slug)}${page > 1 ? `?page=${page}` : ''}`;
@@ -226,7 +231,7 @@ export function renderCategoryPage(p) {
       canonicalPath,
       og: { type: 'website' },
       // 빈 섹션·범위 밖 페이지(숫자 페이지네이션)는 색인하지 않는다.
-      noindex: Number(total) === 0 || page > totalPages,
+      noindex: Number(total) === 0 || page > totalPages || Number(page) > LIST_NOINDEX_PAGE,
     },
     bodyClass: 'page-category',
     inner,
@@ -259,7 +264,7 @@ export function renderAllArticlesPage(p) {
       description: listMetaDescription({ settings, categories, kind: 'all' }),
       canonicalPath,
       og: { type: 'website' },
-      noindex: Number(total) === 0 || page > totalPages,
+      noindex: Number(total) === 0 || page > totalPages || Number(page) > LIST_NOINDEX_PAGE,
     },
     bodyClass: 'page-articles',
     inner,
@@ -297,7 +302,7 @@ export function renderMediaListPage(p) {
       description: listMetaDescription({ settings, categories, kind: type }),
       canonicalPath,
       og: { type: 'website' },
-      noindex: Number(total) === 0 || page > totalPages,
+      noindex: Number(total) === 0 || page > totalPages || Number(page) > LIST_NOINDEX_PAGE,
     },
     bodyClass: `page-media page-media-${type}`,
     inner,
@@ -483,7 +488,7 @@ export function renderVideoListPage(p) {
         : listMetaDescription({ settings, categories, kind: 'video' }),
       canonicalPath,
       og: { type: 'website' },
-      noindex: Number(shownTotal) === 0 || page > totalPages,
+      noindex: Number(shownTotal) === 0 || page > totalPages || Number(page) > LIST_NOINDEX_PAGE,
     },
     bodyClass: `page-media page-media-video video-template${category ? ' has-video-category' : ''}${theater ? ' video-theater' : ''} video-mode-${mode} video-tab-${tab}`,
     inner,
@@ -494,8 +499,9 @@ export function renderVideoListPage(p) {
 /* ---------------------------------- search ---------------------------------- */
 
 export function renderSearchPage(p) {
-  const { settings, categories, q, articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited , viewer = null } = p;
+  const { settings, categories, q, articles, total, page, totalPages, rankingList, sideSections = [], banners, tickerItems, lastEdited , viewer = null, pageLimitNotice = false, pageLimit = 0 } = p;
   const canonicalPath = q ? `/search?q=${encodeURIComponent(q)}` : '/search';
+  // v15.25: 깊은 검색 페이지(page > 20) — 깔끔한 안내만 보여 준다(200 · noindex · 짧은 캐시). 1~20쪽 실제 사용자 검색은 기존 그대로.
   const inner = `<main id="main" class="listing-page search-page">
     <div class="container">
       ${bannerSlot('top', banners, 'ad-top')}
@@ -505,15 +511,17 @@ export function renderSearchPage(p) {
           <input type="search" name="q" value="${esc(q)}" placeholder="검색어를 입력하세요" aria-label="기사 검색" autofocus>
           <button type="submit" class="btn btn-brand">${ICON.search} 검색</button>
         </form>
-        ${q ? `<p class="page-desc">총 <strong>${total}</strong>건의 기사가 검색되었습니다.</p>` : ''}
+        ${q && !pageLimitNotice ? `<p class="page-desc">총 <strong>${total}</strong>건의 기사가 검색되었습니다.</p>` : ''}
       </header>
-      ${q ? `<div class="listing-layout">
+      ${q ? (pageLimitNotice
+        ? `<div class="empty-box"><h3>검색 결과는 ${Number(pageLimit) || 20}쪽까지만 볼 수 있습니다.</h3><p>검색어를 더 구체적으로 입력하시면 원하는 기사를 더 빠르게 찾을 수 있습니다.</p></div>`
+        : `<div class="listing-layout">
         <div class="listing-main">
           ${articles.length ? listCards(articles, settings) : `<div class="empty-box"><h3>‘${esc(q)}’에 대한 검색 결과가 없습니다.</h3><p>다른 검색어로 다시 찾아보거나 <a href="/">메인으로</a> 이동해 주세요.</p></div>`}
           ${pagination({ basePath: '/search', query: { q }, page, totalPages })}
         </div>
         ${sideRail(settings, banners, rankingList, sideSections)}
-      </div>` : `<div class="empty-box"><h3>찾으시는 기사의 키워드를 입력해 주세요.</h3><p>제목·부제·본문·기자명을 기준으로 검색합니다.</p></div>`}
+      </div>`) : `<div class="empty-box"><h3>찾으시는 기사의 키워드를 입력해 주세요.</h3><p>제목·부제·본문·기자명을 기준으로 검색합니다.</p></div>`}
     </div>
   </main>`;
   return listingFrame({

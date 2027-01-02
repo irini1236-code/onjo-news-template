@@ -16,9 +16,14 @@ export function robotsTxt(settings) {
     'Allow: /',
     'Disallow: /admin',
     'Disallow: /api/',
+    // v15.25: 내부 검색 결과(/search) — 색인 대상이 아니고, 봇이 검색어·page 를 바꿔가며 FTS 를 반복 호출하는 부하의 진원지다.
+    //   검색 페이지는 <meta name="robots" content="noindex,follow"> 로도 막혀 있다.
+    //   ※ 기사(/article/), /sitemap*.xml, /rss.xml, /category/* 는 절대 막지 않는다(기존 기사 색인 무손상).
+    'Disallow: /search',
     '',
     'User-agent: Googlebot-News',
     'Allow: /',
+    'Disallow: /search',
     '',
   ];
   if (siteUrl) lines.push(`Sitemap: ${siteUrl}/sitemap.xml`, '');
