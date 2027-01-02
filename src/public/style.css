@@ -3662,3 +3662,25 @@ body.page-search main.listing-page { background: #fff; padding: 24px 0 72px; } /
 @media (min-width: 681px) and (max-width: 920px) {
   body.type-magazine .listing-page:not(.is-opinion-list):not([data-opinion-series]) .list-card { grid-template-columns: 280px minmax(0, 1fr); gap: 22px; }
 }
+
+/* ==========================================================================
+   v15.20 — 홈 '| 오피니언' 대표 인물 사진 — 사진 틀 크기는 그대로 · 세로·정사각형이면 은은한 블러 배경 + 원본 비율(contain)
+   사용자 제보(굿뉴스365 홈 '| 오피니언' 기자수첩 대표 증명사진 — 턱·어깨 잘림) → v15.11 시사픽 '| 오피니언'(이명우 칼럼)과 똑같은 방식으로 3곳 공통 템플릿 원본에 심는다.
+   · app.js(initOpinionLeadPortrait)가 대표 사진의 naturalHeight > naturalWidth * 0.9 를 감지해 사진 상자에 .is-portrait 를 달고 --op-bg 에 같은 사진을 넣는다.
+   · 세로·정사각형: 같은 사진을 흐리게 깐 배경(--op-bg · blur(20px) brightness(.72) scale(1.14)) 위에 object-fit: contain 으로 얼굴·턱·어깨까지 온전히
+   · 가로 사진: 기존 object-fit: cover 그대로
+   · 대상 ① 굿뉴스365(D타입) 홈 '| 오피니언' 칸 대표 사진 (.feed-local-col.is-opinion .feed-local-lead .feed-card-thumb · 16:10 틀 유지)
+          ② 시사픽(B타입) 홈 '| 오피니언' 판 대표 필자 사진 (.home-magazine .mag-side .opinion-panel .op-thumb · 16:10 틀 유지)
+   ========================================================================== */
+/* ① D타입 홈 '| 오피니언' 칸 대표 사진 — 틀은 그대로, 인물 사진은 원본 비율(contain) + 은은한 블러 배경 */
+.feed-local-col.is-opinion .feed-local-lead .feed-card-thumb,
+.feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-thumb { position: relative; overflow: hidden; background: #F1F5F9; }
+.feed-local-col.is-opinion .feed-local-lead .feed-card-thumb.is-portrait::before,
+.feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-thumb.is-portrait::before { content: ''; position: absolute; inset: 0; background-image: var(--op-bg, none); background-position: center; background-size: cover; background-repeat: no-repeat; filter: blur(20px) brightness(.72); transform: scale(1.14); pointer-events: none; }
+.feed-local-col.is-opinion .feed-local-lead .feed-card-thumb.is-portrait > img,
+.feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-thumb.is-portrait > img { object-fit: contain; object-position: center; }
+
+/* ② B타입 홈 '| 오피니언' 판 대표 필자 사진 — 틀은 그대로, 인물 사진은 원본 비율(contain) + 은은한 블러 배경 (v15.11 시사픽 규칙을 템플릿 원본으로 편입) */
+.home-magazine .mag-side .opinion-panel .op-thumb { position: relative; overflow: hidden; background: #F1F5F9; }
+.home-magazine .mag-side .opinion-panel .op-thumb.is-portrait::before { content: ''; position: absolute; inset: 0; background-image: var(--op-bg, none); background-position: center; background-size: cover; background-repeat: no-repeat; filter: blur(20px) brightness(.72); transform: scale(1.14); pointer-events: none; }
+.home-magazine .mag-side .opinion-panel .op-thumb.is-portrait > img { position: relative; z-index: 1; object-fit: contain; object-position: center; }

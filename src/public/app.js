@@ -1177,3 +1177,43 @@ document.querySelectorAll('form[data-confirm]').forEach(function (form) {
     })(imgs[i]);
   }
 })();
+
+/* ---------------------------------- v15.20: 홈 '| 오피니언' 대표 인물 사진 — 세로·정사각형이면 원본 비율(contain) + 은은한 블러 배경 ---------------------------------- */
+/* 사진 틀 크기·비율·위아래 배치는 그대로 두고, 세로·정사각형 인물(증명)사진은 얼굴·턱·어깨가 잘리지 않도록
+   원본 비율 그대로(object-fit: contain) 가운데에 담는다. 뒤에는 같은 사진을 은은하게 흐린 배경(--op-bg · blur(20px) brightness(.72))을 깐다.
+   · 굿뉴스365(D타입 홈) '| 오피니언' 칸 대표 사진: .feed-local-col.is-opinion .feed-local-lead .feed-card-thumb
+   · 시사픽(B타입 홈) '| 오피니언' 판 대표 필자 사진: .home-magazine .mag-side .opinion-panel .op-thumb
+   가로 사진은 기존 cover 그대로. */
+(function initOpinionLeadPortrait() {
+  var SELECTORS = [
+    '.feed-local-col.is-opinion .feed-local-lead .feed-card-thumb > img',
+    '.feed-local-col[data-region="opinion"] .feed-local-lead .feed-card-thumb > img',
+    '.home-magazine .mag-side .opinion-panel .op-thumb > img'
+  ];
+  var imgs = [];
+  for (var s = 0; s < SELECTORS.length; s += 1) {
+    var found = document.querySelectorAll(SELECTORS[s]);
+    for (var k = 0; k < found.length; k += 1) {
+      if (imgs.indexOf(found[k]) === -1) imgs.push(found[k]);
+    }
+  }
+  var apply = function (img) {
+    if (!img || !img.naturalWidth || !img.naturalHeight) return;
+    var box = img.closest('.feed-card-thumb, .op-thumb');
+    if (!box) return;
+    var portrait = img.naturalHeight > img.naturalWidth * 0.9;
+    box.classList.toggle('is-portrait', portrait);
+    if (portrait) {
+      var url = String(img.currentSrc || img.src || '').replace(/"/g, '%22');
+      if (url) box.style.setProperty('--op-bg', 'url("' + url + '")');
+    } else {
+      box.style.removeProperty('--op-bg');
+    }
+  };
+  for (var i = 0; i < imgs.length; i += 1) {
+    (function (img) {
+      if (img.complete && img.naturalWidth) apply(img);
+      else img.addEventListener('load', function () { apply(img); });
+    })(imgs[i]);
+  }
+})();

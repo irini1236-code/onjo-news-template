@@ -98,7 +98,7 @@ assert.ok(onairRule.includes('gap: 12px') && onairRule.includes('display: inline
 assert.ok(acss.includes('@media (prefers-reduced-motion: reduce) {\n  .live-waves .live-wave-ring { animation: none; opacity: 0; }\n  .live-waves .live-wave { animation: none; opacity: 1; }\n}'), 'reduced-motion 정지(관리자)');
 
 /* ---------------- ⑥ 기존 v14.99 자동 OFF/접기 · 캐시 버스터 1단계 증가 ---------------- */
-assert.ok(layoutSrc.includes('/assets/style.css?v=86'), 'style.css?v=86');
+assert.ok(layoutSrc.includes('/assets/style.css?v=87'), 'style.css?v=87');
 assert.ok(adminSrc.includes('admin.css?v=42'), 'admin.css?v=42');
 assert.ok(homeSrc.includes('접기 ✕') && homeSrc.includes('보기 ▸') && homeSrc.includes("onjo_live_collapsed"), 'v14.99 접기·슬림 띠 보존');
 assert.ok(adminSrc.includes('live_enabled') && liveSrc.includes("live_enabled"), 'v14.99 LIVE 설정 보존');

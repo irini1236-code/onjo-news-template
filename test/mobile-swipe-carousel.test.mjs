@@ -6,9 +6,9 @@ const layout = readFileSync(new URL('../src/views/layout.mjs', import.meta.url),
 const app = readFileSync(new URL('../src/public/app.js', import.meta.url), 'utf8');
 
 // 캐시 버전 1 올림 (CSS · JS)
-assert.ok(layout.includes('/assets/style.css?v=86'));
+assert.ok(layout.includes('/assets/style.css?v=87'));
 assert.ok(!layout.includes('/assets/style.css?v=61'));
-assert.ok(layout.includes('/assets/app.js?v=22'));
+assert.ok(layout.includes('/assets/app.js?v=23'));
 assert.ok(!layout.includes('/assets/app.js?v=20'));
 
 // 모바일 블록 안에서만 — PC 그리드 규칙은 그대로 남아 있음

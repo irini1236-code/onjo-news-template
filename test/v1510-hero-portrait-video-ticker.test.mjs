@@ -2,7 +2,7 @@
 //   ① 홈 히어로 세로·정사각형 사진 자동 감지 → 은은한 블러 배경(--hero-bg) + 원본 비율(object-fit: contain) · 가로 사진은 기존 cover
 //   ② 통합 다크 영상판 롱폼 제목 1줄 말줄임(text-overflow: ellipsis) + video_wide↔video_shorts 사이 숨통(padding-bottom 18px · padding-top 16px)
 //   ③ 최신 뉴스 티커 기사 제목 글씨 굵기 400 · 색 #334155 ('최신 뉴스' 브랜드 배지 유지)
-//   ④ style.css?v=86
+//   ④ style.css?v=87
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { feedHome } from '../src/views/home.mjs';
@@ -16,7 +16,7 @@ const appJs = read('src/public/app.js');
 /* ============================================================
  * 1) 버전 · CSS 가드
  * ============================================================ */
-assert.ok(layoutSrc.includes('/assets/style.css?v=86'), 'layout: style.css?v=86');
+assert.ok(layoutSrc.includes('/assets/style.css?v=87'), 'layout: style.css?v=87');
 assert.ok(!layoutSrc.includes('/assets/style.css?v=81'), 'layout: v81 제거');
 assert.ok(css.includes('v15.10 — ① 홈 히어로 세로·정사각형 사진 자동 감지'), 'CSS: v15.10 블록');
 
@@ -110,4 +110,4 @@ assert.ok(html.includes('<h3 class="fv3-title"><a href="/article/12">“행정�
 assert.ok(html.includes('class="feed-section feed-media video-section video-theater video-wide"'), 'feedHome: 통합 다크 영상판 클래스(.video-wide)');
 assert.ok(html.includes('class="feed-section feed-shorts"'), 'feedHome: 쇼츠 판(.feed-shorts)');
 
-console.log('PASS: v15.10 히어로 세로 사진 블러 배경+contain · 통합 다크 영상판 롱폼 1줄 말줄임 + 쇼츠 간격(18/16px) · 최신뉴스 티커 400 · style.css?v=86');
+console.log('PASS: v15.10 히어로 세로 사진 블러 배경+contain · 통합 다크 영상판 롱폼 1줄 말줄임 + 쇼츠 간격(18/16px) · 최신뉴스 티커 400 · style.css?v=87');

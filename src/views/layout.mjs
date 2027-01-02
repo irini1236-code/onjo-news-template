@@ -168,7 +168,7 @@ export function renderHead({ settings, title, description, canonicalPath = '/', 
   const fontsHref = 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Noto+Serif+KR:wght@700;900&display=swap';
   parts.push(`<link rel="stylesheet" href="${fontsHref}" media="print" onload="this.media='all'">`);
   parts.push(`<noscript><link rel="stylesheet" href="${fontsHref}"></noscript>`);
-  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=86">`);
+  parts.push(`<link rel="stylesheet" href="/assets/style.css?v=87">`);
   for (const ld of jsonLd) if (ld) parts.push(jsonLdScript(ld));
   return parts.join('\n');
 }
@@ -566,7 +566,7 @@ ${renderWingBanners(banners)}
 ${renderSiteFooter({ settings, categories })}
 ${translateOn ? '<div id="google_translate_element" class="gt-hidden" aria-hidden="true"></div>' : ''}
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/app.js?v=22" defer></script>
+<script src="/assets/app.js?v=23" defer></script>
 <script src="/assets/pwa.js?v=1" defer></script>
 ${String(settings.donation_enabled ?? '1') === '1' && settings.donation_account ? '<script src="/assets/donation.js?v=1" defer></script>' : ''}
 ${String(settings.cursor_pet_enabled ?? '0') === '1' ? `<img class="cursor-pet" id="cursorPet" src="/assets/mascots/${esc(CURSOR_PET_TYPES[cursorPetType(settings)].file)}" alt="" aria-hidden="true" width="30" height="30" decoding="async" hidden>

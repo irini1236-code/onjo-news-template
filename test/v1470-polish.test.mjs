@@ -16,9 +16,9 @@ const app = read('src/public/app.js');
 const adminJs = read('src/public/admin.js');
 
 /* ---------------------------------- 0) 캐시 버스터 ---------------------------------- */
-assert.ok(layout.includes('/assets/style.css?v=86'), 'style.css?v=69');
+assert.ok(layout.includes('/assets/style.css?v=87'), 'style.css?v=69');
 assert.ok(!layout.includes('/assets/style.css?v=64'), 'old style v64 removed');
-assert.ok(layout.includes('/assets/app.js?v=22'), 'app.js?v=22');
+assert.ok(layout.includes('/assets/app.js?v=23'), 'app.js?v=23');
 assert.ok(!layout.includes('/assets/app.js?v=21'), 'old app v21 removed');
 assert.ok(adminViews.includes('/assets/admin.css?v=42'), 'admin.css?v=42');
 assert.ok(!adminViews.includes('/assets/admin.css?v=24'), 'old admin.css v24 removed');
