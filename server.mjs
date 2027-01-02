@@ -480,6 +480,7 @@ async function handle(req, res) {
     if (decoded === '/report') return reader.reportGet(ctx, res, query);
     if (decoded === '/privacy' || decoded === '/terms' || decoded === '/youth' || decoded === '/about' || decoded === '/location' || decoded === '/ombudsman' || decoded === '/ethics' || decoded === '/copyright' || decoded === '/email-policy') return reader.policy(ctx, res, decoded.slice(1));
     if (decoded === '/robots.txt') return reader.robots(ctx, res);
+    if (decoded === '/llms.txt') return reader.llms(ctx, res); // v15.36: LLM·AI 검색 안내문(사이트별 동적 생성)
     if (decoded === '/sitemap.xml') return reader.sitemap(ctx, res);
     if (decoded === '/sitemap-pages.xml') return reader.sitemapPages(ctx, res);
     let sm = /^\/sitemap-(\d+)\.xml$/.exec(decoded);

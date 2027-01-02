@@ -182,3 +182,76 @@ export function kstDateStamp(now) {
   const d = new Date(Date.parse(now) + KST_OFFSET_MS);
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
+
+/* ---------------------------------- v15.36 /llms.txt ---------------------------------- */
+// LLM·AI 검색 안내문(llms.txt). 모든 값은 사이트 설정·DB 에서 동적으로 만든다 — 특정 언론사명 하드코딩 없음.
+//   · 최근 발행 기사는 공개(published)만 최대 10건 — 등록대기(draft)·엠바고·삭제 기사는 넣지 않는다.
+//   · 카테고리는 공개 1차 섹션(>) + 그 하위 섹션을 DB 에서 그대로 나열한다.
+export const LLMS_RECENT_MAX = 10;
+
+function mdLine(v) {
+  return String(v ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function mdText(v) {
+  return mdLine(v).replace(/[\[\]]/g, (c) => (c === '[' ? '(' : ')'));
+}
+function mdLink(label, url) {
+  return `[${mdText(label)}](${url})`;
+}
+function llmsDate(v) {
+  try {
+    if (v && Number.isFinite(Date.parse(v))) return kstDateStamp(v);
+  } catch { /* ignore */ }
+  return '';
+}
+
+export function llmsTxt(tenant, settings, now) {
+  const siteUrl = (siteUrlOf(settings) || String(process.env.SITE_URL || '').trim()).replace(/\/+$/, '');
+  const link = (p) => (siteUrl ? `${siteUrl}${p}` : p);
+  const siteName = mdLine(settings.site_name || '뉴스');
+  const tagline = mdLine(settings.tagline || '');
+  const description = mdLine(settings.site_description || '');
+  const summary = tagline || description || `${siteName} 최신 뉴스`;
+  const lines = [`# ${siteName}`, '', `> ${summary}`, ''];
+  if (description && description !== summary) lines.push(description, '');
+  const info = [];
+  if (siteUrl) info.push(`- 정식 도메인: ${siteUrl}`);
+  info.push('- 언어: 한국어 (ko)');
+  lines.push(...info, '');
+
+  const cats = listCategories(tenant.db);
+  // 공개 1차 섹션만 — 이름에 '>' 가 든 비표시(팬텀) 루트 카테고리는 공개 메뉴와 같이 뺀다.
+  const roots = cats.filter((c) => c.parent_id == null && !/[>＞]/.test(String(c.name || '')));
+  if (roots.length) {
+    lines.push('## 주요 섹션', '');
+    lines.push(`- ${mdLink('홈', link('/'))}`);
+    lines.push(`- ${mdLink('전체 기사', link('/articles'))}`);
+    for (const c of roots) {
+      lines.push(`- ${mdLink(c.name, link(`/category/${encodeURIComponent(c.slug)}`))}`);
+      const children = cats.filter((x) => x.parent_id != null && Number(x.parent_id) === Number(c.id));
+      for (const ch of children) lines.push(`  - ${mdLink(ch.name, link(`/category/${encodeURIComponent(ch.slug)}`))}`);
+    }
+    lines.push('');
+  }
+
+  // 공개(published) 기사만 — 엠바고(해제 전·후 모두)·등록대기·삭제 기사 제외. 최신순 최대 10건.
+  const recent = sitemapArticles(tenant.db, now, { limit: 40 })
+    .filter((a) => a.status === 'published')
+    .slice(0, LLMS_RECENT_MAX);
+  if (recent.length) {
+    lines.push('## 최근 발행 기사', '');
+    for (const a of recent) {
+      const meta = [mdLine(a.category_name || ''), llmsDate(a.published_at || a.effective_at || a.created_at)].filter(Boolean).join(' · ');
+      lines.push(`- ${mdLink(a.title, link(`/article/${Number(a.id)}`))}${meta ? ` — ${meta}` : ''}`);
+    }
+    lines.push('');
+  }
+
+  lines.push('## 피드 및 색인', '');
+  lines.push(`- ${mdLink('RSS', link('/rss.xml'))}`);
+  lines.push(`- ${mdLink('사이트맵', link('/sitemap.xml'))}`);
+  lines.push(`- ${mdLink('전체 기사 목록', link('/articles'))}`);
+  lines.push(`- ${mdLink('robots.txt', link('/robots.txt'))}`);
+  lines.push('');
+  return lines.join('\n');
+}

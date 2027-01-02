@@ -14,7 +14,7 @@ import {
   renderCategoryPage, renderAllArticlesPage, renderSearchPage, renderMediaListPage, renderVideoListPage, renderArticlePage, renderReportPage, renderPolicyPage, renderNotFoundPage,
   renderBannerNoticePage,
 } from '../views/pages.mjs';
-import { robotsTxt, sitemapXml, sitemapPagesXml, sitemapChunkXml, rssXml, faviconSvg } from '../views/seo.mjs';
+import { robotsTxt, sitemapXml, sitemapPagesXml, sitemapChunkXml, rssXml, llmsTxt, faviconSvg } from '../views/seo.mjs';
 import { sendHtml, sendText, redirect, parseRequest, clientIp, isSameOrigin } from '../http.mjs';
 import { signupPage } from '../views/admin.mjs';
 import { setThumbBrand, isVideoCategory, videoCategorySlug, normalizeAdsenseClientId, siteUrlOf } from '../views/layout.mjs';
@@ -875,6 +875,11 @@ export function adsTxt(ctx, res) {
 
 export function rss(ctx, res) {
   sendText(res, 200, rssXml(ctx.tenant, ctx.settings, ctx.now), 'application/rss+xml; charset=utf-8', { 'Cache-Control': 'public, max-age=600' });
+}
+
+// v15.36: LLM·AI 검색 안내문 /llms.txt — 사이트 설정·DB 에서 항상 새로 만든다(1시간 공개 캐시).
+export function llms(ctx, res) {
+  sendText(res, 200, llmsTxt(ctx.tenant, ctx.settings, ctx.now), 'text/plain; charset=utf-8', { 'Cache-Control': 'public, max-age=3600' });
 }
 
 export function favicon(ctx, res) {
